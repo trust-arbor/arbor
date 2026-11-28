@@ -8,8 +8,8 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
   3. Heartbeat interleaving under load
   4. Memory scaling with message history growth
 
-  All tests use mock adapters with configurable simulated latency
-  to isolate orchestration overhead from LLM/memory latency.
+  The benchmarks use simulated compute nodes. The concurrency speedup
+  benchmark uses a timer stage to model LLM and memory latency.
   """
   use ExUnit.Case, async: false
 
@@ -18,7 +18,7 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
   @moduletag :perf
   @moduletag timeout: 120_000
 
-  setup do
+  setup tags do
     case Elixir.Registry.start_link(
            keys: :duplicate,
            name: Arbor.Orchestrator.EventRegistry
@@ -36,14 +36,22 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
 
     File.mkdir_p!(tmp_dir)
 
-    # Minimal DOTs using simulated compute nodes (no real LLM or action calls)
+    llm_stage =
+      case tags do
+        %{turn_latency_ms: duration} ->
+          ~s(call_llm [type="wait", source="timer", duration="#{duration}"])
+
+        _ ->
+          ~s(call_llm [type="compute", simulate="true"])
+      end
+
     turn_dot = """
     digraph Turn {
       graph [goal="Perf test turn"]
       start [shape=Mdiamond]
       classify [type="compute", simulate="true"]
       recall [type="compute", simulate="true"]
-      call_llm [type="compute", simulate="true"]
+      #{llm_stage}
       update_memory [type="compute", simulate="true"]
       done [shape=Msquare]
 
@@ -77,25 +85,10 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
   defp start_session(ctx, id, opts \\ []) do
     agent_id = "agent_perf_#{id}"
     Arbor.Orchestrator.TestCapabilities.grant_orchestrator_access(agent_id)
-    simulated_latency = Keyword.get(opts, :simulated_latency, 0)
-    counter = :counters.new(1, [:atomics])
 
     adapters = %{
       ensure_session: fn id, _agent_id, [] -> {:ok, %{id: id}} end,
-      append_session_entries: fn _id, [_user, _assistant] -> {:ok, 2} end,
-      llm_call: fn _messages, _mode, _opts ->
-        if simulated_latency > 0, do: Process.sleep(simulated_latency)
-        n = :counters.get(counter, 1)
-        :counters.add(counter, 1, 1)
-        {:ok, %{content: "Response #{n}"}}
-      end,
-      memory_recall: fn _agent_id, _query, _opts ->
-        if simulated_latency > 0, do: Process.sleep(div(simulated_latency, 10))
-        {:ok, %{recalled_memories: []}}
-      end,
-      memory_update: fn _agent_id, _data, _opts ->
-        {:ok, %{}}
-      end
+      append_session_entries: fn _id, [_user, _assistant] -> {:ok, 2} end
     }
 
     {:ok, pid} =
@@ -244,47 +237,53 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
     end
 
     @tag :perf
-    test "concurrent sessions with simulated LLM latency", ctx do
-      n = 10
+    @tag turn_latency_ms: 55
+    test "concurrent sessions with simulated turn latency", ctx do
+      session_count = 10
       turns = 5
-      simulated_llm_ms = 50
+      serial_sessions = for i <- 1..session_count, do: start_session(ctx, "serial-#{i}")
+      parallel_sessions = for i <- 1..session_count, do: start_session(ctx, "parallel-#{i}")
+      sessions = serial_sessions ++ parallel_sessions
 
-      pids =
-        for i <- 1..n do
-          start_session(ctx, "lat-#{i}", simulated_latency: simulated_llm_ms)
+      for pid <- sessions do
+        assert {:ok, _} = Session.send_message(pid, "Warmup")
+      end
+
+      run_turns = fn pid ->
+        for i <- 1..turns do
+          assert {:ok, _} = Session.send_message(pid, "Turn #{i}")
         end
+      end
 
-      {total_us, _} =
+      {parallel_us, _} =
         :timer.tc(fn ->
-          tasks =
-            for pid <- pids do
-              Task.async(fn ->
-                for i <- 1..turns do
-                  {:ok, _} = Session.send_message(pid, "Turn #{i}")
-                end
-              end)
-            end
-
-          Task.await_many(tasks, 60_000)
+          parallel_sessions
+          |> Enum.map(fn pid -> Task.async(fn -> run_turns.(pid) end) end)
+          |> Task.await_many(60_000)
         end)
 
-      total_turns = n * turns
-      throughput = total_turns / (total_us / 1_000_000)
-      sequential_time = n * turns * (simulated_llm_ms + simulated_llm_ms / 10)
-      parallelism = sequential_time / (total_us / 1000)
+      {serial_us, _} = :timer.tc(fn -> Enum.each(serial_sessions, run_turns) end)
+      total_turns = session_count * turns
+      throughput = total_turns / (parallel_us / 1_000_000)
+      speedup = serial_us / parallel_us
 
-      IO.puts("\n── Concurrent Sessions with Simulated LLM Latency ──")
-      IO.puts("  Sessions: #{n}, Turns each: #{turns}, Simulated LLM: #{simulated_llm_ms}ms")
-      IO.puts("  Total time:      #{Float.round(total_us / 1_000_000, 2)}s")
+      IO.puts("\n── Concurrent Sessions with Simulated Turn Latency ──")
+
+      IO.puts(
+        "  Sessions: #{session_count}, Turns each: #{turns}, Timer: #{ctx.turn_latency_ms}ms"
+      )
+
+      IO.puts("  Serial time:     #{Float.round(serial_us / 1_000_000, 2)}s")
+      IO.puts("  Parallel time:   #{Float.round(parallel_us / 1_000_000, 2)}s")
       IO.puts("  Throughput:      #{Float.round(throughput, 1)} turns/sec")
-      IO.puts("  Effective parallelism: #{Float.round(parallelism, 2)}x")
+      IO.puts("  Speedup:         #{Float.round(speedup, 2)}x")
 
-      for pid <- pids, do: GenServer.stop(pid)
+      for pid <- sessions do
+        assert Session.get_state(pid).turn_count == turns + 1
+        GenServer.stop(pid)
+      end
 
-      # With simulated latency, parallelism should be > 1x (sessions don't block each other).
-      # Threshold lowered from 1.5 to 1.2 — CI VMs with few CPUs show less speedup.
-      assert parallelism > 1.2,
-             "Expected parallel speedup but got #{Float.round(parallelism, 2)}x"
+      assert speedup > 1.2, "Expected parallel speedup but got #{Float.round(speedup, 2)}x"
     end
   end
 
@@ -332,11 +331,7 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
   describe "new struct fields" do
     @tag :perf
     test "all 6 new fields are accessible and correct", ctx do
-      pid =
-        start_session(ctx, "fields",
-          session_type: :delegation,
-          simulated_latency: 0
-        )
+      pid = start_session(ctx, "fields", session_type: :delegation)
 
       state = Session.get_state(pid)
 
