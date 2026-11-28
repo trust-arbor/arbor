@@ -610,7 +610,7 @@ config :arbor_trust, action_profile_provider: Arbor.Actions
 config :arbor_trust, feature_domain_owners: %{"coding" => :arbor_orchestrator}
 config :arbor_trust, approval_evidence_provider: Arbor.Agent.ApprovalEvidence
 
-config :arbor_web, signal_module: Arbor.Signals
+config :arbor_web, signal_provider: {Arbor.Signals, Arbor.Signals.Bus}
 
 # Dashboard chat model configuration
 config :arbor_dashboard,

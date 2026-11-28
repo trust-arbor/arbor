@@ -2,7 +2,9 @@ defmodule Arbor.Web.SignalLive do
   @moduledoc """
   Shared signal subscriptions for LiveViews.
 
-  The host can set `config :arbor_web, signal_module: MySignalProvider`.
+  The host can set `config :arbor_web, signal_provider: MySignalProvider`.
+  Use `{MySignalProvider, registered_name}` to call the provider only while
+  that process name is registered.
   The provider implements `subscribe(pattern, handler, opts)`, which returns
   `{:ok, id}` with a non-nil ID or `{:error, reason}`, and `unsubscribe(id)`.
   Subscriptions are optional. Each subscription retains its provider for cleanup.
@@ -142,9 +144,10 @@ defmodule Arbor.Web.SignalLive do
   end
 
   defp safe_subscribe(pattern, pid, opts \\ []) do
-    provider = signal_module()
+    provider = signal_provider()
+    module = ready_module(provider)
 
-    if provider do
+    if module do
       handler = fn signal ->
         case Process.info(pid, :message_queue_len) do
           {:message_queue_len, len} when len < @max_queue ->
@@ -157,7 +160,7 @@ defmodule Arbor.Web.SignalLive do
         :ok
       end
 
-      case provider.subscribe(pattern, handler, opts) do
+      case module.subscribe(pattern, handler, opts) do
         {:ok, id} when not is_nil(id) -> {provider, id}
         _ -> nil
       end
@@ -168,10 +171,9 @@ defmodule Arbor.Web.SignalLive do
     :exit, _ -> nil
   end
 
-  defp safe_unsubscribe({nil, _id}), do: :ok
-
   defp safe_unsubscribe({provider, id}) do
-    provider.unsubscribe(id)
+    module = ready_module(provider)
+    if module, do: module.unsubscribe(id)
   rescue
     _ -> :ok
   catch
@@ -179,9 +181,15 @@ defmodule Arbor.Web.SignalLive do
   end
 
   # Sockets created before provider injection carry a bare ID.
-  defp safe_unsubscribe(id), do: safe_unsubscribe({signal_module(), id})
+  defp safe_unsubscribe(id), do: safe_unsubscribe({signal_provider(), id})
 
-  defp signal_module, do: Application.get_env(:arbor_web, :signal_module)
+  defp signal_provider, do: Application.get_env(:arbor_web, :signal_provider)
+
+  defp ready_module({module, registered_name}) do
+    if Process.whereis(registered_name), do: module
+  end
+
+  defp ready_module(module), do: module
 
   defp drain do
     receive do

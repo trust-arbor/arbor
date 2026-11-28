@@ -8,6 +8,7 @@ defmodule Arbor.RepoGuards.WebCompositionTest do
   end
 
   test "umbrella supplies Arbor.Signals for Web subscriptions" do
-    assert Application.fetch_env!(:arbor_web, :signal_module) == Arbor.Signals
+    assert Application.fetch_env!(:arbor_web, :signal_provider) ==
+             {Arbor.Signals, Arbor.Signals.Bus}
   end
 end

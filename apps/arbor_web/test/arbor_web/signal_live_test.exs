@@ -18,19 +18,19 @@ defmodule Arbor.Web.SignalLiveTest do
   end
 
   setup do
-    previous = Application.fetch_env(:arbor_web, :signal_module)
-    Application.delete_env(:arbor_web, :signal_module)
+    previous = Application.fetch_env(:arbor_web, :signal_provider)
+    Application.delete_env(:arbor_web, :signal_provider)
 
     on_exit(fn ->
       case previous do
-        {:ok, module} -> Application.put_env(:arbor_web, :signal_module, module)
-        :error -> Application.delete_env(:arbor_web, :signal_module)
+        {:ok, provider} -> Application.put_env(:arbor_web, :signal_provider, provider)
+        :error -> Application.delete_env(:arbor_web, :signal_provider)
       end
     end)
   end
 
   test "raw subscriptions deliver through the provider and clean up through the same provider" do
-    Application.put_env(:arbor_web, :signal_module, SignalRecorder)
+    Application.put_env(:arbor_web, :signal_provider, SignalRecorder)
 
     socket =
       build_socket()
@@ -43,20 +43,37 @@ defmodule Arbor.Web.SignalLiveTest do
     assert :ok = handler.(signal)
     assert_received {:signal_received, ^signal}
 
-    Application.delete_env(:arbor_web, :signal_module)
+    Application.delete_env(:arbor_web, :signal_provider)
     assert :ok = SignalLive.unsubscribe(socket)
     assert_received {:web_unsubscription, "test.two"}
     assert_received {:web_unsubscription, "test.one"}
   end
 
   test "reload subscriptions use the configured provider" do
-    Application.put_env(:arbor_web, :signal_module, SignalRecorder)
+    Application.put_env(:arbor_web, :signal_provider, SignalRecorder)
 
     socket = SignalLive.subscribe(build_socket(), "test.reload", & &1)
 
     assert_received {:web_subscription, "test.reload", _handler, []}
     assert :ok = SignalLive.unsubscribe(socket)
     assert_received {:web_unsubscription, "test.reload"}
+  end
+
+  test "calls the provider only while its configured readiness process is registered" do
+    ready_name = __MODULE__.ProviderReady
+    Application.put_env(:arbor_web, :signal_provider, {SignalRecorder, ready_name})
+
+    socket = build_socket()
+    assert SignalLive.subscribe_raw(socket, "test.ready") == socket
+    refute_received {:web_subscription, "test.ready", _, _}
+
+    Process.register(self(), ready_name)
+    subscribed = SignalLive.subscribe_raw(socket, "test.ready")
+    assert_received {:web_subscription, "test.ready", _handler, []}
+
+    Process.unregister(ready_name)
+    assert :ok = SignalLive.unsubscribe(subscribed)
+    refute_received {:web_unsubscription, "test.ready"}
   end
 
   # Build a minimal socket-like struct for testing.
@@ -96,7 +113,7 @@ defmodule Arbor.Web.SignalLiveTest do
     end
 
     test "cleans up legacy IDs through the configured provider" do
-      Application.put_env(:arbor_web, :signal_module, SignalRecorder)
+      Application.put_env(:arbor_web, :signal_provider, SignalRecorder)
       socket = build_socket(%{__signal_sub_ids__: ["legacy-id"]})
 
       assert :ok = SignalLive.unsubscribe(socket)
