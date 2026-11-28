@@ -896,7 +896,27 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
       end
     end
 
-    unless Process.whereis(Arbor.Trust.Store), do: start_supervised!(Arbor.Trust.Store)
+    ensure_trust_store_started()
+  end
+
+  defp ensure_trust_store_started do
+    unless Process.whereis(Arbor.Trust.Store) do
+      previous_transport = Application.fetch_env(:arbor_trust, :profile_sync_transport)
+
+      on_exit(fn ->
+        case previous_transport do
+          {:ok, transport} ->
+            Application.put_env(:arbor_trust, :profile_sync_transport, transport)
+
+          :error ->
+            Application.delete_env(:arbor_trust, :profile_sync_transport)
+        end
+      end)
+
+      # The test-owned in-memory Store uses Trust's standalone mode.
+      Application.put_env(:arbor_trust, :profile_sync_transport, nil)
+      start_supervised!(Arbor.Trust.Store)
+    end
   end
 
   defp ensure_shell_started do
@@ -916,9 +936,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
   end
 
   defp authorize_agent(agent_id, resources) do
-    unless Process.whereis(Arbor.Trust.Store) do
-      start_supervised!(Arbor.Trust.Store)
-    end
+    ensure_trust_store_started()
 
     {:ok, profile} = Arbor.Contracts.Trust.Profile.new(agent_id)
 
