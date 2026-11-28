@@ -7,6 +7,7 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
   alias Arbor.Security
   alias Arbor.Security.AuditJournalOwner
   alias Arbor.Security.AuthorityStore
+  alias Arbor.Security.TestAuditConsumer
 
   defmodule InvocationSink do
     @moduledoc false
@@ -14,6 +15,7 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
   end
 
   setup do
+    disable_fixture_consumer()
     original = Process.whereis(AuditJournalOwner)
 
     # Registered before the owner is unregistered and the replacement starts:
@@ -43,6 +45,21 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
     end)
 
     %{principal: principal, journal: journal, root: root}
+  end
+
+  defp disable_fixture_consumer do
+    key = :authority_audit_consumer_name
+    previous = Application.fetch_env(:arbor_capabilities, key)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, name} -> Application.put_env(:arbor_capabilities, key, name)
+        :error -> Application.delete_env(:arbor_capabilities, key)
+      end
+    end)
+
+    # Keep pending operations observable while the fixture owns the journal.
+    Application.delete_env(:arbor_capabilities, key)
   end
 
   defp restore_registered_owner!(original) do
@@ -100,6 +117,8 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
                principal: ctx.principal,
                resource: "arbor://memory/read/audit"
              )
+
+    assert TestAuditConsumer.drain() == 0
 
     assert {:ok,
             [%{"status" => "effect_applied", "effect_class" => "authority_increase"} = grant]} =
