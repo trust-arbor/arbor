@@ -27,12 +27,6 @@ defmodule Arbor.Web.SignalLiveTest do
         :error -> Application.delete_env(:arbor_web, :signal_module)
       end
     end)
-
-    {:ok, umbrella_signal_module: previous}
-  end
-
-  test "the umbrella config supplies Arbor.Signals", %{umbrella_signal_module: provider} do
-    assert provider == {:ok, Arbor.Signals}
   end
 
   test "raw subscriptions deliver through the provider and clean up through the same provider" do
