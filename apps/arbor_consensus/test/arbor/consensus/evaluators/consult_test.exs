@@ -165,6 +165,19 @@ defmodule Arbor.Consensus.Evaluators.ConsultTest do
       def finalize_run(_run_id, _outcome), do: {:ok, :transitioned}
     end
 
+    defmodule IndeterminateCreateLog do
+      defdelegate new_run_id(), to: SlowCreateLog
+      defdelegate complete_run(run_id, results), to: SlowCreateLog
+
+      def create_bound_run(_question, _perspectives, opts) do
+        send(Keyword.fetch!(opts, :test_pid), :create_started)
+        Process.sleep(:infinity)
+      end
+
+      # The timed-out create has not made a row visible to the finalizer.
+      def finalize_run(_run_id, _outcome), do: {:error, :not_found}
+    end
+
     defmodule SetupThenCreateLog do
       def new_run_id, do: "run_setup_#{System.unique_integer([:positive])}"
 
@@ -616,10 +629,12 @@ defmodule Arbor.Consensus.Evaluators.ConsultTest do
       assert {:error, :timeout} =
                Consult.ask_logged(TestAdvisoryEvaluator, "Indeterminate create keeps finalizer",
                  deadline_unix_ms: System.system_time(:millisecond) + 200,
-                 consultation_log: SlowCreateLog,
-                 finalizer_supervisor: name
+                 consultation_log: IndeterminateCreateLog,
+                 finalizer_supervisor: name,
+                 test_pid: self()
                )
 
+      assert_received :create_started
       assert %{workers: 1} = DynamicSupervisor.count_children(supervisor)
     end
 
