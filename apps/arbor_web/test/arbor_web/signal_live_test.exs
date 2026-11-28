@@ -1,9 +1,69 @@
 defmodule Arbor.Web.SignalLiveTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   @moduletag :fast
 
   alias Arbor.Web.SignalLive
+
+  defmodule SignalRecorder do
+    def subscribe(pattern, handler, opts) do
+      send(self(), {:web_subscription, pattern, handler, opts})
+      {:ok, pattern}
+    end
+
+    def unsubscribe(id) do
+      send(self(), {:web_unsubscription, id})
+      :ok
+    end
+  end
+
+  setup do
+    previous = Application.fetch_env(:arbor_web, :signal_module)
+    Application.delete_env(:arbor_web, :signal_module)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, module} -> Application.put_env(:arbor_web, :signal_module, module)
+        :error -> Application.delete_env(:arbor_web, :signal_module)
+      end
+    end)
+
+    {:ok, umbrella_signal_module: previous}
+  end
+
+  test "the umbrella config supplies Arbor.Signals", %{umbrella_signal_module: provider} do
+    assert provider == {:ok, Arbor.Signals}
+  end
+
+  test "raw subscriptions deliver through the provider and clean up through the same provider" do
+    Application.put_env(:arbor_web, :signal_module, SignalRecorder)
+
+    socket =
+      build_socket()
+      |> SignalLive.subscribe_raw("test.one", scope: :local)
+      |> SignalLive.subscribe_raw("test.two")
+
+    assert_received {:web_subscription, "test.one", handler, [scope: :local]}
+    assert_received {:web_subscription, "test.two", _handler, []}
+    signal = %{type: :sample}
+    assert :ok = handler.(signal)
+    assert_received {:signal_received, ^signal}
+
+    Application.delete_env(:arbor_web, :signal_module)
+    assert :ok = SignalLive.unsubscribe(socket)
+    assert_received {:web_unsubscription, "test.two"}
+    assert_received {:web_unsubscription, "test.one"}
+  end
+
+  test "reload subscriptions use the configured provider" do
+    Application.put_env(:arbor_web, :signal_module, SignalRecorder)
+
+    socket = SignalLive.subscribe(build_socket(), "test.reload", & &1)
+
+    assert_received {:web_subscription, "test.reload", _handler, []}
+    assert :ok = SignalLive.unsubscribe(socket)
+    assert_received {:web_unsubscription, "test.reload"}
+  end
 
   # Build a minimal socket-like struct for testing.
   # SignalLive only reads/writes socket.assigns via Phoenix.Component.assign,
@@ -36,22 +96,24 @@ defmodule Arbor.Web.SignalLiveTest do
       assert SignalLive.unsubscribe(socket) == :ok
     end
 
-    test "returns :ok when __signal_sub_ids__ has entries but Signals unavailable" do
-      # With Arbor.Signals.Bus not running, safe_unsubscribe will gracefully handle it
+    test "returns :ok for legacy IDs without a configured provider" do
       socket = build_socket(%{__signal_sub_ids__: ["sub-1", "sub-2"]})
       assert SignalLive.unsubscribe(socket) == :ok
+    end
+
+    test "cleans up legacy IDs through the configured provider" do
+      Application.put_env(:arbor_web, :signal_module, SignalRecorder)
+      socket = build_socket(%{__signal_sub_ids__: ["legacy-id"]})
+
+      assert :ok = SignalLive.unsubscribe(socket)
+      assert_received {:web_unsubscription, "legacy-id"}
     end
   end
 
   describe "subscribe_raw/2" do
-    test "returns socket with nil sub_id appended when Signals unavailable" do
-      # When Arbor.Signals.Bus is not running, safe_subscribe returns nil
-      # and append_sub_id(socket, nil) returns the socket unchanged
+    test "returns the socket unchanged without a configured provider" do
       socket = build_socket()
-      result = SignalLive.subscribe_raw(socket, "test.*")
-
-      # Socket is returned (no crash), sub_ids not set since sub_id was nil
-      assert %Phoenix.LiveView.Socket{} = result
+      assert SignalLive.subscribe_raw(socket, "test.*") == socket
     end
 
     test "preserves existing assigns" do

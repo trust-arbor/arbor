@@ -51,9 +51,8 @@ defmodule Arbor.RepoGuards.CompileOnlyDependencyCallsTest do
     {:arbor_llm, :arbor_signals} => "Signals.Taint in the tool loop",
     # Should go through a configured event-store port.
     {:arbor_trust, :arbor_persistence} => "Trust.EventStore and Trust.EventConverter",
-    # L2 libraries below Kernel Runtime that emit or subscribe directly.
-    {:arbor_cartographer, :arbor_signals} => "ClusterKeeper.durable_emit",
-    {:arbor_web, :arbor_signals} => "SignalLive subscribe and unsubscribe"
+    # L2 library below Kernel Runtime that emits directly.
+    {:arbor_cartographer, :arbor_signals} => "ClusterKeeper.durable_emit"
   }
 
   test "a compile-only dependency is called only by its host or by an app that depends on the host" do

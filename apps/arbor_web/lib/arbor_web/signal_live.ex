@@ -1,6 +1,11 @@
 defmodule Arbor.Web.SignalLive do
   @moduledoc """
-  Shared signal safety for LiveViews that subscribe to Arbor signals.
+  Shared signal subscriptions for LiveViews.
+
+  The host can set `config :arbor_web, signal_module: MySignalProvider`.
+  The provider implements `subscribe(pattern, handler, opts)`, which returns
+  `{:ok, id}` with a non-nil ID or `{:error, reason}`, and `unsubscribe(id)`.
+  Subscriptions are optional. Each subscription retains its provider for cleanup.
 
   Prevents the signal flood that blocks LiveView event processing
   (e.g., phx-click handlers never firing because the mailbox is full
@@ -67,10 +72,10 @@ defmodule Arbor.Web.SignalLive do
           Phoenix.LiveView.Socket.t()
   def subscribe(socket, pattern, reload_fn) when is_function(reload_fn, 1) do
     pid = self()
-    sub_id = safe_subscribe(pattern, pid)
+    subscription = safe_subscribe(pattern, pid)
 
     socket
-    |> append_sub_id(sub_id)
+    |> append_subscription(subscription)
     |> Phoenix.Component.assign(__signal_reload_pending__: false)
     |> Phoenix.LiveView.attach_hook(:signal_safety, :handle_info, fn
       {:signal_received, _signal}, socket ->
@@ -111,8 +116,8 @@ defmodule Arbor.Web.SignalLive do
   @spec subscribe_raw(Phoenix.LiveView.Socket.t(), String.t()) :: Phoenix.LiveView.Socket.t()
   def subscribe_raw(socket, pattern, opts \\ []) do
     pid = self()
-    sub_id = safe_subscribe(pattern, pid, opts)
-    append_sub_id(socket, sub_id)
+    subscription = safe_subscribe(pattern, pid, opts)
+    append_subscription(socket, subscription)
   end
 
   @doc """
@@ -120,8 +125,8 @@ defmodule Arbor.Web.SignalLive do
   """
   @spec unsubscribe(Phoenix.LiveView.Socket.t()) :: :ok
   def unsubscribe(socket) do
-    for sub_id <- socket.assigns[:__signal_sub_ids__] || [] do
-      safe_unsubscribe(sub_id)
+    for subscription <- socket.assigns[:__signal_sub_ids__] || [] do
+      safe_unsubscribe(subscription)
     end
 
     :ok
@@ -129,15 +134,17 @@ defmodule Arbor.Web.SignalLive do
 
   # ── Private ────────────────────────────────────────────────────────
 
-  defp append_sub_id(socket, nil), do: socket
+  defp append_subscription(socket, nil), do: socket
 
-  defp append_sub_id(socket, sub_id) do
+  defp append_subscription(socket, subscription) do
     existing = socket.assigns[:__signal_sub_ids__] || []
-    Phoenix.Component.assign(socket, __signal_sub_ids__: [sub_id | existing])
+    Phoenix.Component.assign(socket, __signal_sub_ids__: [subscription | existing])
   end
 
   defp safe_subscribe(pattern, pid, opts \\ []) do
-    if signals_available?() do
+    provider = signal_module()
+
+    if provider do
       handler = fn signal ->
         case Process.info(pid, :message_queue_len) do
           {:message_queue_len, len} when len < @max_queue ->
@@ -150,12 +157,10 @@ defmodule Arbor.Web.SignalLive do
         :ok
       end
 
-      case apply(Arbor.Signals, :subscribe, [pattern, handler, opts]) do
-        {:ok, id} -> id
+      case provider.subscribe(pattern, handler, opts) do
+        {:ok, id} when not is_nil(id) -> {provider, id}
         _ -> nil
       end
-    else
-      nil
     end
   rescue
     _ -> nil
@@ -163,21 +168,20 @@ defmodule Arbor.Web.SignalLive do
     :exit, _ -> nil
   end
 
-  defp safe_unsubscribe(sub_id) do
-    if signals_available?() do
-      apply(Arbor.Signals, :unsubscribe, [sub_id])
-    end
+  defp safe_unsubscribe({nil, _id}), do: :ok
+
+  defp safe_unsubscribe({provider, id}) do
+    provider.unsubscribe(id)
   rescue
     _ -> :ok
   catch
     :exit, _ -> :ok
   end
 
-  defp signals_available? do
-    Code.ensure_loaded?(Arbor.Signals) and
-      function_exported?(Arbor.Signals, :subscribe, 2) and
-      Process.whereis(Arbor.Signals.Bus) != nil
-  end
+  # Sockets created before provider injection carry a bare ID.
+  defp safe_unsubscribe(id), do: safe_unsubscribe({signal_module(), id})
+
+  defp signal_module, do: Application.get_env(:arbor_web, :signal_module)
 
   defp drain do
     receive do

@@ -100,8 +100,8 @@ only on lower levels. Audited from each `mix.exs` on 2026-11-21.
 
 ```
 L0  arbor_kernel, arbor_custody, arbor_oauth, arbor_multimedia, arbor_persistence  (zero first-party deps)
-L1  arbor_signals, arbor_support, arbor_capabilities_oidc, arbor_persistence_sql, arbor_persistence_eventstore
-L2  arbor_capabilities, arbor_historian, arbor_cartographer, arbor_web
+L1  arbor_signals, arbor_support, arbor_capabilities_oidc, arbor_persistence_sql, arbor_persistence_eventstore, arbor_web
+L2  arbor_capabilities, arbor_historian, arbor_cartographer
 L3  arbor_capabilities_signals, arbor_kernel_runtime, arbor_llm, arbor_trust
 L4  arbor_llm_host, arbor_security
 L5  arbor_persistence_host, arbor_shell, arbor_sandbox
