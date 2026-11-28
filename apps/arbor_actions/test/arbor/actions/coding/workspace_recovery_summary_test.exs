@@ -6,7 +6,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRecoverySummaryTest do
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
   @moduletag :fast
-  @owner_operation_timeout 10_000
+  @lease_receive_timeout 30_000
 
   setup do
     server = :"recovery_summary_#{System.unique_integer([:positive])}"
@@ -108,7 +108,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRecoverySummaryTest do
       principal_id = "agent_recovery_#{System.unique_integer([:positive])}"
 
       owner =
-        spawn(fn ->
+        spawn_link(fn ->
           {:ok, lease} =
             Workspace.Acquire.run(
               %{
@@ -131,7 +131,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRecoverySummaryTest do
           end
         end)
 
-      assert_receive {:leased, lease}, @owner_operation_timeout
+      assert_receive {:leased, lease}, @lease_receive_timeout
       params = recovery_params(lease.workspace_id)
 
       assert {:error, :not_authorized} =

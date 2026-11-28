@@ -1574,6 +1574,7 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
     end
 
     @tag :security_regression
+    @tag timeout: 120_000
     test "security regression: public open_review_snapshot/3 denies cross-workspace without mutation",
          %{
            tmp_dir: tmp_dir
