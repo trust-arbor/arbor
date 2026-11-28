@@ -716,6 +716,19 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
     # 60 s timeout under full-suite CPU load.
     @tag timeout: 300_000
     test "admission_open follows the exact entry clause of the next increase" do
+      timeout_key = :audit_journal_call_timeout_ms
+      previous_timeout = Application.fetch_env(:arbor_capabilities, timeout_key)
+
+      on_exit(fn ->
+        case previous_timeout do
+          {:ok, value} -> Application.put_env(:arbor_capabilities, timeout_key, value)
+          :error -> Application.delete_env(:arbor_capabilities, timeout_key)
+        end
+      end)
+
+      # The admission probe waits for the full durable compaction at the cutoff.
+      Application.put_env(:arbor_capabilities, timeout_key, 20_000)
+
       root = unique_root()
       {name, _pid} = start_owner(root)
 

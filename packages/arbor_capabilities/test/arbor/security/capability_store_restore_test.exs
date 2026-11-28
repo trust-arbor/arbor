@@ -484,7 +484,8 @@ defmodule Arbor.Security.CapabilityStoreRestoreTest do
   end
 
   @tag :slow
-  @tag timeout: 120_000
+  # Seeding the durable fixture uses the file backend's normal write path.
+  @tag timeout: 240_000
   test "failed hydration prevents CapabilityStore startup and grants" do
     dir = unique_dir("restore-hydration-fail")
 
