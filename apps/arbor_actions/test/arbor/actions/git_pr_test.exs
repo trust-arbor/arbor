@@ -54,7 +54,8 @@ defmodule Arbor.Actions.GitPRTest do
     end
 
     defp serve(listen, response_body) do
-      with {:ok, socket} <- :gen_tcp.accept(listen, 5_000),
+      # Git preflight runs before the request. The test's on_exit owns listener cleanup.
+      with {:ok, socket} <- :gen_tcp.accept(listen),
            {:ok, request} <- read_request(socket, ""),
            :ok <-
              :gen_tcp.send(
