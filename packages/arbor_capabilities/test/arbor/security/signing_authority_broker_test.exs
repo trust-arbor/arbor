@@ -1522,6 +1522,7 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
         end
       end)
 
+      restore_env(:signing_authority_broker_call_timeout_ms, previous_timeout)
       restore_env(:signing_authority_persistent_open_test_seam, previous_seam)
       assert {:ok, reclaimed} = Security.claim_signing_authority(bootstrap)
 
