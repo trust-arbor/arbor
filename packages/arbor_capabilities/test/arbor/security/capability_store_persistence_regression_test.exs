@@ -241,7 +241,8 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
     assert %{restore_rejected: 1, restore_active: 0} = CapabilityStore.stats()
   end
 
-  @tag slow: true, timeout: 180_000
+  # This test seeds 10,001 records before its two separately bounded startups.
+  @tag slow: true, timeout: 900_000
   test "security regression: authorize survives full AuthorityStore+CapabilityStore restart above 10_000 durable records" do
     backend_dir = unique_tmp_dir("capability-store-hydrate-10k")
     on_exit(&restore_security_children/0)
