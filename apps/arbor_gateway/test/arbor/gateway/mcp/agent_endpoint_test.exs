@@ -921,7 +921,8 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
 
   defp ensure_shell_started do
     unless Process.whereis(Arbor.Shell.ExecutablePolicy) do
-      start_supervised!({Arbor.Shell.ExecutablePolicy, startup_path: System.get_env("PATH", "")})
+      # These cases exercise echo through the system shell.
+      start_supervised!({Arbor.Shell.ExecutablePolicy, search_paths: ["/bin"]})
     end
 
     unless Process.whereis(Arbor.Shell.ExecutionRegistry) do
