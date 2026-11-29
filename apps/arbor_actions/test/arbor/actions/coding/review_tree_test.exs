@@ -1274,15 +1274,9 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
     end
 
     @tag timeout: 120_000
-    test "security regression: immutable open enforces source and lineage without mutation", %{
+    test "security regression: immutable open requires a matching evidence ref", %{
       tmp_dir: tmp_dir
     } do
-      fixture = build_immutable_review_fixture(tmp_dir)
-      opts = Map.put(fixture.context, :candidate_source, "immutable_object")
-      worktree = fixture.lease.worktree_path
-      before = worktree_identity(worktree)
-      evidence_before = git!(fixture.repo, ["rev-parse", fixture.evidence_ref])
-
       unpinned = build_immutable_review_fixture(tmp_dir, prefix: "absent_ev", pin?: false)
 
       assert {:error, :evidence_ref_lost_after_create} =
@@ -1308,6 +1302,18 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
                  other.candidate_commit,
                  Map.put(other.context, :candidate_source, "immutable_object")
                )
+    end
+
+    @tag timeout: 120_000
+    test "security regression: immutable open rejects worktree changes and invalid selectors without mutation",
+         %{
+           tmp_dir: tmp_dir
+         } do
+      fixture = build_immutable_review_fixture(tmp_dir)
+      opts = Map.put(fixture.context, :candidate_source, "immutable_object")
+      worktree = fixture.lease.worktree_path
+      before = worktree_identity(worktree)
+      evidence_before = git!(fixture.repo, ["rev-parse", fixture.evidence_ref])
 
       File.write!(Path.join(worktree, "dirty.txt"), "x\n")
 
@@ -1377,6 +1383,12 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
                  mixed
                )
 
+      assert git!(fixture.repo, ["rev-parse", fixture.evidence_ref]) == evidence_before
+      assert worktree_identity(worktree) == before
+    end
+
+    @tag timeout: 120_000
+    test "security regression: review source must match the workspace head", %{tmp_dir: tmp_dir} do
       branch_fixture = build_review_fixture(tmp_dir, prefix: "imm_at_candidate")
 
       assert {:error, :head_commit_mismatch} =
@@ -1394,7 +1406,12 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
                  base_only.candidate_commit,
                  base_only.context
                )
+    end
 
+    @tag timeout: 120_000
+    test "security regression: retained immutable workspace reopens only for its owner", %{
+      tmp_dir: tmp_dir
+    } do
       retained = build_immutable_review_fixture(tmp_dir, prefix: "retained")
 
       assert {:ok, _} =
@@ -1421,9 +1438,6 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
 
       assert retained_snapshot.workspace_id == retained.lease.workspace_id
       assert retained_snapshot.candidate_commit == retained.candidate_commit
-
-      assert git!(fixture.repo, ["rev-parse", fixture.evidence_ref]) == evidence_before
-      assert worktree_identity(worktree) == before
     end
 
     @tag :security_regression
