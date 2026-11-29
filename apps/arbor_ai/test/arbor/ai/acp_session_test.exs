@@ -1607,10 +1607,13 @@ defmodule Arbor.AI.AcpSessionTest do
     test "security regression: non-returning create and resume callbacks are killed" do
       install_fake_progress_client(100)
 
+      # Give the callback worker time to enter before the real deadline expires.
+      callback_timeout = 200
+
       for {mode, invoke, message} <- [
-            {:new_session_mode, &AcpSession.create_session(&1, timeout: 30),
+            {:new_session_mode, &AcpSession.create_session(&1, timeout: callback_timeout),
              :fake_new_session_stalled},
-            {:resume_mode, &AcpSession.resume_session(&1, "resume-me", timeout: 30),
+            {:resume_mode, &AcpSession.resume_session(&1, "resume-me", timeout: callback_timeout),
              :fake_resume_stalled}
           ] do
         {:ok, session} =
