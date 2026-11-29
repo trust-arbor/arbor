@@ -2153,7 +2153,8 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              )
 
     assert_eventually(fn ->
-      state = :sys.get_state(server)
+      # Settlement can still be removing the child worktree and retaining its parent.
+      state = :sys.get_state(server, 10_000)
 
       map_size(state.leases) == 0 and map_size(state.retained_by_id) == 1 and
         map_size(state.validation_resources) == 0 and not File.dir?(retained.root_path)
