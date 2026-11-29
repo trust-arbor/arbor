@@ -22,10 +22,7 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
     signals_snapshot = SignalsConfig.Testing.snapshot_namespace()
 
     on_exit(fn ->
-      Enum.each(security_snapshot, fn
-        {key, {:ok, value}} -> Application.put_env(:arbor_capabilities, key, value)
-        {key, :error} -> Application.delete_env(:arbor_capabilities, key)
-      end)
+      Enum.each(security_snapshot, fn {key, value} -> restore_security_env(key, value) end)
 
       SignalsConfig.Testing.restore_namespace(signals_snapshot)
       :ok = Signals.restore_runtime_fixture()
@@ -48,14 +45,6 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
   end
 
   test "security regression: a configured unavailable provider cannot use ambient Signals" do
-    Application.put_env(
-      :arbor_capabilities,
-      :signal_transport,
-      Arbor.Security.SignalTransportSecurityRegressionTest.UnavailableProvider
-    )
-
-    assert SecurityConfig.distributed_signals_enabled?()
-
     # Run the existing public subscription boundary in its actual canonical
     # owner. On the predecessor this really subscribes through ambient Signals;
     # a test-process :unauthorized refusal would not prove the missing seam.
@@ -64,22 +53,40 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
 
     :sys.replace_state(CapabilityStore, fn state ->
       :ok = SignalSync.release(state.signal_sync)
+      previous_transport = Application.fetch_env(:arbor_capabilities, :signal_transport)
 
-      result =
-        case SignalSync.establish(:capability_store, [:capability_revoked], true) do
-          {:ok, %SignalSync{} = sync} ->
-            :ok = SignalSync.release(sync)
-            :unexpected_ambient_signals_subscription
+      # CapabilityStore can still be completing startup when the test begins.
+      # Install the unavailable provider only while the initialized owner runs the check.
+      {enabled?, result} =
+        try do
+          Application.put_env(
+            :arbor_capabilities,
+            :signal_transport,
+            Arbor.Security.SignalTransportSecurityRegressionTest.UnavailableProvider
+          )
 
-          other ->
-            other
+          enabled? = SecurityConfig.distributed_signals_enabled?()
+
+          result =
+            case SignalSync.establish(:capability_store, [:capability_revoked], true) do
+              {:ok, %SignalSync{} = sync} ->
+                :ok = SignalSync.release(sync)
+                :unexpected_ambient_signals_subscription
+
+              other ->
+                other
+            end
+
+          {enabled?, result}
+        after
+          restore_security_env(:signal_transport, previous_transport)
         end
 
-      send(test_pid, {token, result})
+      send(test_pid, {token, enabled?, result})
       %{state | signal_sync: nil}
     end)
 
-    assert_receive {^token, {:error, :security_sync_provider_unavailable}}
+    assert_receive {^token, true, {:error, :security_sync_provider_unavailable}}
   end
 
   test "security regression: nil transport starts all stores locally without weakening replay" do
@@ -104,4 +111,9 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
     assert :ok = NonceCache.check_and_record(nonce, 300)
     assert {:error, :replayed_nonce} = NonceCache.check_and_record(nonce, 300)
   end
+
+  defp restore_security_env(key, {:ok, value}),
+    do: Application.put_env(:arbor_capabilities, key, value)
+
+  defp restore_security_env(key, :error), do: Application.delete_env(:arbor_capabilities, key)
 end
