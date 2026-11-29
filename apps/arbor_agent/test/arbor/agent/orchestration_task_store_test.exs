@@ -2923,24 +2923,45 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
     supervisor: supervisor
   } do
     store = start_configured_steering_store(supervisor, steer_retry_delay_ms: 30)
-    Application.put_env(:arbor_agent, :task_store_test_steer, :defer)
+    delivery_gate = :atomics.new(2, [])
+    test_pid = self()
+
+    Application.put_env(
+      :arbor_agent,
+      :task_store_test_steer,
+      {:steer_fn,
+       fn control, _attempt ->
+         if :atomics.get(delivery_gate, 1) == 1 do
+           acceptance_order = :atomics.add_get(delivery_gate, 2, 1)
+           send(test_pid, {:steer_accepted, acceptance_order, control["control_id"]})
+           {:ok, :native_tool_loop}
+         else
+           {:error, :transport_down}
+         end
+       end}
+    )
 
     assert {:ok, task_id} = TaskStore.dispatch("agent_1", "work", name: store)
     assert_receive {:steering_executor_started, _pid, "agent_1", "work", _}
     assert {:ok, first} = TaskStore.steer(task_id, "first", name: store)
+    assert first["status"] == "deferred"
     assert_receive {:steer_task_called, "agent_1", first_attempt, _, _}
     assert first_attempt["control_id"] == first["control_id"]
 
     assert {:ok, second} = TaskStore.steer(task_id, "second", name: store)
     assert second["status"] == "queued"
-    refute_receive {:steer_task_called, _, _, _, _}, 20
+    second_id = second["control_id"]
+    # The deferred head can retry while the second control waits.
+    refute_receive {:steer_task_called, _, %{"control_id" => ^second_id}, _, _}, 20
 
-    Application.put_env(:arbor_agent, :task_store_test_steer, :deliver)
+    :atomics.put(delivery_gate, 1, 1)
+    # Drive acceptance independently of any pending backoff timers.
+    send(store, {:retry_steer, task_id, first["control_id"]})
 
-    assert_receive {:steer_task_called, "agent_1", delivered_first, _, _}, 100
-    assert_receive {:steer_task_called, "agent_1", delivered_second, _, _}, 100
-    assert delivered_first["control_id"] == first["control_id"]
-    assert delivered_second["control_id"] == second["control_id"]
+    assert_receive {:steer_accepted, 1, accepted_first}, 100
+    assert_receive {:steer_accepted, 2, accepted_second}, 100
+    assert accepted_first == first["control_id"]
+    assert accepted_second == second_id
 
     assert_eventually(fn ->
       assert {:ok, status} = TaskStore.status(task_id, name: store)
