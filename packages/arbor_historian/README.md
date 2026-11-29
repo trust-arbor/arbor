@@ -7,15 +7,14 @@ preserved. Source is adopted from Main fafa2689158f29f6aa20ccc03ad8b41052a900b6;
 `ADOPTION_SOURCE_MAP.json` and `TEST_DISPOSITIONS.json` account for the exact inputs.
 
 ```elixir
-{:arbor_historian, "~> 0.1.0"}
+{:arbor_historian, path: "../arbor_historian"}
 ```
 
-This independent package depends only on Kernel contracts, Support and Persistence
-plus its declared public third-party dependencies. Build-only `ARBOR_KERNEL_PATH`,
-`ARBOR_SUPPORT_PATH` and `ARBOR_PERSISTENCE_PATH` overrides select local source
-checkouts; absent overrides use versioned dependencies. There is no parent config,
-lock, build helper, KernelRuntime, product Repo, Capabilities or Signals dependency.
-The Hex payload is restricted to lib, mix.exs, README and LICENSE.
+This dependency entry is for a sibling Mix project in the Arbor checkout.
+Historian's own manifest resolves Kernel, Support and Persistence through
+literal sibling paths. Run `../../bin/mix deps.get` and `../../bin/mix test`
+from `packages/arbor_historian` to use its package lockfile and owning suite.
+The Hex payload is restricted to `lib`, `mix.exs`, this README and the license.
 
 ## Trusted composition
 

@@ -76,9 +76,7 @@ available. A host starts any required provider applications and supervises
 `Arbor.Common.OAuth.HttpClient.Pool` explicitly, as documented by `arbor_oauth`.
 
 The package's owning tests supervise their own HTTP pool and use token-only
-fixtures. For a local standalone checkout, set `ARBOR_OAUTH_PATH` to the
-`arbor_oauth` source directory when resolving dependencies. Leave it unset
-when building a Hex artifact so published dependency metadata remains
-version-only. The lockfile retains only the public third-party closure from
-the adopted Main lock; no network resolution is needed for the qualified
-cached-source workflow.
+fixtures. In the Arbor checkout the manifest takes OAuth from the sibling
+`../arbor_oauth` directory. Resolve dependencies and run the owning suite
+from `packages/arbor_capabilities_oidc` with `../../bin/mix deps.get` and
+`../../bin/mix test`. The package lockfile records its third-party closure.

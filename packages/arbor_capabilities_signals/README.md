@@ -9,11 +9,8 @@ supervisor. Hosts select both adapters explicitly; nil transport remains local-o
 
 ## Local development
 
-The public dependency defaults remain versioned Capabilities Core and Signals,
-plus the build-only Boundary tool. Local source builds use `ARBOR_CAPABILITIES_PATH`
-and `ARBOR_SIGNALS_PATH`, with Core's `ARBOR_KERNEL_PATH`, `ARBOR_CUSTODY_PATH`,
-`ARBOR_SUPPORT_PATH`, `ARBOR_OAUTH_PATH` and optional `ARBOR_CAPABILITIES_OIDC_PATH`.
-When `ARBOR_KERNEL_PATH` is present, this project's build adds the same explicit
-versioned Kernel path override with `runtime: false`. This resolves the shared
-Core/Signals dependency to one local source without adding a Kernel dependency
-to the published defaults or starting any runtime provider.
+In the Arbor checkout the manifest uses the sibling Capabilities and Signals
+packages as compile-only dependencies. Both resolve the same sibling Kernel.
+Run `../../bin/mix deps.get` and `../../bin/mix test` from
+`packages/arbor_capabilities_signals`. The owning suite verifies that starting
+the adapter leaves both runtime providers stopped.

@@ -46,10 +46,10 @@ additional endpoint or model authority.
 
 ## Building and qualification
 
-Default dependencies use public version requirements. Build-only local source
-overrides are `ARBOR_KERNEL_PATH`, `ARBOR_SUPPORT_PATH`, `ARBOR_OAUTH_PATH` and
-`ARBOR_SIGNALS_PATH`. They do not propagate the parent's Mix environment or add
-runtime source loaders. Arbor's composition supplies its own path overrides.
+In the Arbor checkout the manifest resolves first-party dependencies through
+literal sibling paths and third-party dependencies through version requirements.
+Run `../../bin/mix deps.get` and `../../bin/mix test` from `packages/arbor_llm`
+to use the package's own lockfile and configuration.
 
 The package enables strict alias-aware Boundary compilation. Owning tests and
 security regression tests remain alongside the implementation. Adoption and cold

@@ -59,10 +59,10 @@ Security module surface to preserve compatibility.
 
 ## Development
 
-Dependencies are versioned public packages. Local source overrides are explicit:
-`ARBOR_KERNEL_PATH`, `ARBOR_CUSTODY_PATH`, `ARBOR_SUPPORT_PATH`,
-`ARBOR_OAUTH_PATH` and `ARBOR_CAPABILITIES_OIDC_PATH`. No package file loads a
-parent configuration, root lockfile or build helper.
+Build from `packages/arbor_capabilities` in the Arbor checkout. The manifest
+resolves Kernel, Custody, Support, OAuth and the optional OIDC adapter through
+literal sibling paths. Run `../../bin/mix deps.get` and `../../bin/mix test`
+from this directory to use the package's own lockfile and configuration.
 
 The Hex archive contains only `lib`, `mix.exs`, this README and the license.
 Tests, qualification fixtures and adoption evidence are repository tooling.
