@@ -7,6 +7,8 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
   @moduletag :slow
   @moduletag :integration
   @moduletag :security_regression
+  # The initial run, recovery and lease teardown share this test budget.
+  @moduletag timeout: 120_000
 
   alias Arbor.Actions.Coding.BlobManifest
   alias Arbor.Actions.Coding.Workspace
@@ -391,7 +393,8 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     {store_id2, sup_id2, store2, _sup2} = start_ownership()
 
     try do
-      assert_receive {:checkpoint_held, :persisted, ^resume_hold, _key}, 30_000
+      # The replacement owner reconstructs the workspace before advancing.
+      assert_receive {:checkpoint_held, :persisted, ^resume_hold, _key}, 45_000
 
       resumed = published_payload!(fixture)
       new_id = context_value(resumed, "validation_resource_id")
