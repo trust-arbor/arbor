@@ -9,6 +9,7 @@ defmodule Arbor.Security.CapabilityAuditRecoverySecurityRegressionTest do
   alias Arbor.Security.AuditJournalOwner
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.TestAuditConsumer
 
   defmodule PostEffectFaultBackend do
     @moduledoc false
@@ -39,6 +40,7 @@ defmodule Arbor.Security.CapabilityAuditRecoverySecurityRegressionTest do
   end
 
   setup do
+    disable_fixture_consumer()
     root = scratch_dir!("audit-recovery")
     journal_root = Path.join(root, "journal")
     File.mkdir_p!(journal_root)
@@ -101,6 +103,7 @@ defmodule Arbor.Security.CapabilityAuditRecoverySecurityRegressionTest do
     cold_restart!(ctx)
     assert {:ok, [%{id: id}]} = Security.list_capabilities(ctx.principal)
     assert id == cap.id
+    assert TestAuditConsumer.drain() == 0
     assert {:ok, [%{"status" => "effect_applied"}]} = Security.audit_journal_pending_operations()
   end
 
@@ -121,6 +124,20 @@ defmodule Arbor.Security.CapabilityAuditRecoverySecurityRegressionTest do
     # A later tombstone is not proof that this prepared grant never existed.
     assert {:ok, [%{"status" => "prepared", "effect_class" => "authority_increase"}]} =
              Security.audit_journal_pending_operations()
+  end
+
+  defp disable_fixture_consumer do
+    key = :authority_audit_consumer_name
+    previous = Application.fetch_env(:arbor_capabilities, key)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, name} -> Application.put_env(:arbor_capabilities, key, name)
+        :error -> Application.delete_env(:arbor_capabilities, key)
+      end
+    end)
+
+    Application.delete_env(:arbor_capabilities, key)
   end
 
   defp cold_restart!(ctx) do
