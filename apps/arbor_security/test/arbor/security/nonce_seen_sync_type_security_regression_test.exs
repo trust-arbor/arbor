@@ -15,10 +15,10 @@ defmodule Arbor.Security.NonceSeenSyncTypeSecurityRegressionTest do
   @moduletag :fast
   @moduletag :security_regression
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security.Identity.NonceCache
   alias Arbor.Security.SignalSync
   alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @peer :peer@nonce_seen_sync_type
 

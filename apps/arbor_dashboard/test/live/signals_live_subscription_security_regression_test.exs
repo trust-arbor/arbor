@@ -1,9 +1,9 @@
 defmodule Arbor.Dashboard.Live.SignalsLiveSubscriptionSecurityRegressionTest do
   use Arbor.Dashboard.ConnCase, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Signals
   alias Arbor.Signals.Config.Testing, as: SignalsConfig
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @moduletag :fast
   @moduletag :integration

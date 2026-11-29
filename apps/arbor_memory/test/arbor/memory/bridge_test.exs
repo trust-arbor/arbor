@@ -1,10 +1,10 @@
 defmodule Arbor.Memory.BridgeTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Contracts.Memory.Intent
   alias Arbor.Contracts.Memory.Percept
   alias Arbor.Memory.Bridge
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @moduletag :fast
 

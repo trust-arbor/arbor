@@ -8,13 +8,13 @@ Code.require_file(
 defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{BranchSupervisor, Character, IdentityAliases, Profile, ProfileStore}
   alias Arbor.Agent.{IdentityAliasProofCore, SessionManager}
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Persistence.Repo
   alias Arbor.Security
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Humans
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @moduletag :integration
   @moduletag :database

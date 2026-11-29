@@ -3,13 +3,13 @@ defmodule Arbor.Security.UnconfiguredSecuritySyncStartSecurityRegressionTest do
 
   @moduletag :fast
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Identity.NonceCache
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.TestBootstrap
   alias Arbor.Signals.Config
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @stores [Registry, NonceCache, CapabilityStore]
 

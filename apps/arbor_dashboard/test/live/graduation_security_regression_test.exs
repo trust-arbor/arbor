@@ -13,7 +13,6 @@ defmodule Arbor.Dashboard.Live.GraduationSecurityRegressionTest do
   """
   use Arbor.Dashboard.ConnCase, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.Orchestration
   alias Arbor.Comms
   alias Arbor.Comms.InteractionRegistry
@@ -22,6 +21,7 @@ defmodule Arbor.Dashboard.Live.GraduationSecurityRegressionTest do
   alias Arbor.Security
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Fixture
   alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Trust
   alias Arbor.Trust.{ConfirmationTracker, PolicyHost, Store}
 

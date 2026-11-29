@@ -26,12 +26,12 @@ defmodule Arbor.Comms.InteractionRouterTest do
 
   import ExUnit.CaptureLog
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Comms.InteractionRegistry
   alias Arbor.Comms.InteractionRouter
   alias Arbor.Comms.PresenceTracker
   alias Arbor.Contracts.Comms.Interaction
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: ApprovalFixture
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   # A dummy in-process adapter that records calls to a test pid.
   defmodule TestAdapter do

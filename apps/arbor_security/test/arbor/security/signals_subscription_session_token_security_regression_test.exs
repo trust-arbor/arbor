@@ -8,11 +8,11 @@ defmodule Arbor.Security.SignalsSubscriptionSessionTokenSecurityRegressionTest d
   use ExUnit.Case, async: false
   @moduletag :fast
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security
   alias Arbor.Security.SessionToken
   alias Arbor.Signals
   alias Arbor.Signals.Adapters.CapabilityAuthorizer
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @resource "arbor://signals/subscribe/security"
 

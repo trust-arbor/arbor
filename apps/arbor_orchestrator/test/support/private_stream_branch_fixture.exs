@@ -10,11 +10,11 @@ defmodule Arbor.Orchestrator.TestSupport.PrivateStreamBranchFixture do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [on_exit: 1]
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{BranchSupervisor, Character, Profile}
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Persistence.Repo
   alias Arbor.Security
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @deadline_ms 15_000
   @state_key {__MODULE__, :cleanup_state}

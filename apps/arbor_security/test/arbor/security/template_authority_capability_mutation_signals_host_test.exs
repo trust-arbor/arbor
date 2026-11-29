@@ -21,7 +21,6 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
 
   @moduletag :fast
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Security
@@ -35,6 +34,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
   alias Arbor.Security.TestSupport.RecordingEventLogAdapter
   alias Arbor.Signals
   alias Arbor.Signals.Config.Testing, as: SignalsConfig
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   alias Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTest.CASSandbox
 

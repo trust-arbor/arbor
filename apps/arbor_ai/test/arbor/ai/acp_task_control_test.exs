@@ -1,12 +1,12 @@
 defmodule Arbor.AI.AcpTaskControlTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.AI
   alias Arbor.AI.AcpManaged.SessionRegistry
   alias Arbor.AI.AcpSession
   alias Arbor.Signals
   alias Arbor.Signals.Signal
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @moduletag :fast
 

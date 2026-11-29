@@ -3,9 +3,9 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.Orchestration.TaskStore
   alias Arbor.Contracts.Coding.{Diagnostic, ReadinessReport, TaskOutcome, TaskTerminalEnvelope}
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   defmodule ControlledRunner do
     def run(agent_id, task, opts) do

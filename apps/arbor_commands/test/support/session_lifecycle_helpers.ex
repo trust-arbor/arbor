@@ -4,8 +4,8 @@ defmodule Arbor.Commands.Test.SessionLifecycleHelpers do
   `arbor_agent` (both apps are L7; Mix prunes undeclared sibling paths).
   """
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @profiles_store :arbor_agent_profiles
 

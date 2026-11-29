@@ -3,7 +3,6 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
 
   @moduletag :fast
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Config, as: SecurityConfig
@@ -13,6 +12,7 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
   alias Arbor.Security.TestBootstrap
   alias Arbor.Signals
   alias Arbor.Signals.Config, as: SignalsConfig
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   setup do
     security_snapshot =

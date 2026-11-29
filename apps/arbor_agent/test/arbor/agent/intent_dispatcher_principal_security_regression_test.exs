@@ -1,10 +1,10 @@
 defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{ActionCycleServer, ActionCycleSupervisor, IntentDispatcher}
   alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Contracts.Security.{AuthContext, SignedRequest}
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @moduletag :fast
   @moduletag :security_regression

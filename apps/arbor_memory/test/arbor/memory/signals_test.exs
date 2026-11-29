@@ -1,8 +1,8 @@
 defmodule Arbor.Memory.SignalsTest do
   use ExUnit.Case
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Memory.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @moduletag :fast
 

@@ -5,10 +5,10 @@ defmodule Arbor.Signals.RelayAuthoritySecurityRegressionTest do
   @moduletag :fast
   @moduletag :security_regression
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Signals.Bus
   alias Arbor.Signals.Relay
   alias Arbor.Signals.Signal
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @tag spec: "KSEC-010,KSEC-016"
   test "security regression: relay custody is owner-private and absent from process state" do

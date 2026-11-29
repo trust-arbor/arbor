@@ -1,11 +1,11 @@
 defmodule Arbor.Agent.ManagerTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{Character, Manager, Profile, ProfileStore, Registry}
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Security
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @store_name :arbor_agent_profiles
 

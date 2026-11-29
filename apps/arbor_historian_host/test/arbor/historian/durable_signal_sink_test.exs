@@ -5,9 +5,9 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
 
   @moduletag :fast
 
-  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.EventLog.ETS
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   alias Arbor.Historian.DurableSignalSinkTest.{
     ErrorBackend,
