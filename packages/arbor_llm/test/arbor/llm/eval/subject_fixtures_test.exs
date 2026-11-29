@@ -5,7 +5,7 @@ defmodule Arbor.LLM.Eval.SubjectFixturesTest do
 
   alias Arbor.LLM.Adapter.ReqLLM, as: Adapter
   alias Arbor.LLM.Eval.Subject
-  alias Arbor.LLM.{Client, Message, ProviderRegistry, Request, Response, Tool}
+  alias Arbor.LLM.{Client, Config, Message, ProviderRegistry, Request, Response, Tool}
 
   @moduletag :fast
   @model "named-eval-fixture-model"
@@ -142,17 +142,28 @@ defmodule Arbor.LLM.Eval.SubjectFixturesTest do
       )
     ])
 
-    # Cache eviction is fixture lifecycle only. Exercise the public Subject
-    # with no previously discovered provider availability, then restore it.
-    table = :arbor_provider_catalog
-    cached = if :ets.whereis(table) == :undefined, do: [], else: :ets.take(table, :catalog)
+    # Seed the configured registry's cache so the eviction assertion also
+    # detects a stale cache key when this test runs in isolation.
+    table_name = :arbor_provider_catalog
+
+    if :ets.whereis(table_name) == :undefined do
+      :ets.new(table_name, [:named_table, :set, :public, read_concurrency: true])
+    end
+
+    table = :ets.whereis(table_name)
+    cache_key = {:catalog, Config.external_provider_adapters([])}
+    cached = :ets.lookup(table, cache_key)
 
     on_exit(fn ->
-      if :ets.whereis(table) != :undefined do
-        :ets.delete(table, :catalog)
+      if :ets.whereis(table_name) == table do
+        :ets.delete(table, cache_key)
         :ets.insert(table, cached)
       end
     end)
+
+    :ets.insert(table, {cache_key, %{}, System.monotonic_time(:millisecond)})
+    :ets.delete(table, cache_key)
+    assert :ets.lookup(table, cache_key) == []
 
     assert {:error, {:eval_fixture_not_found, "offline"}} =
              run("cold miss", fixture_set: "offline")
@@ -164,6 +175,7 @@ defmodule Arbor.LLM.Eval.SubjectFixturesTest do
 
     refute_receive {:prepared_http, _, _, _}
     refute_receive {:readiness_probe, _}
+    assert :ets.lookup(table, cache_key) == []
     assert fixtures(root) == []
   end
 
