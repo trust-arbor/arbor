@@ -1,9 +1,9 @@
 [
   {
     "path": "apps/arbor_cartographer/lib/arbor/cartographer.ex",
-    "blob_oid": "473e9ab760c87d0d08fd79d4ac44572bc2510f77",
+    "blob_oid": "870bef1ffb023f242b00b0c9b5a850ddfc4c7139",
     "class": "optional_extension",
-    "rationale": "This facade combines hardware and model observation, capability queries, and local or RPC agent deployment. Its callers tolerate absence and it is not needed for boot or recovery; future extraction should split observation from the effectful deployment proxy."
+    "rationale": "This facade combines hardware and model observation, capability queries, and local or RPC agent deployment. The health check requires the supervisor and registry. It also requires Scout unless the application environment sets scout_enabled to the literal value false. It does not consult supervisor start options. These placement and observation services remain optional for boot and recovery."
   },
   {
     "path": "apps/arbor_cartographer/lib/arbor/cartographer/application.ex",
@@ -49,9 +49,9 @@
   },
   {
     "path": "apps/arbor_cartographer/lib/arbor/cartographer/supervisor.ex",
-    "blob_oid": "aecc511254fbd8bbd0025e5e023eb1394cae67e3",
+    "blob_oid": "8eae4c8728615b4ebc1e05ef01654863b55caac0",
     "class": "optional_extension",
-    "rationale": "This supervisor owns only Cartographer's registry, scout, and reconnect worker. The whole child set is topology and placement support that should be omitted from the safe profile."
+    "rationale": "This supervisor always starts the Cartographer capability registry and conditionally starts the hardware Scout and node-reconnection worker. Each worker starts by default. A start option overrides the application environment, and only the literal value false disables the worker. The supervisor owns Cartographer's discovery and cluster support, an optional product service outside the canonical Trust recovery release."
   },
   {
     "path": "apps/arbor_commands/lib/arbor/commands/llm/disclosure_prompt.ex",
@@ -79,9 +79,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "85eb31ed395a52e93925896a95b47089c8bb9c72",
+    "blob_oid": "db01a035c420dbe5cb575688146013e9a4eb84f8",
     "class": "system_extension",
-    "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for a direct read and delegates event persistence, audit-related requests, stream-content lifecycle and optional views. It also coordinates stream metadata, statistics and cluster queries as provider-specific API composition."
+    "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and enumerates seven exported child modules."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/application.ex",
@@ -691,9 +691,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/test_bootstrap.ex",
-    "blob_oid": "96b328015378254379e0a18416dfdb46a4389d26",
+    "blob_oid": "df9c9ce475392a2ead112aab79fed2cfdb415062",
     "class": "optional_extension",
-    "rationale": "This first-party development-support helper compiles its operational implementation only for test builds. It reconciles or rebuilds the test authority supervision tree, completes store and authority startup, and provides audit-consumer/report support. Non-test builds expose a start!/1 stub returning :skipped; within test builds, the activation-only profile also skips this helper. These test-support responsibilities support optional_extension classification."
+    "rationale": "This development helper compiles its operational implementation only in test builds. It reconciles or rebuilds the test authority tree, completes store and authority startup, and supplies test audit support. It passes Map.get(role_specs, :trust_grant_owner) to the existing test SystemAuthority child, including nil if the role is absent. Non-test builds expose a start!/1 stub returning :skipped. In test builds the activation-only profile skips this helper."
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell.ex",
@@ -1147,9 +1147,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_enforcer.ex",
-    "blob_oid": "58fd793dc21488edd38108fcf893163638a70d9f",
+    "blob_oid": "51b0340c893f6feb4534482ff2da95315ce43968",
     "class": "trusted_host",
-    "rationale": "This module looks up existing capabilities through Security and forwards a supplied capability_grant_request to the configured CapabilityGrantOwner, checking returned principal/resource equality. It builds grant specifications from configured policy-mode and capability-profile calls, exposes a known-profile mintability query, and requests revocation of stale trust-marked capabilities with a supplied non-nil actor_authority."
+    "rationale": "This module builds grant specifications from configured policy and requires both enabled minting and a known stored profile. It forwards grant requests to the configured owner and checks returned identity and resource. Sync can run when minting is disabled. Its default stale scope selects trust-minted grants when no profile is stored, today's grant decision denies the resource, or the current approval class differs. The attended class is ask. Allow and auto are both unattended, and unrecognized stored modes are stale. The explicit all scope selects every trust-minted capability. The function attempts all selected revocations through Security with the supplied actor authority and returns the count on success or the first failed revocation after finishing the pass."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/presets.ex",
@@ -1171,9 +1171,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/store.ex",
-    "blob_oid": "bf52e6ae4450fc8ae303e6b9c3446d2f136311cf",
+    "blob_oid": "34ee3e7169d8b738b8521541473eb1c4e9353f62",
     "class": "system_extension",
-    "rationale": "This GenServer caches Trust profiles in ETS with memory mode or a configured persistence backend. Store and update handlers cache after :ok persistence replies. The deletion error branch caches a disabled profile and records a persistent_term marker. Startup proceeds on a :ok ProfileSync.subscribe/1 reply. Mutations request broadcasts; returned broadcast errors trigger logging and telemetry calls. It provides cache reads, listing and callback updates."
+    "rationale": "This GenServer caches Trust profiles with memory mode or a configured persistence backend. It caches successful puts and updates after persistence acknowledges them. A successful delete removes the cached profile. Failed deletion caches a disabled profile, records a persistent_term marker, and still returns the persistence error. For binary agent IDs the store makes a best-effort local cast after successful puts, updates and deletes or a failed-delete disable. The configured grant owner receives the agent ID and reason. The owner uses stale scope for updates and all scope for deletes and disables. Cast failures cannot change the store write result. The store neither holds the owner's signing authority nor performs revocation."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/supervisor.ex",
@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "6abfbc13e49bac356a97bf60c669475c20ed3fdd",
+    "blob_oid": "2d723756dff1c7ff99b7918d4491a3bae3f188bf",
     "class": "system_extension",
-    "rationale": "The Arbor module (arbor.ex:4-28) is a Boundary.strict grouping for modules compiled by the arbor_llm application. It exports LLM, AI.LLMError, and Orchestrator.ToolHooks and declares deps. The comment at lines 4-8 says it defines no facade and no ownership of modules from other applications. It performs no credential, egress, accounting, or recovery check. Current owner is arbor_llm. Package placement and a pure boundary declaration do not make it a Kernel primitive. Class system_extension."
+    "rationale": "This strict Boundary groups only modules compiled by arbor_llm under their historical namespaces. The declaration defines no facade and no ownership of modules from other applications. It declares LLM, Contracts, AI.LLMError and Orchestrator.ToolHooks exports, and names the Arbor.Contracts.Security, Arbor.Contracts.Tool and TypedStruct dependencies. The declaration itself performs no credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1537,9 +1537,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/admission_core.ex",
-    "blob_oid": "292ccc37ad1bc44fa6da8ef225dee91ef2710aac",
+    "blob_oid": "100c63a8b27680d26d4e68b426ffef424c66b296",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OpenCodeZen.AdmissionCore.request_permitted?/1 (admission_core.ex:95-98) returns :ok only when the acknowledgement map or true is present, otherwise {:error, :disclosure_not_acknowledged}. admitted_id?/2 (63) checks recorded eval ids. The module is a pure record of that provider admission file. Current owner is arbor_llm. Provider-specific admission is not the host egress monitor. Class optional_extension."
+    "rationale": "This pure provider-specific module records evaluation evidence, derives admitted IDs and requires active disclosure acknowledgement in request_permitted?/1. In show/1 a rejected reason containing ua_gated or starting with unreachable appears in the unreachable section. This presentation split does not change the admitted IDs or the acknowledgement check. The module does not implement host egress enforcement."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/disclosure.ex",
@@ -1960,5 +1960,1355 @@
     "blob_oid": "356b37058a57e31e41828e90bfa1f8716e358311",
     "class": "system_extension",
     "rationale": "Implements Security SignalTransport by directly forwarding six callbacks to the public Signals facade: configuration checks, subscriptions, remote-mutation admission and emission. The wrapper adds no intermediary process or local owner-provenance, custody or durability implementation; those semantics depend on the delegated surfaces and host configuration."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/authorization.ex",
+    "blob_oid": "0db9efc2a1290c1f483eb3bc9ecdfdbc2739707d",
+    "class": "system_extension",
+    "rationale": "This fail-closed persistence authorization client delegates to the configured provider. It validates authorized, binary pending-approval and error results. An absent provider, malformed result or provider failure cannot authorize an operation. The client holds no identity or grant authority."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contract_providers.ex",
+    "blob_oid": "107d21d7cae61287b2a38d8a08c73e0207217c85",
+    "class": "system_extension",
+    "rationale": "Captures and validates a configured set of record, revision, filter and append-operation contracts. Store owners pin the bindings and use scoped owner and table references around callbacks. It supplies backend binding and call context within persistence."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/append_operation.ex",
+    "blob_oid": "55a9bc61ca7f85b24972d54e4a3f213fc28502f8",
+    "class": "system_extension",
+    "rationale": "Defines and validates the bounded append-operation identity, stream, distinct event IDs and fingerprints used to recognize retries. It constructs a value without writing or acknowledging events."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/authorization.ex",
+    "blob_oid": "05961dcde29cee8e7e129660958e9f42369142ab",
+    "class": "system_extension",
+    "rationale": "Declares the configured persistence authorization callback and decision vocabulary. The contract does not decide permissions."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/event_bus.ex",
+    "blob_oid": "24fb808143f6c921836f9d4710fad40a563f5efc",
+    "class": "optional_extension",
+    "rationale": "Declares emit and subscribe callbacks for the optional best-effort persistence event bus. Storage backends can be composed without this bus interface."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/filter.ex",
+    "blob_oid": "c11bda06551347a1d737de32d87678946ad59681",
+    "class": "system_extension",
+    "rationale": "Defines persistence query filters and helpers for field predicates, time bounds, ordering and pagination. Its in-memory evaluator applies the filter to caller-supplied data."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/record.ex",
+    "blob_oid": "55f311f8f4f062dc03cef5e2bf591282dd2d237e",
+    "class": "system_extension",
+    "rationale": "Defines the persistence record value with key, data, metadata, revision, generation and timestamps. Constructor and update helpers return record values without storage I/O."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/revision.ex",
+    "blob_oid": "1c9dc0b9ec03903ed8c0e503aac83f348307eb37",
+    "class": "system_extension",
+    "rationale": "Defines revision and compare-and-swap semantics for persistence records, including key consistency, generation, revision and tombstone handling. It returns decisions and replacement values for a selected backend to apply."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/store.ex",
+    "blob_oid": "2624c1d8c9b1021c7d88e1133669e150374b7fb9",
+    "class": "system_extension",
+    "rationale": "Declares the replaceable key-value backend interface for ordinary and conditional operations, queries and durability reporting. It specifies operations and error shapes without a storage implementation."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
+    "blob_oid": "bae607743d09a722a5065cc292969132fbdc8c2d",
+    "class": "system_extension",
+    "rationale": "Exposes generic store, acknowledged buffering and bounded event-log APIs. The four authorize functions for put, get, append and stream reads check the configured authorizer and fail closed before effects. Ordinary backend APIs use a caller-selected backend without authorizing the caller. The buffering and event APIs provide normal storage mechanisms rather than boot recovery or security audit authority."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/event_records.ex",
+    "blob_oid": "0d39ef22ea9b692009a4874cd3dfdce905c85810",
+    "class": "system_extension",
+    "rationale": "Validates bounded event-identity read requests and results, including stream identity, positions, size, event IDs and fingerprints. It checks persistence adapter results without fetching records or authorizing a caller."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/projection_core.ex",
+    "blob_oid": "d06941ab7daa5a81d602e2998ce5aee160a5229a",
+    "class": "system_extension",
+    "rationale": "Validates batches of durably committed, positioned events and plans projection inserts against caller-supplied resident identity and position rows. It returns an insertion plan or conflict without mutating a backend or assigning durable positions."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/events.ex",
+    "blob_oid": "5b3326cee8c779bad9f903fe0b90c30abb8922ee",
+    "class": "optional_extension",
+    "rationale": "Forwards emission and subscription through the configured optional persistence event bus. Emission is best effort and unavailable subscription returns an error. It supplies integration signals around persistence."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/identifiers.ex",
+    "blob_oid": "d70186f91380233f58e432321f37e9a92d2fc67b",
+    "class": "system_extension",
+    "rationale": "Generates prefixed logical persistence identifiers from the lowercase hexadecimal encoding of 16 random bytes. Records use these as logical IDs. A separate key supplies physical identity in the store. This helper does not authenticate a principal."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/revision.ex",
+    "blob_oid": "492cf2b8cbdb07ad92beb8e4a7799aa66dd0907a",
+    "class": "system_extension",
+    "rationale": "Delegates record revision, generation and conditional-operation semantics to the configured persistence contract binding. It preserves the value rules selected for a store owner."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/kernel.ex",
+    "blob_oid": "bef728744d99f4aeed99aa03fa9a8871affa2639",
+    "class": "trusted_host",
+    "rationale": "Validates grant and revocation options, requires a supplied non-nil actor authority, and calls Security.grant or Security.revoke. These are host capability mutations under the Security facade, outside the pre-Platform Kernel primitive set."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/keychain.ex",
+    "blob_oid": "9365563e83885feaa1a17dd4351de7bee8a8daea",
+    "class": "optional_extension",
+    "rationale": "Manages peer and channel keys, messaging ratchets and encrypted checkpoints. The current checkpoint format requires an authenticated version-2 wrapper and derives separate encryption and authentication keys. These are optional peer messaging facilities."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/role.ex",
+    "blob_oid": "17c3ab09ba34871452f6b8a7318ebab2ae81b66b",
+    "class": "system_extension",
+    "rationale": "Supplies built-in and operator-configured role-to-capability inputs under arbor_capabilities configuration. The narrow external-agent registrar role is distinct from the default viewer. Development administration is opt-in. Applying a role remains subject to host issuance and authorization."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/telemetry.ex",
+    "blob_oid": "61768b7e624541c1baa8a55dfea63ed3c513dfdd",
+    "class": "system_extension",
+    "rationale": "Projects normalized security events into telemetry for optional Signals transport. Emission is best effort and rescues failures. The helper provides observability outside the mandatory audit-intent path."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/contracts/api/persistence.ex",
+    "blob_oid": "e69e143121ac64a93b89edfc8cec769312a819b2",
+    "class": "system_extension",
+    "rationale": "Declares the Persistence facade callbacks for key-value and conditional operations, queries, event operations and durability reporting through named stores and caller-selected backends. Its vector and relationship callbacks are agent-scoped. The interface delegates storage effects to implementations."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/contracts/comms/engagement.ex",
+    "blob_oid": "3836548613131afd75805baf311836d8f75c2aec",
+    "class": "system_extension",
+    "rationale": "Defines a device-independent engagement record with an agent ID, optional owner tenant and attached channel identifiers. Its attach and detach helpers return updated values, with a binary channel-ID guard on attachment. The record omits the live session PID."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/contracts/judge/verdict.ex",
+    "blob_oid": "d4163ff970cf9947a81a06a3ac73a42b0815abd5",
+    "class": "optional_extension",
+    "rationale": "Defines a value for one optional evaluation verdict. It validates the overall score range, recommendation and evaluation mode, and exposes passed?/1. The value holds per-dimension scores and evaluation metadata."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_command_index.ex",
+    "blob_oid": "108fc73b878b35f73d606a480762dd91d1b6af04",
+    "class": "system_extension",
+    "rationale": "Maintains a durable scoped observation index for conversation commands. It transactionally records projected pages and their watermarks and returns bounded reads. Comms compares the returned watermark to the authoritative journal. The index does not authorize command execution, cancellation or disclosure."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_directory.ex",
+    "blob_oid": "2ac325a2f8722a587b7ba356fda0badf3bd33553",
+    "class": "system_extension",
+    "rationale": "Queries a configured SQL repository for engagements scoped to a supplied human owner. It validates identifiers and page bounds, and derives directory activity from stored conversation data. The query preserves storage-level owner scope within the normal conversation provider."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_notice_page_core.ex",
+    "blob_oid": "318e9664db08f0168b1595a848520d742fe6978e",
+    "class": "system_extension",
+    "rationale": "Validates paging options and record size for conversation notices. Given verified rows and a snapshot head, it returns a bounded page or a closed error without truncating text or querying the repository."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_notice_store.ex",
+    "blob_oid": "fbc2898e55986898e544f518e7884d71f93831fb",
+    "class": "system_extension",
+    "rationale": "Stores and reconciles owner-scoped conversation notices and updates their durable ordinals and activity in a transaction. Native writes and reconciliation call Security's admission functions in the same worker and roll back on refusal. The ordinary storage entry point and read projection remain part of the conversation provider."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_page.ex",
+    "blob_oid": "c8870395b9909839bcf251c9ce5c169472674883",
+    "class": "system_extension",
+    "rationale": "Validates conversation page cursors and scope identifiers, pins a read head and projects supplied transcript rows into a page with entry and byte bounds. It supplies bounded view data and performs no repository operation."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_window.ex",
+    "blob_oid": "d6ec38837e137b3172f01de3e07bc72d1379ccaf",
+    "class": "system_extension",
+    "rationale": "Validates bounded conversation-window options, pins a read head and projects supplied transcript rows with assistant status and pagination indicators. It reuses the conversation page projection and performs no repository operation."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/schemas/conversation_command.ex",
+    "blob_oid": "fa45682f76a9dc218d2767c2d6b3806ab87796a7",
+    "class": "system_extension",
+    "rationale": "Declares the SQL row shape for projected conversation commands, including stream and command keys, owner and engagement scope, source ordinals and delivery or cancellation state. Authoritative command admission remains with Comms."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/schemas/conversation_command_checkpoint.ex",
+    "blob_oid": "af5f8454a2be6346c7ffa6aef8414258cf8ac03b",
+    "class": "system_extension",
+    "rationale": "Declares the SQL row shape for the conversation command index watermark keyed by stream and associated with owner, agent and engagement scope. The row records projection progress."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/schemas/conversation_command_page.ex",
+    "blob_oid": "7273eb6401480285700e6e3650eb97eebc815a2c",
+    "class": "system_extension",
+    "rationale": "Declares the SQL row shape that binds an indexed page digest to a stream and cursor range. It stores page provenance for the conversation command projection."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/schemas/conversation_notice.ex",
+    "blob_oid": "aac959c2f826eabe630c079f6d4fc14f32cdaf08",
+    "class": "system_extension",
+    "rationale": "Declares the SQL row shape for a scoped conversation notice, including recipient, kind, text, provenance, digest, ordinal and creation time. The schema supplies durable notice data without admitting publication."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/schemas/conversation_notice_head.ex",
+    "blob_oid": "87f02eb66cdf89896d4aaf6a5b8810242729b20d",
+    "class": "system_extension",
+    "rationale": "Declares the SQL row shape for the latest notice ordinal and activity time in an engagement, with owner and target-agent scope. It supports the conversation notice storage and read projection."
+  },
+  {
+    "path": "apps/arbor_persistence_host/lib/arbor/persistence/session_transcript.ex",
+    "blob_oid": "4043a1baee4c1d3c0337b97ce8398059cf2f04e6",
+    "class": "system_extension",
+    "rationale": "Validates transcript cursors and transforms supplied rows into bounded engagement-scoped transcript pages. It resolves taint envelopes and accepts verified or legacy-unlabeled status before returning projected entries. The caller supplies the stored rows."
+  },
+  {
+    "path": "packages/arbor_persistence_sql/lib/arbor/persistence/sql/config.ex",
+    "blob_oid": "a37f653123cb31f0366fe5a61e4beee2d301d14e",
+    "class": "system_extension",
+    "rationale": "Resolves the SQL adapter's repository module from configuration or its package fallback and rejects invalid values. It neither starts the repository nor performs a query."
+  },
+  {
+    "path": "packages/arbor_persistence_sql/lib/arbor/persistence/sql/repo.ex",
+    "blob_oid": "b7a1efb404ede4198b9ea4426cd9c4697e6ffd55",
+    "class": "system_extension",
+    "rationale": "Defines the package Ecto repository with a compile-time PostgreSQL or SQLite adapter setting. SQLite initialization enables recursive triggers. The host selects and starts a repository for normal SQL persistence."
+  },
+  {
+    "path": "packages/arbor_persistence_sql/lib/arbor/persistence/sqlite_busy_timeout.ex",
+    "blob_oid": "49b9b2acd08a8f29b430981e1f89eff83c12ee4e",
+    "class": "system_extension",
+    "rationale": "Reads, updates and restores an Exqlite busy timeout on a checked-out SQL connection. It tracks the current value in the connection holder and uses connection options when the recorded value is absent. It supplies the normal SQL provider's lock-wait mechanism."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/event_log_adapter.ex",
+    "blob_oid": "697c3b5e00de7ff9220473ad6071181afda24936",
+    "class": "system_extension",
+    "rationale": "Declares the injected Security event-log adapter callbacks for persisting event envelopes and reading events using caller-supplied options. The callbacks describe storage-agnostic data shapes and leave storage effects to the implementation."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/interaction_router.ex",
+    "blob_oid": "de793882b999f1cc2a2bf2597729df6bb0ba43c5",
+    "class": "system_extension",
+    "rationale": "Declares the configured approval routing callback and its accepted request-ID or error results. It lets the Capabilities package submit approval requests through a host implementation."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/native_notice_source_authorizer.ex",
+    "blob_oid": "6438adcfa54131cdc677b6cdead4f32d7a9e11c2",
+    "class": "system_extension",
+    "rationale": "Declares acquisition and recheck callbacks for a deployment-owned native notice source. The contract requires the implementing adapter to verify the fixed source topology and durable mailbox configuration, and to use actor-independent authority reads during rechecks."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/operator_resolver.ex",
+    "blob_oid": "e420cfe4618cb514a3721849002d6c56a4668941",
+    "class": "system_extension",
+    "rationale": "Declares the configured principal-to-operator lookup and its closed error vocabulary. The contract requires a configured operator identity, leaves result validation to Security, and forbids substituting the requesting principal."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/runtime_host.ex",
+    "blob_oid": "078eea19dbe47afb6219512882f23ded7050fbbf",
+    "class": "system_extension",
+    "rationale": "Declares host startup preparation, closed profile, bound boot snapshot and provider-gate startup callbacks. The implementation establishes runtime composition. The invoker admits the selected static host and handles unavailable or malformed answers."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/signal_transport.ex",
+    "blob_oid": "da017bb41b48ddaf863aa766a314cffa4e2b1c5d",
+    "class": "system_extension",
+    "rationale": "Declares the provider callbacks for Security synchronization configuration, caller-bound subscriptions, remote mutation admission and best-effort emission. It specifies a live transport PID and delivery reference, with explicit local-only mode when no provider is configured."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/uri_prefix_provider.ex",
+    "blob_oid": "dff7c7c7164c95d50d14216dcaf67dd3b474ce60",
+    "class": "system_extension",
+    "rationale": "Declares a trusted host feature's pure capability URI prefix projection. The Security invoker admits configured allowlisted providers for full startup or registry replay. Activation-only startup omits provider activation."
+  },
+  {
+    "path": "packages/arbor_historian/lib/arbor/contracts/api/historian.ex",
+    "blob_oid": "6f75a4f5481e2c4eca1f27e44a6ce6e644633d8f",
+    "class": "system_extension",
+    "rationale": "Declares the Historian facade callbacks for history queries, timeline reconstruction, stream metadata, health and complete stream-content removal and absence checking. It supplies interface shapes and delegates the effects to implementations."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/capabilities.ex",
+    "blob_oid": "7da4c5ae069d49d586917e3d97275c8fdb8148c1",
+    "class": "system_extension",
+    "rationale": "Defines provider feature flags and numeric context and output limits. Supplies pure helpers for determining whether the declared flags satisfy a list of requested features."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/compactor.ex",
+    "blob_oid": "1f4e0d216b4d0e89aec42e125673536ae17da3c3",
+    "class": "system_extension",
+    "rationale": "Declares the context-compaction adapter callbacks for appending messages, compacting projected context, and reading projected messages, the full transcript and statistics. The implementations own compaction and transcript retention."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/error.ex",
+    "blob_oid": "ee2e408d691c28a95ef530297b84f48820a35f89",
+    "class": "system_extension",
+    "rationale": "Defines the typed provider error and exception, its retryable code vocabulary and a pure redaction helper. It represents provider failures without performing requests or scheduling retries."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/request.ex",
+    "blob_oid": "48a77a4da2ece7d2cccf41de00b81f29cb3d91d4",
+    "class": "system_extension",
+    "rationale": "Validates and carries the LLM request envelope, including provider routing, messages, model options, sensitivity and billing attributes. It supplies request data for the callers that perform routing and execution."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/resource_budget.ex",
+    "blob_oid": "6ca6d2636ab5daaac914a60c6b8b05c25159acd7",
+    "class": "system_extension",
+    "rationale": "Defines session limit and billing-class inputs with pure checks against supplied usage counters. It compares limits for calls, tokens, monetary cost, tool iterations and duration."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/response.ex",
+    "blob_oid": "46d0ea6cf9ad67247303f8ad3b883cd2fffee0a4",
+    "class": "system_extension",
+    "rationale": "Validates and carries the LLM response envelope, including content, tool calls, usage and model metadata. It includes pure accessors for content, tools and total tokens."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/ai/runtime_contract.ex",
+    "blob_oid": "cf6466feb1682c16cdc67f1c61a79c06a83fad46",
+    "class": "system_extension",
+    "rationale": "Declares provider runtime requirements and checks required environment-variable presence, executable discovery and configured service probes. The default probe issues a timed HTTP GET and uses only the success status for readiness; callers can supply a probe function."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_admission_core.ex",
+    "blob_oid": "3850c105bfc505836feeab00d3686711b3492673",
+    "class": "optional_extension",
+    "rationale": "Builds an optional OCI image admission receipt by matching supplied inspect evidence against the configured image policy. It validates image identity, metadata and platform facts as data."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_execution_core.ex",
+    "blob_oid": "8d349fdb389cde576aa4595d140cc9f1f010b07a",
+    "class": "optional_extension",
+    "rationale": "Validates the optional OCI execution envelope and the admitted image receipt, then constructs a bounded execution plan. It preserves the reviewed wrapper path binding and emits settings as data for the executor."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_executor.ex",
+    "blob_oid": "4a9925dae5c89e029e5b310aff07313d24fc6e58",
+    "class": "optional_extension",
+    "rationale": "Orchestrates the optional OCI execution provider through preflight, runtime admission, ownership and unit lifecycle. It requires an authoritative owner-published result and the worker's exit, with settlement for uncertain outcomes."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_host_env.ex",
+    "blob_oid": "9e0dbcb5d52d627ad965d7fab6b2bc43bc27e29e",
+    "class": "optional_extension",
+    "rationale": "Collects runtime-directory and mount evidence for the optional rootless OCI provider and pins the resolved operator-owned home directory. It passes the observed environment, paths and mount evidence to the host environment validator."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_host_env_core.ex",
+    "blob_oid": "d9abb6afae858bccb50dd03388aa37dc0760b4af",
+    "class": "optional_extension",
+    "rationale": "Validates supplied service environment and mount evidence for the optional rootless OCI provider. It admits a closed environment as data, including pinned home and runtime-directory evidence."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_plan_core.ex",
+    "blob_oid": "8f44f6fa0f15dccd229cc8598f385677411b3242",
+    "class": "optional_extension",
+    "rationale": "Validates the closed OCI request and emits immutable create, start and cleanup arguments as data. The plan binds the admitted image identity, resource profile and mount settings for this optional provider."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_probe_core.ex",
+    "blob_oid": "919f045cfcb58a5d20c3ad498726b35e60197b54",
+    "class": "optional_extension",
+    "rationale": "Projects bounded OCI inspect output and supplied host architecture into the image facts used by the admission core. It only validates and translates data."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_probe_runtime.ex",
+    "blob_oid": "d4207e66e340d77930f3221e18505e79c15dea6d",
+    "class": "optional_extension",
+    "rationale": "Supplies executable pinning and authority checkout for optional OCI image discovery. It permits only image inspect with a SHA-256 digest matching the policy execution digest and delegates actual execution to the executor."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_prober.ex",
+    "blob_oid": "272e82f4d3eb81d33a240cd4629687474f111629",
+    "class": "optional_extension",
+    "rationale": "Coordinates the optional OCI image probe by obtaining the baseline and image policy, pinning the runtime and inspecting the selected image under a deadline. It returns admitted evidence to the execution core."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_unit_argv.ex",
+    "blob_oid": "888619144e2590e3fff6c5a11a808966b5d92dbf",
+    "class": "optional_extension",
+    "rationale": "Reviews OCI unit arguments in Elixir before the native launcher enforces its own gate. This is defense in depth inside the optional provider's unit execution path."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_unit_core.ex",
+    "blob_oid": "05321119232145de5fa32b26c7bd28651924a09d",
+    "class": "optional_extension",
+    "rationale": "Reduces optional OCI unit lifecycle results to the next effect or terminal state. Following a create attempt it emits a terminal effect only after positive unit absence and represents cleanup retries as effects."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_unit_runtime.ex",
+    "blob_oid": "012d9a55dab6b0ccf0c223942c122e7e9aff71a1",
+    "class": "optional_extension",
+    "rationale": "Implements the optional OCI unit effect runner through the reviewed launcher and process session. It checks unit arguments and supplies provider-specific cleanup and result handling."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/oci_unit_worker.ex",
+    "blob_oid": "a5a5476b3a675ca6070a2a63e0c33fe053dc9bc4",
+    "class": "optional_extension",
+    "rationale": "Owns a supervised optional OCI unit and drives its lifecycle through the reducer and runtime. Terminal publication follows successful journal settlement and, if create was attempted, verified unit absence. The worker participates in drain coordination for cancellation and shutdown."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/auth_provenance.ex",
+    "blob_oid": "d793af860f568c83dd1132f4008dd8ed260b02e4",
+    "class": "system_extension",
+    "rationale": "Validates, serializes and hashes versioned provenance metadata for a rotating authentication family. It checks admitted owner, source and origin combinations and carries identifiers and credential generation as data without holding a credential or issuing authority."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/budget_snapshot.ex",
+    "blob_oid": "461b096943f9e422b15b0497eb48e2272e2229a7",
+    "class": "system_extension",
+    "rationale": "Validates and canonicalizes a versioned model-routing budget snapshot. It carries marginal API spend and subscription allowance as separate inputs and checks supplied remaining-budget consistency without charging an account or executing routing."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/control_plane_support.ex",
+    "blob_oid": "16c2725176ee1cb0162f1b4696fe9e549ee000a5",
+    "class": "system_extension",
+    "rationale": "Supplies shared pure validation, bounded canonical JSON and digest helpers for LLM control-plane data contracts. It admits and normalizes data without performing provider or persistence calls."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/oauth_health.ex",
+    "blob_oid": "91d5af1d0a3f92a2b55a0c4d82ba8559bfea14f3",
+    "class": "system_extension",
+    "rationale": "Validates and canonicalizes bounded local OAuth readiness metadata for one route, including status, ownership and generation. The envelope carries closed metadata without timestamps or tokens, and the module performs no login."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/provider_model_catalog.ex",
+    "blob_oid": "a7beec2065f2cba2cc2fe38108ebc3ea28342ec2",
+    "class": "system_extension",
+    "rationale": "Validates and canonicalizes bounded provider-reported subscription model catalog data for one OAuth route. It carries model identifiers, observation windows and credential generation without performing provider discovery or fetching credentials."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/provider_observation.ex",
+    "blob_oid": "f4cab6efe3f89286778182c93142b482ca2e6c5f",
+    "class": "system_extension",
+    "rationale": "Validates and canonicalizes provider/model/runtime availability and capacity observations with bounded identifiers. It carries availability and authentication-health labels as observed data without probing provider endpoints."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/provider_usage_event.ex",
+    "blob_oid": "c495364dd86c3cc4a56c7926be734aee6f4795a0",
+    "class": "system_extension",
+    "rationale": "Validates and canonicalizes one versioned record of an observed provider operation. It carries operation attribution, time, token counts, and distinct monetary and subscription usage values without persisting or charging them."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/llm/token_usage.ex",
+    "blob_oid": "a10d7a3acee8386f3b8ee0c13873a22acdfe36ab",
+    "class": "system_extension",
+    "rationale": "Normalizes token usage from provider response and map shapes, aggregates usage, and projects it for Signals, telemetry and persistence. The module transforms supplied data without emitting events or writing records."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/pipeline/response.ex",
+    "blob_oid": "2205372aae4d00c80ef0aca88c5a5bdbd0448581",
+    "class": "system_extension",
+    "rationale": "Normalizes several model-pipeline response shapes into the response struct and provides a content accessor. It transforms local response data without running the underlying pipeline."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/assistant_message.ex",
+    "blob_oid": "57ff75bf2c128e775da3e8768544b2b647a59f51",
+    "class": "system_extension",
+    "rationale": "Constructs assistant-turn result and interruption envelopes and projects them for conversation, persistence and Signals consumers. It computes duration from the carried timestamps without persisting or emitting the message itself."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/message.ex",
+    "blob_oid": "3b705b51c9c714b49f33335963c00d0dfc1ac2f7",
+    "class": "system_extension",
+    "rationale": "Defines typed session messages and constructors for user, assistant, system and tool-result roles. It carries content, optional taint data and tool-call references without sending the message or authorizing an effect."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/steering_message.ex",
+    "blob_oid": "c3ebc0eec770633ab3e51ed3087ac243ce6bd7f8",
+    "class": "system_extension",
+    "rationale": "Defines and validates a closed steering envelope carrying identity, engagement routing, content and provenance. It publishes envelope and batch bounds for callers and does not contain the session turn token or grant authority."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/tool_call.ex",
+    "blob_oid": "cbb5244aa432a44d108776c55ea3e81100617f3f",
+    "class": "system_extension",
+    "rationale": "Validates and represents the tool-call lifecycle and its authorization metadata, outcome and duration. It exposes success and failure predicates without authorizing or executing a tool."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/turn.ex",
+    "blob_oid": "278e000fd32c2cf6ee6b97ee830189f663f287bf",
+    "class": "system_extension",
+    "rationale": "Defines a typed session-turn envelope and supplies construction, completion, duration and tool-call helpers. It transforms supplied turn data without dispatching the turn or executing its calls."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/user_message.ex",
+    "blob_oid": "ad5096a2b3d948037c76650f40d58e1f0586312b",
+    "class": "system_extension",
+    "rationale": "Constructs the typed user-message envelope from strings and transport inputs, and can attach engagement routing. It carries entry content and time without starting or sending a session turn."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/contracts/api/trust.ex",
+    "blob_oid": "e14d06bc49baed63fdbaa2f859615793701d0a7a",
+    "class": "system_extension",
+    "rationale": "Declares the Trust facade callbacks for profile access, event recording and subscription, freezing, startup and health. The behavioral interface supplies data shapes and delegates the effects to the implementation."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/contracts/security/capability_profile.ex",
+    "blob_oid": "a2712e4e9c9e8e8d3ebd95142733fc161edbbb86",
+    "class": "system_extension",
+    "rationale": "Defines and validates Trust-owned risk metadata for capability URI prefixes, including blast radius, reversibility, taint and default approval. It provides construction and validated merge without making an authorization decision."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/contracts/security/trust_rule.ex",
+    "blob_oid": "bb80f2fc9b5e9d7d8ee5fdd7aff04d3fd33d5aee",
+    "class": "system_extension",
+    "rationale": "Validates the trust-rule URI representation and rejects glob syntax. Its compatibility helper strips a supported trailing glob before returning a bare prefix. It supplies rule input to the Trust policy evaluator."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/contracts/trust.ex",
+    "blob_oid": "0b1aadb5d6fcfb673038952188920a75148f8ea6",
+    "class": "system_extension",
+    "rationale": "Declares the Boundary root for the package's Trust contract modules under their existing namespace. It exports its descendants through Boundary and performs no trust or authorization operation."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/contracts/trust/event.ex",
+    "blob_oid": "39bd75abc5d90d93bb68aa8a3196c0b25ae8e9c0",
+    "class": "system_extension",
+    "rationale": "Constructs structured trust-event data, including event type, association, score changes and metadata. It labels negative and circuit-breaker event kinds and supplies a map projection without appending the event or changing a profile."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/contracts/trust/profile.ex",
+    "blob_oid": "0bda14371ee6c872d90effe1cc7390c7850b9200",
+    "class": "system_extension",
+    "rationale": "Defines the trust-profile envelope with freeze state, baseline and URI-prefix rules. It constructs and transforms profile data, including setting or clearing frozen state, without evaluating rules or issuing or revoking capability grants."
+  },
+  {
+    "path": "apps/arbor_cartographer/lib/arbor/contracts/libraries/cartographer.ex",
+    "blob_oid": "a38c7e71958732f9c983ffb8f69b7e799c055274",
+    "class": "optional_extension",
+    "rationale": "Declares the Cartographer facade callbacks for hardware and model discovery, node capability and load queries, placement, and affinity. This is the interface for an optional placement service and delegates runtime behavior to an implementation."
+  },
+  {
+    "path": "apps/arbor_sandbox/lib/arbor/contracts/security/sandbox_level.ex",
+    "blob_oid": "7281704f483315982bfb668951e04f71b7ff2444",
+    "class": "system_extension",
+    "rationale": "Defines and coerces the canonical isolation labels and translates them to shell and code sandbox modes. Missing or unrecognized values map to the strict default. It supplies the shared vocabulary without executing the sandbox."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/api/identity.ex",
+    "blob_oid": "84afe1c8cbab96103b5a287e10947d296b5ee7f8",
+    "class": "system_extension",
+    "rationale": "Declares cryptographic identity lifecycle callbacks for keypair generation, registration, lookup and verification of signed requests. It specifies the interface and result types without generating keys, registering principals or verifying a request itself."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/api/security.ex",
+    "blob_oid": "146bedcc69fd3cc427b359573643a37ef0f4aff7",
+    "class": "system_extension",
+    "rationale": "Declares the Security facade interface for capability checks, grant, delegation, revocation, queries, signing-authority lifecycle and platform activation authorization. This is callback vocabulary and result typing; implementations enforce the operations."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security.ex",
+    "blob_oid": "5b59a1f7f85aac69e85879fd2122762d0e618e0a",
+    "class": "system_extension",
+    "rationale": "Declares the top-level Boundary for historical Capabilities-owned Security contract names. The declaration exports the child namespace and performs no runtime authentication or authorization."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/private_goal_snapshot.ex",
+    "blob_oid": "f3a0e1a1b38ca5feb20886c67048d26d86187a62",
+    "class": "trusted_host",
+    "rationale": "Admits bounded private goal-snapshot descriptors and checks the agent, human, engagement, session and turn scope. It signs and verifies a domain-bound private-goal descriptor stamp."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/private_memory_admission.ex",
+    "blob_oid": "044d1ba4867e95bd288afd2bbba72fefdf5467db",
+    "class": "system_extension",
+    "rationale": "Defines an opaque private-memory admission token envelope, checks the fixed token length, and redacts its Inspect output. Token construction is data handling. Live admission and consumption belong to the authority implementation."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/private_memory_record.ex",
+    "blob_oid": "e9fb9a87339ecbe055349e47fa77d4508fb57085",
+    "class": "trusted_host",
+    "rationale": "Validates bounded private memory record fields and scope, including generation, revision and body/vector digests. It creates and verifies domain-bound cryptographic stamps that the private memory authority uses to check the record."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/private_memory_source.ex",
+    "blob_oid": "2034471655ee04ad86c016ee4d3feaaf95661f8b",
+    "class": "trusted_host",
+    "rationale": "Validates private memory source descriptors, verifies the source and record bindings, and performs domain-bound stamp signing and verification. These checks protect the integrity of source evidence; a caller still needs a separate admission."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/private_relationship_snapshot.ex",
+    "blob_oid": "f8083831fc43ad8e42cf1a3d1c0f9171594024c5",
+    "class": "trusted_host",
+    "rationale": "Admits private relationship-snapshot descriptors with the expected fields and a positive revision. It checks agent, human, engagement, session and turn scope, and signs or verifies the domain-bound relationship-snapshot stamp."
+  },
+  {
+    "path": "apps/arbor_security/lib/arbor/security/host/runtime.ex",
+    "blob_oid": "f4d4b42b0e00f2a531d77ebd25571285968b7708",
+    "class": "system_extension",
+    "rationale": "Implements RuntimeHost in the passive Security host. Startup requires Kernel Runtime and a boot-profile map, otherwise returning a startup error or not_bound. It delegates profile lookups and provider-gate construction and startup to Kernel Runtime."
+  },
+  {
+    "path": "apps/arbor_security/lib/arbor/security/host/skill_security.ex",
+    "blob_oid": "c8565846da7c729dde83f6ad0c19a3410e418cd8",
+    "class": "system_extension",
+    "rationale": "Implements Common's imported-skill validation port by delegating to the Security facade. It supplies product wiring for skill admission without adding validation rules in the adapter."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/contracts/api/shell.ex",
+    "blob_oid": "8be4cc1b0e422957f72bca3b08300e3c1b9dfc1e",
+    "class": "system_extension",
+    "rationale": "Defines the Shell facade callbacks and result types for synchronous, asynchronous and streaming execution, execution status and cancellation. It specifies the interface; admission and execution belong to the implementation."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/contracts/coding/apple_container_unit_identity.ex",
+    "blob_oid": "9a291b503d827553138104217dffeb497da1d7f0",
+    "class": "system_extension",
+    "rationale": "Validates the closed, digest-bound identity of one Apple Container unit intent, including the identity fields and reconciliation settlement fields. It checks that provider's projected data, has no authority, and does not perform journal writes or contact a worker."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/agent_containment.ex",
+    "blob_oid": "254d6ac009b13f7fea169713f26fee00b04857c4",
+    "class": "trusted_host",
+    "rationale": "Enforces per-invocation agent containment admission. It uses live capabilities and canonical filesystem paths to project scoped writes, filters protected paths, and validates the projection against the actual working directory. Existing children retain their launch-time kernel policy."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/agent_execution_identity.ex",
+    "blob_oid": "f14dec1930e5f6b75f496f448bfbff9fc1c4c2a5",
+    "class": "trusted_host",
+    "rationale": "Computes the agent execution identity from a fixed Shell module set plus the configured agent authorizer, and from launcher bytes checked as a stable regular executable. Those checks and digests support the execution-identity binding used by containment admission."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/handle_relative_inode.ex",
+    "blob_oid": "09ddc3724ec6a83a702fcc28b27957c72e292e91",
+    "class": "system_extension",
+    "rationale": "Carries out an admitted handle-relative inode operation through the native launcher, decodes its bounded results, and maps timeout, port death and excess output into explicit failures. The request constraints are defined by the admission core."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/handle_relative_inode_core.ex",
+    "blob_oid": "3a99839dcdcc97f64052e4e63c421129c255fd8b",
+    "class": "trusted_host",
+    "rationale": "Admits only the closed observe, stage, and relocate inode operations. It validates root and node inode identity, relative components, and bounded inputs, then produces the native launcher plan. Native filesystem effects remain delegated."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/sha256_digest.ex",
+    "blob_oid": "8b619653a765859098cec0973ed7e442e997ba88",
+    "class": "optional_extension",
+    "rationale": "Normalizes the optional OCI provider's image ID forms to one lowercase SHA-256 representation and compares canonical values. It is a pure format and comparison helper."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/trusted_build/beam_identity.ex",
+    "blob_oid": "5167c8b347d0b18f451723751e9a9cf8b0c9c85a",
+    "class": "system_extension",
+    "rationale": "Rewrites trusted-build BEAM and selected release files in place so path spellings, attribute versions, and FunT uniqueness collapse to deterministic values. The bounded walk checks path prefixes and file shapes and rejects BEAM symlinks. Admission of the resulting release evidence stays with host verification."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/validation_runtime.ex",
+    "blob_oid": "6bf24e3af4024f4ed55cfc3b58b370fe106ff933",
+    "class": "system_extension",
+    "rationale": "Defines the validation-runtime callbacks and dispatches probes and execution from the caller through the implementation held by the boot-pinned Authority. Selection and authority state belong to that owner."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/validation_runtime_apple_container.ex",
+    "blob_oid": "a0c64549f1813b513636f715f09846dd874cf0f3",
+    "class": "system_extension",
+    "rationale": "Implements the default Apple Container validation provider by delegating execution, probes, and status to that provider's components. A zero-arity probe uses the maximum probe deadline; a supplied deadline is forwarded unchanged. It interprets the provider's existing status shapes."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/validation_runtime_authority.ex",
+    "blob_oid": "6354c8ad94b3a69f1ce3a9e39c75cb012d4d4e0f",
+    "class": "trusted_host",
+    "rationale": "Owns validation-runtime selection for the boot epoch. It admits the pinned operator document, selects the authorized implementation and supplies it to callers. It protects the pinned choice from ambient settings and performs no build execution."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/validation_runtime_oci.ex",
+    "blob_oid": "78bc3c16402cbc06c36e76584007348808a2d881",
+    "class": "optional_extension",
+    "rationale": "Implements the optional OCI validation provider through its executor and prober. It forwards execution to the executor, passes the supplied deadline to the prober, and returns a fixed available/podman status after a successful probe."
+  },
+  {
+    "path": "apps/arbor_shell/lib/arbor/shell/validation_runtime_toolchain_core.ex",
+    "blob_oid": "7e56483d8d21e83f218adef37bb2be3600039276",
+    "class": "trusted_host",
+    "rationale": "Validates required validation-runtime toolchain provenance from supplied tool-version and Containerfile text, including image and source input pins and attestation labels. It performs these fixed input checks without reading the filesystem."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust.ex",
+    "blob_oid": "294804d86ef77b549c89dcfe6428a2d678d3d948",
+    "class": "trusted_host",
+    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
+    "blob_oid": "a536d2dca478aa05ff30833a601aea8cc3bd6ae4",
+    "class": "trusted_host",
+    "rationale": "Decides whether use of an already-held capability is automatic, gated or denied. For guarded invocation through check/4, the five always-locked URI classes floor auto to gated before receipt, provenance and escalation checks. A valid consumed receipt can pass. The gated provenance exemption requires provenance metadata, a parameter-bounded capability resource and a requested URI outside the locked classes. A disabled invocation guard delegates to Security escalation. The separate notice path denies denied modes and requires-approval capabilities, accepts auto without that floor, and accepts gated only with the provenance exemption. It proposes no approval."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/authority.ex",
+    "blob_oid": "950a348a15224c567b62b36169cd43b1b32b1fe8",
+    "class": "trusted_host",
+    "rationale": "Resolves Trust standing through the longest explicit prefix rule. With no matching rule, the arbor://agent/discover_tools string-prefix branch selects the auto user layer for any baseline without reading the permissive-baseline flag. For other unmatched URIs, an auto baseline becomes block, and allow remains allow only with the flag exactly true. Ceilings, model constraints and the taint conjunct still combine with the user layer by choosing the most restrictive mode. The module also provides pure profile mutations and decision explanations."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/capability_grant_owner.ex",
+    "blob_oid": "80e76888143beddae624cd6453bba0eebc4d8037",
+    "class": "trusted_host",
+    "rationale": "Owns the supervised authority for Trust-minted grants. It verifies the signed requester is the target and rechecks current policy before mutation. On profile updates PolicyEnforcer revokes only stale grants minted by this owner; deletion or disablement revokes all grants minted by it. These sync paths spend the owner's operator-granted signing authority and issue no grants. A foreign grant is reported and retained. An unavailable or deprovisioned owner cannot revoke earlier grants."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/capability_grant_request.ex",
+    "blob_oid": "63fab5112dee5f8f79471e284a92d222dad465aa",
+    "class": "system_extension",
+    "rationale": "Constructs and decodes the canonical bounded Trust-grant request representation, including target, resource, session, nonce and expiry. It validates data shape and exposes a freshness predicate. The grant owner verifies the authenticated request and authorizes any effect."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/capability_risk_profiles.ex",
+    "blob_oid": "8f7c93439e93a4f99bfad3f806972e9f90d1ce70",
+    "class": "trusted_host",
+    "rationale": "Supplies capability-risk data and merges operator overrides through the capability profile validator. Security ceilings are derived from every merged profile: forbid maps to block, require-human to ask, notify to allow and auto contributes no row. This projection does not itself reject a relaxing override. It also derives graduation, constraint and delegation inputs."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/capability_sync.ex",
+    "blob_oid": "6bef2ade566e11ba56734502ad355e4bbc799b55",
+    "class": "trusted_host",
+    "rationale": "Explicit baseline synchronization uses caller-owned actor authority, reads the profile and asks Manager to create it if absent, skips exact existing capability URIs, and calls Security.grant for missing baseline templates. The separate trust-events listener observes lifecycle events without issuing or revoking grants from them."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/graduation_core.ex",
+    "blob_oid": "3b59edfd676d7f988346275a80e4964a726bda09",
+    "class": "optional_extension",
+    "rationale": "Computes optional graduation eligibility and checks acceptance against the suggestion identity and profile revision. It emits a data result for the owner that authorizes the human decision and persists any affirmative rule."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/manager.ex",
+    "blob_oid": "547a150a0e0b129309ebf4662a3668ed9100c65f",
+    "class": "system_extension",
+    "rationale": "Coordinates profile creation, freeze, unfreeze, deletion, event recording and circuit-breaker freeze through the Trust store and event interfaces. It projects lifecycle notifications while the store and grant owner handle committed capability reconciliation."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/policy_host.ex",
+    "blob_oid": "fc0055b4956312ecf018717707ac5a3852e25fdf",
+    "class": "trusted_host",
+    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It supplies policy resolution with the admitted security ceilings, baseline posture, egress settings and feature-domain and capability-profile inputs."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",
+    "blob_oid": "af8932ed1404c295fb669fb5cde9e99ec691742c",
+    "class": "system_extension",
+    "rationale": "Builds Trust profile-store child specs from a closed memory or durable provider configuration. It validates the durable backend callbacks and configures acknowledged writes, with runtime persistence delegated to Store and the supplied backend."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/taint_conjunct.ex",
+    "blob_oid": "157d9dd0b50352b1d7c3a7f555ea6f0039aa1813",
+    "class": "trusted_host",
+    "rationale": "Resolves operation taint from the provided operation, egress or general taint slot. Missing taint adds no restriction; unreadable present taint is treated as untrusted. For untrusted or hostile taint, network egress, process spawning, financial and identity-mutating effects require ask. It resolves the effect class from an explicit input or the capability-profile projection."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/auth_context.ex",
+    "blob_oid": "dce015809df2e9c21f932b6f4e158affb75a98fc",
+    "class": "system_extension",
+    "rationale": "Constructs and updates the context passed through a tool or action authorization path. It can invoke the injected signing function and record its caller's decision, while the authorization path owns the store lookup and effect admission."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/capability.ex",
+    "blob_oid": "cb0d4967e0d97e82efd20e69eec320defb93349e",
+    "class": "trusted_host",
+    "rationale": "Implements the grant data model and enforces resource and constraint narrowing when constructing delegated grants. Its scope, URI and envelope checks and versioned signing payload are used by capability admission."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/capability_uri.ex",
+    "blob_oid": "f98e0f73a3537c888c70c19c57d2f9be16019a96",
+    "class": "trusted_host",
+    "rationale": "Parses and canonicalizes capability URIs, including the separate segment-prefix operation for registry lookup. Its grant matching and subset checks determine whether a requested or delegated resource is inside a granted scope."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/delivery_receipt.ex",
+    "blob_oid": "8b0aafb0d8bc49f94fd4871af42d1ff1193e3df0",
+    "class": "system_extension",
+    "rationale": "Validates and redacts the opaque delivery-receipt token shape. Establishing and consuming its one-use authorization binding requires the live broker."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/identity.ex",
+    "blob_oid": "5ba247ca4e43a3925c8135edddbd452e642ab9de",
+    "class": "trusted_host",
+    "rationale": "Generates Ed25519 signing and X25519 encryption keypairs and derives an agent ID from the SHA-256 hash of its signing public key. It provides public-only and JSON representations that omit private keys."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/invocation_receipt.ex",
+    "blob_oid": "b23097c9d3fe14755ccdf6935b5da04565fefac5",
+    "class": "trusted_host",
+    "rationale": "Constructs capability-use receipt data, creates the versioned signing payload and verifies its Ed25519 signature with the supplied public key. The authority that issues the receipt and the audit owner are separate."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/reflex.ex",
+    "blob_oid": "bef4477490e605ad113ab33778128895609c2cfc",
+    "class": "system_extension",
+    "rationale": "Constructs reflex rule data and matches a trigger against the caller's invocation context. The caller chooses how to apply the stored block, warn or log response."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signed_request.ex",
+    "blob_oid": "762b4faa0c0cab9ae0c7b2d8e60a01874fff2957",
+    "class": "trusted_host",
+    "rationale": "Creates and validates the signed-request envelope, builds its length-prefixed signing payload and signs with the caller-provided Ed25519 key. Signature verification and nonce replay tracking are owned by request admission."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority.ex",
+    "blob_oid": "9df395200847bed65b842560265ffb5429b7af04",
+    "class": "system_extension",
+    "rationale": "Validates, canonicalizes and redacts the opaque reference carried across API boundaries. The live broker owns possession checks, reference resolution and use of the signing key."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority/validator.ex",
+    "blob_oid": "dcc8283f3cd1995cb56a35ae6243ba2528c9d002",
+    "class": "system_extension",
+    "rationale": "Normalizes a closed atom-or-string key set, rejects duplicate keys and validates token, principal and purpose fields for opaque credential envelopes. A valid shape is input to the broker's authority checks."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority_bootstrap.ex",
+    "blob_oid": "c0e4dbc6b8bf0c33e26718235526215171823c0f",
+    "class": "system_extension",
+    "rationale": "Validates and redacts the opaque signing-authority bootstrap slot containing a token, principal and purpose. The broker owns the restart state and the caller-bound claim."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/tool.ex",
+    "blob_oid": "1905cd7adfc3b0e01e279b49f529f9ba11f86751",
+    "class": "system_extension",
+    "rationale": "Declares the Boundary namespace for tool contracts with their pre-split module names. It supplies compile-time ownership and export metadata."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/contracts/tool/call_failure.ex",
+    "blob_oid": "bf4fa9ca3b88e4d4c22f16d954b116a2ce0a41bc",
+    "class": "system_extension",
+    "rationale": "Represents a failed call's known effect state and idempotency, validates that description, and lets callers identify an unknown potentially non-idempotent effect. The action or transport boundary supplies the outcome."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_file_proofs.ex",
+    "blob_oid": "6cd29379bd1369a84e979f68f5e8b52ecd18efaa",
+    "class": "trusted_host",
+    "rationale": "Checks scoped path containment, regular single-link 0600 file metadata, and bound file identity for the audit journal and cold retirement ledger. It supplies the shared filesystem evidence, including directory-sync handling, used before replay and publication."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_recovery.ex",
+    "blob_oid": "aaae618caeaa7d8c10e21b1b04f34da2b536401e",
+    "class": "system_extension",
+    "rationale": "Republishes a compacted journal after preserving and rechecking the original torn bytes. For corruption, writes a recovery-required marker, moves the journal into the private quarantine, and reopens the journal. The marker check treats an unknown result as recovery required, and recovery emits a notification."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_retirement_ledger_core.ex",
+    "blob_oid": "d8a22ca218c8266c82851b69e602c27c1c95fad4",
+    "class": "trusted_host",
+    "rationale": "Builds and verifies hash-chained cold ledger frames against the snapshot's bound tip and classifies trailing data for retirement. It owns the pure checks that keep delivered terminal records bound to the audit history."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/authority_audit_consumer.ex",
+    "blob_oid": "858e11ff5282fac7974b05a8e7c7c442abe3edb5",
+    "class": "trusted_host",
+    "rationale": "Authorizes the audit consumer by matching the caller PID to its configured registration and supervised application child. Failed identity or ownership checks deny access."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/capability_audit_core.ex",
+    "blob_oid": "71ec34a529b3b105c8bb66ff607481f937e017f8",
+    "class": "system_extension",
+    "rationale": "Builds versioned mutation intents and full-record fingerprints for audit identity. Comparing the current record with the before and after fingerprints classifies the observed effect as rejected, applied or unknown. These values describe a mutation for the audit journal."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/capability_mutation_audit.ex",
+    "blob_oid": "aa496cfc4373879a50214c7b04b56c9e2c254e7b",
+    "class": "trusted_host",
+    "rationale": "Prepares audit evidence for a capability-store mutation. Evidence preparation failure refuses a grant and allows a degraded reduction, including failures to construct an intent and journal refusals for capacity, identity or availability. Ambiguous store effects are observed through the same authority-store owner. A reporting failure after an observed effect leaves the effect in place."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/invocation_audit.ex",
+    "blob_oid": "beb26e93ba649a60da6a33925c235c67620d364f",
+    "class": "trusted_host",
+    "rationale": "Carries invocation provenance in the executing process, records attempts, authorization and effect admission through the configured audit sink, and reports missing required evidence. The sink owns durability. Nested effect flags are carried back to the parent for outcome classification."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/events.ex",
+    "blob_oid": "2136469ef12e056bd7853f92d5c5203ea5f8c28e",
+    "class": "system_extension",
+    "rationale": "Records security operation events through the configured persistence port and emits telemetry. Persistence is best-effort for record calls. History reads use the configured adapter."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/signal_sync.ex",
+    "blob_oid": "890068851dba59e89d61ced8c1a4aef477f472c8",
+    "class": "trusted_host",
+    "rationale": "Keeps subscription delivery references in private custody and refuses unknown references or the bus marker for undecryptable messages. It monitors the subscribed signals-bus process and bounds resubscription to five attempts. The configured transport supplies the remote mutation decision."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/signal_transport.ex",
+    "blob_oid": "e090b4f43c2802d03ce959b8b6f42abaec7d3530",
+    "class": "system_extension",
+    "rationale": "Adapts the configured security-sync transport callback surface. It validates configuration and subscription responses, forwards publication and unsubscribe operations, and accepts the configured provider's mutation decision only as a validated true response."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/supervised_owner.ex",
+    "blob_oid": "d16ac4678900206a493b8e9b523a17a3fa736217",
+    "class": "trusted_host",
+    "rationale": "Checks whether the caller PID is the precise supervised child at the supplied path in the application tree. It can resolve the bounded startup case and refuses when process provenance cannot be proved."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/uri_registry.ex",
+    "blob_oid": "f89b8cd5c0cf518e298ee4f21f9dda5f91ad4605",
+    "class": "trusted_host",
+    "rationale": "Owns canonical and admitted runtime URI prefixes for authorization. It uses segment-aware registration checks, and gates runtime provider registration instead of accepting unproven prefixes from public or raw registration calls."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/session_registry.ex",
+    "blob_oid": "eccd1b54ed1aa0b1ff70c02459ba35a96082c226",
+    "class": "trusted_host",
+    "rationale": "Owns session issuance, activity checks and revocation for its bounded process state. It restricts state changes to supported authenticated paths and refuses raw or retired mutation requests."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_core.ex",
+    "blob_oid": "9e49c73569ae249e8e878711a7dcd9054f2df5c9",
+    "class": "trusted_host",
+    "rationale": "Reduces admitted audit records into authority-mutation state. It checks the prepared, applied, rejected and delivered transitions, duplicate conflicts, capacity and the pending-intent bindings reconstructed on restore."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_file.ex",
+    "blob_oid": "4c4a060afd8f4f698bf2f7913bc2a71467373892",
+    "class": "trusted_host",
+    "rationale": "Binds, replays and updates the durable authority-mutation journal. It proves file identity, syncs written frames before acknowledging them, and verifies compaction candidates against the source journal before replacing it."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_file_core.ex",
+    "blob_oid": "7c42a5a4d433150f2ebd63c22149c9a40331063e",
+    "class": "trusted_host",
+    "rationale": "Verifies audit frame structure, chain digests and payload admission. It distinguishes a torn tail from corruption, replays accepted records, and verifies the source and candidate bindings for journal publication."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_owner.ex",
+    "blob_oid": "8fd9ebf9e06d10876515f4aa3f18fc5703ae26b8",
+    "class": "trusted_host",
+    "rationale": "Serializes Security's authority-mutation audit journal behind a supervised owner. It admits producer and consumer operations, recovers the durable journal on startup, and preserves explicit not-committed and uncertain outcomes during publication."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_retirement_ledger.ex",
+    "blob_oid": "ae8179e684237c519d341407399e2fb32d9219da",
+    "class": "trusted_host",
+    "rationale": "Maintains the cold authority-audit ledger under the journal root. It verifies the file and snapshot-bound tail, syncs and proves appended frames, and classifies inconsistent ledger state so retirement can pause."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/contracts/audit_journal.ex",
+    "blob_oid": "a7f396a2df769d8f4b1917c010a5f0d2b0eae813",
+    "class": "system_extension",
+    "rationale": "Defines and validates the versioned wire representations for authority-mutation intents, append records, snapshots and retirement batches. It supplies canonical encodings and capacity vocabulary to the journal owners."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/auth_decision.ex",
+    "blob_oid": "758e53dcfbd054b45f848c3bd707a81582f829f3",
+    "class": "trusted_host",
+    "rationale": "Evaluates authorization from a supplied identity and capability context. It matches the resource and constraints and returns a decision for the caller to enforce, including approval-required outcomes."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/capability/signer.ex",
+    "blob_oid": "39ddfe6aed54b7bb9af7f16fd879f0c1f7ef1580",
+    "class": "trusted_host",
+    "rationale": "Signs and verifies capability payloads and delegation records. It uses deterministic signed representations and checks the relevant signature and identity fields when verifying authority evidence."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/capability_store/serializer.ex",
+    "blob_oid": "f44d21346d31804fa222fe37706e28264e3d759c",
+    "class": "system_extension",
+    "rationale": "Converts capabilities between their structs and durable JSON-safe maps, including the encoding of signatures and timestamps. The mapping supplies typed records to the capability store."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/constraint/rate_limiter.ex",
+    "blob_oid": "0cc4c597aa3a4c04a7fb292d061bad082a5a0560",
+    "class": "trusted_host",
+    "rationale": "Owns token buckets used to enforce per-principal and resource capability constraints. It refills using monotonic time and refuses consumption when the limit or owner availability prevents admission."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/crypto.ex",
+    "blob_oid": "ba8f9f5ace72091606f19fefca2db367f00539a8",
+    "class": "trusted_host",
+    "rationale": "Provides the cryptographic operations used by Security, including key generation, signature verification, shared-secret derivation, key derivation and authenticated encryption."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/disclosure_capability.ex",
+    "blob_oid": "f0000f80c2ef2fe0866e5405a05f9d53dfafc9d4",
+    "class": "trusted_host",
+    "rationale": "Builds and validates the bounded capability used for one interactive disclosure. Its validation binds the capability to the executing principal, session, task, human and provider route."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/egress_gate.ex",
+    "blob_oid": "4d7c9fe999a3af367245f6c9edb653033bd24674",
+    "class": "trusted_host",
+    "rationale": "Decides egress from resolved destination classification, taint and applicable capability constraints. It applies the separate keyless-path decision and evaluates presented disclosure authority."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/escalation.ex",
+    "blob_oid": "ca48e611d60be3efcb61aab9119d3461fa06581f",
+    "class": "system_extension",
+    "rationale": "Routes approval-required requests to a configured router or consensus provider. It builds the proposal and reports submission outcomes while the approval provider decides it."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/file_guard.ex",
+    "blob_oid": "a9a0741ac1e813507ba2524efd7c61063129a1df",
+    "class": "trusted_host",
+    "rationale": "Checks a filesystem request against capability scope and path constraints. It resolves allowed roots and provides read preparation and opened-path validation for callers performing the filesystem operation."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/private_state.ex",
+    "blob_oid": "cf8287aab3ea47783674f96c4c4cee668c840350",
+    "class": "trusted_host",
+    "rationale": "Protects Security state in owner-private ETS and binds its handle to the owning process and expected schema. Reads and replacements validate the handle instead of trusting caller-held state."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/provider_gate.ex",
+    "blob_oid": "7e5db78331676a0585c148f290020b11221216dd",
+    "class": "system_extension",
+    "rationale": "Declares the stable Security provider-gate child-spec surface and the required HTTP root. The configured runtime host performs provider startup."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/receipt_issuance_proof.ex",
+    "blob_oid": "5f10985acd702177f809cde596a907ee317b11d5",
+    "class": "trusted_host",
+    "rationale": "Admits receipt-issuance evidence only through an expected Security-local closure. It issues a challenge and checks the returned challenge, caller, receipt kind and payload shape."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/authority_store.ex",
+    "blob_oid": "0c922e978214171a0671f0efa971fa31a7cbe4a7",
+    "class": "trusted_host",
+    "rationale": "Serializes Security-owned durable or ephemeral authority state, including bounded startup hydration and authenticated mutations. It freezes backend configuration and provides acknowledged compare-and-mutate operations."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/capability_store.ex",
+    "blob_oid": "5c5a0fc07712649aa033ad0f77e914629149400a",
+    "class": "trusted_host",
+    "rationale": "Owns the live capability index and its authoritative storage integration. It maintains principal and capability lookup, authorizing selection, mutation and revocation state, and expiry cleanup."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/issuer_registry.ex",
+    "blob_oid": "d6ed1f4a7f45db7c6de101bdc32c0e6b20ff4766",
+    "class": "trusted_host",
+    "rationale": "Owns the enrolled capability issuer registry and checks signed declarations against the registered maximum capability envelope. Issuer mutation and verification remain at this authority boundary."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/store/bounded_inventory.ex",
+    "blob_oid": "f62a29ac1d34c95cb8c80fe592f7104d8324e6ef",
+    "class": "system_extension",
+    "rationale": "Declares the optional Security-local backend callback for a complete live-key inventory within the supplied limit. The backend implements the check before hydration."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/store/json_file.ex",
+    "blob_oid": "d351bbc90c138039c88d8f67f6fdec7a2e61f43f",
+    "class": "trusted_host",
+    "rationale": "Provides the Security authority store's durable JSON backend. It authenticates records, serializes connected-node compare-and-update operations, and checks file identity and durable generation tombstones."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/store/record_authenticator.ex",
+    "blob_oid": "cc067db4d43c97908c0eef5414871cce80dbdce2",
+    "class": "trusted_host",
+    "rationale": "Canonicalizes and purpose-separates authority record or revocation-ledger bytes, then seals or verifies the admitted HMAC envelope through the configured key boundary."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/store/revocation_ledger.ex",
+    "blob_oid": "8d6d3fad9321f4bc6f451ff46c3589cef97c2f73",
+    "class": "trusted_host",
+    "rationale": "Owns durable revocation-generation evidence for capabilities. It locks and authenticates ledger snapshots, tracks initialization, and records generation fences independently of physical tombstone cleanup."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/identity/default_registration_policy.ex",
+    "blob_oid": "5812918b0d6067fafe0d9a309902b2a1df7f7257",
+    "class": "trusted_host",
+    "rationale": "Decides the default registration admission for agent and human identities. It checks the required agent actor or bootstrap context and the applicable local-human or OIDC registration policy."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/identity/nonce_cache.ex",
+    "blob_oid": "7a5771ba7afae40c24aade33f25c82d0678b6b09",
+    "class": "trusted_host",
+    "rationale": "Tracks spent signed-request nonces in the local authority. It checks and records them with TTLs, provides the fenced recording used by the authority view path, and expires old entries."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/identity/registry.ex",
+    "blob_oid": "eed760481d3b6ed5905d64b3e2f42d5291a5c655",
+    "class": "trusted_host",
+    "rationale": "Maintains the public identity registry. It admits authorized identity mutations and provides the public-key lookup used by request verification, with durable and activation-only ownership paths."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/identity/replay_peers.ex",
+    "blob_oid": "275a060772ed777878a9eeaaafbd1b0aedff48c9",
+    "class": "trusted_host",
+    "rationale": "Classifies connected peers for the signed-request replay gate. It treats unresolved peers conservatively while obtaining verdicts and tracks the current connected-node classifications."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/identity/verifier.ex",
+    "blob_oid": "17426300ccfdb7b4536717ada72c96f057657fa8",
+    "class": "trusted_host",
+    "rationale": "Verifies signed-request freshness, key and signature, and nonce replay status. The normal entry point also checks the cluster replay boundary before accepting a request."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/identity_alias.ex",
+    "blob_oid": "7233ecd1800403f83809979bf5b00a51bd98612a",
+    "class": "system_extension",
+    "rationale": "Uses a configured resolver to map an authenticated identity to its canonical private owner. Its result supports ownership comparison while authentication and operation authorization retain their separate proof subjects."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/key_file.ex",
+    "blob_oid": "12ef1db042c33d24db9bfd37c96c857d5cf88de4",
+    "class": "trusted_host",
+    "rationale": "Parses and serializes private signing-key files and checks file mode before reading key material. Its descriptor-based read also admits the bounded device size before reading."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/local_human_registration.ex",
+    "blob_oid": "a0a4c835cdf9e7ed063a0734226f49c951e645c3",
+    "class": "trusted_host",
+    "rationale": "Constructs and verifies local-human registration possession proofs. It binds the registration purpose, principal and public key and verifies the signed request against that key."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/master_key_access_owner.ex",
+    "blob_oid": "a92b3d9e1d993660b267d6061db721f9daaaab39",
+    "class": "trusted_host",
+    "rationale": "Owns master-key access for authority-record and revocation-ledger authentication. It checks the caller, purpose and custody token before authenticating or verifying bytes."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/session_token.ex",
+    "blob_oid": "7c21c45b7739e1728c19f384929f1c8c975ef160",
+    "class": "trusted_host",
+    "rationale": "Issues and verifies bounded human session tokens. It authenticates token bytes, validates the signed claims, checks registered session activity, and scopes conversation issuance to admitted paths."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/terminal_login.ex",
+    "blob_oid": "e28c7930326c3d63a84738769545a74a5d96ce44",
+    "class": "trusted_host",
+    "rationale": "Owns the terminal login lifecycle and its source-bound handles. It gates login operations on caller/source checks and uses verified identity and session issuance when completing a login."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/system_authority.ex",
+    "blob_oid": "aedcda625c63a578dc72fc1f68c7c97da0429ecd",
+    "class": "trusted_host",
+    "rationale": "Owns the local root used to sign capability and invocation artifacts. It controls startup registration, admitted use and root-signed authority proofs."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security.ex",
+    "blob_oid": "cfa5568128af5418cfa724898acd126ff0b32cd2",
+    "class": "trusted_host",
+    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/adapter.ex",
+    "blob_oid": "48cf20ddf4e062d3251a1d9ac598f165da7de19b",
+    "class": "trusted_host",
+    "rationale": "Admits allowlisted OIDC operations on the configured Security provider and validates returned shapes, passing through provider error tuples. Missing or invalid providers, incompatible results, and crashes return unavailable without selecting a fallback."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/auth_code_flow.ex",
+    "blob_oid": "ec6a588f4f5025a2383cfe4e928f16dbf37a7f1c",
+    "class": "system_extension",
+    "rationale": "Exposes local PKCE, state and nonce generation and forwards authorization URL construction and code exchange through the host-owned invoker."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/device_flow.ex",
+    "blob_oid": "f037cf72f2856329827687ce89467dfdeca88c84",
+    "class": "system_extension",
+    "rationale": "Forwards device flow start, polling and refresh to the host-owned OIDC invoker."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/discovery.ex",
+    "blob_oid": "7512daa8fb1494afa9b219c4077d5f04c2d454c1",
+    "class": "system_extension",
+    "rationale": "Defines the endpoint representation and forwards discovery, issuer validation and discovery-URL construction to the host-owned OIDC invoker."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/application.ex",
+    "blob_oid": "8a6e9ccf1c97eb240c8e3e6b2b787720e89f7cbc",
+    "class": "trusted_host",
+    "rationale": "Starts the Capabilities authority tree under the admitted full or activation-only start profile. It binds startup configuration and installs the enforcement claims during production startup."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/config.ex",
+    "blob_oid": "0efc84c43a3eb98f64d45b69ab4aa5b4a4c244c5",
+    "class": "trusted_host",
+    "rationale": "Admits Security configuration and provides the frozen authority root and enforcement-toggle readers. The production startup claim prevents later application-environment changes from weakening the frozen controls."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/runtime.ex",
+    "blob_oid": "4ed5a8e61933d9f35d1d7399c4b13c5b9c98a74f",
+    "class": "system_extension",
+    "rationale": "Invokes the configured Security runtime host and validates its startup, profile and gate results. No configured host selects standalone composition, and an invalid configured host is refused."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/extension/platform_activation_authorization.ex",
+    "blob_oid": "4fd529c9f25d3af86db928ed585c1410d3abdef0",
+    "class": "trusted_host",
+    "rationale": "Issues a signed platform-activation envelope from a validated transaction and boot profile through the live signing-authority broker. It reserves a bounded nonce window and verifies the resulting signed envelope."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/extension/platform_activation_authorization_core.ex",
+    "blob_oid": "7a03fcc5cdf03312d0106760083dca75b1891b7e",
+    "class": "trusted_host",
+    "rationale": "Checks the boot profile and signing-identity binding, purpose, context and transaction evidence used to build the activation authorization. It builds the signing message and attaches the supplied signature."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/extension_envelopes.ex",
+    "blob_oid": "6ffbaf476845a94be039f0b0fb2460acbda9d61c",
+    "class": "trusted_host",
+    "rationale": "Validates extension authorization envelopes using the shared shape contract and verifies signatures against the supplied key. It checks validity using the caller's time options."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/mcp_server_approval_core.ex",
+    "blob_oid": "176226237b0b1f8bcef5c4901a2d17aa02de59f0",
+    "class": "system_extension",
+    "rationale": "Constructs the approval resource URI that binds an MCP server name to an exact configuration digest. The gateway's authorization path decides whether the caller has that approval."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/private_memory.ex",
+    "blob_oid": "0dbc00ef43e63ec3acf478ac794dcb9bcbccd924",
+    "class": "trusted_host",
+    "rationale": "Exchanges an admitted receipt for private-memory authority and gates engagement and operation access. It validates the security-owned admissions and arranges the corresponding authority checks and record operations."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/reflex.ex",
+    "blob_oid": "8d1010e171ee60850dd520c5913daa1a714c8bc4",
+    "class": "trusted_host",
+    "rationale": "Evaluates registry-backed reflexes before the ordinary capability decision. It applies matching checks and returns a block or warning for those matches. Log matches emit telemetry without changing the returned decision."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/reflex/builtin.ex",
+    "blob_oid": "beb1d725a2c0994dc5f45536f97d3e10857558cb",
+    "class": "trusted_host",
+    "rationale": "Defines the baseline reflex rules for shell, filesystem, network and infrastructure requests. Their configured responses and ordering are consumed by the pre-authorization gate."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/reflex/registry.ex",
+    "blob_oid": "a06bfee7b3baca2ad21edadbb191c65fb4e10315",
+    "class": "trusted_host",
+    "rationale": "Owns the runtime reflex definitions used by pre-authorization checks. It installs the built-in definitions and refuses production mutations. Readers use the built-in definitions if the named table lacks the supervised owner."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/routine_owner_request.ex",
+    "blob_oid": "3dd4f4274b40619cf37c63fcb590803f81009307",
+    "class": "system_extension",
+    "rationale": "Defines the bounded wire shape for owner-signed routine requests and validates the recognized operation forms. A signing authority supplies the authorization for using that shape."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/subagent_isolation.ex",
+    "blob_oid": "73c02f7e806422752d4afd47e91dc4ccff6191be",
+    "class": "trusted_host",
+    "rationale": "Creates task-bound attenuated capability sets for a worker through the Security delegation path. It limits scope and use in the delegated grants and provides cleanup through revocation."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/test_audit_consumer.ex",
+    "blob_oid": "bf8f88ba8ac6acdf566852fda14bf39ada6cdaa5",
+    "class": "system_extension",
+    "rationale": "Builds an audit-delivery consumer only in the test environment. It acknowledges deliverable test journal records in bounded passes using test-only provenance."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/contracts/session/turn_authority.ex",
+    "blob_oid": "9419c171c11b285a734c859d6f876d1576f8d016",
+    "class": "system_extension",
+    "rationale": "Defines the closed redacted identity value carried for one authenticated session turn. It validates turn, proof subject, optional owner and disclosure-capability identifiers for the caller's composition."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/signing_authority_broker.ex",
+    "blob_oid": "faa86e652558bbac00820871cc9665c632d0c6fe",
+    "class": "trusted_host",
+    "rationale": "Owns live signing-authority admission and use, binds purpose-specific requests to owner custody and verifies proofs at the broker boundary. The same source holds the temporary process used for monitored key transfer."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/signing_authority_state_owner.ex",
+    "blob_oid": "015bc50bf5cd5c41fee4067ae0ea3ec67a129202",
+    "class": "trusted_host",
+    "rationale": "Retains the broker's authority and nonce state across supervisor restarts that preserve this owner. It admits snapshot reads and replacement through the supervised, broker-bound path."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/signing_key_store.ex",
+    "blob_oid": "91af830dc2e90916a02b036caf681c0b32a9c67a",
+    "class": "trusted_host",
+    "rationale": "Encrypts signing-key material at rest, binding the storage identifier for records with the record-key marker. Key-management calls route through the protected owner. Status returns only availability, and master-key helpers enforce rules for the caller and purpose."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/signing_key_store/owner.ex",
+    "blob_oid": "521b47f6886cbf885fedd41dd32c15329126e5e3",
+    "class": "trusted_host",
+    "rationale": "Admits key-management callers by supervised role. For system lifecycle, key put, delete, registration-proof and named acquisition calls use a role-bound principal. The OIDC registration proof checks verified token identity and the stored public key. OIDC acquisition proof checks the verified token and authenticated caller PID."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc.ex",
+    "blob_oid": "a2f7048f9afa1dd456fcad099950d913723b30a1",
+    "class": "trusted_host",
+    "rationale": "Coordinates configured OIDC authentication and operator-authority admission. It verifies the ID token on the token-based path and also supports caller-held key proof. The retired token-cache calls return refusal."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/config.ex",
+    "blob_oid": "354136d49fcde6c00e9e42840d47e7b9a99e3047",
+    "class": "trusted_host",
+    "rationale": "Selects an OIDC protocol adapter and configured providers, and applies the scheme policy used when admitting issuer endpoints, including the environment-specific defaults for HTTP."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/identity_store.ex",
+    "blob_oid": "3b385a75417f1813740588756be3d6ff797a3768",
+    "class": "trusted_host",
+    "rationale": "Delegates ID-token load-or-create to the protected key owner. It derives an agent ID from supplied issuer and subject claims and builds a caller-held proof identity."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/jwks_cache.ex",
+    "blob_oid": "7b1e6dfdff8d7e812601875c33f5fa2e8a06cb77",
+    "class": "trusted_host",
+    "rationale": "Owns verifier key-cache admission and lifetime, binding entries to provider configuration and the configured protocol adapter. Shared-cache insertion is limited to configured providers, the device-flow provider, and test fixture keys. It delegates uncached fetches to TokenVerifier."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/token_cache_owner.ex",
+    "blob_oid": "807d4d8618f45f131d0231fcbe9a75a3f49f9f4f",
+    "class": "trusted_host",
+    "rationale": "Provides the supervised token-cache boundary and retains the retirement refusal for token loading and storage. It suppresses owner state from status output."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/oidc/token_verifier.ex",
+    "blob_oid": "46cefe72d43e3e1fb99eb05d915b4361510db3c6",
+    "class": "trusted_host",
+    "rationale": "Prepares an ID-token verification context through Arbor.Security.OIDC.Adapter and verifies it with provider JWKS from JwksCache. It refreshes those keys once when a key identifier is missing."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/approval_receipt_broker.ex",
+    "blob_oid": "908fa33886cdc04a1e3ec3489e4a71fec04291c4",
+    "class": "trusted_host",
+    "rationale": "Owns approval receipt issuance, expiry and consumption. It binds requests to issuer custody and binds each receipt to a principal, resource, action and argument digest."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/channel_authority_broker.ex",
+    "blob_oid": "8179269c7f19a7f32c6b36712e10753356695506",
+    "class": "trusted_host",
+    "rationale": "Creates local channel authority for the owner of a signing authority limited to session, heartbeat or action cycle. It checks the held channel authority, operation and live signing-authority lease at use, and retires the authority when the owner or source lease ends."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/delivery_receipt_broker.ex",
+    "blob_oid": "a2f4f2ca3a87fa4e857a6347438ef71e4ffa4cbe",
+    "class": "trusted_host",
+    "rationale": "Owns short-lived delivery receipts, including conversation receipts bound to a canonical owner and expected engagement. Operation receipts also bind a 32-byte digest. The named broker checks a caller-bound issuance proof. Plain one-use consumption checks resource and action and accepts receipts without an operation digest. Operation consumption is one use and checks resource, chat action and digest. Consuming a matching chat receipt without an operation digest admits a private-memory session. Access stays tied to the admitting owner, activation checks expected engagement, and the session ends when the owner ends."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/invocation_receipt_broker.ex",
+    "blob_oid": "d39e0b55cb5c69860dcc31ae0f2b944ed4294d27",
+    "class": "trusted_host",
+    "rationale": "Issues signed invocation receipts after validating a broker-held issuance proof and the capability decision. It keeps raw public issue calls on the refusal path."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/conversation_notice_core.ex",
+    "blob_oid": "9111fa54f017e54b30133040d35646658ef88434",
+    "class": "system_extension",
+    "rationale": "Validates and bounds the canonical private notice scope and payload facts, derives the resource identifier and digest, and leaves publication admission to the runtime broker."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/conversation_notice_read_core.ex",
+    "blob_oid": "472a83765d1a550f6e794ad5e133941fc183cda7",
+    "class": "system_extension",
+    "rationale": "Defines and validates the closed payload and pagination grammar for a scoped private notice read. Authorization is held by its caller."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/conversation_session.ex",
+    "blob_oid": "1f43a34140fdfddee95c1b7ebaf9df2609cac00a",
+    "class": "trusted_host",
+    "rationale": "Validates the signed request for a short-lived conversation session, binds it to the requested sender and target, and issues the scoped session token."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/native_conversation_notices.ex",
+    "blob_oid": "58c8e62e9e6ecd2fa13d3b7edf0f5efcc9450fcb",
+    "class": "trusted_host",
+    "rationale": "Checks the source owner's signing identity and purpose, acquires a source through the configured authorizer, and requests a signing proof for that acquisition. It routes source and worker operations through the custody broker."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/native_notice_broker.ex",
+    "blob_oid": "c96787a74daf5a505aabe1cb470b4376e4221c05",
+    "class": "trusted_host",
+    "rationale": "Enforces local worker custody by requiring the live claiming process and its private reference for worker operations. Maintains per-notice publication reservations."
   }
 ]
