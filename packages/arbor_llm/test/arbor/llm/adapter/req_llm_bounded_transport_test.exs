@@ -396,6 +396,7 @@ defmodule Arbor.LLM.Adapter.ReqLLMBoundedTransportTest do
     {url, server} = start_chunked_server(chunks, 10)
     client = req_llm_client()
     active_events = :atomics.new(1, [])
+    deadline_ms = 500
 
     TransportContract.setup([
       TransportContract.route("lm_studio", "bounded-test", :public, url)
@@ -410,17 +411,34 @@ defmodule Arbor.LLM.Adapter.ReqLLMBoundedTransportTest do
                # This key is the absolute deadline. 500ms still ends the stream
                # well before 200 chunks at 10ms, and leaves room for more than
                # one event when the socket is slow to start.
-               stream_read_timeout_ms: 500,
+               stream_read_timeout_ms: deadline_ms,
                client_opts: transport_opts(url) ++ [receive_timeout: 5_000]
              )
 
     started = System.monotonic_time(:millisecond)
 
-    assert_raise Arbor.LLM.RequestTimeoutError, fn ->
-      Enum.each(stream, fn %StreamEvent{type: :delta, data: %{text: "active"}} ->
-        :atomics.add_get(active_events, 1, 1)
-      end)
-    end
+    # Both the transport and the facade enforce the absolute deadline.
+    outcome =
+      try do
+        Enum.reduce(stream, :active, fn
+          %StreamEvent{type: :delta, data: %{text: "active"}}, :active ->
+            :atomics.add_get(active_events, 1, 1)
+            :active
+
+          %StreamEvent{type: :error, data: %{reason: {:stream_deadline_exceeded, ^deadline_ms}}},
+          :active ->
+            :deadline
+
+          event, state ->
+            flunk("unexpected stream event in #{state}: #{inspect(event)}")
+        end)
+      rescue
+        error in Arbor.LLM.RequestTimeoutError ->
+          assert error.timeout_ms == deadline_ms
+          :deadline
+      end
+
+    assert outcome == :deadline
 
     elapsed = System.monotonic_time(:millisecond) - started
     assert :atomics.get(active_events, 1) > 1
