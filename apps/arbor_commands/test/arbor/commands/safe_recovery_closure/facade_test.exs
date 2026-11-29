@@ -134,14 +134,12 @@ defmodule Arbor.Commands.SafeRecoveryClosureFacadeTest do
       "artifact" => %{"payload_tree_digest" => digest},
       "selected_applications" => [
         "arbor_kernel",
-        "arbor_kernel_runtime",
-        "arbor_security",
+        "arbor_support",
         "arbor_trust"
       ],
       "artifact_applications" => [
         %{"name" => "arbor_kernel", "class" => "selected_first_party"},
-        %{"name" => "arbor_kernel_runtime", "class" => "selected_first_party"},
-        %{"name" => "arbor_security", "class" => "selected_first_party"},
+        %{"name" => "arbor_support", "class" => "selected_first_party"},
         %{"name" => "arbor_trust", "class" => "selected_first_party"},
         %{"name" => "kernel", "class" => "runtime"}
       ],
@@ -150,8 +148,7 @@ defmodule Arbor.Commands.SafeRecoveryClosureFacadeTest do
         empty_snapshot()
         |> Map.put("applications", [
           %{"name" => "arbor_kernel", "state" => "started"},
-          %{"name" => "arbor_kernel_runtime", "state" => "started"},
-          %{"name" => "arbor_security", "state" => "started"},
+          %{"name" => "arbor_support", "state" => "started"},
           %{"name" => "arbor_trust", "state" => "started"}
         ]),
       "shutdown" => %{"status" => "bounded", "remaining_names" => []}
