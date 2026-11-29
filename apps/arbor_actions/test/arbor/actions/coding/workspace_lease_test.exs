@@ -2096,15 +2096,15 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       create_fun = fn repo_path, branch_name, params ->
         send(parent, {:create_started, self()})
 
-        receive do
-          :proceed ->
-            result = Workspace.create_worktree(repo_path, branch_name, params)
-            send(parent, {:worktree_created, self(), result})
-            result
-        after
-          5_000 ->
-            {:error, :create_timeout}
-        end
+        result =
+          receive do
+            :proceed -> Workspace.create_worktree(repo_path, branch_name, params)
+          after
+            5_000 -> {:error, :create_timeout}
+          end
+
+        send(parent, {:worktree_created, self(), result})
+        result
       end
 
       owner =
@@ -2130,11 +2130,10 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       Process.exit(owner, :kill)
       send(registry_pid, :proceed)
 
-      # Dead caller's GenServer reply is dropped. The newly created tree enters
-      # bounded retention instead of being deleted in the owner-DOWN callback.
-      assert_receive {:worktree_created, ^registry_pid, {:ok, acquired_path, :owned, _, _}},
-                     @owner_operation_timeout
+      assert_receive {:worktree_created, ^registry_pid, creation}, @owner_operation_timeout
+      assert {:ok, acquired_path, :owned, _, _} = creation
 
+      # The newly created tree enters bounded retention after owner DOWN.
       expected_path = expected_worktree_path(worktree_base, branch)
       assert acquired_path == expected_path
 
@@ -2149,6 +2148,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       assert_eventually(fn -> refute File.dir?(expected_path) end, 3_000)
 
       assert map_size(:sys.get_state(server, 30_000).retained_by_id) == 0
+      # The killed owner never reports an acquisition result.
       refute_receive {:acquire_result, _}, 200
 
       assert is_pid(registry_pid)
