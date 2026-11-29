@@ -10,6 +10,7 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
   alias Arbor.AI.AcpSession.Handler
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
+  alias Arbor.Shell.ExecutablePolicy
 
   defmodule AutoPolicy do
     def confirmation_mode(_principal, _uri), do: :auto
@@ -20,10 +21,11 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
     authorizer = Arbor.Actions.Shell
     assert Code.ensure_loaded?(authorizer)
 
-    case Supervisor.start_child(Arbor.Shell.Supervisor, Arbor.Shell.ExecutablePolicy) do
-      {:ok, _} -> :ok
-      {:error, {:already_started, _}} -> :ok
+    if is_nil(Process.whereis(ExecutablePolicy)) do
+      start_supervised!({ExecutablePolicy, search_paths: ["/bin"]})
     end
+
+    assert {:ok, _pinned} = ExecutablePolicy.resolve("ls")
 
     previous =
       for {app, key, value} <- [
