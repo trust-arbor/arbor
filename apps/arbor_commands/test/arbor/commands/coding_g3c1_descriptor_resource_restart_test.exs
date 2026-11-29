@@ -514,7 +514,27 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
         end
       end)
 
-    assert_receive {^owner_ref, {:ok, lease}}, 5_000
+    on_exit(fn ->
+      cleanup_monitor = Process.monitor(owner_pid)
+      send(owner_pid, {:release_workspace_owner, owner_ref})
+
+      receive do
+        {:DOWN, ^cleanup_monitor, :process, ^owner_pid, _reason} -> :ok
+      end
+    end)
+
+    # Fixture acquisition is covered by the test timeout. The restart proof
+    # below has its own deadlines once the lease and descriptor are ready.
+    result =
+      receive do
+        {^owner_ref, result} ->
+          result
+
+        {:DOWN, ^owner_monitor, :process, ^owner_pid, reason} ->
+          flunk("workspace owner exited during fixture acquisition: #{inspect(reason)}")
+      end
+
+    assert {:ok, lease} = result
 
     File.write!(
       Path.join(lease.worktree_path, "apps/alpha/lib/alpha.ex"),
