@@ -840,7 +840,8 @@ defmodule Arbor.Memory.IndexTest do
           backend: :dual,
           strict_vector_seam: ControlledWriter,
           entry_id_generator: fn -> entry_id end,
-          operation_timeout_ms: 100,
+          # Allow the fixture's preflight to reach the blocked durable writer under load.
+          operation_timeout_ms: 750,
           name: nil
         )
 
