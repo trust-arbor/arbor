@@ -174,12 +174,13 @@ defmodule Arbor.Actions.WebTest do
     @tag spec: "KSEC-013"
     test "security regression: redirects share one monotonic whole-operation deadline" do
       parent = self()
-      timeout_ms = 1_500
-      first_leg_ms = 500
+      timeout_ms = 2_000
 
       transport = fn
         %Finch.Request{path: "/start"}, _finch_name, _options ->
-          Process.sleep(first_leg_ms)
+          entered_at = System.monotonic_time(:millisecond)
+          Process.sleep(750)
+          send(parent, {:first_leg_elapsed, System.monotonic_time(:millisecond) - entered_at})
 
           {:ok,
            %Finch.Response{
@@ -191,23 +192,30 @@ defmodule Arbor.Actions.WebTest do
 
         %Finch.Request{path: "/second"}, _finch_name, options ->
           send(parent, {:redirect_started, self(), Keyword.fetch!(options, :receive_timeout)})
-          # This response fits a fresh budget but exceeds the inherited budget.
-          Process.sleep(1_250)
-          {:ok, %Finch.Response{status: 200, body: "late", headers: [], trailers: []}}
+          # Keep the worker pending while the request enforces its deadline.
+          Process.sleep(timeout_ms * 5)
+          {:error, :redirect_worker_not_cancelled}
       end
 
       started_at = System.monotonic_time(:millisecond)
 
-      assert {:error, %Req.TransportError{reason: :timeout}} =
-               Web.fetch_page("https://public.example/start", [receive_timeout: timeout_ms], %{
-                 ssrf_resolver: PublicResolver,
-                 ssrf_finch_request: transport
-               })
+      request =
+        Task.async(fn ->
+          Web.fetch_page("https://public.example/start", [receive_timeout: timeout_ms], %{
+            ssrf_resolver: PublicResolver,
+            ssrf_finch_request: transport
+          })
+        end)
 
-      assert_receive {:redirect_started, worker, remaining_ms}
-      assert remaining_ms <= timeout_ms - first_leg_ms
-      refute Process.alive?(worker)
-      assert System.monotonic_time(:millisecond) - started_at < 2_500
+      assert_receive {:first_leg_elapsed, first_leg_elapsed_ms}, timeout_ms
+      assert_receive {:redirect_started, worker, remaining_ms}, timeout_ms
+      worker_monitor = Process.monitor(worker)
+
+      assert {:error, %Req.TransportError{reason: :timeout}} = Task.await(request, timeout_ms * 2)
+      assert_receive {:DOWN, ^worker_monitor, :process, ^worker, reason}
+      assert reason in [:killed, :noproc]
+      assert remaining_ms <= timeout_ms - first_leg_elapsed_ms
+      assert System.monotonic_time(:millisecond) - started_at < 3_000
     end
 
     @tag :security_regression
