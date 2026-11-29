@@ -57,6 +57,18 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert refs == []
   end
 
+  test "shared security fixtures compile from the package's test support" do
+    for {module, file} <- [
+          {Arbor.Security.TestBootstrap, "test_bootstrap.ex"},
+          {Arbor.Security.TestAuditConsumer, "test_audit_consumer.ex"}
+        ] do
+      assert Application.get_application(module) == :arbor_capabilities
+
+      source = module.module_info(:compile)[:source] |> List.to_string()
+      assert relative(source) == Path.join("test/support/arbor/security", file)
+    end
+  end
+
   defp security_lib_files do
     @root
     |> Path.join("lib/**/*.ex")

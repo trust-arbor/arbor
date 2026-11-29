@@ -696,12 +696,6 @@
     "rationale": "This pure module defines the closed acknowledged-revoke fence, capability digest, bounds, and exact observed-record matching used around authoritative deletion. It is host revocation and recovery protocol, not a storage-provider schema."
   },
   {
-    "path": "packages/arbor_capabilities/lib/arbor/security/test_bootstrap.ex",
-    "blob_oid": "df9c9ce475392a2ead112aab79fed2cfdb415062",
-    "class": "optional_extension",
-    "rationale": "This development helper compiles its operational implementation only in test builds. It reconciles or rebuilds the test authority tree, completes store and authority startup, and supplies test audit support. It passes Map.get(role_specs, :trust_grant_owner) to the existing test SystemAuthority child, including nil if the role is absent. Non-test builds expose a start!/1 stub returning :skipped. In test builds the activation-only profile skips this helper."
-  },
-  {
     "path": "apps/arbor_shell/lib/arbor/shell.ex",
     "blob_oid": "ce6a4913b2e5f2fe59add978134255541c6ba813",
     "class": "trusted_host",
@@ -3160,12 +3154,6 @@
     "blob_oid": "73c02f7e806422752d4afd47e91dc4ccff6191be",
     "class": "trusted_host",
     "rationale": "Creates task-bound attenuated capability sets for a worker through the Security delegation path. It limits scope and use in the delegated grants and provides cleanup through revocation."
-  },
-  {
-    "path": "packages/arbor_capabilities/lib/arbor/security/test_audit_consumer.ex",
-    "blob_oid": "bf8f88ba8ac6acdf566852fda14bf39ada6cdaa5",
-    "class": "system_extension",
-    "rationale": "Builds an audit-delivery consumer only in the test environment. It acknowledges deliverable test journal records in bounded passes using test-only provenance."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/contracts/session/turn_authority.ex",

@@ -9,6 +9,7 @@ defmodule Arbor.Capabilities.MixProject do
       version: "0.1.0-dev",
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
       test_ignore_filters: [~r"^test/support/"],
       compilers: [:boundary] ++ Mix.compilers(),
       boundary: [default: [type: :strict, check: [aliases: true]]],
@@ -30,6 +31,9 @@ defmodule Arbor.Capabilities.MixProject do
       mod: {Arbor.Security.Application, []}
     ]
   end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support/arbor"]
+  defp elixirc_paths(_env), do: ["lib"]
 
   defp deps do
     [

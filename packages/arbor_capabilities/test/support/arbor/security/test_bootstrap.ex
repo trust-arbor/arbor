@@ -31,12 +31,12 @@ defmodule Arbor.Security.TestBootstrap do
   latent gap. That divergence is the defect this prevents; the gateway
   breakage was just what made it visible.
 
-  ## Why this lives in `lib/` (not `test/support`)
+  ## Shared test support
 
-  Umbrella apps don't share each other's `test/support` paths, and at least six
-  apps need this. It is only operational in a test build; release and
-  activation-only builds return `:skipped` without starting applications or
-  repopulating deliberately omitted stores.
+  Capabilities compiles this module from `test/support` in test builds.
+  Umbrella consumers use that build of the owning package. The
+  activation-only profile returns `:skipped` without starting applications or
+  repopulating deliberately omitted stores. Release builds omit this module.
 
   ## Audit journal delivery
 
