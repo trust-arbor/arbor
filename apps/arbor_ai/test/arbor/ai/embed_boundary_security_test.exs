@@ -5,6 +5,8 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
 
   @moduletag :fast
   @bridge_client_key {Arbor.AI.UnifiedBridge, :client}
+  # Give a cold embedding request enough time to reach the security checks.
+  @embedding_timeout_ms 5_000
 
   setup do
     original_bridge_client = :persistent_term.get(@bridge_client_key, :missing)
@@ -48,7 +50,7 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
                provider: :openai,
                model: "text-embedding-3-small",
                api_key: "test-key",
-               timeout_ms: 500
+               timeout_ms: @embedding_timeout_ms
              )
 
     assert inspect(reason) =~ "duplicate_embedding_index"
@@ -56,13 +58,7 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
   end
 
   test "security regression: public legacy embedding never contacts an untrusted endpoint" do
-    body = %{
-      "data" => [%{"index" => 0, "embedding" => [1.0]}],
-      "model" => "test-embed",
-      "usage" => %{}
-    }
-
-    {base_url, server} = start_json_server(body)
+    {base_url, listener} = open_loopback_listener()
     Application.put_env(:arbor_ai, :openai, base_url: base_url)
     Application.put_env(:arbor_llm, :trusted_proxy_endpoints, %{})
 
@@ -71,11 +67,11 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
                provider: :openai,
                model: "test-embed",
                api_key: "test-key",
-               timeout_ms: 200
+               timeout_ms: @embedding_timeout_ms
              )
 
     assert inspect(reason) =~ "endpoint_origin_not_trusted"
-    refute_receive {:embedding_request, ^server, _path}, 100
+    assert {:error, :timeout} = :gen_tcp.accept(listener, 100)
   end
 
   test "security regression: public Ollama fallback rejects ambiguous positional batches" do
@@ -92,7 +88,7 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
              Arbor.AI.embed_batch(["first", "second"],
                provider: :ollama,
                model: "nomic-embed-text",
-               timeout_ms: 500
+               timeout_ms: @embedding_timeout_ms
              )
 
     assert inspect(reason) =~ "indexed_embeddings_required_for_batch"
@@ -109,16 +105,7 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
   end
 
   defp start_json_server(response_body) do
-    {:ok, listener} =
-      :gen_tcp.listen(0, [
-        :binary,
-        packet: :raw,
-        active: false,
-        reuseaddr: true,
-        ip: {127, 0, 0, 1}
-      ])
-
-    {:ok, port} = :inet.port(listener)
+    {base_url, listener} = open_loopback_listener()
     parent = self()
 
     server =
@@ -143,14 +130,27 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
       end)
 
     on_exit(fn ->
-      :gen_tcp.close(listener)
-
       if Process.alive?(server) do
         Process.exit(server, :kill)
       end
     end)
 
-    {"http://127.0.0.1:#{port}", server}
+    {base_url, server}
+  end
+
+  defp open_loopback_listener do
+    {:ok, listener} =
+      :gen_tcp.listen(0, [
+        :binary,
+        packet: :raw,
+        active: false,
+        reuseaddr: true,
+        ip: {127, 0, 0, 1}
+      ])
+
+    on_exit(fn -> :gen_tcp.close(listener) end)
+    {:ok, port} = :inet.port(listener)
+    {"http://127.0.0.1:#{port}", listener}
   end
 
   defp recv_http_request(socket, acc) do
@@ -159,7 +159,7 @@ defmodule Arbor.AI.EmbedBoundarySecurityTest do
         {:ok, acc}
 
       :nomatch ->
-        with {:ok, chunk} <- :gen_tcp.recv(socket, 0, 1_000) do
+        with {:ok, chunk} <- :gen_tcp.recv(socket, 0, @embedding_timeout_ms) do
           recv_http_request(socket, acc <> chunk)
         end
     end
