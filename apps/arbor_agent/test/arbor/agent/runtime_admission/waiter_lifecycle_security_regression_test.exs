@@ -568,24 +568,24 @@ defmodule Arbor.Agent.RuntimeAdmission.WaiterLifecycleSecurityRegressionTest do
     parent = self()
     store = unique_name(:restart_store)
 
-    {:ok, sup} =
-      Supervisor.start_link(
-        [
-          {TaskStore,
-           name: store,
-           task_supervisor: task_sup,
-           runtime_admission_supervisor: ra_sup,
-           runtime_admission_force_ready: false,
-           fence_force_ready: true,
-           recovery_force_ready: true}
-        ],
-        strategy: :one_for_one,
-        name: unique_name(:restart_sup)
-      )
+    store_child =
+      {TaskStore,
+       name: store,
+       task_supervisor: task_sup,
+       runtime_admission_supervisor: ra_sup,
+       runtime_admission_force_ready: false,
+       fence_force_ready: true,
+       recovery_force_ready: true}
 
-    on_exit(fn ->
-      if Process.alive?(sup), do: Supervisor.stop(sup, :normal, 2_000)
-    end)
+    supervisor_name = unique_name(:restart_sup)
+
+    start_supervised!(%{
+      id: supervisor_name,
+      start:
+        {Supervisor, :start_link,
+         [[store_child], [strategy: :one_for_one, name: supervisor_name]]},
+      type: :supervisor
+    })
 
     await_until(fn -> TaskStore.runtime_admission_ready?(name: store) end, 5_000)
 
