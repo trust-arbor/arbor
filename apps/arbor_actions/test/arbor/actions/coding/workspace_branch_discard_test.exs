@@ -1710,7 +1710,7 @@ defmodule Arbor.Actions.Coding.WorkspaceBranchDiscardTest do
         fn ->
           refute File.dir?(lease.worktree_path)
           refute branch_exists?(repo, branch)
-          assert :sys.get_state(server).retained_by_id == %{}
+          assert :sys.get_state(server, @archive_callback_timeout).retained_by_id == %{}
         end,
         @archive_settlement_attempts
       )
@@ -1767,7 +1767,7 @@ defmodule Arbor.Actions.Coding.WorkspaceBranchDiscardTest do
             refute File.dir?(worktree_path)
             assert branch_exists?(repo, branch)
             assert git!(repo, ["rev-parse", branch]) == expected_tip
-            assert :sys.get_state(server).retained_by_id == %{}
+            assert :sys.get_state(server, @archive_callback_timeout).retained_by_id == %{}
           end,
           @archive_settlement_attempts
         )
