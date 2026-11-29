@@ -23,18 +23,7 @@ defmodule Arbor.SandboxAuthorizeEvalSecurityRegressionTest do
 
   setup do
     {:ok, _} = Application.ensure_all_started(:arbor_capabilities)
-
-    unless Process.whereis(Arbor.Security.Identity.Registry) do
-      start_supervised!({Arbor.Security.Identity.Registry, []})
-    end
-
-    unless Process.whereis(Arbor.Security.SystemAuthority) do
-      start_supervised!({Arbor.Security.SystemAuthority, []})
-    end
-
-    unless Process.whereis(Arbor.Security.CapabilityStore) do
-      start_supervised!({Arbor.Security.CapabilityStore, []})
-    end
+    :ok = Arbor.Security.TestBootstrap.start!()
 
     unique = System.unique_integer([:positive])
     caller_id = "agent_p1d_eval_caller_#{unique}"
