@@ -38,6 +38,8 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
 
     assert %{scope: :metadata_owned_artifact_launcher_absence_only} =
              Observer.metadata_launcher_absence_checkpoint!(read_rows, fn ^pid -> :unproved end)
+
+    assert_received :metadata_reads_complete
   end
 
   test "a missing first process lookup does not discard a proved private mapping", context do
@@ -65,18 +67,12 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
   test "a missing first lookup with unproved mappings requires a fresh scan", context do
     pid = context.launcher.pid
     fresh = Map.delete(context.initial, pid)
-    reader = metadata_reader([{nil, context.initial}, {pid, %{}}, {nil, fresh}])
-
-    read_rows = fn target ->
-      rows = reader.(target)
-      if target == nil and rows == fresh, do: send(self(), :fresh_scan_read)
-      rows
-    end
+    read_rows = metadata_reader([{nil, context.initial}, {pid, %{}}, {nil, fresh}])
 
     assert %{scope: :metadata_owned_artifact_launcher_absence_only} =
              Observer.metadata_launcher_absence_checkpoint!(read_rows, fn ^pid -> :unproved end)
 
-    assert_received :fresh_scan_read
+    assert_received :metadata_reads_complete
   end
 
   test "an exec after inspecting a different artifact requires a full fresh scan", context do
@@ -88,6 +84,50 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
                metadata_reader(post_lookup_change(context)),
                fn ^pid -> {:ok, [unrelated]} end
              )
+
+    assert_received :metadata_reads_complete
+  end
+
+  test "a changed first row with a different inode requires a fresh scan", context do
+    pid = context.launcher.pid
+    unrelated = %{context.native | inode: context.native.inode + 1}
+
+    read_rows =
+      metadata_reader([
+        {nil, context.initial},
+        {pid, %{pid => context.changed}},
+        {nil, context.fresh}
+      ])
+
+    assert %{scope: :metadata_owned_artifact_launcher_absence_only} =
+             Observer.metadata_launcher_absence_checkpoint!(
+               read_rows,
+               fn ^pid -> {:ok, [unrelated]} end
+             )
+
+    assert_received :metadata_reads_complete
+  end
+
+  test "a missing confirming row with a different inode requires a fresh scan", context do
+    pid = context.launcher.pid
+    fresh = Map.delete(context.initial, pid)
+    unrelated = %{context.native | inode: context.native.inode + 1}
+
+    read_rows =
+      metadata_reader([
+        {nil, context.initial},
+        {pid, %{pid => context.launcher}},
+        {pid, %{}},
+        {nil, fresh}
+      ])
+
+    assert %{scope: :metadata_owned_artifact_launcher_absence_only} =
+             Observer.metadata_launcher_absence_checkpoint!(
+               read_rows,
+               fn ^pid -> {:ok, [unrelated]} end
+             )
+
+    assert_received :metadata_reads_complete
   end
 
   test "observing the private artifact still fails when process metadata changes", context do
@@ -116,7 +156,7 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
     pid = context.launcher.pid
     fresh = Map.delete(context.initial, pid)
 
-    reader =
+    read_rows =
       metadata_reader([
         {nil, context.initial},
         {pid, %{pid => context.launcher}},
@@ -124,16 +164,10 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
         {nil, fresh}
       ])
 
-    read_rows = fn target ->
-      rows = reader.(target)
-      if target == nil and rows == fresh, do: send(self(), :fresh_scan_read)
-      rows
-    end
-
     assert %{scope: :metadata_owned_artifact_launcher_absence_only} =
              Observer.metadata_launcher_absence_checkpoint!(read_rows, fn ^pid -> :unproved end)
 
-    assert_received :fresh_scan_read
+    assert_received :metadata_reads_complete
   end
 
   test "ongoing metadata churn leaves absence unproved", context do
@@ -162,6 +196,31 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
     end
   end
 
+  test "a matching inode with an unproved device fails with stable metadata", context do
+    pid = context.launcher.pid
+    rows = %{pid => context.launcher}
+    uncertain = %{context.native | device: context.native.device + 1}
+
+    assert_raise MatchError, fn ->
+      Observer.metadata_launcher_absence_checkpoint!(
+        metadata_reader([{nil, context.initial}, {pid, rows}, {pid, rows}]),
+        fn ^pid -> {:ok, [uncertain]} end
+      )
+    end
+  end
+
+  test "a matching inode with an unproved device fails when metadata changes", context do
+    pid = context.launcher.pid
+    uncertain = %{context.native | device: context.native.device + 1}
+
+    assert_raise MatchError, fn ->
+      Observer.metadata_launcher_absence_checkpoint!(
+        metadata_reader(post_lookup_change(context)),
+        fn ^pid -> {:ok, [uncertain]} end
+      )
+    end
+  end
+
   defp post_lookup_change(context) do
     pid = context.launcher.pid
 
@@ -180,6 +239,7 @@ defmodule Arbor.Shell.OwnedNativeTestObserverTest do
     fn pid ->
       [{^pid, sample} | remaining] = Process.get(key)
       Process.put(key, remaining)
+      if remaining == [], do: send(self(), :metadata_reads_complete)
       sample
     end
   end
