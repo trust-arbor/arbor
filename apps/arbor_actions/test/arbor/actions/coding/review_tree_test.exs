@@ -764,7 +764,7 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
       base = git!(repo, ["rev-parse", "HEAD"])
 
       owner =
-        spawn(fn ->
+        spawn_link(fn ->
           {:ok, lease} =
             Workspace.Acquire.run(
               %{
@@ -775,6 +775,8 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
               },
               context
             )
+
+          send(parent, {:auth_workspace_ready, self()})
 
           File.write!(Path.join(lease.worktree_path, "lib/changed.ex"), "CHANGED\n")
           git!(lease.worktree_path, ["add", "lib/changed.ex"])
@@ -788,7 +790,7 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
               context
             )
 
-          send(parent, {:auth_snap, snap.review_snapshot_id})
+          send(parent, {:auth_snap, self(), snap.review_snapshot_id})
 
           receive do
             :hold -> :ok
@@ -797,7 +799,8 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
           end
         end)
 
-      assert_receive {:auth_snap, snap_id}, @owner_operation_timeout
+      assert_receive {:auth_workspace_ready, ^owner}, @owner_operation_timeout
+      assert_receive {:auth_snap, ^owner, snap_id}, @owner_operation_timeout
 
       # Opaque snapshot id alone is never authority (this process is not owner).
       assert {:error, :not_authorized} =
