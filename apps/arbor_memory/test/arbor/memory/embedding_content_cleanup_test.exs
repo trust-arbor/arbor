@@ -879,11 +879,12 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
     test "rejects far-future deadline and admits expired deadline" do
       now = System.monotonic_time(:millisecond)
 
+      # Leave time for deadline validation to sample its own clock.
       assert {:error, :invalid_options} =
                IndexSupervisor.terminate_index_ownership_until(
                  "agent_ceiling",
                  [process_evidence: FakeEvidence],
-                 now + 30_001
+                 now + 31_000
                )
 
       FakeEvidence.configure(inventory: {:ok, %{}})
