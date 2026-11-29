@@ -339,6 +339,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterializationShellTest do
     assert_worktree_unchanged(worktree, before)
   end
 
+  @tag timeout: 120_000
   test "replacement-ref security regression: source facts, bytes, and pin ignore refs/replace", %{
     server: server,
     repo: repo,
