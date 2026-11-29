@@ -1021,7 +1021,7 @@
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell/trusted_build/lease.ex",
-    "blob_oid": "18ad460a95a653dacbfa17a294ff702a5d873910",
+    "blob_oid": "e5b32d7a0878e2fd546c182ab4246568dd490cae",
     "class": "trusted_host",
     "rationale": "Owns the unforgeable lease token, owner binding, phase admission and terminal commit, permit-gated fallback, bounded retrying cleanup with kill helper, and staged overlay and cookie operations. These owner-only transitions are the fixed ownership authority over build trees and workspaces."
   },
@@ -1045,7 +1045,7 @@
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell/trusted_build/plan.ex",
-    "blob_oid": "2880b78975d7d8a22716b0f75133f398a48e3171",
+    "blob_oid": "2694c4cc27b4611ca042fad46bb8b96542809aa0",
     "class": "trusted_host",
     "rationale": "Defines the closed phase set and order, the fixed argv per phase, bounded timeouts, the writable-name allowlist, and the pinned environment vocabulary for build execution. Build runners consume these ceilings but cannot choose or weaken them."
   },
