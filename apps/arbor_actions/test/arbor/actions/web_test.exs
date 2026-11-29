@@ -173,13 +173,14 @@ defmodule Arbor.Actions.WebTest do
     @tag :security_regression
     @tag spec: "KSEC-013"
     test "security regression: redirects share one monotonic whole-operation deadline" do
-      {:ok, attempts} = Agent.start_link(fn -> 0 end)
+      parent = self()
+      timeout_ms = 1_500
+      first_leg_ms = 500
 
-      transport = fn _request, _finch_name, _finch_options ->
-        attempt = Agent.get_and_update(attempts, &{&1, &1 + 1})
-        Process.sleep(160)
+      transport = fn
+        %Finch.Request{path: "/start"}, _finch_name, _options ->
+          Process.sleep(first_leg_ms)
 
-        if attempt == 0 do
           {:ok,
            %Finch.Response{
              status: 302,
@@ -187,21 +188,26 @@ defmodule Arbor.Actions.WebTest do
              headers: [{"location", "/second"}],
              trailers: []
            }}
-        else
+
+        %Finch.Request{path: "/second"}, _finch_name, options ->
+          send(parent, {:redirect_started, self(), Keyword.fetch!(options, :receive_timeout)})
+          # This response fits a fresh budget but exceeds the inherited budget.
+          Process.sleep(1_250)
           {:ok, %Finch.Response{status: 200, body: "late", headers: [], trailers: []}}
-        end
       end
 
       started_at = System.monotonic_time(:millisecond)
 
       assert {:error, %Req.TransportError{reason: :timeout}} =
-               Web.fetch_page("https://public.example/start", [receive_timeout: 250], %{
+               Web.fetch_page("https://public.example/start", [receive_timeout: timeout_ms], %{
                  ssrf_resolver: PublicResolver,
                  ssrf_finch_request: transport
                })
 
-      assert Agent.get(attempts, & &1) == 2
-      assert System.monotonic_time(:millisecond) - started_at < 500
+      assert_receive {:redirect_started, worker, remaining_ms}
+      assert remaining_ms <= timeout_ms - first_leg_ms
+      refute Process.alive?(worker)
+      assert System.monotonic_time(:millisecond) - started_at < 2_500
     end
 
     @tag :security_regression
