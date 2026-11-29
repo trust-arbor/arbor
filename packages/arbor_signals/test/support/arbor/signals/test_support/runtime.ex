@@ -1,6 +1,12 @@
 defmodule Arbor.Signals.TestSupport.Runtime do
   @moduledoc false
 
+  # Cross-application test tooling that drives private Signals children.
+  use Boundary,
+    top_level?: true,
+    check: [in: false, out: false],
+    exports: []
+
   alias Arbor.Signals.{Bus, Config, Relay, Signal}
 
   if Application.compile_env(:arbor_signals, :expose_test_fixtures, false) do
