@@ -264,7 +264,8 @@ defmodule Mix.Tasks.Arbor.StartDaemonLaunchTest do
       printf 'erl_flags=%s\\n' "${ERL_FLAGS-unset}"
       printf 'erl_zflags=%s\\n' "${ERL_ZFLAGS-unset}"
       printf 'elixir_erl_options=%s\\n' "${ELIXIR_ERL_OPTIONS-unset}"
-    } > "$ARBOR_LAUNCH_RECORD"
+    } > "$ARBOR_LAUNCH_RECORD.pending"
+    /bin/mv "$ARBOR_LAUNCH_RECORD.pending" "$ARBOR_LAUNCH_RECORD"
     exec #{sleep} 30
     """)
 
@@ -336,7 +337,8 @@ defmodule Mix.Tasks.Arbor.StartDaemonLaunchTest do
 
     File.write!(fake_elixir, """
     #!/bin/sh
-    for arg in "$@"; do printf 'arg=%s\\n' "$arg"; done > "$ARBOR_LAUNCH_RECORD"
+    for arg in "$@"; do printf 'arg=%s\\n' "$arg"; done > "$ARBOR_LAUNCH_RECORD.pending"
+    /bin/mv "$ARBOR_LAUNCH_RECORD.pending" "$ARBOR_LAUNCH_RECORD"
     """)
 
     File.chmod!(fake_elixir, 0o755)
