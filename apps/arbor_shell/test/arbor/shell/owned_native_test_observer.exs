@@ -2,6 +2,8 @@ defmodule Arbor.Shell.OwnedNativeTestObserver do
   @moduledoc false
   alias Arbor.Shell.{ExecutionRegistry, ProcessGroup}
 
+  @metadata_attempts 3
+
   # One private producer only. Call traces carry arity plus the native Port;
   # returns carry only the existing READY group id. No argv/env/state trace.
   def start!(name, caller) do
@@ -87,21 +89,27 @@ defmodule Arbor.Shell.OwnedNativeTestObserver do
   # Metadata-only presence of this private native artifact. No argv, signal,
   # READY/group/descendant/never-launched authority or PID baseline exemptions.
   def metadata_launcher_absence_checkpoint! do
+    metadata_launcher_absence_checkpoint!(&launcher_metadata_rows/1, &read_launcher_mappings/1)
+  end
+
+  def metadata_launcher_absence_checkpoint!(read_rows, read_mappings) do
     launcher = Path.join(to_string(:code.priv_dir(:arbor_shell)), "arbor_shell_launcher")
     native = launcher_artifact_identity!(launcher)
     basename = Path.basename(launcher)
     true = basename == "arbor_shell_launcher"
-    rows = launcher_metadata_rows(nil)
+    rows = read_rows.(nil)
     self_row = Map.fetch!(rows, String.to_integer(System.pid()))
-    names = [basename, String.slice(basename, 0, 15), String.slice(basename, 0, 16)]
 
-    candidates =
-      Enum.filter(Map.values(rows), fn row ->
-        row.euid == self_row.euid and Enum.any?(names, &String.starts_with?(row.ucomm, &1))
-      end)
+    observation = %{
+      launcher: launcher,
+      native: native,
+      self_row: self_row,
+      names: [basename, String.slice(basename, 0, 15), String.slice(basename, 0, 16)],
+      read_rows: read_rows,
+      read_mappings: read_mappings
+    }
 
-    true = Enum.all?(candidates, &(not maps_private_launcher?(&1, native)))
-    true = launcher_artifact_identity!(launcher) == native
+    :ok = verify_launcher_absence!(observation, rows, @metadata_attempts)
 
     %{
       launcher: launcher,
@@ -111,6 +119,36 @@ defmodule Arbor.Shell.OwnedNativeTestObserver do
       self_started: self_row.started,
       scope: :metadata_owned_artifact_launcher_absence_only
     }
+  end
+
+  defp verify_launcher_absence!(observation, rows, attempts) do
+    %{self_row: self_row, names: names, launcher: launcher, native: native} = observation
+    true = Map.fetch!(rows, self_row.pid) == self_row
+
+    results =
+      for row <- Map.values(rows),
+          row.euid == self_row.euid,
+          Enum.any?(names, &String.starts_with?(row.ucomm, &1)) do
+        launcher_mapping_status(row, observation)
+      end
+
+    true = launcher_artifact_identity!(launcher) == native
+
+    cond do
+      :present in results ->
+        raise "private native launcher is still present"
+
+      :changed not in results ->
+        :ok
+
+      attempts > 1 ->
+        # A PID can exec while it is being inspected. Discard the entire
+        # snapshot and check all candidates again with the original identity.
+        verify_launcher_absence!(observation, observation.read_rows.(nil), attempts - 1)
+
+      true ->
+        raise "native launcher metadata changed during every absence check"
+    end
   end
 
   def assert_metadata_launcher_absent!(initial) do
@@ -173,43 +211,52 @@ defmodule Arbor.Shell.OwnedNativeTestObserver do
     end
   end
 
-  defp maps_private_launcher?(candidate, native) do
-    case Map.get(launcher_metadata_rows(candidate.pid), candidate.pid) do
-      nil ->
-        false
+  defp launcher_mapping_status(candidate, observation) do
+    %{read_rows: read_rows, read_mappings: read_mappings, native: native} = observation
+    pid = candidate.pid
 
-      before ->
-        true = before == candidate
+    case Map.get(read_rows.(pid), pid) do
+      ^candidate ->
+        mappings = read_mappings.(pid)
+        after_lookup = Map.get(read_rows.(pid), pid)
+        mapped_launcher_status!(mappings, native, after_lookup == candidate)
 
-        mappings =
-          try do
-            # lsof always includes p; f/D/i only. Never request c, n or argv.
-            {output, 0} =
-              System.cmd(
-                "/usr/sbin/lsof",
-                ["-a", "-p", Integer.to_string(candidate.pid), "-d", "txt", "-FfDi"],
-                env: [{"LC_ALL", "C"}],
-                stderr_to_stdout: true
-              )
-
-            {:ok, launcher_text_mappings!(output, candidate.pid)}
-          rescue
-            _ -> :unproved
-          end
-
-        case Map.get(launcher_metadata_rows(candidate.pid), candidate.pid) do
-          nil ->
-            false
-
-          after_lookup ->
-            true = after_lookup == candidate
-            {:ok, mappings} = mappings
-            same_inode = Enum.filter(mappings, &(&1.inode == native.inode))
-            # An unproved device encoding must never classify our inode outside.
-            true = Enum.all?(same_inode, &(&1.device == native.device))
-            same_inode != []
-        end
+      _invalidated ->
+        mapped_launcher_status!(read_mappings.(pid), native, false)
     end
+  end
+
+  defp mapped_launcher_status!(:unproved, _native, false), do: :changed
+
+  defp mapped_launcher_status!(:unproved, _native, true) do
+    raise "native launcher text mapping is unproved"
+  end
+
+  defp mapped_launcher_status!({:ok, mappings}, native, identity_matches?) do
+    same_inode = Enum.filter(mappings, &(&1.inode == native.inode))
+    # An unproved device encoding must never classify our inode outside.
+    true = Enum.all?(same_inode, &(&1.device == native.device))
+
+    cond do
+      same_inode != [] -> :present
+      identity_matches? -> :absent
+      true -> :changed
+    end
+  end
+
+  defp read_launcher_mappings(pid) do
+    # lsof always includes p; f/D/i only. Never request c, n or argv.
+    {output, 0} =
+      System.cmd(
+        "/usr/sbin/lsof",
+        ["-a", "-p", Integer.to_string(pid), "-d", "txt", "-FfDi"],
+        env: [{"LC_ALL", "C"}],
+        stderr_to_stdout: true
+      )
+
+    {:ok, launcher_text_mappings!(output, pid)}
+  rescue
+    _ -> :unproved
   end
 
   defp launcher_text_mappings!(output, pid) do
