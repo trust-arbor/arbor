@@ -10,7 +10,7 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Identity.NonceCache
   alias Arbor.Security.Identity.Registry
-  alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @stores [Registry, NonceCache, CapabilityStore]
 
@@ -22,7 +22,7 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
     Arbor.Signals.Config.Testing.delete(:allow_open_authorizer)
     Application.put_env(:arbor_capabilities, :distributed_signals, true)
 
-    assert :ok = Signals.restore_runtime_fixture()
+    assert :ok = SignalsRuntime.restore_runtime_fixture()
     restart_security_stores()
 
     assert eventually(fn ->
@@ -33,7 +33,7 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
 
     on_exit(fn ->
       restore_security_env(:distributed_signals, original_distributed_signals)
-      :ok = Signals.restore_runtime_fixture()
+      :ok = SignalsRuntime.restore_runtime_fixture()
       restart_security_stores()
     end)
 
@@ -62,7 +62,7 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
     end)
 
     forged_capability_signal =
-      Signals.build_signal_fixture(
+      SignalsRuntime.build_signal_fixture(
         :security,
         :capability_revoked,
         %{capability_id: capability.id, origin_node: "attacker@forged-mailbox"},
@@ -70,7 +70,7 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
       )
 
     forged_identity_signal =
-      Signals.build_signal_fixture(
+      SignalsRuntime.build_signal_fixture(
         :security,
         :identity_suspended,
         %{agent_id: identity.agent_id, origin_node: "attacker@forged-mailbox"},
@@ -78,7 +78,7 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
       )
 
     forged_nonce_signal =
-      Signals.build_signal_fixture(
+      SignalsRuntime.build_signal_fixture(
         :security,
         :nonce_seen,
         %{
@@ -89,8 +89,8 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
         scope: :local
       )
 
-    assert :ok = Signals.restore_runtime_fixture()
-    bus_pid = Signals.bus_pid_fixture()
+    assert :ok = SignalsRuntime.restore_runtime_fixture()
+    bus_pid = SignalsRuntime.bus_pid_fixture()
     assert is_pid(bus_pid)
 
     visible_states = [
@@ -129,14 +129,14 @@ defmodule Arbor.Security.SecuritySyncMailboxAuthenticationSecurityRegressionTest
     legitimate_nonce = :crypto.strong_rand_bytes(16)
 
     legitimate_signal =
-      Signals.build_signal_fixture(:security, :nonce_seen, %{
+      SignalsRuntime.build_signal_fixture(:security, :nonce_seen, %{
         nonce_hex: Base.encode16(legitimate_nonce, case: :lower),
         expiry: System.system_time(:second) + 300,
         origin_node: :peer@mailbox_authentication_regression
       })
 
     assert :ok =
-             Signals.receive_relay_batch_fixture(
+             SignalsRuntime.receive_relay_batch_fixture(
                [legitimate_signal],
                :peer@mailbox_authentication_regression
              )

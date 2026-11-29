@@ -8,6 +8,7 @@ Code.require_file(
 defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{BranchSupervisor, Character, IdentityAliases, Profile, ProfileStore}
   alias Arbor.Agent.{IdentityAliasProofCore, SessionManager}
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
@@ -183,7 +184,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
     # A bus started under this fixture's supervisor is registered and healthy,
     # then every subscribe returns :unauthorized. action.* and agent.* stay
     # unrestricted; security.* still requires a principal.
-    assert :ok = Arbor.Signals.ensure_supervised_local_runtime!()
+    assert :ok = SignalsRuntime.ensure_supervised_local_runtime!()
     assert Arbor.Signals.healthy?()
 
     if Process.whereis(Arbor.Trust.Store) == nil do

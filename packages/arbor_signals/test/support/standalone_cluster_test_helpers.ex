@@ -1,13 +1,15 @@
 defmodule Arbor.Signals.TestSupport.ClusterHelpers do
   @moduledoc false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
+
   def start_signal_children do
     Application.put_env(:arbor_signals, :relay_enabled, true)
     Application.put_env(:arbor_signals, :relay_batch_interval_ms, 10)
     Application.put_env(:arbor_signals, :supervision_root, {:application, :arbor_signals})
     Application.put_env(:arbor_signals, :supervision_path, [])
     {:ok, _apps} = Application.ensure_all_started(:arbor_signals)
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
   end
 
   def subscribe_and_forward(pattern, target_pid, label) do

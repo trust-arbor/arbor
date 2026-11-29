@@ -123,12 +123,24 @@ defmodule Arbor.Signals.SecuritySyncSubscriptionTest do
          ]}
       )
 
+    test_pid = self()
+
+    {:ok, starter} =
+      Task.start(fn ->
+        result = Application.ensure_all_started(app)
+        send(test_pid, {:startup_sync_complete, self(), result})
+      end)
+
     on_exit(fn ->
+      monitor = Process.monitor(starter)
+      # A failed assertion can leave the callback waiting on its startup timeout.
+      receive do
+        {:DOWN, ^monitor, :process, ^starter, _reason} -> :ok
+      end
+
       _ = Application.stop(app)
       _ = Application.unload(app)
     end)
-
-    Task.start(fn -> Application.ensure_all_started(app) end)
 
     assert_receive {:startup_sync_root, callback, root}, 2_000
     assert Process.alive?(root)
@@ -136,6 +148,8 @@ defmodule Arbor.Signals.SecuritySyncSubscriptionTest do
     assert_receive {:startup_sync_subscription, owner, {:ok, _, _, _}}, 2_000
     assert Process.whereis(StartupSyncOwner) == owner
     send(callback, :finish_start)
+    assert_receive {:startup_sync_complete, ^starter, result}, 2_000
+    assert {:ok, [^app]} = result
   end
 
   test "security regression: rejects unauthorized callers and non-allowlisted role events" do

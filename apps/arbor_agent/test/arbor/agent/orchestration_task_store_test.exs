@@ -3,6 +3,7 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.Orchestration.TaskStore
   alias Arbor.Contracts.Coding.{Diagnostic, ReadinessReport, TaskOutcome, TaskTerminalEnvelope}
 
@@ -5334,7 +5335,7 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
   end
 
   defp ensure_signals_started do
-    Arbor.Signals.ensure_supervised_local_runtime!()
+    SignalsRuntime.ensure_supervised_local_runtime!()
   end
 
   defp start_configured_steering_store(supervisor, opts \\ []) do

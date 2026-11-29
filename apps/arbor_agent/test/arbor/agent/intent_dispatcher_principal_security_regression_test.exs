@@ -1,6 +1,7 @@
 defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{ActionCycleServer, ActionCycleSupervisor, IntentDispatcher}
   alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Contracts.Security.{AuthContext, SignedRequest}
@@ -470,7 +471,7 @@ defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
       end
     end
 
-    :ok = Arbor.Signals.ensure_supervised_local_runtime!()
+    :ok = SignalsRuntime.ensure_supervised_local_runtime!()
     unless Process.whereis(Arbor.Trust.Store), do: start_supervised!(Arbor.Trust.Store)
 
     unless Process.whereis(Arbor.Common.ActionRegistry) do

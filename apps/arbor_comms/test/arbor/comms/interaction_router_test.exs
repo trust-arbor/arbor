@@ -26,6 +26,7 @@ defmodule Arbor.Comms.InteractionRouterTest do
 
   import ExUnit.CaptureLog
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Comms.InteractionRegistry
   alias Arbor.Comms.InteractionRouter
   alias Arbor.Comms.PresenceTracker
@@ -784,7 +785,7 @@ defmodule Arbor.Comms.InteractionRouterTest do
   end
 
   defp ensure_signals! do
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
 
     true = Arbor.Signals.healthy?()
   end

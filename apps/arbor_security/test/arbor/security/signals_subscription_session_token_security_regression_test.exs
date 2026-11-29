@@ -8,6 +8,7 @@ defmodule Arbor.Security.SignalsSubscriptionSessionTokenSecurityRegressionTest d
   use ExUnit.Case, async: false
   @moduletag :fast
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security
   alias Arbor.Security.SessionToken
   alias Arbor.Signals
@@ -207,8 +208,8 @@ defmodule Arbor.Security.SignalsSubscriptionSessionTokenSecurityRegressionTest d
   end
 
   defp ensure_signals_children do
-    :ok = Signals.restore_runtime_fixture()
-    on_exit(fn -> :ok = Signals.restore_runtime_fixture() end)
+    :ok = SignalsRuntime.restore_runtime_fixture()
+    on_exit(fn -> :ok = SignalsRuntime.restore_runtime_fixture() end)
     :ok
   end
 

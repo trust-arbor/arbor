@@ -4,6 +4,7 @@ defmodule Arbor.Commands.Test.SessionLifecycleHelpers do
   `arbor_agent` (both apps are L7; Mix prunes undeclared sibling paths).
   """
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Persistence.BufferedStore
 
   @profiles_store :arbor_agent_profiles
@@ -43,7 +44,7 @@ defmodule Arbor.Commands.Test.SessionLifecycleHelpers do
     {:ok, _} = Application.ensure_all_started(:arbor_agent)
     {:ok, _} = Application.ensure_all_started(:arbor_orchestrator)
     :ok = Arbor.Security.TestBootstrap.start!()
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
     :ok = Arbor.Historian.TestAuditRuntime.start_default_lane!()
     Arbor.Memory.TestBootstrap.start!()
     Arbor.Agent.Test.TrustTopology.ensure_owned!()

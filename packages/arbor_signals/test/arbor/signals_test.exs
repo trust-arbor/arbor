@@ -2,6 +2,7 @@ defmodule Arbor.SignalsTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Signals
+  alias Arbor.Signals.Contracts.API
   alias Arbor.Signals.Signal
 
   describe "emit/3,4" do
@@ -259,44 +260,67 @@ defmodule Arbor.SignalsTest do
   end
 
   describe "contract callbacks" do
-    test "emit_signal_for_category_and_type/4" do
-      assert :ok = Signals.emit_signal_for_category_and_type(:contract, :test_cb, %{}, [])
+    test "the contract uses the same names as the facade" do
+      callbacks = API.behaviour_info(:callbacks)
+
+      names = [
+        {:emit, :emit_signal_for_category_and_type, 4},
+        {:emit_signal, :emit_preconstructed_signal, 1},
+        {:subscribe, :subscribe_to_signals_matching_pattern, 3},
+        {:unsubscribe, :unsubscribe_from_signals_by_subscription_id, 1},
+        {:get_signal, :get_signal_by_id, 1},
+        {:query, :query_signals_with_filters, 1},
+        {:recent, :get_recent_signals_from_buffer, 1},
+        {:delete_memory_agent_content, :delete_retained_memory_signal_content_for_agent, 2},
+        {:memory_agent_content_absent?, :check_retained_memory_signal_content_absent_for_agent, 2}
+      ]
+
+      for {name, former_alias, arity} <- names do
+        assert {name, arity} in callbacks
+        assert function_exported?(Signals, name, arity)
+        refute function_exported?(Signals, former_alias, arity)
+      end
     end
 
-    test "subscribe_to_signals_matching_pattern/3 and unsubscribe" do
+    test "emit/4" do
+      assert :ok = Signals.emit(:contract, :test_cb, %{}, [])
+    end
+
+    test "subscribe/3 and unsubscribe/1" do
       {:ok, sub_id} =
-        Signals.subscribe_to_signals_matching_pattern(
+        Signals.subscribe(
           "contract.*",
           fn _signal -> :ok end,
           []
         )
 
       assert is_binary(sub_id)
-      assert :ok = Signals.unsubscribe_from_signals_by_subscription_id(sub_id)
+      assert :ok = Signals.unsubscribe(sub_id)
     end
 
-    test "get_signal_by_id/1" do
+    test "get_signal/1" do
       signal = Signal.new(:contract, :fetch_cb, %{})
       Signals.emit_signal(signal)
       Process.sleep(50)
 
-      assert {:ok, [fetched | _]} = Signals.get_recent_signals_from_buffer(type: :fetch_cb)
+      assert {:ok, [fetched | _]} = Signals.recent(type: :fetch_cb)
       refute fetched.id == signal.id
+      assert {:ok, ^fetched} = Signals.get_signal(fetched.id)
     end
 
-    test "query_signals_with_filters/1" do
-      assert {:ok, signals} = Signals.query_signals_with_filters([])
+    test "query/1" do
+      assert {:ok, signals} = Signals.query([])
       assert is_list(signals)
     end
 
-    test "get_recent_signals_from_buffer/1" do
-      assert {:ok, signals} = Signals.get_recent_signals_from_buffer([])
+    test "recent/1" do
+      assert {:ok, signals} = Signals.recent([])
       assert is_list(signals)
     end
 
-    test "emit_preconstructed_signal/1" do
+    test "emit_signal/1" do
       signal = Signal.new(:contract, :precon_cb, %{x: 99})
-      assert :ok = Signals.emit_preconstructed_signal(signal)
+      assert :ok = Signals.emit_signal(signal)
 
       Process.sleep(50)
       assert {:ok, [fetched | _]} = Signals.recent(type: :precon_cb, limit: 1)

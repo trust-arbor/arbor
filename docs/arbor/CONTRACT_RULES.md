@@ -52,47 +52,13 @@ Library-owned contract modules use the AC-4 destination convention:
 
 ## 3. Contract Callback Naming
 
-**Facade contract callbacks** (`contracts/api/`) use **AI-readable verbose naming** to prevent semantic drift. The function name encodes what the implementation must do, what it operates on, and key constraints.
+Use one name per facade operation. The behaviour declares the same function
+that callers use. Choose a name that reads clearly at a call site, and put
+the operation's constraints in the argument names, types, and documentation.
 
-**Pattern**: `verb_object_qualifier`
-
-```elixir
-# YES — verbose, semantically clear (facade behaviours)
-@callback check_if_principal_has_capability_for_resource_action(
-  principal_id(), resource_uri(), action(), opts()
-) :: {:ok, :authorized} | {:error, :denied | :no_capability | :capability_expired}
-
-@callback grant_capability_to_principal_for_resource(grant_opts()) ::
-  {:ok, Capability.t()} | {:error, :invalid_resource | :principal_not_found}
-
-@callback calculate_trust_score_for_principal(principal_id()) ::
-  {:ok, trust_score()} | {:error, :not_found}
-
-# NO — ambiguous, allows semantic drift
-@callback authorize(principal_id(), resource(), action(), opts()) :: authorization_result()
-@callback grant(opts()) :: {:ok, Capability.t()} | {:error, term()}
-@callback calculate(principal_id()) :: {:ok, integer()} | {:error, term()}
-```
-
-**Implementing libraries wrap with short public API names:**
-
-```elixir
-defmodule Arbor.Security do
-  @behaviour Arbor.Contracts.API.Security
-
-  # Public API — short, human-friendly
-  def authorize(principal_id, resource_uri, action, opts \\ []),
-    do: check_if_principal_has_capability_for_resource_action(principal_id, resource_uri, action, opts)
-
-  # Contract implementation — verbose, AI-readable
-  @impl true
-  def check_if_principal_has_capability_for_resource_action(principal_id, resource_uri, action, opts) do
-    # implementation
-  end
-end
-```
-
-**Scope**: Verbose naming applies to **facade behaviours only** (`API.Shell`, `API.Signals`, `API.Security`, `API.Trust`, `API.Consensus`, `API.Historian`, `API.Persistence`). Domain data types in contracts (`Consensus.Protocol`, `Trust.Profile`, etc.) and library-specific behaviours use standard Elixir naming — they serve different audiences and don't need semantic disambiguation at the ecosystem boundary.
+For example, the Signals contract declares `@callback unsubscribe(subscription_id())`.
+The Signals facade implements `unsubscribe/1` directly. Default arguments
+can provide convenience arities under the same name.
 
 ## 4. Return Types
 

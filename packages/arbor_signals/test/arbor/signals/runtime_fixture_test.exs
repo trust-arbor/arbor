@@ -1,7 +1,7 @@
 defmodule Arbor.Signals.RuntimeFixtureTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime
 
   @children [
     Arbor.Signals.Store,
@@ -14,8 +14,8 @@ defmodule Arbor.Signals.RuntimeFixtureTest do
   ]
 
   setup do
-    :ok = Signals.restore_runtime_fixture()
-    on_exit(fn -> :ok = Signals.restore_runtime_fixture() end)
+    :ok = Runtime.restore_runtime_fixture()
+    on_exit(fn -> :ok = Runtime.restore_runtime_fixture() end)
     :ok
   end
 
@@ -26,7 +26,7 @@ defmodule Arbor.Signals.RuntimeFixtureTest do
     original = exact_children(supervisor)
     assert Map.keys(original) |> Enum.sort() == Enum.sort(@children)
 
-    assert :ok = Signals.restore_runtime_fixture()
+    assert :ok = Runtime.restore_runtime_fixture()
     assert exact_children(supervisor) == original
 
     removed = Arbor.Signals.Relay
@@ -36,7 +36,7 @@ defmodule Arbor.Signals.RuntimeFixtureTest do
     refute Process.alive?(removed_pid)
     refute Process.whereis(removed)
 
-    assert :ok = Signals.restore_runtime_fixture()
+    assert :ok = Runtime.restore_runtime_fixture()
 
     restored = exact_children(supervisor)
     assert Map.keys(restored) |> Enum.sort() == Enum.sort(@children)

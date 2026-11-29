@@ -3,12 +3,12 @@ defmodule Arbor.Security.UnconfiguredSecuritySyncStartSecurityRegressionTest do
 
   @moduletag :fast
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Identity.NonceCache
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.TestBootstrap
-  alias Arbor.Signals
   alias Arbor.Signals.Config
 
   @stores [Registry, NonceCache, CapabilityStore]
@@ -25,13 +25,13 @@ defmodule Arbor.Security.UnconfiguredSecuritySyncStartSecurityRegressionTest do
     original_distributed_signals = Application.get_env(:arbor_capabilities, :distributed_signals)
     signals_snapshot = Config.Testing.snapshot_namespace()
 
-    :ok = Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
     Application.put_env(:arbor_capabilities, :distributed_signals, true)
 
     on_exit(fn ->
       Config.Testing.restore_namespace(signals_snapshot)
       restore_env(:distributed_signals, original_distributed_signals)
-      :ok = Signals.restore_runtime_fixture()
+      :ok = SignalsRuntime.restore_runtime_fixture()
       TestBootstrap.restore_supervised_tree!()
     end)
 

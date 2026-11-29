@@ -1,6 +1,7 @@
 defmodule Arbor.Dashboard.Live.SignalsLiveSubscriptionSecurityRegressionTest do
   use Arbor.Dashboard.ConnCase, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Signals
   alias Arbor.Signals.Config.Testing, as: SignalsConfig
 
@@ -14,7 +15,7 @@ defmodule Arbor.Dashboard.Live.SignalsLiveSubscriptionSecurityRegressionTest do
     # Signals only serve the bus supervised by arbor_kernel_runtime; a bus
     # started under this test's supervisor refuses every subscription. Restore
     # the real runtime-supervised store and bus; no fake handle_info delivery.
-    :ok = Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
 
     assert Signals.healthy?()
     :ok

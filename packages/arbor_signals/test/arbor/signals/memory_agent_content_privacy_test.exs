@@ -32,17 +32,9 @@ defmodule Arbor.Signals.MemoryAgentContentPrivacyTest do
   end
 
   describe "contract facade envelopes" do
-    test "short names and verbose callbacks share closed envelopes" do
+    test "deletion and absence checks return closed envelopes" do
       assert :ok = Signals.delete_memory_agent_content(@target, timeout_ms: 1_000)
       assert {:ok, true} = Signals.memory_agent_content_absent?(@target, timeout_ms: 1_000)
-
-      assert :ok =
-               Signals.delete_retained_memory_signal_content_for_agent(@target, timeout_ms: 1_000)
-
-      assert {:ok, true} =
-               Signals.check_retained_memory_signal_content_absent_for_agent(@target,
-                 timeout_ms: 1_000
-               )
     end
 
     test "invalid agent id and timeout are closed pre-dispatch atoms" do

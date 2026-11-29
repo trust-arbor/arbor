@@ -1,6 +1,7 @@
 defmodule Arbor.Memory.SignalsTest do
   use ExUnit.Case
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Memory.Signals
 
   @moduletag :fast
@@ -292,6 +293,6 @@ defmodule Arbor.Memory.SignalsTest do
   # ============================================================================
 
   defp ensure_signals_bus_started do
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
   end
 end

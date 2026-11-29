@@ -9,6 +9,7 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
   alias Arbor.Security.Identity.NonceCache
   alias Arbor.Security.Identity.Registry
   alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @expected_patterns %{
     nonce_cache: ["security.nonce_seen"],
@@ -67,7 +68,7 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
     for store <- @stores do
       sync = :sys.get_state(store).signal_sync
 
-      assert sync.bus_pid == Signals.bus_pid_fixture()
+      assert sync.bus_pid == SignalsRuntime.bus_pid_fixture()
       assert length(sync.subscription_ids) == expected_count(store)
     end
 
@@ -81,7 +82,9 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
 
   test "security regression: Bus restart resubscribes all stores without stale IDs" do
     old_ids = store_subscription_ids() |> MapSet.new()
-    assert {:ok, old_bus_pid, new_bus_pid} = Signals.restart_bus_fixture()
+
+    assert {:ok, old_bus_pid, new_bus_pid} =
+             SignalsRuntime.restart_bus_fixture()
 
     refute new_bus_pid == old_bus_pid
 
@@ -102,13 +105,17 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
     nonce = :crypto.strong_rand_bytes(16)
 
     signal =
-      Signals.build_signal_fixture(:security, :nonce_seen, %{
+      SignalsRuntime.build_signal_fixture(:security, :nonce_seen, %{
         nonce_hex: Base.encode16(nonce, case: :lower),
         expiry: System.system_time(:second) + 300,
         origin_node: :peer@security_regression
       })
 
-    assert :ok = Signals.receive_relay_batch_fixture([signal], :peer@security_regression)
+    assert :ok =
+             SignalsRuntime.receive_relay_batch_fixture(
+               [signal],
+               :peer@security_regression
+             )
 
     assert eventually(fn -> Map.has_key?(:sys.get_state(NonceCache).nonces, nonce) end)
     assert {:error, :replayed_nonce} = NonceCache.check_and_record(nonce, 300)
@@ -122,13 +129,17 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
     nonce = :crypto.strong_rand_bytes(16)
 
     signal =
-      Signals.build_signal_fixture(:security, :nonce_seen, %{
+      SignalsRuntime.build_signal_fixture(:security, :nonce_seen, %{
         nonce_hex: Base.encode16(nonce, case: :lower),
         expiry: System.system_time(:second) + 31_536_000,
         origin_node: :peer@security_regression
       })
 
-    assert :ok = Signals.receive_relay_batch_fixture([signal], :peer@security_regression)
+    assert :ok =
+             SignalsRuntime.receive_relay_batch_fixture(
+               [signal],
+               :peer@security_regression
+             )
 
     assert eventually(fn -> Map.has_key?(:sys.get_state(NonceCache).nonces, nonce) end)
 
@@ -154,12 +165,16 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
     assert {:ok, :suspended} = Security.identity_status(identity.agent_id)
 
     signal =
-      Signals.build_signal_fixture(:security, :identity_resumed, %{
+      SignalsRuntime.build_signal_fixture(:security, :identity_resumed, %{
         agent_id: identity.agent_id,
         origin_node: :peer@security_regression
       })
 
-    assert :ok = Signals.receive_relay_batch_fixture([signal], :peer@security_regression)
+    assert :ok =
+             SignalsRuntime.receive_relay_batch_fixture(
+               [signal],
+               :peer@security_regression
+             )
 
     # Negative assertion, so give the signal a real chance to be applied
     # before concluding it was not.
@@ -222,12 +237,16 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
              Security.authorize(principal, resource, nil, verify_identity: false)
 
     signal =
-      Signals.build_signal_fixture(:security, :capability_revoked, %{
+      SignalsRuntime.build_signal_fixture(:security, :capability_revoked, %{
         capability_ids: [capability.id],
         origin_node: :peer@security_regression
       })
 
-    assert :ok = Signals.receive_relay_batch_fixture([signal], :peer@security_regression)
+    assert :ok =
+             SignalsRuntime.receive_relay_batch_fixture(
+               [signal],
+               :peer@security_regression
+             )
 
     assert eventually(fn ->
              Security.authorize(principal, resource, nil, verify_identity: false) ==
@@ -243,12 +262,16 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
     assert {:ok, :active} = Security.identity_status(identity.agent_id)
 
     signal =
-      Signals.build_signal_fixture(:security, :identity_suspended, %{
+      SignalsRuntime.build_signal_fixture(:security, :identity_suspended, %{
         agent_id: identity.agent_id,
         origin_node: :peer@security_regression
       })
 
-    assert :ok = Signals.receive_relay_batch_fixture([signal], :peer@security_regression)
+    assert :ok =
+             SignalsRuntime.receive_relay_batch_fixture(
+               [signal],
+               :peer@security_regression
+             )
 
     assert eventually(fn ->
              Security.identity_status(identity.agent_id) == {:ok, :suspended}
@@ -272,13 +295,13 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
   end
 
   defp ensure_signals_children do
-    :ok = Signals.restore_runtime_fixture()
-    on_exit(fn -> :ok = Signals.restore_runtime_fixture() end)
+    :ok = SignalsRuntime.restore_runtime_fixture()
+    on_exit(fn -> :ok = SignalsRuntime.restore_runtime_fixture() end)
     :ok
   end
 
   defp internal_subscriptions do
-    Enum.filter(Signals.list_subscriptions_fixture(), fn subscription ->
+    Enum.filter(SignalsRuntime.list_subscriptions_fixture(), fn subscription ->
       match?({:internal_security_sync, _role}, subscription.principal_id)
     end)
   end

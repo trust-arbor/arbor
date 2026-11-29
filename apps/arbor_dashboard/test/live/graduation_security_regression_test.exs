@@ -13,6 +13,7 @@ defmodule Arbor.Dashboard.Live.GraduationSecurityRegressionTest do
   """
   use Arbor.Dashboard.ConnCase, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.Orchestration
   alias Arbor.Comms
   alias Arbor.Comms.InteractionRegistry
@@ -62,7 +63,7 @@ defmodule Arbor.Dashboard.Live.GraduationSecurityRegressionTest do
     # Signals only serve the bus supervised by arbor_kernel_runtime; a bus
     # started under this test's supervisor refuses every subscription, so the
     # LiveView would never observe trust signals.
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
 
     if Process.whereis(Comms.PubSub) == nil,
       do: start_supervised!({Phoenix.PubSub, name: Comms.PubSub})

@@ -5,6 +5,7 @@ defmodule Arbor.Signals.RelayAuthoritySecurityRegressionTest do
   @moduletag :fast
   @moduletag :security_regression
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Signals.Bus
   alias Arbor.Signals.Relay
   alias Arbor.Signals.Signal
@@ -230,6 +231,77 @@ defmodule Arbor.Signals.RelayAuthoritySecurityRegressionTest do
                  :ets.lookup(Relay.custody_directory(), :relay)
                )
            end)
+  end
+
+  test "relay restores discovery after losing its process group membership" do
+    group = {:arbor, :signal_relays}
+    relay_pid = Process.whereis(Relay)
+    assert eventually(fn -> :pg.get_local_members(group) == [relay_pid] end)
+
+    on_exit(fn ->
+      if Process.whereis(Relay) == relay_pid and relay_pid not in :pg.get_local_members(group) do
+        :pg.join(group, relay_pid)
+      end
+    end)
+
+    assert :ok = :pg.leave(group, relay_pid)
+    assert eventually(fn -> :pg.get_local_members(group) == [relay_pid] end)
+  end
+
+  test "relay re-registers when the process group scope shuts down" do
+    group = {:arbor, :signal_relays}
+    relay = Process.whereis(Relay)
+    supervisor = Process.whereis(Arbor.Signals.Supervisor)
+    on_exit(fn -> :ok = SignalsRuntime.restore_runtime_fixture() end)
+    assert eventually(fn -> :pg.get_local_members(group) == [relay] end)
+
+    scope = Process.whereis(:pg)
+    assert is_pid(scope)
+    assert :ok = GenServer.stop(scope, :normal)
+    refute Process.alive?(scope)
+
+    assert eventually(fn ->
+             replacement = Process.whereis(:pg)
+
+             is_pid(replacement) and replacement != scope and
+               Process.whereis(Relay) == relay and :pg.get_local_members(group) == [relay]
+           end)
+
+    replacement = Process.whereis(:pg)
+    assert {:links, links} = Process.info(replacement, :links)
+    refute relay in links
+
+    assert :ok = Supervisor.terminate_child(supervisor, Relay)
+    assert Process.whereis(:pg) == replacement
+    assert {:ok, restarted_relay} = Supervisor.restart_child(supervisor, Relay)
+    assert eventually(fn -> :pg.get_local_members(group) == [restarted_relay] end)
+  end
+
+  test "relay waits for Kernel to restore its process group scope" do
+    {:ok, peer, _node} =
+      :peer.start(%{
+        connection: :standard_io,
+        args: [~c"-kernel", ~c"start_pg", ~c"true", ~c"+S", ~c"2:2"],
+        wait_boot: 30_000
+      })
+
+    on_exit(fn -> :peer.stop(peer) end)
+    assert :ok = :peer.call(peer, :code, :add_paths, [:code.get_path()])
+
+    group = {:arbor, :signal_relays}
+    assert :ok = :peer.call(peer, :supervisor, :terminate_child, [:kernel_safe_sup, :pg])
+    assert :undefined = :peer.call(peer, :erlang, :whereis, [:pg])
+    assert [] = :peer.call(peer, :pg, :get_local_members, [group])
+
+    assert {:ok, _apps} = :peer.call(peer, :application, :ensure_all_started, [:arbor_signals])
+    relay = :peer.call(peer, :erlang, :whereis, [Relay])
+    assert is_pid(relay)
+    assert :undefined = :peer.call(peer, :erlang, :whereis, [:pg])
+
+    assert {:ok, scope} = :peer.call(peer, :supervisor, :restart_child, [:kernel_safe_sup, :pg])
+
+    assert eventually(fn -> :peer.call(peer, :pg, :get_local_members, [group]) == [relay] end)
+    assert ^scope = :peer.call(peer, :erlang, :whereis, [:pg])
   end
 
   defp restore_supervised_relay do

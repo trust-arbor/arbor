@@ -1,6 +1,7 @@
 defmodule Arbor.AI.AcpTaskControlTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.AI
   alias Arbor.AI.AcpManaged.SessionRegistry
   alias Arbor.AI.AcpSession
@@ -15,7 +16,7 @@ defmodule Arbor.AI.AcpTaskControlTest do
     # and still returns :unauthorized. A prior test can stop the application,
     # so bring that supervisor back before attaching the local children.
     {:ok, _} = Application.ensure_all_started(:arbor_kernel_runtime)
-    :ok = Arbor.Signals.ensure_supervised_local_runtime!()
+    :ok = SignalsRuntime.ensure_supervised_local_runtime!()
     :ok
   end
 

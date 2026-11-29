@@ -1,6 +1,7 @@
 defmodule Arbor.Agent.ManagerTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{Character, Manager, Profile, ProfileStore, Registry}
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Persistence.BufferedStore
@@ -134,7 +135,7 @@ defmodule Arbor.Agent.ManagerTest do
   end
 
   defp ensure_signals_started do
-    Arbor.Signals.ensure_supervised_local_runtime!()
+    SignalsRuntime.ensure_supervised_local_runtime!()
   end
 
   defp cleanup_agent(agent_id) do

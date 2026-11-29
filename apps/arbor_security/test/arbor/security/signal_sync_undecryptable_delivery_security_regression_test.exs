@@ -22,12 +22,13 @@ defmodule Arbor.Security.SignalSyncUndecryptableDeliverySecurityRegressionTest d
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.SignalSync
   alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @peer :peer@undecryptable_security_sync
   @rejected_event [:arbor, :security, :signal_sync, :rejected]
 
   setup do
-    assert :ok = Signals.restore_runtime_fixture()
+    assert :ok = SignalsRuntime.restore_runtime_fixture()
 
     test_pid = self()
     handler_id = "signal-sync-undecryptable-#{System.unique_integer([:positive])}"
@@ -61,7 +62,8 @@ defmodule Arbor.Security.SignalSyncUndecryptableDeliverySecurityRegressionTest d
 
     log =
       capture_log(fn ->
-        assert :ok = Signals.receive_relay_batch_fixture([signal], @peer)
+        assert :ok =
+                 SignalsRuntime.receive_relay_batch_fixture([signal], @peer)
 
         assert_receive {:signal_sync_rejected, %{count: 1},
                         %{
@@ -100,7 +102,8 @@ defmodule Arbor.Security.SignalSyncUndecryptableDeliverySecurityRegressionTest d
 
     log =
       capture_log(fn ->
-        assert :ok = Signals.receive_relay_batch_fixture([signal], @peer)
+        assert :ok =
+                 SignalsRuntime.receive_relay_batch_fixture([signal], @peer)
 
         assert_receive {:signal_sync_rejected, %{count: 1},
                         %{
@@ -133,7 +136,8 @@ defmodule Arbor.Security.SignalSyncUndecryptableDeliverySecurityRegressionTest d
 
     log =
       capture_log(fn ->
-        assert :ok = Signals.receive_relay_batch_fixture([signal], @peer)
+        assert :ok =
+                 SignalsRuntime.receive_relay_batch_fixture([signal], @peer)
 
         assert_receive {:signal_sync_rejected, %{count: 1},
                         %{
@@ -158,7 +162,7 @@ defmodule Arbor.Security.SignalSyncUndecryptableDeliverySecurityRegressionTest d
     peer_topic_key = :crypto.strong_rand_bytes(32)
     {ciphertext, iv, tag} = Security.encrypt(Jason.encode!(data), peer_topic_key)
 
-    Signals.build_signal_fixture(:security, type, %{
+    SignalsRuntime.build_signal_fixture(:security, type, %{
       __encrypted__: true,
       payload: %{ciphertext: ciphertext, iv: iv, tag: tag, key_version: 1}
     })

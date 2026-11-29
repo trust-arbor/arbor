@@ -3,6 +3,7 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
 
   @moduletag :fast
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Config, as: SecurityConfig
@@ -25,11 +26,11 @@ defmodule Arbor.Security.SignalTransportSecurityRegressionTest do
       Enum.each(security_snapshot, fn {key, value} -> restore_security_env(key, value) end)
 
       SignalsConfig.Testing.restore_namespace(signals_snapshot)
-      :ok = Signals.restore_runtime_fixture()
+      :ok = SignalsRuntime.restore_runtime_fixture()
       TestBootstrap.restore_supervised_tree!()
     end)
 
-    :ok = Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
     Application.put_env(:arbor_capabilities, :distributed_signals, true)
     assert Signals.security_sync_transport_configured?()
     :ok

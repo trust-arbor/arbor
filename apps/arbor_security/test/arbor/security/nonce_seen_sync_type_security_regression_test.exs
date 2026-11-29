@@ -15,6 +15,7 @@ defmodule Arbor.Security.NonceSeenSyncTypeSecurityRegressionTest do
   @moduletag :fast
   @moduletag :security_regression
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Security.Identity.NonceCache
   alias Arbor.Security.SignalSync
   alias Arbor.Signals
@@ -22,7 +23,7 @@ defmodule Arbor.Security.NonceSeenSyncTypeSecurityRegressionTest do
   @peer :peer@nonce_seen_sync_type
 
   setup do
-    assert :ok = Signals.restore_runtime_fixture()
+    assert :ok = SignalsRuntime.restore_runtime_fixture()
     establish_signal_sync(NonceCache, :nonce_cache, [:nonce_seen])
     :ok
   end
@@ -71,7 +72,8 @@ defmodule Arbor.Security.NonceSeenSyncTypeSecurityRegressionTest do
       %{state | nonces: Map.delete(state.nonces, nonce)}
     end)
 
-    assert :ok = Signals.receive_relay_batch_fixture([wire_signal], @peer)
+    assert :ok =
+             SignalsRuntime.receive_relay_batch_fixture([wire_signal], @peer)
 
     assert eventually(fn -> Map.has_key?(:sys.get_state(NonceCache).nonces, nonce) end)
     assert {:error, :replayed_nonce} = NonceCache.check_and_record(nonce, 300)

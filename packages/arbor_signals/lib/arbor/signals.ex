@@ -48,171 +48,36 @@ defmodule Arbor.Signals do
       end
   """
 
+  @test_exports if Application.compile_env(:arbor_signals, :expose_test_fixtures, false) and
+                     match?({:module, _}, Code.ensure_compiled(Arbor.Signals.TestSupport.Runtime)),
+                   do: [TestSupport.Runtime],
+                   else: []
+
   use Boundary,
     top_level?: true,
     deps: [Arbor.Contracts, Jason, Logger, TypedStruct],
-    exports: [
-      Adapters.CapabilityAuthorizer,
-      Application,
-      Bus,
-      Channels,
-      Config,
-      Contracts.Authorization,
-      Contracts.AuthorizationContext,
-      Contracts.Crypto,
-      Contracts.DurableSink,
-      Contracts.IdentityKeys,
-      Relay,
-      Store,
-      Taint,
-      Telemetry,
-      TopicKeys
-    ]
+    exports:
+      [
+        Adapters.CapabilityAuthorizer,
+        Application,
+        Bus,
+        Channels,
+        Config,
+        Contracts.Authorization,
+        Contracts.AuthorizationContext,
+        Contracts.Crypto,
+        Contracts.DurableSink,
+        Contracts.IdentityKeys,
+        Relay,
+        Store,
+        Taint,
+        Telemetry,
+        TopicKeys
+      ] ++ @test_exports
 
   @behaviour Arbor.Signals.Contracts.API
 
   alias Arbor.Signals.{Bus, Config, DurableSink, Relay, Signal, Store, Taint, TopicKeys}
-
-  if Application.compile_env(:arbor_signals, :expose_test_fixtures, false) do
-    @runtime_fixture_children [
-      {Arbor.Signals.Store, []},
-      {Arbor.Signals.TopicKeys, []},
-      {Arbor.Signals.Channels, []},
-      {Arbor.Signals.SubscriptionRegistry, []},
-      {Arbor.Signals.TelemetryBridge, []},
-      {Arbor.Signals.Bus, []},
-      {Arbor.Signals.Relay, []}
-    ]
-
-    @doc false
-    def build_signal_fixture(category, type, data, opts \\ []),
-      do: Signal.new(category, type, data, opts)
-
-    @doc false
-    def receive_relay_batch_fixture(signals, from_node),
-      do: Relay.receive_batch_fixture(signals, from_node)
-
-    @doc false
-    def list_subscriptions_fixture, do: Bus.list_subscriptions()
-
-    @doc false
-    def bus_pid_fixture do
-      with supervisor when is_pid(supervisor) <- Process.whereis(Arbor.Signals.Supervisor),
-           {:ok, bus} <- runtime_fixture_child_pid(supervisor, Bus) do
-        bus
-      else
-        _unavailable_or_unowned -> nil
-      end
-    catch
-      :exit, _reason -> nil
-    end
-
-    @doc false
-    def restart_bus_fixture do
-      supervisor = Process.whereis(Arbor.Signals.Supervisor)
-
-      with true <- is_pid(supervisor),
-           {:ok, old_bus} <- runtime_fixture_child_pid(supervisor, Bus),
-           :ok <- Supervisor.terminate_child(supervisor, Bus),
-           restart_result <- Supervisor.restart_child(supervisor, Bus),
-           {:ok, new_bus} <- normalize_fixture_restart(restart_result),
-           {:ok, ^new_bus} <- runtime_fixture_child_pid(supervisor, Bus) do
-        {:ok, old_bus, new_bus}
-      else
-        false -> {:error, :signals_bus_unavailable}
-        {:error, reason} -> {:error, reason}
-      end
-    catch
-      :exit, _reason -> {:error, :signals_bus_unavailable}
-    end
-
-    @doc false
-    def restore_runtime_fixture do
-      with {:ok, _apps} <- ensure_runtime_fixture_owner(),
-           supervisor when is_pid(supervisor) <- Process.whereis(Arbor.Signals.Supervisor),
-           :ok <- restore_runtime_fixture_children(supervisor, @runtime_fixture_children),
-           ^supervisor <- Process.whereis(Arbor.Signals.Supervisor) do
-        :ok
-      else
-        nil -> {:error, :signals_supervisor_unavailable}
-        supervisor when is_pid(supervisor) -> {:error, :signals_supervisor_replaced}
-        {:error, reason} -> {:error, reason}
-      end
-    catch
-      :exit, _reason -> {:error, :signals_supervisor_unavailable}
-    end
-
-    defp ensure_runtime_fixture_owner do
-      case Config.supervision_root() do
-        {:application, application}
-        when is_atom(application) and application not in [nil, true, false] ->
-          Application.ensure_all_started(application)
-
-        _invalid ->
-          {:error, :invalid_signals_supervision_root}
-      end
-    end
-
-    defp restore_runtime_fixture_children(_supervisor, []), do: :ok
-
-    defp restore_runtime_fixture_children(supervisor, [{module, _opts} = child | rest]) do
-      with :ok <- start_runtime_fixture_child(supervisor, module, child),
-           :ok <- verify_runtime_fixture_child(supervisor, module) do
-        restore_runtime_fixture_children(supervisor, rest)
-      end
-    end
-
-    defp start_runtime_fixture_child(supervisor, module, child) do
-      case Supervisor.start_child(supervisor, child) do
-        {:ok, _pid} ->
-          :ok
-
-        {:error, {:already_started, _pid}} ->
-          :ok
-
-        {:error, :already_present} ->
-          case Supervisor.restart_child(supervisor, module) do
-            {:ok, _pid} -> :ok
-            {:ok, _pid, _info} -> :ok
-            {:error, :running} -> :ok
-            {:error, reason} -> {:error, {module, reason}}
-          end
-
-        {:error, reason} ->
-          {:error, {module, reason}}
-      end
-    end
-
-    defp verify_runtime_fixture_child(supervisor, module) do
-      case runtime_fixture_child_pid(supervisor, module) do
-        {:ok, _pid} -> :ok
-        {:error, reason} -> {:error, {module, reason}}
-      end
-    end
-
-    defp runtime_fixture_child_pid(supervisor, module) do
-      child_pid =
-        Enum.find_value(Supervisor.which_children(supervisor), fn
-          {^module, pid, :worker, _modules} when is_pid(pid) -> pid
-          _other -> nil
-        end)
-
-      case {child_pid, Process.whereis(module)} do
-        {pid, pid} when is_pid(pid) ->
-          if Process.alive?(pid), do: {:ok, pid}, else: {:error, :not_alive}
-
-        {nil, registered} when is_pid(registered) ->
-          {:error, :foreign_registered_name}
-
-        {_owned, _registered} ->
-          {:error, :ownership_mismatch}
-      end
-    end
-
-    defp normalize_fixture_restart({:ok, pid}) when is_pid(pid), do: {:ok, pid}
-    defp normalize_fixture_restart({:ok, pid, _info}) when is_pid(pid), do: {:ok, pid}
-    defp normalize_fixture_restart({:error, reason}), do: {:error, reason}
-  end
 
   @doc """
   Return the enforced trust model for cluster signal transport.
@@ -224,7 +89,7 @@ defmodule Arbor.Signals do
   def cluster_trust_boundary, do: Config.cluster_trust_boundary()
 
   # ===========================================================================
-  # Public API — short, human-friendly names
+  # Public API
   # ===========================================================================
 
   @doc """
@@ -243,9 +108,14 @@ defmodule Arbor.Signals do
 
       :ok = Arbor.Signals.emit(:activity, :agent_started, %{agent_id: "agent_001"})
   """
+  @impl true
   @spec emit(atom(), atom(), map(), keyword()) :: :ok | {:error, term()}
-  def emit(category, type, data \\ %{}, opts \\ []),
-    do: emit_signal_for_category_and_type(category, type, data, opts)
+  def emit(category, type, data \\ %{}, opts \\ []) do
+    signal = Signal.new(category, type, data, opts)
+    # Set emitter_pid and origin_node server-side so they can't be spoofed
+    signal = %{signal | emitter_pid: self(), origin_node: node()}
+    emit_preconstructed_signal(signal, Keyword.get(opts, :async, true))
+  end
 
   @doc """
   Emit a durable signal — real-time bus plus the configured durable sink.
@@ -328,8 +198,9 @@ defmodule Arbor.Signals do
   end
 
   @doc "Emit a pre-constructed signal."
+  @impl true
   @spec emit_signal(Signal.t()) :: :ok | {:error, term()}
-  def emit_signal(%Signal{} = signal), do: emit_preconstructed_signal(signal)
+  def emit_signal(%Signal{} = signal), do: emit_preconstructed_signal(signal, true)
 
   @doc """
   Subscribe to signals matching a pattern.
@@ -340,10 +211,11 @@ defmodule Arbor.Signals do
   - `"*.agent_started"` - Agent started from any category
   - `"*"` - All signals
   """
+  @impl true
   @spec subscribe(String.t(), (Signal.t() -> :ok | {:error, term()}), keyword()) ::
           {:ok, String.t()} | {:error, term()}
   def subscribe(pattern, handler, opts \\ []),
-    do: subscribe_to_signals_matching_pattern(pattern, handler, opts)
+    do: Bus.subscribe(pattern, handler, opts)
 
   @doc false
   @spec subscribe_security_sync(atom(), atom()) ::
@@ -381,114 +253,48 @@ defmodule Arbor.Signals do
     do: Config.admit_remote_security_mutation?(type)
 
   @doc "Unsubscribe from signals."
+  @impl true
   @spec unsubscribe(String.t()) :: :ok | {:error, :not_found}
-  def unsubscribe(subscription_id),
-    do: unsubscribe_from_signals_by_subscription_id(subscription_id)
+  def unsubscribe(subscription_id), do: Bus.unsubscribe(subscription_id)
 
   @doc "Get a signal by ID."
+  @impl true
   @spec get_signal(String.t()) :: {:ok, Signal.t()} | {:error, :not_found}
-  def get_signal(signal_id), do: get_signal_by_id(signal_id)
+  def get_signal(signal_id), do: Store.get(signal_id)
 
   @doc "Query signals with filters."
+  @impl true
   @spec query(keyword()) :: {:ok, [Signal.t()]} | {:error, term()}
-  def query(filters \\ []), do: query_signals_with_filters(filters)
+  def query(filters \\ []), do: Store.query(filters)
 
   @doc "Get recent signals."
+  @impl true
   @spec recent(keyword()) :: {:ok, [Signal.t()]} | {:error, term()}
-  def recent(opts \\ []), do: get_recent_signals_from_buffer(opts)
+  def recent(opts \\ []), do: Store.recent(opts)
 
   @doc """
   Delete retained `:memory` signal content for exactly one agent id.
 
-  See `delete_retained_memory_signal_content_for_agent/2`.
+  Success confirms deletion from the live store and any configured checkpoint.
+  Post-dispatch uncertainty returns `{:error, {:delete_indeterminate, agent_id}}`.
   """
+  @impl true
   @spec delete_memory_agent_content(String.t(), keyword()) ::
           Arbor.Signals.Contracts.API.retained_memory_signal_delete_result()
   def delete_memory_agent_content(agent_id, opts \\ []),
-    do: delete_retained_memory_signal_content_for_agent(agent_id, opts)
+    do: Store.delete_memory_agent_content(agent_id, opts)
 
   @doc """
   Read-only check that retained `:memory` signal content for one agent is absent.
 
-  See `check_retained_memory_signal_content_absent_for_agent/2`.
+  `{:ok, true}` confirms absence from the live store and any configured checkpoint.
+  Post-dispatch uncertainty returns `{:error, {:absence_indeterminate, agent_id}}`.
   """
+  @impl true
   @spec memory_agent_content_absent?(String.t(), keyword()) ::
           Arbor.Signals.Contracts.API.retained_memory_signal_absence_result()
   def memory_agent_content_absent?(agent_id, opts \\ []),
-    do: check_retained_memory_signal_content_absent_for_agent(agent_id, opts)
-
-  if Application.compile_env(:arbor_signals, :expose_test_fixtures, false) do
-    @doc false
-    # Test config leaves Arbor.Signals.Supervisor empty. A bus started under
-    # the ExUnit supervisor is registered, but publication only accepts the
-    # application-supervised child. Start the real local tree there.
-    @spec ensure_supervised_local_runtime!() :: :ok
-    def ensure_supervised_local_runtime! do
-      supervisor = Process.whereis(Arbor.Signals.Supervisor)
-
-      unless is_pid(supervisor) and Process.alive?(supervisor) do
-        raise "Arbor.Signals.Supervisor is not running"
-      end
-
-      children = [
-        {Arbor.Signals.Store, []},
-        {Arbor.Signals.TopicKeys, []},
-        {Arbor.Signals.Channels, []},
-        {Arbor.Signals.SubscriptionRegistry, []},
-        {Arbor.Signals.TelemetryBridge, []},
-        {Arbor.Signals.Bus, []},
-        {Arbor.Signals.Relay, []}
-      ]
-
-      Enum.each(children, fn {module, _opts} = child ->
-        case Supervisor.start_child(supervisor, child) do
-          {:ok, _pid} ->
-            :ok
-
-          {:ok, _pid, _info} ->
-            :ok
-
-          {:error, {:already_started, pid}} ->
-            unless supervised_child?(supervisor, module, pid) do
-              raise "#{inspect(module)} is registered outside Arbor.Signals.Supervisor"
-            end
-
-          {:error, :already_present} ->
-            :ok = Supervisor.delete_child(supervisor, module)
-            {:ok, _pid} = Supervisor.start_child(supervisor, child)
-
-          {:error, reason} ->
-            raise "failed to start #{inspect(module)}: #{inspect(reason)}"
-        end
-      end)
-
-      true = healthy?()
-      :ok
-    end
-
-    defp supervised_child?(supervisor, child_id, pid) do
-      Enum.any?(Supervisor.which_children(supervisor), fn
-        {^child_id, ^pid, _type, _modules} -> true
-        _other -> false
-      end)
-    end
-  end
-
-  # ===========================================================================
-  # Contract implementations — verbose, AI-readable names
-  # ===========================================================================
-
-  @impl true
-  def emit_signal_for_category_and_type(category, type, data, opts) do
-    signal = Signal.new(category, type, data, opts)
-    # Set emitter_pid and origin_node server-side so they can't be spoofed
-    signal = %{signal | emitter_pid: self(), origin_node: node()}
-    emit_preconstructed_signal(signal, Keyword.get(opts, :async, true))
-  end
-
-  @impl true
-  def emit_preconstructed_signal(%Signal{} = signal),
-    do: emit_preconstructed_signal(signal, true)
+    do: Store.memory_agent_content_absent?(agent_id, opts)
 
   defp emit_preconstructed_signal(%Signal{} = signal, async?) do
     # Event identity and attribution are owned by this boundary. A caller may
@@ -575,41 +381,6 @@ defmodule Arbor.Signals do
     )
     |> Map.put(:emitter_pid, self())
     |> Map.put(:origin_node, node())
-  end
-
-  @impl true
-  def subscribe_to_signals_matching_pattern(pattern, handler, opts) do
-    Bus.subscribe(pattern, handler, opts)
-  end
-
-  @impl true
-  def unsubscribe_from_signals_by_subscription_id(subscription_id) do
-    Bus.unsubscribe(subscription_id)
-  end
-
-  @impl true
-  def get_signal_by_id(signal_id) do
-    Store.get(signal_id)
-  end
-
-  @impl true
-  def query_signals_with_filters(filters) do
-    Store.query(filters)
-  end
-
-  @impl true
-  def get_recent_signals_from_buffer(opts) do
-    Store.recent(opts)
-  end
-
-  @impl true
-  def delete_retained_memory_signal_content_for_agent(agent_id, opts) do
-    Store.delete_memory_agent_content(agent_id, opts)
-  end
-
-  @impl true
-  def check_retained_memory_signal_content_absent_for_agent(agent_id, opts) do
-    Store.memory_agent_content_absent?(agent_id, opts)
   end
 
   # System API

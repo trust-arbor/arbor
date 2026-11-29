@@ -5,6 +5,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
 
   @moduletag :fast
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.EventLog.ETS
 
@@ -307,7 +308,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
   # Test config leaves the Signals application supervisor empty. Publication
   # accepts only that supervisor's bus, so this assertion starts the real tree.
   defp ensure_signals_started! do
-    Arbor.Signals.ensure_supervised_local_runtime!()
+    SignalsRuntime.ensure_supervised_local_runtime!()
   end
 
   defp start_isolated_targets do

@@ -1,6 +1,7 @@
 defmodule Arbor.Memory.BridgeTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Contracts.Memory.Intent
   alias Arbor.Contracts.Memory.Percept
   alias Arbor.Memory.Bridge
@@ -486,6 +487,6 @@ defmodule Arbor.Memory.BridgeTest do
   # Start the Signals infrastructure if not already running.
   # In test mode, start_children: false may leave the bus stopped.
   defp ensure_signals_bus_started do
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
   end
 end

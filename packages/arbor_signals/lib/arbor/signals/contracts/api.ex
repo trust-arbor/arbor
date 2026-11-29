@@ -84,7 +84,7 @@ defmodule Arbor.Signals.Contracts.API do
   @doc """
   Emit a signal for the given category and type with data and options.
   """
-  @callback emit_signal_for_category_and_type(
+  @callback emit(
               category(),
               signal_type(),
               data :: map(),
@@ -94,12 +94,12 @@ defmodule Arbor.Signals.Contracts.API do
   @doc """
   Emit a preconstructed signal directly to the signal bus.
   """
-  @callback emit_preconstructed_signal(signal()) :: :ok | {:error, term()}
+  @callback emit_signal(signal()) :: :ok | {:error, term()}
 
   @doc """
   Subscribe to signals matching a pattern with a handler function.
   """
-  @callback subscribe_to_signals_matching_pattern(
+  @callback subscribe(
               pattern(),
               handler(),
               subscribe_opts()
@@ -108,25 +108,22 @@ defmodule Arbor.Signals.Contracts.API do
   @doc """
   Unsubscribe from signals by subscription ID.
   """
-  @callback unsubscribe_from_signals_by_subscription_id(subscription_id()) ::
-              :ok | {:error, :not_found}
+  @callback unsubscribe(subscription_id()) :: :ok | {:error, :not_found}
 
   @doc """
   Get a signal by its ID.
   """
-  @callback get_signal_by_id(signal_id()) :: {:ok, signal()} | {:error, :not_found}
+  @callback get_signal(signal_id()) :: {:ok, signal()} | {:error, :not_found}
 
   @doc """
   Query signals with filters.
   """
-  @callback query_signals_with_filters(filters :: keyword()) ::
-              {:ok, [signal()]} | {:error, term()}
+  @callback query(filters :: keyword()) :: {:ok, [signal()]} | {:error, term()}
 
   @doc """
   Get recent signals from the in-memory buffer.
   """
-  @callback get_recent_signals_from_buffer(opts :: keyword()) ::
-              {:ok, [signal()]} | {:error, term()}
+  @callback recent(opts :: keyword()) :: {:ok, [signal()]} | {:error, term()}
 
   @doc """
   Start the signals system.
@@ -163,7 +160,7 @@ defmodule Arbor.Signals.Contracts.API do
   `{:error, {:delete_indeterminate, agent_id}}`. Backend-native details never
   escape.
   """
-  @callback delete_retained_memory_signal_content_for_agent(agent_id(), opts :: keyword()) ::
+  @callback delete_memory_agent_content(agent_id(), opts :: keyword()) ::
               retained_memory_signal_delete_result()
 
   @doc """
@@ -175,18 +172,18 @@ defmodule Arbor.Signals.Contracts.API do
   returns `{:error, {:absence_indeterminate, agent_id}}`. Backend-native
   details never escape.
   """
-  @callback check_retained_memory_signal_content_absent_for_agent(agent_id(), opts :: keyword()) ::
+  @callback memory_agent_content_absent?(agent_id(), opts :: keyword()) ::
               retained_memory_signal_absence_result()
 
   @optional_callbacks [
-    emit_preconstructed_signal: 1,
-    get_signal_by_id: 1,
-    query_signals_with_filters: 1,
-    get_recent_signals_from_buffer: 1,
+    emit_signal: 1,
+    get_signal: 1,
+    query: 1,
+    recent: 1,
     interrupt: 3,
     interrupted?: 1,
     clear_interrupt: 1,
-    delete_retained_memory_signal_content_for_agent: 2,
-    check_retained_memory_signal_content_absent_for_agent: 2
+    delete_memory_agent_content: 2,
+    memory_agent_content_absent?: 2
   ]
 end

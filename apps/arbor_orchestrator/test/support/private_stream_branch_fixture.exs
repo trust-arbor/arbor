@@ -10,6 +10,7 @@ defmodule Arbor.Orchestrator.TestSupport.PrivateStreamBranchFixture do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [on_exit: 1]
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Agent.{BranchSupervisor, Character, Profile}
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Persistence.Repo
@@ -106,7 +107,7 @@ defmodule Arbor.Orchestrator.TestSupport.PrivateStreamBranchFixture do
       # Publication and subscribe accept only the application-supervised bus.
       # A bus started under this fixture's supervisor is registered and healthy,
       # then every subscribe returns :unauthorized.
-      assert :ok = Arbor.Signals.ensure_supervised_local_runtime!()
+      assert :ok = SignalsRuntime.ensure_supervised_local_runtime!()
       assert Arbor.Signals.healthy?()
 
       start!(

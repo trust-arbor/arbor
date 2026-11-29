@@ -21,6 +21,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
 
   @moduletag :fast
 
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Security
@@ -195,10 +196,10 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     on_exit(fn ->
       restore_application_env(:arbor_capabilities, :distributed_signals, previous_distributed)
       SignalsConfig.restore_namespace(previous_signals)
-      :ok = Signals.restore_runtime_fixture()
+      :ok = SignalsRuntime.restore_runtime_fixture()
     end)
 
-    :ok = Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
 
     # The ordinary isolated-store fixture starts CapabilityStore outside its
     # supervisor so corruption tests can observe a terminal process. Portable
@@ -219,7 +220,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     assert Signals.security_sync_role_configured?(:capability_store)
 
     pinned =
-      Signals.list_subscriptions_fixture()
+      SignalsRuntime.list_subscriptions_fixture()
       |> Enum.filter(fn subscription ->
         subscription[:principal_id] == {:internal_security_sync, :capability_store}
       end)

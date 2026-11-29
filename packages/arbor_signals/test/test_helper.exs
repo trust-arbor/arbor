@@ -7,4 +7,4 @@ Arbor.Signals.Config.Testing.put(:supervision_root, {:application, :arbor_signal
 Arbor.Signals.Config.Testing.put(:supervision_path, [])
 
 {:ok, _apps} = Application.ensure_all_started(:arbor_signals)
-:ok = Arbor.Signals.restore_runtime_fixture()
+:ok = Arbor.Signals.TestSupport.Runtime.restore_runtime_fixture()

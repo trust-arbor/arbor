@@ -12,7 +12,7 @@ defmodule Arbor.Security.CapabilityStorePersistenceSignalsHostTest do
   alias Arbor.Security.Store.JSONFile
   alias Arbor.Security.TestBootstrap
   alias Arbor.Common.SafePath
-  alias Arbor.Signals
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @tag :fast
   test "security regression: remote replacement revocation removes durable projection" do
@@ -41,14 +41,14 @@ defmodule Arbor.Security.CapabilityStorePersistenceSignalsHostTest do
              Security.authorize(principal_id, resource_uri, nil, verify_identity: false)
 
     signal =
-      Signals.build_signal_fixture(:security, :capability_revoked, %{
+      SignalsRuntime.build_signal_fixture(:security, :capability_revoked, %{
         capability_ids: [original.id],
         principal_id: principal_id,
         origin_node: :remote_capability_store_test@localhost
       })
 
     assert :ok =
-             Signals.receive_relay_batch_fixture(
+             SignalsRuntime.receive_relay_batch_fixture(
                [signal],
                :remote_capability_store_test@localhost
              )
@@ -175,8 +175,8 @@ defmodule Arbor.Security.CapabilityStorePersistenceSignalsHostTest do
   end
 
   defp ensure_signals_children! do
-    :ok = Signals.restore_runtime_fixture()
-    on_exit(fn -> :ok = Signals.restore_runtime_fixture() end)
+    :ok = SignalsRuntime.restore_runtime_fixture()
+    on_exit(fn -> :ok = SignalsRuntime.restore_runtime_fixture() end)
     :ok
   end
 

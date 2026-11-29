@@ -181,7 +181,7 @@ defmodule Arbor.Signals.Relay do
     state =
       if enabled?() do
         # Join the :pg group for relay discovery.
-        join_pg_group()
+        ensure_pg_membership()
 
         # Schedule first batch flush.
         Process.send_after(self(), :flush_batch, batch_interval_ms())
@@ -393,17 +393,21 @@ defmodule Arbor.Signals.Relay do
     end
   end
 
-  def handle_info(:flush_batch, %{batch: []} = state) do
-    # Nothing to flush
-    state = prune_peer_state(state, peer_relays())
+  def handle_info(:flush_batch, %{stats: %{status: :disabled}} = state), do: {:noreply, state}
+
+  def handle_info(:flush_batch, state) do
+    ensure_pg_membership()
+    peers = peer_relays()
+    state = state |> prune_peer_state(peers) |> flush_batch(peers)
     Process.send_after(self(), :flush_batch, batch_interval_ms())
     {:noreply, state}
   end
 
-  @impl true
-  def handle_info(:flush_batch, state) do
-    peers = peer_relays()
-    state = prune_peer_state(state, peers)
+  def handle_info(_msg, state), do: {:noreply, state}
+
+  defp flush_batch(%{batch: []} = state, _peers), do: state
+
+  defp flush_batch(state, peers) do
     batch = Enum.reverse(state.batch)
     batch_count = state.batch_size
 
@@ -415,13 +419,8 @@ defmodule Arbor.Signals.Relay do
       |> Map.update!(:batches_sent, &(&1 + 1))
       |> Map.put(:peers_seen, count_peers())
 
-    Process.send_after(self(), :flush_batch, batch_interval_ms())
-
-    {:noreply, %{state | batch: [], batch_size: 0, stats: stats}}
+    %{state | batch: [], batch_size: 0, stats: stats}
   end
-
-  @impl true
-  def handle_info(_msg, state), do: {:noreply, state}
 
   @impl true
   def format_status(status) when is_map(status) do
@@ -836,17 +835,27 @@ defmodule Arbor.Signals.Relay do
 
   # ── Helpers ────────────────────────────────────────────────────────
 
-  defp join_pg_group do
-    # Ensure :pg is started (it may not be in test)
-    case :pg.start_link() do
-      {:ok, _} -> :ok
-      {:error, {:already_started, _}} -> :ok
-      _ -> :ok
+  defp ensure_pg_membership do
+    with false <- self() in :pg.get_local_members(@pg_group),
+         :ok <- ensure_pg_scope() do
+      :pg.join(@pg_group, self())
     end
+  catch
+    :exit, {_reason, {:gen_server, :call, [:pg, _request, _timeout]}} -> :ok
+  end
 
-    :pg.join(@pg_group, self())
-  rescue
-    _ -> :ok
+  defp ensure_pg_scope do
+    if Application.get_env(:kernel, :start_pg) == true do
+      # Kernel owns the name and restarts its child when needed.
+      :ok
+    else
+      # The shared scope must outlive a Relay shutdown.
+      case :pg.start(:pg) do
+        {:ok, _pid} -> :ok
+        {:error, {:already_started, _pid}} -> :ok
+        {:error, _reason} = error -> error
+      end
+    end
   end
 
   defp peer_relays do
