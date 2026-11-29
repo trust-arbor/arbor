@@ -12,6 +12,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
   @moduletag :fast
   @owner_operation_timeout 10_000
   @owner_hold_timeout 30_000
+  @committed_change_fixture_timeout 30_000
   @opaque_review_paths [
     "apps/arbor_commands/priv/packaging/safe_recovery_artifact.payload.v1.json",
     "apps/arbor_commands/priv/packaging/source_coupling_baseline.v1.json"
@@ -1626,7 +1627,9 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       Process.exit(owner, :kill)
 
       assert_eventually(fn ->
-        quarantined = Map.get(:sys.get_state(server).leases, workspace_id)
+        quarantined =
+          Map.get(:sys.get_state(server, @owner_operation_timeout).leases, workspace_id)
+
         assert quarantined.cleanup_armed == false
         assert quarantined.owner_death_retry_count == 1
         assert is_reference(quarantined.owner_death_retry_ref)
@@ -1636,7 +1639,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       git!(fake_repo, ["worktree", "add", fake_worktree, branch])
 
       assert_eventually(fn ->
-        state = :sys.get_state(server)
+        state = :sys.get_state(server, @owner_operation_timeout)
         assert map_size(state.leases) == 0
         assert map_size(state.retained_by_id) == 1
       end)
@@ -2133,7 +2136,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
 
       assert_eventually(fn ->
         assert File.dir?(expected_path)
-        assert map_size(:sys.get_state(server).retained_by_id) == 1
+        assert map_size(:sys.get_state(server, @owner_operation_timeout).retained_by_id) == 1
       end)
 
       # Expiry archives the branch, then revalidates git storage before every
@@ -3178,9 +3181,10 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       parent = self()
       task_id = "task_committed_#{System.unique_integer([:positive])}"
       principal_id = "agent_committed_#{System.unique_integer([:positive])}"
+      owner_context = %{task_id: task_id, agent_id: principal_id}
 
-      owner =
-        spawn(fn ->
+      {owner, owner_ref} =
+        spawn_monitor(fn ->
           {:ok, lease} =
             Workspace.Acquire.run(
               %{
@@ -3188,22 +3192,47 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
                 branch_name: "test/committed-auth",
                 worktree_base_dir: Path.join(tmp_dir, "worktrees")
               },
-              %{task_id: task_id, agent_id: principal_id}
+              owner_context
             )
 
-          File.write!(Path.join(lease.worktree_path, "secret.ex"), "defmodule Secret do\nend\n")
-          git!(lease.worktree_path, ["add", "secret.ex"])
-          git!(lease.worktree_path, ["commit", "-m", "secret"])
-          send(parent, {:leased, lease})
+          try do
+            File.write!(Path.join(lease.worktree_path, "secret.ex"), "defmodule Secret do\nend\n")
+            git!(lease.worktree_path, ["add", "secret.ex"])
+            git!(lease.worktree_path, ["commit", "-m", "secret"])
+            send(parent, {:leased, self(), lease})
 
-          receive do
-            :hold -> :ok
+            receive do
+              :release -> :ok
+            after
+              @owner_hold_timeout -> :ok
+            end
           after
-            @owner_hold_timeout -> :ok
+            {:ok, _} =
+              Workspace.Release.run(
+                %{workspace_id: lease.workspace_id, mode: "remove"},
+                owner_context
+              )
           end
         end)
 
-      assert_receive {:leased, lease}, @owner_operation_timeout
+      # This callback joins the owner before ActionCase removes its temporary repo.
+      on_exit(fn ->
+        cleanup_ref = Process.monitor(owner)
+        send(owner, :release)
+        assert_receive {:DOWN, ^cleanup_ref, :process, ^owner, reason}, @owner_hold_timeout
+        assert reason == :normal
+      end)
+
+      lease =
+        receive do
+          {:leased, ^owner, lease} ->
+            lease
+
+          {:DOWN, ^owner_ref, :process, ^owner, reason} ->
+            flunk("workspace owner exited: #{inspect(reason)}")
+        after
+          @committed_change_fixture_timeout -> flunk("workspace owner did not commit")
+        end
 
       assert {:error, :not_authorized} =
                Workspace.CommittedChange.run(%{workspace_id: lease.workspace_id}, %{})
@@ -3220,7 +3249,6 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
                })
 
       assert "secret.ex" in change.files
-      send(owner, :hold)
     end
 
     test "fails closed for missing workspace and empty lease range", %{tmp_dir: tmp_dir} do

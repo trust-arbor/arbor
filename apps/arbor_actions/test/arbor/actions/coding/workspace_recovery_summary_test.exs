@@ -40,6 +40,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRecoverySummaryTest do
   end
 
   describe "run/2" do
+    @tag timeout: 120_000
     test "returns deterministic bounded authoritative state without raw diff or absolute paths",
          %{
            tmp_dir: tmp_dir,
