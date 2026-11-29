@@ -1,6 +1,6 @@
 defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
   @moduledoc """
-  The projection primitive as consumers reach it: through `Arbor.Persistence`,
+  The projection primitive as consumers reach it: through `Arbor.Persistence.Core`,
   never by calling backend internals.
   """
 
@@ -133,27 +133,17 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
     end
   end
 
-  describe "the verbose contract callback" do
-    test "delegates to the same boundary", %{name: name} do
-      events = [event(id: "evt_a", event_number: 1, global_position: 1)]
+  test "projection, replay, version and eviction use the same store", %{name: name} do
+    events = [event(id: "evt_a", event_number: 1, global_position: 1)]
 
-      assert {:ok, %{projected: 1, skipped: 0}} =
-               Persistence.project_already_committed_events_into_backend(name, ETS, events, [])
+    assert {:ok, %{projected: 1, skipped: 0}} =
+             Persistence.project_committed_events(name, ETS, events, [])
 
-      assert {:ok, %{projected: 0, skipped: 1}} =
-               Persistence.project_already_committed_events_into_backend(name, ETS, events, [])
+    assert {:ok, %{projected: 0, skipped: 1}} =
+             Persistence.project_committed_events(name, ETS, events, [])
 
-      assert {:ok, 1} =
-               Persistence.get_resident_projected_stream_version_using_backend(
-                 name,
-                 ETS,
-                 "stream",
-                 []
-               )
-
-      assert {:ok, %{evicted: 1}} =
-               Persistence.evict_projected_event_stream_from_backend(name, ETS, "stream", [])
-    end
+    assert {:ok, 1} = Persistence.resident_projected_stream_version(name, ETS, "stream", [])
+    assert {:ok, %{evicted: 1}} = Persistence.evict_projected_stream(name, ETS, "stream", [])
   end
 
   test "reads through the facade describe resident rows only", %{name: name} do

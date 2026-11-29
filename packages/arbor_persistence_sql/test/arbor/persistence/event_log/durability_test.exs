@@ -36,13 +36,13 @@ defmodule Arbor.Persistence.EventLog.DurabilityTest do
              )
 
     assert {:ok, :node_restart} =
-             Persistence.report_backend_durability_class(:durability_ecto, Ecto, [])
+             Persistence.durability_class(:durability_ecto, Ecto, [])
 
     assert {:ok, :process_lifetime} =
-             Persistence.report_backend_durability_class(:durability_ets, ETS, [])
+             Persistence.durability_class(:durability_ets, ETS, [])
 
     assert {:ok, :process_lifetime} =
-             Persistence.report_backend_durability_class(:durability_agent, Agent, [])
+             Persistence.durability_class(:durability_agent, Agent, [])
   end
 
   test "security regression: caller hints cannot elevate Ecto durability via facade" do

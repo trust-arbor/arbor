@@ -9,6 +9,19 @@ Starting `:arbor_persistence` creates no supervisor, stores, database processes,
 or migrations. Callers start the required Agent/ETS stores, BufferedStore,
 EventLog or checkpoint resources under their own supervision trees.
 
+Use `Core.put/5`, `Core.get/4`, and `Core.list/3` for key-value storage.
+The store name selects the owner, and the backend supplies the implementation.
+
+```elixir
+alias Arbor.Persistence.Core
+alias Arbor.Persistence.Store.ETS
+
+{:ok, _pid} = ETS.start_link(name: :example_cache)
+:ok = Core.put(:example_cache, ETS, "status", :ready, [])
+{:ok, :ready} = Core.get(:example_cache, ETS, "status", [])
+{:ok, ["status"]} = Core.list(:example_cache, ETS, [])
+```
+
 Optional SQL and EventStore packages depend on this core independently. Product
 sessions, conversations, notices, vectors, credentials, schema history and backup
 scheduling remain host-owned. Backend protocol epochs and persisted data are not

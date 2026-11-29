@@ -69,7 +69,7 @@ defmodule Arbor.Persistence.EventStreamAbsenceConformanceTest do
       assert {:ok, false} = Persistence.event_stream_absent?(name, backend, target)
 
       assert {:ok, false} =
-               Persistence.check_complete_event_stream_absent_using_backend(
+               Persistence.event_stream_absent?(
                  name,
                  backend,
                  target,
@@ -81,7 +81,7 @@ defmodule Arbor.Persistence.EventStreamAbsenceConformanceTest do
       assert {:ok, true} = Persistence.event_stream_absent?(name, backend, target)
 
       assert {:ok, true} =
-               Persistence.check_complete_event_stream_absent_using_backend(
+               Persistence.event_stream_absent?(
                  name,
                  backend,
                  target,

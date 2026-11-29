@@ -4,6 +4,10 @@ defmodule Arbor.Persistence.PackageAdoptionSecurityRegressionTest do
   alias Arbor.Contracts.Persistence.{Filter, Record}
   alias Arbor.Persistence
   alias Arbor.Persistence.Contracts
+  alias Arbor.Persistence.Core
+  alias Arbor.Persistence.Event
+  alias Arbor.Persistence.EventLog
+  alias Arbor.Persistence.EventLog.ETS
   alias Arbor.Persistence.Host.Application, as: HostApplication
 
   @moduletag :fast
@@ -96,6 +100,66 @@ defmodule Arbor.Persistence.PackageAdoptionSecurityRegressionTest do
     for adapter <- [:arbor_persistence_sql, :arbor_persistence_eventstore] do
       assert :arbor_persistence in Application.spec(adapter, :applications)
     end
+  end
+
+  test "host event-log callbacks retain absence and projection behavior" do
+    authoritative = :persistence_host_adoption_authoritative
+    projection = :persistence_host_adoption_projection
+    start_supervised!({ETS, name: authoritative}, id: authoritative)
+    start_supervised!({ETS, name: projection, mode: :projection}, id: projection)
+
+    stream = "host-adoption"
+    event = Event.new(stream, "created", %{"status" => "ready"})
+
+    assert {:ok, true} =
+             Persistence.check_complete_event_stream_absent_using_backend(
+               authoritative,
+               ETS,
+               stream,
+               []
+             )
+
+    assert {:ok, [%Event{} = committed]} = Core.append(authoritative, ETS, stream, event)
+    assert {:ok, false} = Core.event_stream_absent?(authoritative, ETS, stream)
+
+    assert {:ok, false} =
+             Persistence.check_complete_event_stream_absent_using_backend(
+               authoritative,
+               ETS,
+               stream,
+               []
+             )
+
+    events = [
+      %Event{committed | operation_fingerprint: EventLog.event_fingerprint(stream, committed)}
+    ]
+
+    assert {:ok, %{projected: 1, skipped: 0}} =
+             Persistence.project_already_committed_events_into_backend(
+               projection,
+               ETS,
+               events,
+               []
+             )
+
+    assert {:ok, %{projected: 0, skipped: 1}} =
+             Persistence.project_already_committed_events_into_backend(
+               projection,
+               ETS,
+               events,
+               []
+             )
+
+    assert {:ok, 1} =
+             Persistence.get_resident_projected_stream_version_using_backend(
+               projection,
+               ETS,
+               stream,
+               []
+             )
+
+    assert {:ok, %{evicted: 1}} =
+             Persistence.evict_projected_event_stream_from_backend(projection, ETS, stream, [])
   end
 
   test "security regression: host startup refuses missing or foreign contract bindings" do

@@ -1532,136 +1532,136 @@ defmodule Arbor.Persistence do
 
   @impl Arbor.Contracts.API.Persistence
   def store_value_by_key_using_backend(name, backend, key, value, opts) do
-    Core.store_value_by_key_using_backend(name, backend, key, value, opts)
+    Core.put(name, backend, key, value, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def retrieve_value_by_key_using_backend(name, backend, key, opts) do
-    Core.retrieve_value_by_key_using_backend(name, backend, key, opts)
+    Core.get(name, backend, key, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def delete_value_by_key_using_backend(name, backend, key, opts) do
-    Core.delete_value_by_key_using_backend(name, backend, key, opts)
+    Core.delete(name, backend, key, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def list_all_keys_using_backend(name, backend, opts) do
-    Core.list_all_keys_using_backend(name, backend, opts)
+    Core.list(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def check_key_exists_using_backend(name, backend, key, opts) do
-    Core.check_key_exists_using_backend(name, backend, key, opts)
+    Core.exists?(name, backend, key, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def compare_and_swap_value_using_backend(name, backend, key, expected, replacement, opts) do
-    Core.compare_and_swap_value_using_backend(name, backend, key, expected, replacement, opts)
+    Core.compare_and_swap(name, backend, key, expected, replacement, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def compare_and_delete_value_using_backend(name, backend, key, expected, opts) do
-    Core.compare_and_delete_value_using_backend(name, backend, key, expected, opts)
+    Core.compare_and_delete(name, backend, key, expected, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def report_backend_durability_class(name, backend, opts) do
-    Core.report_backend_durability_class(name, backend, opts)
+    Core.durability_class(name, backend, opts)
   end
 
   # -- QueryableStore (optional) --
 
   @impl Arbor.Contracts.API.Persistence
   def query_records_by_filter_using_backend(name, backend, filter, opts) do
-    Core.query_records_by_filter_using_backend(name, backend, filter, opts)
+    Core.query(name, backend, filter, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def count_records_by_filter_using_backend(name, backend, filter, opts) do
-    Core.count_records_by_filter_using_backend(name, backend, filter, opts)
+    Core.count(name, backend, filter, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def aggregate_field_by_filter_using_backend(name, backend, filter, field, operation, opts) do
-    Core.aggregate_field_by_filter_using_backend(name, backend, filter, field, operation, opts)
+    Core.aggregate(name, backend, filter, field, operation, opts)
   end
 
   # -- EventLog (optional) --
 
   @impl Arbor.Contracts.API.Persistence
   def append_events_to_stream_using_backend(name, backend, stream_id, events, opts) do
-    Core.append_events_to_stream_using_backend(name, backend, stream_id, events, opts)
+    Core.append(name, backend, stream_id, events, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def reconcile_event_append_using_backend(name, backend, operation, opts) do
-    Core.reconcile_event_append_using_backend(name, backend, operation, opts)
+    Core.reconcile_append(name, backend, operation, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def purge_complete_event_stream_using_backend(name, backend, stream_id, opts) do
-    Core.purge_complete_event_stream_using_backend(name, backend, stream_id, opts)
+    Core.purge_stream(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def check_complete_event_stream_absent_using_backend(name, backend, stream_id, opts) do
-    Core.check_complete_event_stream_absent_using_backend(name, backend, stream_id, opts)
+    Core.event_stream_absent?(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def read_events_from_stream_using_backend(name, backend, stream_id, opts) do
-    Core.read_events_from_stream_using_backend(name, backend, stream_id, opts)
+    Core.read_stream(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def read_current_stream_head_using_backend(name, backend, stream_id, opts) do
-    Core.read_current_stream_head_using_backend(name, backend, stream_id, opts)
+    Core.read_stream_head(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def read_all_events_using_backend(name, backend, opts) do
-    Core.read_all_events_using_backend(name, backend, opts)
+    Core.read_all(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def check_stream_exists_using_backend(name, backend, stream_id, opts) do
-    Core.check_stream_exists_using_backend(name, backend, stream_id, opts)
+    Core.stream_exists?(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_stream_version_using_backend(name, backend, stream_id, opts) do
-    Core.get_stream_version_using_backend(name, backend, stream_id, opts)
+    Core.stream_version(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def list_all_streams_using_backend(name, backend, opts) do
-    Core.list_all_streams_using_backend(name, backend, opts)
+    Core.list_streams(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_stream_count_using_backend(name, backend, opts) do
-    Core.get_stream_count_using_backend(name, backend, opts)
+    Core.stream_count(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_event_count_using_backend(name, backend, opts) do
-    Core.get_event_count_using_backend(name, backend, opts)
+    Core.event_count(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def project_already_committed_events_into_backend(name, backend, events, opts) do
-    Core.project_already_committed_events_into_backend(name, backend, events, opts)
+    Core.project_committed_events(name, backend, events, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def evict_projected_event_stream_from_backend(name, backend, stream_id, opts) do
-    Core.evict_projected_event_stream_from_backend(name, backend, stream_id, opts)
+    Core.evict_projected_stream(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_resident_projected_stream_version_using_backend(name, backend, stream_id, opts) do
-    Core.get_resident_projected_stream_version_using_backend(name, backend, stream_id, opts)
+    Core.resident_projected_stream_version(name, backend, stream_id, opts)
   end
 
   # -- VectorStore (optional) --

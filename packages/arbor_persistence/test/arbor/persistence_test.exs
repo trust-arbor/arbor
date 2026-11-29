@@ -1399,7 +1399,46 @@ defmodule Arbor.PersistenceTest do
     end
   end
 
-  describe "facade contract callbacks" do
+  test "core operations have a single public name" do
+    operations = [
+      {:store_value_by_key_using_backend, :put, 5},
+      {:retrieve_value_by_key_using_backend, :get, 4},
+      {:delete_value_by_key_using_backend, :delete, 4},
+      {:list_all_keys_using_backend, :list, 3},
+      {:check_key_exists_using_backend, :exists?, 4},
+      {:compare_and_swap_value_using_backend, :compare_and_swap, 6},
+      {:compare_and_delete_value_using_backend, :compare_and_delete, 5},
+      {:report_backend_durability_class, :durability_class, 3},
+      {:query_records_by_filter_using_backend, :query, 4},
+      {:count_records_by_filter_using_backend, :count, 4},
+      {:aggregate_field_by_filter_using_backend, :aggregate, 6},
+      {:append_events_to_stream_using_backend, :append, 5},
+      {:reconcile_event_append_using_backend, :reconcile_append, 4},
+      {:purge_complete_event_stream_using_backend, :purge_stream, 4},
+      {:check_complete_event_stream_absent_using_backend, :event_stream_absent?, 4},
+      {:read_events_from_stream_using_backend, :read_stream, 4},
+      {:read_current_stream_head_using_backend, :read_stream_head, 4},
+      {:read_all_events_using_backend, :read_all, 3},
+      {:check_stream_exists_using_backend, :stream_exists?, 4},
+      {:get_stream_version_using_backend, :stream_version, 4},
+      {:list_all_streams_using_backend, :list_streams, 3},
+      {:get_stream_count_using_backend, :stream_count, 3},
+      {:get_event_count_using_backend, :event_count, 3},
+      {:project_already_committed_events_into_backend, :project_committed_events, 4},
+      {:evict_projected_event_stream_from_backend, :evict_projected_stream, 4},
+      {:get_resident_projected_stream_version_using_backend, :resident_projected_stream_version,
+       4}
+    ]
+
+    exports = Persistence.__info__(:functions)
+
+    for {legacy, canonical, arity} <- operations do
+      refute {legacy, arity} in exports
+      assert {canonical, arity} in exports
+    end
+  end
+
+  describe "core facade with explicit options" do
     setup do
       # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
       store_name = :"cb_store_#{:erlang.unique_integer([:positive])}"
@@ -1412,17 +1451,17 @@ defmodule Arbor.PersistenceTest do
       {:ok, store: store_name, el: el_name}
     end
 
-    test "store callbacks", %{store: name} do
+    test "store operations", %{store: name} do
       backend = Store.ETS
-      assert :ok = Persistence.store_value_by_key_using_backend(name, backend, "k", "v", [])
-      assert {:ok, "v"} = Persistence.retrieve_value_by_key_using_backend(name, backend, "k", [])
-      assert {:ok, ["k"]} = Persistence.list_all_keys_using_backend(name, backend, [])
-      assert true == Persistence.check_key_exists_using_backend(name, backend, "k", [])
-      assert :ok = Persistence.delete_value_by_key_using_backend(name, backend, "k", [])
+      assert :ok = Persistence.put(name, backend, "k", "v", [])
+      assert {:ok, "v"} = Persistence.get(name, backend, "k", [])
+      assert {:ok, ["k"]} = Persistence.list(name, backend, [])
+      assert true == Persistence.exists?(name, backend, "k", [])
+      assert :ok = Persistence.delete(name, backend, "k", [])
       assert :ok = Persistence.put(name, backend, "conditional", "value")
 
       assert :ok =
-               Persistence.compare_and_delete_value_using_backend(
+               Persistence.compare_and_delete(
                  name,
                  backend,
                  "conditional",
@@ -1431,34 +1470,34 @@ defmodule Arbor.PersistenceTest do
                )
     end
 
-    test "event log callbacks", %{el: name} do
+    test "event log operations", %{el: name} do
       backend = EventLog.ETS
       event = Event.new("s1", "t", %{})
 
       assert {:ok, [_]} =
-               Persistence.append_events_to_stream_using_backend(name, backend, "s1", event, [])
+               Persistence.append(name, backend, "s1", event, [])
 
       assert {:ok, [_]} =
-               Persistence.read_events_from_stream_using_backend(name, backend, "s1", [])
+               Persistence.read_stream(name, backend, "s1", [])
 
       assert {:ok, %Event{event_number: 1}} =
-               Persistence.read_current_stream_head_using_backend(name, backend, "s1", [])
+               Persistence.read_stream_head(name, backend, "s1", [])
 
-      assert {:ok, [_]} = Persistence.read_all_events_using_backend(name, backend, [])
+      assert {:ok, [_]} = Persistence.read_all(name, backend, [])
 
-      assert Persistence.check_stream_exists_using_backend(name, backend, "s1", [])
+      assert Persistence.stream_exists?(name, backend, "s1", [])
 
       assert {:ok, 1} =
-               Persistence.get_stream_version_using_backend(name, backend, "s1", [])
+               Persistence.stream_version(name, backend, "s1", [])
 
-      assert {:ok, streams} = Persistence.list_all_streams_using_backend(name, backend, [])
+      assert {:ok, streams} = Persistence.list_streams(name, backend, [])
       assert "s1" in streams
 
-      assert {:ok, 1} = Persistence.get_stream_count_using_backend(name, backend, [])
-      assert {:ok, 1} = Persistence.get_event_count_using_backend(name, backend, [])
+      assert {:ok, 1} = Persistence.stream_count(name, backend, [])
+      assert {:ok, 1} = Persistence.event_count(name, backend, [])
 
       assert :ok =
-               Persistence.purge_complete_event_stream_using_backend(
+               Persistence.purge_stream(
                  name,
                  backend,
                  "s1",
@@ -1466,12 +1505,12 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:ok, []} =
-               Persistence.read_events_from_stream_using_backend(name, backend, "s1", [])
+               Persistence.read_stream(name, backend, "s1", [])
 
-      refute Persistence.check_stream_exists_using_backend(name, backend, "s1", [])
+      refute Persistence.stream_exists?(name, backend, "s1", [])
     end
 
-    test "queryable store callbacks" do
+    test "queryable store operations" do
       # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
       name = :"cb_qs_#{:erlang.unique_integer([:positive])}"
       start_supervised!({QueryableStore.ETS, name: name})
@@ -1483,13 +1522,13 @@ defmodule Arbor.PersistenceTest do
       filter = Filter.new()
 
       assert {:ok, [_]} =
-               Persistence.query_records_by_filter_using_backend(name, backend, filter, [])
+               Persistence.query(name, backend, filter, [])
 
       assert {:ok, 1} =
-               Persistence.count_records_by_filter_using_backend(name, backend, filter, [])
+               Persistence.count(name, backend, filter, [])
 
       assert {:ok, 10} =
-               Persistence.aggregate_field_by_filter_using_backend(
+               Persistence.aggregate(
                  name,
                  backend,
                  filter,

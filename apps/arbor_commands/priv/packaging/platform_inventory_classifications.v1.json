@@ -193,7 +193,7 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence.ex",
-    "blob_oid": "aa17150577bfb147560bda933bdddb9b786ec786",
+    "blob_oid": "94cb4fda2b1f5f1b9fcaed2826729a7f84b6a56f",
     "class": "system_extension",
     "rationale": "This public facade dispatches normal-profile key-value, event, vector, session, relationship, telemetry, and Ecto operations to concrete Persistence implementations. Its authorization and durability-reporting clauses are mixed into a provider-facing facade and must split into the future host admission and invocation boundary rather than making the whole file trusted host."
   },
@@ -2017,7 +2017,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
-    "blob_oid": "bae607743d09a722a5065cc292969132fbdc8c2d",
+    "blob_oid": "9a3e699ce25814fa130e9420e38870cc57dff53e",
     "class": "system_extension",
     "rationale": "Exposes generic store, acknowledged buffering and bounded event-log APIs. The four authorize functions for put, get, append and stream reads check the configured authorizer and fail closed before effects. Ordinary backend APIs use a caller-selected backend without authorizing the caller. The buffering and event APIs provide normal storage mechanisms rather than boot recovery or security audit authority."
   },

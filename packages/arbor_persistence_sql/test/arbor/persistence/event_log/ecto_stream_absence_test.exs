@@ -43,7 +43,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
              Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
 
     assert {:ok, false} =
-             Persistence.check_complete_event_stream_absent_using_backend(
+             Persistence.event_stream_absent?(
                :ecto_absence,
                EctoEventLog,
                target,
