@@ -190,7 +190,7 @@ defmodule Arbor.Commands.CodingBenchmarkAdapterLifecycleTest do
 
   test "hanging pipeline cancel hook is bounded before pair-root cleanup" do
     outer = min_pipeline_execution_timeout_ms()
-    scenario = production_scenario!(outer, 50)
+    scenario = production_scenario!(outer)
 
     Application.put_env(
       :arbor_commands,
