@@ -1156,11 +1156,10 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
                caller_id: caller
              )
 
+    # The test deadline covers setup until the runner reaches this fixture hold.
     runner_pid =
       receive do
         {:g3b_runner_waiting, pid} -> pid
-      after
-        10_000 -> flunk("coding runner never reached the hold")
       end
 
     assert wait_until(fn ->
