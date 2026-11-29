@@ -7,6 +7,13 @@ defmodule Arbor.Cartographer.SingleNodeChildrenTest do
 
   @moduletag :fast
 
+  defmodule SignalRecorder do
+    def durable_emit(category, type, data) do
+      send(Process.whereis(__MODULE__), {:durable_signal, category, type, data})
+      :ok
+    end
+  end
+
   setup do
     stop_cartographer()
     on_exit(&stop_cartographer/0)
@@ -61,6 +68,51 @@ defmodule Arbor.Cartographer.SingleNodeChildrenTest do
 
     assert Process.whereis(Scout) != nil
     assert Process.whereis(ClusterKeeper) != nil
+  end
+
+  test "the umbrella config supplies Arbor.Signals for cluster publication" do
+    assert Application.fetch_env!(:arbor_cartographer, :signal_module) == Arbor.Signals
+  end
+
+  describe "cluster signal publication" do
+    setup do
+      previous = Application.fetch_env(:arbor_cartographer, :signal_module)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, module} -> Application.put_env(:arbor_cartographer, :signal_module, module)
+          :error -> Application.delete_env(:arbor_cartographer, :signal_module)
+        end
+      end)
+    end
+
+    test "ClusterKeeper publishes through the configured signal module" do
+      Process.register(self(), SignalRecorder)
+      Application.put_env(:arbor_cartographer, :signal_module, SignalRecorder)
+
+      {:ok, _sup} =
+        Cartographer.start_link(scout_enabled: false, reconnect_interval: :timer.hours(1))
+
+      cluster_node = :cartographer_fixture@localhost
+      send(ClusterKeeper, {:nodeup, cluster_node, %{}})
+
+      # The synthetic event doesn't connect a node. The call waits for the
+      # keeper to remember the node and finish the synchronous publication.
+      assert List.keymember?(ClusterKeeper.known_nodes(), cluster_node, 0)
+      assert_received {:durable_signal, :cluster, :node_connected, %{node: ^cluster_node}}
+    end
+
+    test "ClusterKeeper still monitors nodes without a signal module" do
+      Application.delete_env(:arbor_cartographer, :signal_module)
+
+      {:ok, _sup} =
+        Cartographer.start_link(scout_enabled: false, reconnect_interval: :timer.hours(1))
+
+      cluster_node = :cartographer_fixture@localhost
+      send(ClusterKeeper, {:nodeup, cluster_node, %{}})
+
+      assert List.keymember?(ClusterKeeper.known_nodes(), cluster_node, 0)
+    end
   end
 
   defp stop_cartographer do

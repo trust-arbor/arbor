@@ -23,6 +23,8 @@ config :arbor_llm,
 # Product-owned tool discovery keeps both historical definition lookup and formatting.
 config :arbor_actions, llm_tool_adapter: Arbor.LLM.ArborActionsExecutor
 
+config :arbor_cartographer, signal_module: Arbor.Signals
+
 # VP-07B0: Hex checksums do not attest Bundlex's secondary native archives.
 # Use the separately admitted system PortAudio library via pkg-config only.
 config :bundlex, :disable_precompiled_os_deps, apps: [:membrane_portaudio_plugin]

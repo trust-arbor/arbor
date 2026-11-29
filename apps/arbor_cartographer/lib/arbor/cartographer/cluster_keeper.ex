@@ -13,6 +13,10 @@ defmodule Arbor.Cartographer.ClusterKeeper do
         reconnect_interval: 30_000,   # Check every 30s (default)
         enabled: true                  # Set false to disable
 
+  The host can set `config :arbor_cartographer, signal_module: MyEmitter`.
+  The module must provide `durable_emit(category, type, data)`. Cluster
+  monitoring runs without publication when the setting is absent.
+
   Nodes are remembered for the lifetime of the BEAM process. On restart,
   the node list starts fresh (nodes reconnect via initial cluster setup).
   """
@@ -52,6 +56,7 @@ defmodule Arbor.Cartographer.ClusterKeeper do
   @impl true
   def init(opts) do
     interval = Keyword.get(opts, :reconnect_interval, @default_interval)
+    signal_module = Application.get_env(:arbor_cartographer, :signal_module)
 
     # Monitor node connections/disconnections
     :net_kernel.monitor_nodes(true, node_type: :visible)
@@ -64,7 +69,7 @@ defmodule Arbor.Cartographer.ClusterKeeper do
 
     schedule_reconnect(interval)
 
-    {:ok, %{known: known, interval: interval}}
+    {:ok, %{known: known, interval: interval, signal_module: signal_module}}
   end
 
   @impl true
@@ -100,7 +105,7 @@ defmodule Arbor.Cartographer.ClusterKeeper do
     else
       Logger.info("ClusterKeeper: node connected — #{node}")
 
-      emit_cluster_signal(:node_connected, %{
+      emit_cluster_signal(state.signal_module, :node_connected, %{
         node: node,
         cluster_size: length(Node.list()) + 1,
         known_nodes: MapSet.size(state.known) + 1
@@ -114,7 +119,7 @@ defmodule Arbor.Cartographer.ClusterKeeper do
   def handle_info({:nodedown, node, _info}, state) do
     Logger.warning("ClusterKeeper: node disconnected — #{node}")
 
-    emit_cluster_signal(:node_disconnected, %{
+    emit_cluster_signal(state.signal_module, :node_disconnected, %{
       node: node,
       cluster_size: length(Node.list()) + 1,
       remaining_nodes: Node.list()
@@ -130,7 +135,7 @@ defmodule Arbor.Cartographer.ClusterKeeper do
 
     # Detect potential netsplit — multiple nodes disconnected simultaneously
     if MapSet.size(disconnected) > 1 do
-      emit_cluster_signal(:netsplit_suspected, %{
+      emit_cluster_signal(state.signal_module, :netsplit_suspected, %{
         disconnected_nodes: MapSet.to_list(disconnected),
         disconnected_count: MapSet.size(disconnected),
         connected_nodes: Node.list()
@@ -157,7 +162,7 @@ defmodule Arbor.Cartographer.ClusterKeeper do
     end
 
     # Check distribution health for connected nodes
-    check_dist_health()
+    check_dist_health(state.signal_module)
 
     schedule_reconnect(state.interval)
     {:noreply, state}
@@ -171,14 +176,14 @@ defmodule Arbor.Cartographer.ClusterKeeper do
     node |> Atom.to_string() |> String.starts_with?("arbor_mix_")
   end
 
-  defp check_dist_health do
+  defp check_dist_health(signal_module) do
     for node <- Node.list() do
       case :rpc.call(node, :erlang, :node, [], 2000) do
         ^node ->
           :ok
 
         {:badrpc, reason} ->
-          emit_cluster_signal(:node_unhealthy, %{
+          emit_cluster_signal(signal_module, :node_unhealthy, %{
             node: node,
             reason: sanitize_reason(reason)
           })
@@ -186,10 +191,11 @@ defmodule Arbor.Cartographer.ClusterKeeper do
     end
   end
 
-  defp emit_cluster_signal(type, data) do
-    if Code.ensure_loaded?(Arbor.Signals) and
-         function_exported?(Arbor.Signals, :durable_emit, 3) do
-      apply(Arbor.Signals, :durable_emit, [:cluster, type, data])
+  defp emit_cluster_signal(nil, _type, _data), do: :ok
+
+  defp emit_cluster_signal(signal_module, type, data) do
+    if Code.ensure_loaded?(signal_module) and function_exported?(signal_module, :durable_emit, 3) do
+      signal_module.durable_emit(:cluster, type, data)
     end
   rescue
     _ -> :ok

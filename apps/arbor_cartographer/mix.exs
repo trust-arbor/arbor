@@ -42,7 +42,6 @@ defmodule Arbor.Cartographer.MixProject do
 
   defp deps do
     [
-      {:arbor_signals, path: "../../packages/arbor_signals", runtime: false, env: Mix.env()},
       # Umbrella dependencies
       {:arbor_kernel, "~> 2.0.0-dev", path: "../../packages/arbor_kernel", env: Mix.env()},
 
@@ -52,9 +51,6 @@ defmodule Arbor.Cartographer.MixProject do
 
       # Mesh for capability-based routing (uncomment when ready)
       # {:mesh, github: "eigr/mesh"},
-
-      # Note: arbor_security and arbor_signals integrations will be added
-      # during implementation phase when those libraries are ready
 
       # Dev/test
       {:ex_doc, "~> 0.31", only: :dev, runtime: false},
