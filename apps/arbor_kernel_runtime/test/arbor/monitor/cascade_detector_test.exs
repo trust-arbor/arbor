@@ -1,7 +1,7 @@
 defmodule Arbor.Monitor.CascadeDetectorTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Monitor.CascadeDetector
+  alias Arbor.Monitor.{CascadeDetector, Poller}
 
   # Use short timeouts for testing
   @test_opts [
@@ -14,6 +14,16 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
   ]
 
   setup do
+    case Process.whereis(Poller) do
+      nil ->
+        :ok
+
+      poller ->
+        # This fixture advances its settling countdown explicitly.
+        :ok = :sys.suspend(poller)
+        on_exit(fn -> :sys.resume(poller) end)
+    end
+
     start_supervised!({CascadeDetector, test_opts()})
     CascadeDetector.reset()
     :ok
