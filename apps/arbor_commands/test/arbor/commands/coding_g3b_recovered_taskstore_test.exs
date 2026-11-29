@@ -578,6 +578,7 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
          name: unique(:store),
          task_supervisor: supervisor,
          cleanup_supervisor: supervisor,
+         executor_finalization_timeout_ms: 10_000,
          recovery_force_ready: false,
          task_control_recovery_facade: TaskControlRecoveryMemory,
          task_control_security_module: TrackingSecurity,
