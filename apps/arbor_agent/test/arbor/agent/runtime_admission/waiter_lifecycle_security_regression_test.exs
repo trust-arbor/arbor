@@ -579,13 +579,16 @@ defmodule Arbor.Agent.RuntimeAdmission.WaiterLifecycleSecurityRegressionTest do
 
     supervisor_name = unique_name(:restart_sup)
 
-    start_supervised!(%{
-      id: supervisor_name,
-      start:
-        {Supervisor, :start_link,
-         [[store_child], [strategy: :one_for_one, name: supervisor_name]]},
-      type: :supervisor
-    })
+    supervisor =
+      start_supervised!(%{
+        id: supervisor_name,
+        start:
+          {Supervisor, :start_link,
+           [[store_child], [strategy: :one_for_one, name: supervisor_name]]},
+        type: :supervisor,
+        restart: :temporary,
+        shutdown: 2_000
+      })
 
     await_until(fn -> TaskStore.runtime_admission_ready?(name: store) end, 5_000)
 
@@ -638,6 +641,7 @@ defmodule Arbor.Agent.RuntimeAdmission.WaiterLifecycleSecurityRegressionTest do
 
     release_worker_hold(worker_pid)
     assert_receive {:restart_result, {:error, :not_found}}, 15_000
+    assert Process.whereis(supervisor_name) == supervisor
   end
 
   # ── parent-compatible OrdinaryStart rejoin store (no candidate modules) ──
