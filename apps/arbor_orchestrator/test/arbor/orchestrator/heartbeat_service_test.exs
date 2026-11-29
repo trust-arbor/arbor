@@ -341,6 +341,7 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
 
       {:ok, pid} =
         start_test_service(
+          heartbeat_config: %{enabled: true, interval: 100},
           config: %{
             "system_prompt" => "find the glob wildcard bug",
             "llm_provider" => "opencode_zen",
@@ -361,9 +362,8 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
           end
         )
 
-      send(pid, :heartbeat)
-
-      assert_receive {:hb_values, values}, 2_000
+      # Observe the startup beat and the next scheduled beat in order.
+      assert_receive {:hb_values, values}, 4_000
       assert values["session.is_heartbeat"] == true
       assert is_list(values["session.goals"])
       assert Map.has_key?(values, "session.pending_proposals")
@@ -376,8 +376,6 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
       assert is_list(values["session.new_percepts"])
 
       # The next beat carries the next ordinal (heartbeat.dot's idle_every keys off it).
-      wait_until(fn -> :sys.get_state(pid).heartbeat_in_flight == false end)
-      send(pid, :heartbeat)
       assert_receive {:hb_values, values2}, 2_000
       assert values2["session.beat_count"] == 2
 
