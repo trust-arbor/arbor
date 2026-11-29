@@ -94,12 +94,11 @@ defmodule Arbor.Custody.AuthenticatedCall do
         {:challenge, challenge, transfer_ref} ->
           true = :ets.insert(caller_proof, {request_ref, challenge, transfer_ref})
 
-          true =
-            :ets.give_away(
-              caller_proof,
-              server_pid,
-              {@protocol, :proof, request_ref, transfer_ref}
-            )
+          transfer_client_proof(
+            caller_proof,
+            server_pid,
+            {@protocol, :proof, request_ref, transfer_ref}
+          )
 
           await_reply(server_pid, request_ref, monitor_ref, deadline)
 
@@ -469,6 +468,18 @@ defmodule Arbor.Custody.AuthenticatedCall do
     after
       timeout -> exit({:timeout, {@compatibility_identity, :call, [server_pid]}})
     end
+  end
+
+  defp transfer_client_proof(proof, server_pid, gift) do
+    :ets.give_away(proof, server_pid, gift)
+  rescue
+    error in ArgumentError ->
+      if Process.alive?(server_pid) do
+        reraise error, __STACKTRACE__
+      else
+        # The monitor retains the reason if the owner dies during transfer.
+        :ok
+      end
   end
 
   defp await_reply(server_pid, request_ref, monitor_ref, deadline) do

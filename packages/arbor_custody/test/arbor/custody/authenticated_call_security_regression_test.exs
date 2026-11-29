@@ -151,6 +151,55 @@ defmodule Arbor.Custody.AuthenticatedCallSecurityRegressionTest do
     end
   end
 
+  test "owner death after a challenge still returns the monitored call exit" do
+    test_pid = self()
+
+    {server, monitor} =
+      spawn_monitor(fn ->
+        custody = Custody.new_authenticated_call_custody()
+
+        receive do
+          {@protocol, :begin, caller, _, _, _, :increment, _} = message ->
+            send(test_pid, {:handoff_started, self(), caller})
+
+            receive do
+              :challenge_and_stop ->
+                :pending = Custody.handle_authenticated_call(message, custody)
+                exit(:fixture_owner_down)
+            end
+        end
+      end)
+
+    on_exit(fn -> Process.exit(server, :kill) end)
+
+    client =
+      Task.async(fn ->
+        result =
+          try do
+            {:reply, Custody.authenticated_call(server, :increment)}
+          catch
+            kind, reason -> {kind, reason}
+          end
+
+        {result, Process.flag(:sensitive, false)}
+      end)
+
+    assert_receive {:handoff_started, ^server, caller}, 2_000
+    assert caller == client.pid
+    assert :erlang.suspend_process(caller)
+
+    try do
+      send(server, :challenge_and_stop)
+      assert_receive {:DOWN, ^monitor, :process, ^server, :fixture_owner_down}, 2_000
+    after
+      :erlang.resume_process(caller)
+    end
+
+    assert Task.await(client) ==
+             {{:exit, {:fixture_owner_down, {Arbor.Common.AuthenticatedCall, :call, [server]}}},
+              false}
+  end
+
   @tag spec: "SSEC-004"
   test "security regression: custody cannot authenticate a forged self-call or be expired" do
     server = start_supervised!(TestServer)
