@@ -16,8 +16,7 @@ defmodule Arbor.Capabilities.Signals.MixProject do
         {:arbor_signals, "~> 0.2.0-dev", path: "../arbor_signals", runtime: false},
         {:boundary, "~> 0.10", runtime: false}
       ],
-      description:
-        "Explicit Capabilities authorization, crypto and synchronization adapters for Signals",
+      description: "Capabilities-backed authorization, identity keys, and crypto for Signals",
       source_url: @source_url,
       package: [
         licenses: ["MIT"],

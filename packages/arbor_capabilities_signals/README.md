@@ -1,11 +1,12 @@
 # Capabilities Signals adapters
 
 This passive package supplies `Arbor.Capabilities.Signals` for the three
-Signals authorization, crypto and identity-key ports. The historical
-`Arbor.Security.Adapters.SignalsTransport` implements Capabilities' explicit
-security synchronization transport through the public Signals facade in the
-actual security-store caller process. It starts no authority tree or Signals
-supervisor. Hosts select both adapters explicitly; nil transport remains local-only.
+Signals authorization, crypto and identity-key ports. Its callers own the
+provider lifetimes. In the umbrella, the Security host supplies
+`Arbor.Security.Adapters.SignalsTransport` for the reverse synchronization
+port. A standalone host with a running Signals runtime can use the public
+`Arbor.Signals` facade as its `:arbor_capabilities, :signal_transport`
+provider. A nil transport keeps synchronization local-only.
 
 ## Local development
 

@@ -1,9 +1,9 @@
 # Security synchronization transport
 
-Arbor configures `:arbor_capabilities, :signal_transport` as
-`Arbor.Security.Adapters.SignalsTransport`. The adapter delegates to the public
-Signals facade in the actual security-store process, preserving supervised-owner
-checks, subscription provenance and publication admission.
+The Security host owns `Arbor.Security.Adapters.SignalsTransport`, the provider
+Arbor selects for `:arbor_capabilities, :signal_transport`. The adapter delegates
+to the public Signals facade in the actual security-store process, preserving
+supervised-owner checks, subscription provenance and publication admission.
 
 An absent key or explicit `nil` is local-only. A configured provider must
 implement `Arbor.Security.Contracts.SignalTransport` completely. Missing modules,

@@ -41,10 +41,8 @@ defmodule Arbor.RepoGuards.CompileOnlyDependencyCallsTest do
   # the host. Each is a debt with an owner, not a precedent. Remove the entry
   # when the calls are gone; the second test fails on a stale entry.
   @known_exceptions %{
-    # The adapter binds Capabilities to Signals and is itself started by the
-    # Security host. Standalone, its user must start both.
+    # The consumer ports still delegate to the Capabilities facade.
     {:arbor_capabilities_signals, :arbor_capabilities} => "adapter composed by arbor_security",
-    {:arbor_capabilities_signals, :arbor_signals} => "adapter composed by arbor_security",
     # Pure functions on contracts that sit in the wrong library; also pinned
     # call by call in the package's own guard.
     {:arbor_llm, :arbor_capabilities} => "Tool.CallFailure and SigningAuthority.Validator",

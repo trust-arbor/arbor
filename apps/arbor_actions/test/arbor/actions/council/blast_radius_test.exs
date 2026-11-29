@@ -72,6 +72,7 @@ defmodule Arbor.Actions.Council.BlastRadiusTest do
       for path <- [
             "packages/arbor_capabilities/lib/arbor/security/crypto.ex",
             "packages/arbor_capabilities_signals/lib/arbor/security/adapters/signals_transport.ex",
+            "apps/arbor_security/lib/arbor/security/adapters/signals_transport.ex",
             "packages/arbor_capabilities_oidc/lib/arbor/capabilities/oidc/token_verifier.ex",
             "apps/arbor_security/lib/arbor/security/crypto.ex"
           ] do

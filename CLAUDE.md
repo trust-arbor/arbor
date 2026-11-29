@@ -127,11 +127,10 @@ Notes (the levels are enforced by
 - [Capabilities Core](packages/arbor_capabilities/mix.exs) owns the preserved
   `Arbor.Security` facade, modules and complete authority application. Its
   optional OIDC dependency makes it L2. The L3
-  [Signals adapter](packages/arbor_capabilities_signals/mix.exs) owns concrete
-  transport and consumer behaviours. The L4
-  [passive Security host](apps/arbor_security/mix.exs) composes these packages
-  with KernelRuntime boot integration and SkillImporter adapters; it owns no
-  second authority tree.
+  [Signals adapter](packages/arbor_capabilities_signals/mix.exs) implements the
+  consumer ports. The L4 [passive Security host](apps/arbor_security/mix.exs)
+  owns the Signals transport and composes the packages with KernelRuntime
+  boot integration and SkillImporter adapters. Capabilities owns the authority tree.
 - `arbor_orchestrator` is L10: actions, security, AI, memory, trust, shell and
   comms sit below it; commands, dashboard and voice sit above it.
 - `arbor_consensus` is L7. Its `mix.exs` does not declare `arbor_ai`; a comment

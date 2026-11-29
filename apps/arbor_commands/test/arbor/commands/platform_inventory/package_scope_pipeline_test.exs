@@ -117,8 +117,9 @@ defmodule Arbor.Commands.PlatformInventory.PackageScopePipelineTest do
 
     family = [
       {"packages/arbor_capabilities/lib/arbor/security/crypto.ex", "arbor_capabilities"},
-      {"packages/arbor_capabilities_signals/lib/arbor/security/adapters/signals_transport.ex",
+      {"packages/arbor_capabilities_signals/lib/arbor/capabilities/signals.ex",
        "arbor_capabilities_signals"},
+      {"apps/arbor_security/lib/arbor/security/adapters/signals_transport.ex", "arbor_security"},
       {"apps/arbor_security/lib/arbor/security/host/runtime.ex", "arbor_security"}
     ]
 
@@ -135,10 +136,13 @@ defmodule Arbor.Commands.PlatformInventory.PackageScopePipelineTest do
 
     assert {:ok, report} = Core.project(inventory)
     assert Map.new(report["entries"], &{&1["path"], &1["app"]}) == Map.new(family)
-    assert report["counts"]["total_files"] == 3
-    assert report["counts"]["unreviewed_files"] == 3
+    assert report["counts"]["total_files"] == 4
+    assert report["counts"]["unreviewed_files"] == 4
 
-    for {_path, owner} <- family, do: assert(report["counts"]["by_app"][owner] == 1)
+    for {owner, count} <- Enum.frequencies_by(family, &elem(&1, 1)) do
+      assert report["counts"]["by_app"][owner] == count
+    end
+
     assert {:ok, _json} = Encode.encode_report(report)
   end
 
