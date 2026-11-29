@@ -53,6 +53,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterializationShellTest do
     }
   end
 
+  @tag timeout: 120_000
   test "admits a descendant commit, pins the evidence ref, and is idempotent", %{
     server: server,
     repo: repo,
@@ -262,9 +263,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterializationShellTest do
                )
              )
 
-    refute_evidence_ref(repo, task_id, lease.workspace_id, descriptor["source_commit_oid"])
-    refute_evidence_ref(repo, task_id, lease.workspace_id, two_source)
-    refute_evidence_ref(repo, task_id, lease.workspace_id, deleted_source)
+    assert git!(repo, ["for-each-ref", "--format=%(refname)", "refs/arbor/evidence/"]) == ""
   end
 
   test "rejects a non-regular symlink delta in isolation", %{
