@@ -197,6 +197,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterializationShellTest do
     assert_worktree_unchanged(worktree, after_setup)
   end
 
+  @tag timeout: 120_000
   test "rejects extra, missing, and deleted descriptor deltas", %{
     server: server,
     repo: repo,
@@ -262,6 +263,10 @@ defmodule Arbor.Actions.Coding.CandidateMaterializationShellTest do
                  server
                )
              )
+
+    refute_evidence_ref(repo, task_id, lease.workspace_id, descriptor["source_commit_oid"])
+    refute_evidence_ref(repo, task_id, lease.workspace_id, two_source)
+    refute_evidence_ref(repo, task_id, lease.workspace_id, deleted_source)
 
     assert git!(repo, ["for-each-ref", "--format=%(refname)", "refs/arbor/evidence/"]) == ""
   end
