@@ -525,8 +525,7 @@ defmodule Arbor.Scheduler.RunLease do
     do: do_call(lease_id, message, 2, opts)
 
   defp do_call(lease_id, message, attempts, opts) do
-    with :ok <- maybe_ensure_lease_process(lease_id, opts),
-         {:ok, pid} <- await_pid(lease_id, 50) do
+    with {:ok, pid} <- lease_call_pid(lease_id, opts) do
       Arbor.Common.authenticated_call(pid, message, @call_timeout)
     else
       {:error, :lease_not_found} -> absent_lease_result(message)
@@ -562,21 +561,19 @@ defmodule Arbor.Scheduler.RunLease do
 
   defp absent_lease_result(_message), do: {:error, :lease_closing}
 
-  defp maybe_ensure_lease_process(lease_id, opts) do
-    if Keyword.get(opts, :restart_for_cleanup, false) do
-      ensure_lease_process(lease_id)
-    else
-      case exact_lease_pid(lease_id) do
-        {:ok, _pid} -> :ok
-        {:error, _reason} -> {:error, :lease_not_found}
-      end
+  defp lease_call_pid(lease_id, restart_for_cleanup: true), do: ensure_lease_process(lease_id)
+
+  defp lease_call_pid(lease_id, _opts) do
+    with {:ok, _pid} <- exact_lease_pid(lease_id) do
+      await_pid(lease_id, 50)
     end
   end
 
   defp ensure_lease_process(lease_id) do
     case exact_lease_pid(lease_id) do
-      {:ok, _pid} ->
-        :ok
+      {:ok, _pid} = result ->
+        # The authenticated call monitors this PID if cleanup finishes before it can reply.
+        result
 
       {:error, _reason} ->
         case Store.exists?(lease_id) do
@@ -585,8 +582,8 @@ defmodule Arbor.Scheduler.RunLease do
                    __MODULE__.DynamicSupervisor,
                    {__MODULE__, lease_id}
                  ) do
-              {:ok, _pid} -> :ok
-              {:error, {:already_started, _pid}} -> :ok
+              {:ok, _pid} -> await_pid(lease_id, 50)
+              {:error, {:already_started, _pid}} -> await_pid(lease_id, 50)
               {:error, reason} -> {:error, {:lease_restart_failed, reason}}
             end
 
