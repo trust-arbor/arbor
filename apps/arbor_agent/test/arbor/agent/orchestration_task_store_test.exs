@@ -2923,7 +2923,9 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
     supervisor: supervisor
   } do
     store = start_configured_steering_store(supervisor, steer_retry_delay_ms: 30)
-    delivery_gate = :atomics.new(2, [])
+    # Share the gate, acceptance count, and event order across executor calls.
+    delivery_gate = :atomics.new(3, [])
+    attempts = :ets.new(:steering_attempt_order, [:ordered_set, :public])
     test_pid = self()
 
     Application.put_env(
@@ -2931,9 +2933,13 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
       :task_store_test_steer,
       {:steer_fn,
        fn control, _attempt ->
+         attempt_order = :atomics.add_get(delivery_gate, 3, 1)
+         true = :ets.insert(attempts, {attempt_order, control["control_id"]})
+
          if :atomics.get(delivery_gate, 1) == 1 do
            acceptance_order = :atomics.add_get(delivery_gate, 2, 1)
-           send(test_pid, {:steer_accepted, acceptance_order, control["control_id"]})
+           accepted_at = :atomics.add_get(delivery_gate, 3, 1)
+           send(test_pid, {:steer_accepted, acceptance_order, accepted_at, control["control_id"]})
            {:ok, :native_tool_loop}
          else
            {:error, :transport_down}
@@ -2958,10 +2964,14 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
     # Drive acceptance independently of any pending backoff timers.
     send(store, {:retry_steer, task_id, first["control_id"]})
 
-    assert_receive {:steer_accepted, 1, accepted_first}, 100
-    assert_receive {:steer_accepted, 2, accepted_second}, 100
+    assert_receive {:steer_accepted, 1, first_accepted_at, accepted_first}, 100
+    assert_receive {:steer_accepted, 2, _, accepted_second}, 100
     assert accepted_first == first["control_id"]
     assert accepted_second == second_id
+
+    assert Enum.all?(:ets.tab2list(attempts), fn {attempt_order, control_id} ->
+             control_id != second_id or attempt_order > first_accepted_at
+           end)
 
     assert_eventually(fn ->
       assert {:ok, status} = TaskStore.status(task_id, name: store)
