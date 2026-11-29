@@ -21,8 +21,9 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
     authorizer = Arbor.Actions.Shell
     assert Code.ensure_loaded?(authorizer)
 
-    if is_nil(Process.whereis(ExecutablePolicy)) do
-      start_supervised!({ExecutablePolicy, search_paths: ["/bin"]})
+    case start_supervised({ExecutablePolicy, search_paths: ["/bin"]}) do
+      {:error, {:already_started, _pid}} -> :ok
+      result -> assert {:ok, _pid} = result
     end
 
     assert {:ok, _pinned} = ExecutablePolicy.resolve("ls")
