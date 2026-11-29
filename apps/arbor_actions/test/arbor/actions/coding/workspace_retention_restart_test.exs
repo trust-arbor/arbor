@@ -892,7 +892,10 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionRestartTest do
 
       assert Map.has_key?(ControllableRetentionStore.entries(store_name), key)
       :ok = ControllableRetentionStore.release_put(store_name)
-      assert_receive {:initial_active_acquire_reply, {:ok, lease}}, 3_000
+
+      # Git worktree creation and the active marker write run after the hold.
+      assert_receive {:initial_active_acquire_reply, result}, @archive_callback_timeout
+      assert {:ok, lease} = result
 
       assert {:ok, ^key} = Core.record_key(lease.workspace_id)
       assert {:ok, marker} = Persistence.get(store_name, backend, key)
@@ -1383,7 +1386,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionRestartTest do
 
       assert {:ok, lease} = acquire(server, repo, branch, tmp_dir, base)
       assert lease.ownership == "reused"
-      assert lease.worktree_path == path_alias(path)
+      assert lease.worktree_path == Workspace.canonical_path_or_expanded(path)
       assert map_size(ControllableRetentionStore.entries(store_name)) == Core.max_records()
 
       assert {:ok, _} = release(server, lease.workspace_id, :remove)
