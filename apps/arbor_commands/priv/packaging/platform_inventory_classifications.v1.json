@@ -19,9 +19,9 @@
   },
   {
     "path": "apps/arbor_cartographer/lib/arbor/cartographer/cluster_keeper.ex",
-    "blob_oid": "671633f7536456c8a221e1f94712ac9a37ca1044",
+    "blob_oid": "7cfe616c1184ace0dbd35cd2f0510639e35b5662",
     "class": "optional_extension",
-    "rationale": "This process remembers peer nodes, retries distribution connections, checks RPC health, and emits cluster signals. That is best-effort cluster convenience rather than the Platform recovery service required to revoke or repair extensions."
+    "rationale": "The cluster keeper tracks peer nodes, retries distribution connections, and checks RPC health. When the host supplies an emitter, it publishes best-effort cluster notifications. Monitoring works without an emitter and does not provide the recovery services that revoke or repair extensions."
   },
   {
     "path": "apps/arbor_cartographer/lib/arbor/cartographer/hardware.ex",
