@@ -61,8 +61,8 @@ Security module surface to preserve compatibility.
 
 Build from `packages/arbor_capabilities` in the Arbor checkout. The manifest
 resolves Kernel, Custody, Support, OAuth and the optional OIDC adapter through
-literal sibling paths. Run `../../bin/mix deps.get` and `../../bin/mix test`
-from this directory to use the package's own lockfile and configuration.
+literal sibling paths. The package owns its configuration, lockfile and build
+inputs. Run `../../bin/mix deps.get` and `../../bin/mix test` from this directory.
 
 The Hex archive contains only `lib`, `mix.exs`, this README and the license.
 Tests, qualification fixtures and adoption evidence are repository tooling.

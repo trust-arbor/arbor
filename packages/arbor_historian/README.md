@@ -11,9 +11,12 @@ preserved. Source is adopted from Main fafa2689158f29f6aa20ccc03ad8b41052a900b6;
 ```
 
 This dependency entry is for a sibling Mix project in the Arbor checkout.
-Historian's own manifest resolves Kernel, Support and Persistence through
-literal sibling paths. Run `../../bin/mix deps.get` and `../../bin/mix test`
-from `packages/arbor_historian` to use its package lockfile and owning suite.
+Historian's dependencies are Kernel, Support, Persistence and the declared
+third-party libraries. The manifest resolves the Arbor dependencies through
+literal sibling paths. Product integration with Kernel Runtime, the product
+Repo, Capabilities and Signals belongs to the host. Run `../../bin/mix deps.get`
+and `../../bin/mix test` from `packages/arbor_historian` to use its local
+configuration, lockfile and build inputs.
 The Hex payload is restricted to `lib`, `mix.exs`, this README and the license.
 
 ## Trusted composition

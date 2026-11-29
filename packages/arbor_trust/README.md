@@ -17,9 +17,11 @@ producer correction requires no record migration or authority-format change.
 ## Explicit composition
 
 The manifest takes Kernel, Capabilities, Support and compile-only Persistence
-from literal sibling paths in the Arbor checkout. Run `../../bin/mix deps.get`
-and `../../bin/mix test` from `packages/arbor_trust` to use its own lockfile
-and configuration.
+from literal sibling paths in the Arbor checkout. It builds Capabilities
+with `env: Mix.env()` and declares `phoenix_pubsub` optional and compile-only.
+Kernel Runtime, concrete Signals, SQL and product PubSub wiring are host
+responsibilities. Run `../../bin/mix deps.get` and `../../bin/mix test` from
+`packages/arbor_trust` to use its own lockfile and configuration.
 
 `runtime_host: nil` selects the closed package-owned
 `runtime: [start_profile: :full | :activation_only]`. Both profiles retain the

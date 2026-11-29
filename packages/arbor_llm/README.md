@@ -46,10 +46,12 @@ additional endpoint or model authority.
 
 ## Building and qualification
 
-In the Arbor checkout the manifest resolves first-party dependencies through
-literal sibling paths and third-party dependencies through version requirements.
-Run `../../bin/mix deps.get` and `../../bin/mix test` from `packages/arbor_llm`
-to use the package's own lockfile and configuration.
+In the Arbor checkout Mix resolves Kernel, Support, OAuth, Capabilities and
+Signals from literal sibling paths at build time, using Mix's default
+dependency environments. Capabilities and Signals are marked `runtime: false`.
+Third-party dependencies use version requirements. Run `../../bin/mix deps.get`
+and `../../bin/mix test` from `packages/arbor_llm` to use its own lockfile and
+configuration.
 
 The package enables strict alias-aware Boundary compilation. Owning tests and
 security regression tests remain alongside the implementation. Adoption and cold
