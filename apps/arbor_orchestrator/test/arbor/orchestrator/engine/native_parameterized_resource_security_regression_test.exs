@@ -31,15 +31,25 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
     snapshot = ActionRegistry.snapshot()
     on_exit(fn -> if Process.whereis(ActionRegistry), do: ActionRegistry.restore(snapshot) end)
 
+    # Register these bare-name core fixtures before sealing the registry. The
+    # snapshot restoration keeps this test from changing later registry cases.
+    {entries, _locked?} = snapshot
+    :ok = ActionRegistry.restore({entries, false})
+
     for {name, module} <- [
           {@action, Arbor.Actions.Test.NativeResourceProbe},
-          {"native_resource_facade_probe", Arbor.Actions.Test.NativeResourceFacadeProbe}
+          {"native_resource_facade_probe", Arbor.Actions.Test.NativeResourceFacadeProbe},
+          {"native_resource_malformed_owner_probe",
+           Arbor.Actions.Test.NativeResourceMalformedOwnerProbe}
         ] do
       case ActionRegistry.resolve(name) do
         {:ok, ^module} -> :ok
         {:error, :not_found} -> :ok = ActionRegistry.register(name, module)
       end
     end
+
+    :ok = ActionRegistry.lock_core()
+    assert ActionRegistry.core_locked?()
 
     Process.register(self(), :native_resource_probe_observer)
 
@@ -261,11 +271,8 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
     assert ordinary.final_outcome.status == :fail
     refute_received {:native_resource_probe_ran, _}
 
-    :ok =
-      ActionRegistry.register(
-        "native_resource_malformed_owner_probe",
-        Arbor.Actions.Test.NativeResourceMalformedOwnerProbe
-      )
+    assert {:ok, Arbor.Actions.Test.NativeResourceMalformedOwnerProbe} =
+             ActionRegistry.resolve("native_resource_malformed_owner_probe")
 
     malformed =
       String.replace(
@@ -469,7 +476,7 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
 
     # A neighbor can leave a plugin entry that fails ActionCatalog.inspect_action/1.
     # snapshot/0 is all-or-nothing, so pin used to refuse every facade-owner graph.
-    name = "uninspectable_poison_#{System.unique_integer([:positive])}"
+    name = "test.uninspectable_poison_#{System.unique_integer([:positive])}"
     assert :ok = ActionRegistry.register(name, Arbor.Actions.TestFixtures.RaisingAction)
     assert {:error, {:action_uninspectable, _, _}} = ActionCatalog.snapshot()
 
