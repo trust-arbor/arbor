@@ -5,7 +5,10 @@ defmodule Arbor.Security.SignalTransportBindingSecurityRegressionTest do
   @moduletag :security_regression
 
   alias Arbor.Security.Config
+  alias Arbor.Security.CapabilityStore
   alias Arbor.Security.SignalSync
+  alias Arbor.Security.SystemAuthority
+  alias Arbor.Security
 
   @fixture_key :signal_transport_binding_fixture
   @owned_sync_key {__MODULE__, :owned_sync}
@@ -447,6 +450,113 @@ defmodule Arbor.Security.SignalTransportBindingSecurityRegressionTest do
     after
       if previous == :missing, do: Process.delete(key), else: Process.put(key, previous)
     end
+  end
+
+  test "security regression: same-id replacement does not publish a destructive revocation",
+       %{fixture: %{token: token}} do
+    original_sync = :sys.get_state(CapabilityStore).signal_sync
+
+    :sys.replace_state(CapabilityStore, fn state ->
+      %{state | signal_sync: %SignalSync{transport: ProviderA}}
+    end)
+
+    on_exit(fn ->
+      :sys.replace_state(CapabilityStore, fn state -> %{state | signal_sync: original_sync} end)
+    end)
+
+    principal = "agent_signal_regrant_#{System.unique_integer([:positive])}"
+    resource = "arbor://fs/read/signal-regrant"
+
+    assert {:ok, original} = Security.grant_fixture(principal: principal, resource: resource)
+
+    id = original.id
+    on_exit(fn -> CapabilityStore.revoke_fixture(id) end)
+
+    assert_receive {:transport_callback, ^token, ProviderA, :emit, _,
+                    [:security, :capability_granted, %{capability_id: ^id}, [scope: :cluster]]}
+
+    {:ok, changed} =
+      original
+      |> Map.put(:metadata, %{replacement_fixture: true})
+      |> SystemAuthority.sign_capability_for_test()
+
+    assert {:ok, :stored} = CapabilityStore.put_fixture(changed)
+
+    assert_receive {:transport_callback, ^token, ProviderA, :emit, _,
+                    [:security, :capability_granted, %{capability_id: ^id}, [scope: :cluster]]}
+
+    refute_received {:transport_callback, ^token, ProviderA, :emit, _,
+                     [:security, :capability_revoked, %{capability_ids: [^id]}, [scope: :cluster]]}
+
+    assert {:ok, ^changed} = CapabilityStore.get(id)
+  end
+
+  test "security regression: authenticated same-id remote grant keeps issuer index canonical",
+       %{} do
+    original_sync = :sys.get_state(CapabilityStore).signal_sync
+    assert is_nil(original_sync)
+    delivery_ref = make_ref()
+
+    update_fixture(fn fixture ->
+      %{fixture | refs: Map.put(fixture.refs, {ProviderA, :capability_granted}, delivery_ref)}
+    end)
+
+    :sys.replace_state(CapabilityStore, fn state ->
+      {:ok, sync} = SignalSync.establish(:capability_store, [:capability_granted], true)
+      %{state | signal_sync: sync}
+    end)
+
+    principal = "agent_remote_regrant_#{System.unique_integer([:positive])}"
+    resource = "arbor://fs/read/remote-regrant"
+
+    assert {:ok, cap} =
+             Security.grant_fixture(principal: principal, resource: resource, max_uses: 3)
+
+    assert is_binary(cap.issuer_id)
+
+    assert {:ok, :authorized} =
+             Security.authorize(principal, resource, nil, verify_identity: false)
+
+    assert :sys.get_state(CapabilityStore).by_usage[cap.id] == 1
+
+    on_exit(fn ->
+      :sys.replace_state(CapabilityStore, fn state ->
+        ids = state.by_issuer |> Map.get(cap.issuer_id, []) |> Enum.uniq()
+        state = put_in(state.by_issuer[cap.issuer_id], ids)
+        SignalSync.release(state.signal_sync)
+        %{state | signal_sync: original_sync}
+      end)
+
+      _ = CapabilityStore.revoke_fixture(cap.id)
+    end)
+
+    put_response({ProviderA, :admit}, true)
+
+    signal = %{
+      type: :capability_granted,
+      data: %{capability_id: cap.id, origin_node: :remote_regrant_test@localhost}
+    }
+
+    send(CapabilityStore, {
+      :signal_received,
+      delivery_ref,
+      signal
+    })
+
+    state = :sys.get_state(CapabilityStore)
+    assert state.by_usage[cap.id] == 1
+    assert Enum.count(Map.get(state.by_issuer, cap.issuer_id, []), &(&1 == cap.id)) == 1
+    assert {:ok, _} = CapabilityStore.code_change(0, state, [])
+    assert {:ok, ^cap} = CapabilityStore.get(cap.id)
+
+    assert {:ok, :authorized} =
+             Security.authorize(principal, resource, nil, verify_identity: false)
+
+    assert {:ok, :authorized} =
+             Security.authorize(principal, resource, nil, verify_identity: false)
+
+    assert {:error, :unauthorized} =
+             Security.authorize(principal, resource, nil, verify_identity: false)
   end
 
   @doc false

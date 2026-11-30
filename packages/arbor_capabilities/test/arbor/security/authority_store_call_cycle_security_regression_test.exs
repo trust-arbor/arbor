@@ -219,6 +219,10 @@ defmodule Arbor.Security.AuthorityStoreCallCycleSecurityRegressionTest do
     assert {:error, :id_conflict} =
              CapabilityStore.put_authorized(changed, :grant, changed_receipt)
 
+    # Mutation attestations are one-use even when the store rejects admission.
+    assert {:error, :capability_mutation_unauthorized} =
+             CapabilityStore.put_authorized(changed, :grant, changed_receipt)
+
     assert {:ok, ^stored} = CapabilityStore.get(cap.id)
     assert {:ok, _} = CapabilityStore.code_change(0, :sys.get_state(CapabilityStore), [])
   end

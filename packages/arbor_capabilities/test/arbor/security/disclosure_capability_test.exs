@@ -391,6 +391,11 @@ defmodule Arbor.Security.DisclosureCapabilityTest do
       token = String.replace_prefix(cap.resource_uri, prefix, "")
 
       for uri <- [cap.resource_uri <> "/extra", prefix <> String.upcase(token)] do
+        same_id = %{cap | resource_uri: uri}
+        {:ok, resigned_same_id} = SystemAuthority.sign_capability_for_test(same_id)
+        assert {:error, :id_conflict} = CapabilityStore.put_fixture(resigned_same_id)
+        assert {:ok, ^cap} = CapabilityStore.get(cap.id)
+
         malformed = %{cap | id: capability_id(), resource_uri: uri}
         {:ok, resigned} = SystemAuthority.sign_capability_for_test(malformed)
         {:ok, :stored} = CapabilityStore.put_fixture(resigned)
