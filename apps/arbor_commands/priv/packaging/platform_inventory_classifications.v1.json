@@ -2971,7 +2971,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/capability_store.ex",
-    "blob_oid": "5c5a0fc07712649aa033ad0f77e914629149400a",
+    "blob_oid": "6ab8891315eed3c5d13482dedafa84ed69898786",
     "class": "trusted_host",
     "rationale": "Owns the live capability index and its authoritative storage integration. It maintains principal and capability lookup, authorizing selection, mutation and revocation state, and expiry cleanup."
   },
