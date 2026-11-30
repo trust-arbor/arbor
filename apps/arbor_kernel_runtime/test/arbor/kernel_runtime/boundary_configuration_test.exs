@@ -38,6 +38,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         Arbor.Common.SensitiveData,
         Arbor.Common.SensitivityClassifier,
         Arbor.Common.Sanitizers.PromptInjection,
+        Arbor.Common.Time,
         Arbor.Contracts,
         Arbor.Custody,
         Arbor.Identifiers,
@@ -62,6 +63,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
       exports: [RootBinding, TraversalError]
     },
     Arbor.Common.SensitiveData => %{app: :arbor_support, deps: [], exports: []},
+    Arbor.Common.Time => %{app: :arbor_support, deps: [], exports: []},
     Arbor.Common.PromptSanitizer => %{
       app: :arbor_support,
       deps: [Arbor.Common.Sanitizers.PromptInjection],

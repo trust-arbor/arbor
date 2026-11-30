@@ -6,10 +6,11 @@ defmodule Arbor.Support.PrerequisiteAdoptionTest do
   @boundaries %{
     Arbor.Common.PromptSanitizer => [Arbor.Common.Sanitizers.PromptInjection],
     Arbor.Common.Sanitizers.PromptInjection => [Arbor.Contracts],
-    Arbor.Common.SensitivityClassifier => [Arbor.Common.SensitiveData]
+    Arbor.Common.SensitivityClassifier => [Arbor.Common.SensitiveData],
+    Arbor.Common.Time => []
   }
 
-  test "prompt and sensitivity helpers retain one support application owner" do
+  test "moved helpers retain one support application owner" do
     package_modules = Application.spec(:arbor_support, :modules) || []
     runtime_modules = Application.spec(:arbor_kernel_runtime, :modules) || []
 

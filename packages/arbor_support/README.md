@@ -4,9 +4,10 @@ Filesystem safety, safe atom conversion, sensitivity screening, prompt sanitizat
 and pagination cursors for Elixir. This passive package owns the existing
 `Arbor.Common.SafePath`, `Arbor.Common.SafeAtom`, `Arbor.Common.SensitiveData`,
 `Arbor.Common.SensitivityClassifier`, `Arbor.Common.PromptSanitizer`,
-`Arbor.Common.Sanitizers.PromptInjection` and `Arbor.Common.Pagination.Cursor`
-modules. Their public functions, error vocabulary, nested struct and exception
-identities, and algorithms are unchanged.
+`Arbor.Common.Sanitizers.PromptInjection`, `Arbor.Common.Pagination.Cursor`
+and `Arbor.Common.Time` modules. Their public functions, error vocabulary, nested
+struct and exception identities, and algorithms are unchanged. The time helper
+formats timestamps and durations for display and prompts.
 
 ```elixir
 {:arbor_support, "~> 0.1.0-dev"}
