@@ -1459,9 +1459,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_registry_owner.ex",
-    "blob_oid": "e94971e57025775d9e37c47a78da89973bebbfd1",
+    "blob_oid": "58e62e0213eada9e01b45f7fe96e2dcafafb8711",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRegistryOwner.start_link/1 (loopback_registry_owner.ex:8) and init/1 (11) own the process registry for loopback flows. Current owner is arbor_llm. The registry exists so optional login flows can be addressed. It is not a capability or credential registry. Class optional_extension."
+    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRegistryOwner starts and owns the process registry for optional loopback login flows (lines 9-19). If the retiring Registry partition still holds its name, startup waits for that PID to exit and retries once (lines 21-40). Current owner is arbor_llm. This is listener lifecycle coordination. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_resolver.ex",
