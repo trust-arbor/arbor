@@ -5,6 +5,20 @@ defmodule Arbor.LLM.ProviderCatalogTest do
   alias Arbor.Contracts.AI.{Capabilities, RuntimeContract}
   alias Arbor.LLM.ProviderCatalog
 
+  defmodule InventoryFixture do
+    import Plug.Conn
+
+    def init(opts), do: opts
+
+    def call(%{method: "GET", path_info: ["api", "tags"]} = conn, _opts) do
+      conn
+      |> put_resp_content_type("application/json")
+      |> send_resp(200, ~s({"models":[{"name":"fixture:latest"}]}))
+    end
+
+    def call(conn, _opts), do: send_resp(conn, 404, "")
+  end
+
   # Clean ETS table between tests
   setup do
     if :ets.whereis(:arbor_provider_catalog) != :undefined do
@@ -26,18 +40,30 @@ defmodule Arbor.LLM.ProviderCatalogTest do
       end
     end
 
-    test "only includes providers whose requirements are met" do
+    test "reports local providers using their inventory endpoints" do
+      ref = {__MODULE__, make_ref()}
+
+      start_supervised!(
+        {Plug.Cowboy,
+         scheme: :http, plug: InventoryFixture, ref: ref, ip: {127, 0, 0, 1}, port: 0}
+      )
+
+      base_url = "http://127.0.0.1:#{:ranch.get_port(ref)}/v1"
+      put_llm_env(:ollama, base_url: base_url)
+      put_llm_env(:lm_studio, base_url: base_url)
+      put_llm_env(:trusted_proxy_endpoints, %{"ollama" => [base_url], "lm_studio" => [base_url]})
+
       results = ProviderCatalog.available()
 
-      # All returned providers should have their requirements satisfied
-      for {provider, _caps} <- results do
-        {:ok, contract} = ProviderCatalog.get_contract(provider)
+      assert {"ollama", %Capabilities{embeddings: true}} = List.keyfind(results, "ollama", 0)
+      refute List.keymember?(results, "lm_studio", 0)
 
-        if contract do
-          assert RuntimeContract.available?(contract),
-                 "#{provider} returned as available but contract check fails"
-        end
-      end
+      # The public contract still describes the separate compatibility endpoint.
+      assert {:ok, %RuntimeContract{probes: [%{url: probe_url}]} = contract} =
+               ProviderCatalog.get_contract("ollama")
+
+      assert probe_url == base_url <> "/models"
+      refute RuntimeContract.available?(contract)
     end
   end
 
@@ -154,5 +180,18 @@ defmodule Arbor.LLM.ProviderCatalogTest do
       results2 = ProviderCatalog.all(force_refresh: true)
       assert is_list(results2)
     end
+  end
+
+  defp put_llm_env(key, value) do
+    original = Application.fetch_env(:arbor_llm, key)
+
+    on_exit(fn ->
+      case original do
+        {:ok, value} -> Application.put_env(:arbor_llm, key, value)
+        :error -> Application.delete_env(:arbor_llm, key)
+      end
+    end)
+
+    Application.put_env(:arbor_llm, key, value)
   end
 end
