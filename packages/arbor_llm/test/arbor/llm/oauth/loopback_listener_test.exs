@@ -454,8 +454,19 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
     application_supervisor = Process.whereis(Arbor.LLM.Supervisor)
     old_registry = Process.whereis(@registry)
     old_supervisor = Process.whereis(Arbor.LLM.OAuth.Login.LoopbackSupervisor)
-    Process.exit(old_registry, :kill)
-    assert :ok = LoopbackOwner.response_sent(flow_id)
+    [{_id, partition, :worker, _modules}] = Supervisor.which_children(old_registry)
+    application_monitor = Process.monitor(application_supervisor)
+    assert :erlang.suspend_process(partition)
+
+    try do
+      Process.exit(old_registry, :kill)
+      assert :ok = LoopbackOwner.response_sent(flow_id)
+      assert eventually(fn -> not Process.alive?(old_supervisor) end)
+      refute_receive {:DOWN, ^application_monitor, :process, ^application_supervisor, _}
+    after
+      resume_registry_partition(partition)
+      Process.demonitor(application_monitor, [:flush])
+    end
 
     assert eventually(fn ->
              registry = Process.whereis(@registry)
@@ -499,6 +510,13 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
     end
 
     assert pending_count() == 1
+  end
+
+  defp resume_registry_partition(partition) do
+    :erlang.resume_process(partition)
+  rescue
+    error in ArgumentError ->
+      if Process.alive?(partition), do: reraise(error, __STACKTRACE__)
   end
 
   defp token_response do
