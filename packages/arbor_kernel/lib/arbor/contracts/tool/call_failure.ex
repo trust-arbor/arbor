@@ -3,8 +3,7 @@ defmodule Arbor.Contracts.Tool.CallFailure do
   A tool or action call that produced no result, classified by what is known
   about whether it took effect.
 
-  Surfaces that run a tool on a model's behalf (the LLM tool loop over Arbor
-  actions, the gateway's external MCP client) return
+  Surfaces that run a tool on a model's behalf return
   `{:error, %CallFailure{}}` for a failed call, so a caller can decide whether
   repeating it is safe without matching each surface's error terms:
 
@@ -21,14 +20,12 @@ defmodule Arbor.Contracts.Tool.CallFailure do
       the connection broke after the request was sent. Check whether it took
       effect before repeating it.
 
-  Only the boundary that knows how far the call got classifies it: the action
-  admission boundary (`Arbor.Actions.authorize_and_execute_with_outcome/4`)
-  or the MCP connection. A value a tool returns is its answer and never reads
-  as `:refused` on its own, and a timeout is always `:unknown`.
+  The boundary that knows how far the call got classifies it. A value a tool
+  returns is its answer and never reads as `:refused` on its own, and a
+  timeout is always `:unknown`.
 
-  `idempotency` is the tool's declared replay class when the surface knows it
-  (`Arbor.Actions.execution_idempotency/2` for actions). `nil` means unknown
-  and is treated like `:side_effecting`.
+  `idempotency` is the tool's declared replay class when the surface knows it.
+  `nil` means unknown and is treated like `:side_effecting`.
   """
 
   use TypedStruct
@@ -103,9 +100,7 @@ defmodule Arbor.Contracts.Tool.CallFailure do
   that effect: the outcome is `:unknown` and the tool is not declared
   `:read_only` or `:idempotent`.
 
-  This is the live counterpart of the durable indeterminate effect that
-  `EffectRecoveryCore` refuses to resume. A caller must not repeat such a call
-  automatically.
+  A caller must not repeat such a call automatically.
   """
   @spec indeterminate_effect?(t()) :: boolean()
   def indeterminate_effect?(%__MODULE__{outcome: :unknown, idempotency: class}),

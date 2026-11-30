@@ -4,40 +4,54 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRegistryOwner do
   use GenServer
 
   @registry Arbor.LLM.OAuth.Login.LoopbackRegistry
-  @registry_options [keys: :unique, name: @registry, partitions: 1]
-  @partition_exit_timeout_ms 5_000
+  @partition_exit_timeout 5_000
 
-  def start_link(_opts), do: GenServer.start_link(__MODULE__, self())
+  def start_link(recovery_permit) do
+    # A successful start permits one wait on its next restart. Repeated
+    # failures must reach the supervisor's restart limit without resetting it.
+    recovery_allowed? = :atomics.exchange(recovery_permit, 1, 0) == 1
+
+    case GenServer.start_link(__MODULE__, {self(), recovery_allowed?}) do
+      {:ok, _pid} = started ->
+        :ok = :atomics.put(recovery_permit, 1, 1)
+        started
+
+      failure ->
+        failure
+    end
+  end
 
   @impl true
-  def init(parent) do
+  def init({parent, recovery_allowed?}) do
     Process.flag(:trap_exit, true)
 
-    case start_registry(parent) do
+    case start_registry(parent, recovery_allowed?) do
       {:ok, registry} -> {:ok, registry}
       {:error, reason} -> {:stop, reason}
     end
   end
 
-  defp start_registry(parent) do
-    case Registry.start_link(@registry_options) do
+  defp start_registry(parent, recovery_allowed?) do
+    case Registry.start_link(keys: :unique, name: @registry) do
       {:error, {:shutdown, {:failed_to_start_child, _partition, {:already_started, pid}}}} =
-          failure ->
-        # A killed Registry can leave its named partition alive while the
-        # supervisor restarts this owner. Let that process finish exiting.
+          error
+      when recovery_allowed? ->
+        # A killed registry can exit before its partition releases its name.
+        # Wait for that process within the normal worker shutdown window.
         monitor = Process.monitor(pid)
 
-        receive do
-          {:DOWN, ^monitor, :process, ^pid, _reason} ->
-            Registry.start_link(@registry_options)
+        try do
+          receive do
+            {:DOWN, ^monitor, :process, ^pid, _reason} ->
+              Registry.start_link(keys: :unique, name: @registry)
 
-          {:EXIT, ^parent, reason} ->
-            Process.demonitor(monitor, [:flush])
-            {:error, reason}
+            {:EXIT, ^parent, reason} ->
+              {:error, reason}
+          after
+            @partition_exit_timeout -> error
+          end
         after
-          @partition_exit_timeout_ms ->
-            Process.demonitor(monitor, [:flush])
-            failure
+          Process.demonitor(monitor, [:flush])
         end
 
       result ->

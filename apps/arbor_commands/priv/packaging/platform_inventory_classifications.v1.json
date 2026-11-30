@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "2d723756dff1c7ff99b7918d4491a3bae3f188bf",
+    "blob_oid": "c7fdcf1a3937e50a35b9014269dcee5fe72ab3b8",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups only modules compiled by arbor_llm under their historical namespaces. The declaration defines no facade and no ownership of modules from other applications. It declares LLM, Contracts, AI.LLMError and Orchestrator.ToolHooks exports, and names the Arbor.Contracts.Security, Arbor.Contracts.Tool and TypedStruct dependencies. The declaration itself performs no credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It declares LLM, Contracts, AI.LLMError and Orchestrator.ToolHooks exports and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1267,9 +1267,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/config.ex",
-    "blob_oid": "a51bd15a2d1310ddbf9f1644c878869610ad9673",
+    "blob_oid": "745e2cafecf064f9362e8b7c6498ee4d096c92bd",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Config.sensitivity_policy/0 (config.ex:8-9) and dispatcher/0 (11) read :arbor_llm application env. tool_invocation_auditor/0 (5-6) documents that a missing required auditor fails closed at the caller. external_provider_adapters/1 (26-41) filters the host registry and drops the acp entry when discover_acp is false; request options cannot insert adapter modules. Current owner is arbor_llm. This is the collaborator lookup seam. It does not itself admit egress or custody credentials. Class system_extension."
+    "rationale": "Resolves the LLM tool invocation auditor, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. The module supplies configuration without admitting egress or holding credentials."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/configuration_error.ex",
@@ -1459,9 +1459,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_registry_owner.ex",
-    "blob_oid": "b1bb182ef438d19ae216d95b662910a45c63c6e9",
+    "blob_oid": "e1903d7ee719dc499c359284bcdff7cbbafe8f80",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRegistryOwner owns LoopbackRegistry with one partition (lines 6-19). A retiring partition's DOWN notification triggers one retry (lines 24-32). Parent exit ends the wait (lines 34-36). Expiry returns the original startup failure (lines 37-40). Current owner is arbor_llm. Class optional_extension."
+    "rationale": "Owns the unique-key registry for optional local OAuth loopback flows. A successful start permits one recovery wait for a retiring partition during the next start. The existing five-second timeout preserves the original startup failure, and a linked parent exit cancels the wait. Further failed starts reach the supervisor's normal restart limit."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_resolver.ex",
@@ -1471,9 +1471,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_root_supervisor.ex",
-    "blob_oid": "5af9d27312d5551ff34f979834c06e81076b61bc",
+    "blob_oid": "616ed5014b5d6975d4722e5e4a557fab06740cf6",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRootSupervisor.init/1 (loopback_root_supervisor.ex:9-15) starts LoopbackRegistryOwner and LoopbackSupervisor under rest_for_one. start_link/1 is at line 6. Current owner is arbor_llm. Application.start/2 supervises this tree, but the tree itself is optional login process ownership, not RecoveryProofStore. Class optional_extension."
+    "rationale": "Supervises the Registry owner and loopback flow supervisor under rest_for_one. The private recovery permit is shared only by starts within this supervisor. It lets a recovering Registry wait once for partition retirement and preserves supervision of the optional OAuth flow tree."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_supervisor.ex",
@@ -1765,9 +1765,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_loop.ex",
-    "blob_oid": "6e3e8fa2f308cf795b334f6bdffb73e566d89187",
+    "blob_oid": "330489744bcaada6ab7e49410f46068ecdaf4ab4",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ToolLoop.run/3 (tool_loop.ex:118-126) checks credential exclusivity and memory-write runtime, then tool_configuration/1, before run_loop. @default_max_turns is 50 (line 104). It validates decoded tool arguments with ResponseBudget at the call site on line 1889. Current owner is arbor_llm. Multi-turn tool execution consumes authority and budgets; it is not the reference monitor that grants them. Class system_extension."
+    "rationale": "Coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. It consumes the supplied execution authority and budgets without granting either."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_result_budget.ex",
@@ -2755,27 +2755,15 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority/validator.ex",
-    "blob_oid": "dcc8283f3cd1995cb56a35ae6243ba2528c9d002",
+    "blob_oid": "6513320c9f72fb01ddf80366c40e8e86997ce3ee",
     "class": "system_extension",
-    "rationale": "Normalizes a closed atom-or-string key set, rejects duplicate keys and validates token, principal and purpose fields for opaque credential envelopes. A valid shape is input to the broker's authority checks."
+    "rationale": "Delegates closed attribute extraction and validates token, principal, and purpose fields for opaque credential envelopes. A valid shape is input to the broker's authority checks."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority_bootstrap.ex",
     "blob_oid": "c0e4dbc6b8bf0c33e26718235526215171823c0f",
     "class": "system_extension",
     "rationale": "Validates and redacts the opaque signing-authority bootstrap slot containing a token, principal and purpose. The broker owns the restart state and the caller-bound claim."
-  },
-  {
-    "path": "packages/arbor_capabilities/lib/arbor/contracts/tool.ex",
-    "blob_oid": "1905cd7adfc3b0e01e279b49f529f9ba11f86751",
-    "class": "system_extension",
-    "rationale": "Declares the Boundary namespace for tool contracts with their pre-split module names. It supplies compile-time ownership and export metadata."
-  },
-  {
-    "path": "packages/arbor_capabilities/lib/arbor/contracts/tool/call_failure.ex",
-    "blob_oid": "bf4fa9ca3b88e4d4c22f16d954b116a2ce0a41bc",
-    "class": "system_extension",
-    "rationale": "Represents a failed call's known effect state and idempotency, validates that description, and lets callers identify an unknown potentially non-idempotent effect. The action or transport boundary supplies the outcome."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_file_proofs.ex",
@@ -3079,7 +3067,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "cfa5568128af5418cfa724898acd126ff0b32cd2",
+    "blob_oid": "91ecd5262856d29c4c4f381b892ed53e5293758f",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3193,9 +3181,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/contracts/session/turn_authority.ex",
-    "blob_oid": "9419c171c11b285a734c859d6f876d1576f8d016",
+    "blob_oid": "5c27a877c16e3b9769101cddef75309a1356fdd8",
     "class": "system_extension",
-    "rationale": "Defines the closed redacted identity value carried for one authenticated session turn. It validates turn, proof subject, optional owner and disclosure-capability identifiers for the caller's composition."
+    "rationale": "Defines a closed redacted value for one authenticated session turn. It validates turn and subject identities and optional owner and disclosure-capability identifiers."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signing_authority_broker.ex",
@@ -3310,5 +3298,17 @@
     "blob_oid": "c96787a74daf5a505aabe1cb470b4376e4221c05",
     "class": "trusted_host",
     "rationale": "Enforces local worker custody by requiring the live claiming process and its private reference for worker operations. Maintains per-notice publication reservations."
+  },
+  {
+    "path": "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex",
+    "blob_oid": "3258d836f1c74e7dc5a27c621b80203eac8fcf09",
+    "class": "system_extension",
+    "rationale": "Normalizes a caller-supplied closed key set for SigningAuthority and LLM turn envelopes. It rejects malformed inputs, unknown keys, and duplicate atom and string spellings without interning atoms. The caller continues to decide authority."
+  },
+  {
+    "path": "packages/arbor_kernel/lib/arbor/contracts/tool/call_failure.ex",
+    "blob_oid": "f6f342cee38d4fdf54a0ee491bcbe5304a618298",
+    "class": "system_extension",
+    "rationale": "Represents a failed call's known effect state and idempotency, validates that description, and lets callers identify an unknown potentially non-idempotent effect. The action or transport boundary supplies the outcome."
   }
 ]

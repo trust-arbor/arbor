@@ -72,6 +72,31 @@ defmodule Arbor.Commands.PlatformInventory.PackageScopePipelineTest do
     assert {:ok, _json} = Encode.encode_report(report)
   end
 
+  test "platform selection covers the relocated contracts at their Kernel paths" do
+    root = repository!()
+
+    paths = [
+      "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex",
+      "packages/arbor_kernel/lib/arbor/contracts/tool/call_failure.ex"
+    ]
+
+    unrelated = "packages/arbor_kernel/lib/arbor/contracts/tool/unrelated.ex"
+
+    for path <- paths, do: source!(root, path)
+    source!(root, unrelated)
+    git!(root, ["add", "."])
+
+    assert {:ok, inventory} = load_scope(root)
+    assert Enum.sort(Enum.map(inventory.files, & &1.path)) == paths
+    assert {:ok, report} = Core.project(inventory)
+
+    assert Map.new(report["entries"], &{&1["path"], &1["app"]}) ==
+             Map.new(paths, &{&1, "arbor_kernel"})
+
+    assert report["counts"]["unreviewed_files"] == 2
+    assert {:error, :outside_platform_scope} = Scope.source_app(unrelated)
+  end
+
   test "old review paths cannot silently qualify the new physical owners" do
     root = repository!()
     path = "packages/arbor_persistence/lib/core.ex"

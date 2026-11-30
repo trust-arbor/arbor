@@ -97,8 +97,6 @@ defmodule Arbor.LLM.ToolLoop do
 
   alias Arbor.LLM.ToolResultBudget
 
-  alias Arbor.Signals.Taint, as: SignalTaint
-
   @prompt_sanitizer Arbor.Common.PromptSanitizer
 
   @default_max_turns 50
@@ -1664,8 +1662,8 @@ defmodule Arbor.LLM.ToolLoop do
   end
 
   # Steering taint aggregation:
-  # - Dimensions (level/sensitivity/sanitizations/confidence) join via the public
-  #   Signals/contract facades on provenance-neutral copies so valid provenance
+  # - Dimensions (level/sensitivity/sanitizations/confidence) join via the taint
+  #   provider on provenance-neutral copies so valid provenance
   #   growth never overflows the generic Taint.join bag-union into
   #   invalid_durable_provenance before ToolLoop's own chain cap can act.
   # - Provenance history is retained separately: concatenate each input's chain
@@ -1675,8 +1673,10 @@ defmodule Arbor.LLM.ToolLoop do
   #   from for_llm_output). Stage markers are not injected into chain.
   # - True invalid_durable_provenance remains absorbing and is never repaired.
   defp join_steering_taint(tool_taint, messages) do
+    provider = Config.steering_taint_provider()
+
     inputs =
-      [tool_taint | Enum.map(messages, &SignalTaint.for_llm_output(&1.taint))]
+      [tool_taint | Enum.map(messages, &provider.for_llm_output(&1.taint))]
       |> Enum.reject(&is_nil/1)
 
     case inputs do
@@ -1687,14 +1687,14 @@ defmodule Arbor.LLM.ToolLoop do
         if Enum.any?(inputs, &invalid_durable_taint?/1) do
           Taint.invalid_durable_provenance()
         else
-          join_steering_taint_inputs(inputs)
+          join_steering_taint_inputs(inputs, provider)
         end
     end
   end
 
-  defp join_steering_taint_inputs(inputs) do
+  defp join_steering_taint_inputs(inputs, provider) do
     with {:ok, dimension_inputs} <- dimension_only_taints(inputs),
-         joined_dims <- SignalTaint.propagate_taint(dimension_inputs),
+         joined_dims <- provider.propagate_taint(dimension_inputs),
          false <- invalid_durable_taint?(joined_dims),
          {source, chain} <- retain_recent_steering_provenance(inputs),
          {:ok, joined} <-

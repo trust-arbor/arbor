@@ -10,6 +10,7 @@ config :arbor_llm,
   preprocessor_provider: Arbor.Orchestrator.Config,
   external_provider_adapters: %{"acp" => Arbor.AI.LLM.Adapter.Acp},
   signal_module: Arbor.Signals,
+  steering_taint_provider: Arbor.Signals.Taint,
   telemetry_store: Arbor.LLM.Host.Telemetry,
   disclosure_prompt: Arbor.Commands.LLM.DisclosurePrompt,
   sensitivity_guarded_adapters: [
