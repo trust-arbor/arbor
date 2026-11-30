@@ -232,24 +232,27 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
     timeout = min(timeout, 300_000)
     maximum = min(max_response_bytes, @max_index_bytes)
     deadline_ms = System.monotonic_time(:millisecond) + timeout
+    timeout_error = {:transport_error, {:deadline_exceeded, timeout}}
 
-    with {:ok, canonical_url} <- Arbor.LLM.validate_endpoint(url, :eval_http),
-         :ok <- Arbor.LLM.validate_decoded_term(json, request_json_limits()),
-         {:ok, sensitivity_opts} <- Arbor.LLM.carry_sensitivity(json, base_url: canonical_url),
-         model = request_model(json),
-         :ok <- Arbor.LLM.authorize_sensitivity(:unknown, model, json, sensitivity_opts) do
-      Arbor.LLM.run_until_deadline(
-        fn ->
+    Arbor.LLM.run_until_deadline(
+      fn ->
+        with {:ok, canonical_url} <- Arbor.LLM.validate_endpoint(url, :eval_http),
+             :ok <- Arbor.LLM.validate_decoded_term(json, request_json_limits()),
+             {:ok, sensitivity_opts} <- Arbor.LLM.carry_sensitivity(json, base_url: canonical_url),
+             model = request_model(json),
+             :ok <- Arbor.LLM.authorize_sensitivity(:unknown, model, json, sensitivity_opts),
+             true <- System.monotonic_time(:millisecond) < deadline_ms do
           do_post_json(canonical_url, json, model, sensitivity_opts, deadline_ms, maximum)
-        end,
-        deadline_ms,
-        timeout,
-        {:transport_error, {:deadline_exceeded, timeout}}
-      )
-    else
-      {:error, {:sensitivity_blocked, _}} = error -> error
-      {:error, reason} -> {:error, {:transport_error, bounded_external_reason(reason)}}
-    end
+        else
+          false -> {:error, timeout_error}
+          {:error, {:sensitivity_blocked, _}} = error -> error
+          {:error, reason} -> {:error, {:transport_error, bounded_external_reason(reason)}}
+        end
+      end,
+      deadline_ms,
+      timeout,
+      timeout_error
+    )
   end
 
   def post_json(_url, _json, _timeout, _max_response_bytes),

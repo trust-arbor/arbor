@@ -5,6 +5,19 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
 
   alias Arbor.AI.Eval.RetrievalSupport
 
+  defmodule HeldSensitivityPolicy do
+    @behaviour Arbor.LLM.Contracts.SensitivityPolicy
+
+    @impl true
+    def authorize_llm_sensitivity(_destination) do
+      send(Process.whereis(__MODULE__), {:sensitivity_check_started, self()})
+
+      receive do
+        :allow -> :ok
+      end
+    end
+  end
+
   setup do
     original = Application.get_env(:arbor_llm, :trusted_eval_endpoints)
     Application.put_env(:arbor_llm, :trusted_eval_endpoints, ["http://bounded.test"])
@@ -387,6 +400,10 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
 
   test "security regression: drip-fed HTTP activity cannot extend the absolute eval deadline" do
     {url, server} = start_drip_server(100, 10)
+
+    # Warm the same origin so the measured request reaches the drip fixture.
+    assert {:ok, 200, %{}} = RetrievalSupport.post_json(url, %{}, 1_000, 1_024)
+
     started = System.monotonic_time(:millisecond)
 
     assert RetrievalSupport.post_json(url, %{}, 120, 1_024) ==
@@ -397,7 +414,48 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
     assert elapsed < 300
 
     assert %{sent: sent, closed?: true} = Task.await(server, 2_000)
-    assert sent < 100
+    assert sent in 1..99
+  end
+
+  test "security regression: the eval deadline covers sensitivity authorization" do
+    assert Process.register(self(), HeldSensitivityPolicy)
+    test_owner = self()
+    original_policy = Application.fetch_env(:arbor_llm, :sensitivity_policy)
+    original_req = Req.default_options()
+    Application.put_env(:arbor_llm, :sensitivity_policy, HeldSensitivityPolicy)
+
+    Req.default_options(
+      adapter: fn request ->
+        send(test_owner, :request_started)
+        {request, Req.Response.new(status: 200)}
+      end
+    )
+
+    on_exit(fn ->
+      case original_policy do
+        {:ok, policy} -> Application.put_env(:arbor_llm, :sensitivity_policy, policy)
+        :error -> Application.delete_env(:arbor_llm, :sensitivity_policy)
+      end
+
+      Req.default_options(original_req)
+    end)
+
+    caller =
+      Task.async(fn ->
+        RetrievalSupport.post_json("http://bounded.test/api/chat", %{}, 1_000, 1_024)
+      end)
+
+    try do
+      assert_receive {:sensitivity_check_started, worker}, 2_000
+
+      assert {:ok, {:error, {:transport_error, {:deadline_exceeded, 1_000}}}} =
+               Task.yield(caller, 2_000)
+
+      refute Process.alive?(worker)
+      refute_received :request_started
+    after
+      Task.shutdown(caller, :brutal_kill)
+    end
   end
 
   defp minimal_action(module \\ "Arbor.Actions.Test") do
@@ -433,6 +491,18 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
 
     server =
       Task.async(fn ->
+        {:ok, warmup} = :gen_tcp.accept(listener)
+        {:ok, _request} = receive_http_headers(warmup, "")
+
+        :ok =
+          :gen_tcp.send(
+            warmup,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n" <>
+              "content-length: 2\r\nconnection: close\r\n\r\n{}"
+          )
+
+        :ok = :gen_tcp.close(warmup)
+
         {:ok, socket} = :gen_tcp.accept(listener)
         :ok = :gen_tcp.close(listener)
         {:ok, _request} = receive_http_headers(socket, "")
