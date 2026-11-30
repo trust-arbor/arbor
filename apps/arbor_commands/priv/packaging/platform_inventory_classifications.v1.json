@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "a0b004bca0c3d781efbeaea55818efacd37d2ec7",
+    "blob_oid": "331acff7deca5f363bc5ad6d0941a6d8e19986fa",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.authorize_sensitivity/4 is defdelegate to Sensitivity.authorize (llm.ex:4-7); the facade does not reimplement the egress gate. configure_provider_client/1 (113-118) installs Client options and the doc at 107-109 says it does not discover credentials, call a provider, or validate adapter modules. read_bounded_regular_file/2 (1890-1891) delegates to FileReceipt. decode_embedding_response/2 (1902-1903) delegates to Boundary. Current owner is arbor_llm. This is the normal-profile LLM facade. Mixed eval and login delegates do not make the facade the fixed boundary. Class system_extension."
+    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. Current owner is arbor_llm. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/abort_error.ex",
@@ -1297,9 +1297,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/deadline.ex",
-    "blob_oid": "29dd14b20bad4978240f13e9dadf3d31f452be25",
+    "blob_oid": "08952a8a0b9b0852fa6b6ba9aef687f92dd28637",
     "class": "trusted_host",
-    "rationale": "Arbor.LLM.Deadline.receipt/2 (deadline.ex:79-86) closes a requested timeout at @maximum_timeout_ms 900000 and inherits an already-running worker deadline. run/3 (109-118) either runs inline under that deadline or run_owned/5 (190-198), whose run_owner_guard/5 (206-220) links the worker, monitors the caller, and reap_operation/1 (286-295) kills the worker on caller death or timeout. Current owner is arbor_llm. This is invocation containment and recovery: a provider transport is not trusted to stop itself. Class trusted_host."
+    "rationale": "Arbor.LLM.Deadline.receipt/2 and receipt_until/2 bound time and inherit an earlier worker deadline. With enforce_shorter, run/4 starts an owner for a strictly shorter deadline and reuses equal or earlier inherited ownership. run_owner_guard/5 links the worker and monitors the caller. Caller death, explicit cancellation, deadline expiry, or cleanup failure reach reap_operation/1. It kills a live worker and waits for its linked EXIT. If that EXIT is still absent after one second, it kills the guard. Current owner is arbor_llm. This is invocation containment. Class trusted_host."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/dispatcher.ex",
