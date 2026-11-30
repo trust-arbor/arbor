@@ -1459,9 +1459,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_registry_owner.ex",
-    "blob_oid": "e1903d7ee719dc499c359284bcdff7cbbafe8f80",
+    "blob_oid": "09b489423029d03368f0134504ae08bd943b9b3a",
     "class": "optional_extension",
-    "rationale": "Owns the unique-key registry for optional local OAuth loopback flows. A successful start permits one recovery wait for a retiring partition during the next start. The existing five-second timeout preserves the original startup failure, and a linked parent exit cancels the wait. Further failed starts reach the supervisor's normal restart limit."
+    "rationale": "Owns the single-partition unique-key Registry for optional local OAuth loopback flows. Both starts use the same explicit options. A successful start permits one recovery wait for a retiring partition on the next start. The five-second wait preserves the original startup failure if it expires, and a linked parent exit cancels the wait. Further failed starts use the supervisor's ordinary restart handling. Current owner is arbor_llm. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_resolver.ex",

@@ -4,6 +4,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRegistryOwner do
   use GenServer
 
   @registry Arbor.LLM.OAuth.Login.LoopbackRegistry
+  @registry_options [keys: :unique, name: @registry, partitions: 1]
   @partition_exit_timeout 5_000
 
   def start_link(recovery_permit) do
@@ -32,7 +33,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRegistryOwner do
   end
 
   defp start_registry(parent, recovery_allowed?) do
-    case Registry.start_link(keys: :unique, name: @registry) do
+    case Registry.start_link(@registry_options) do
       {:error, {:shutdown, {:failed_to_start_child, _partition, {:already_started, pid}}}} =
           error
       when recovery_allowed? ->
@@ -43,7 +44,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRegistryOwner do
         try do
           receive do
             {:DOWN, ^monitor, :process, ^pid, _reason} ->
-              Registry.start_link(keys: :unique, name: @registry)
+              Registry.start_link(@registry_options)
 
             {:EXIT, ^parent, reason} ->
               {:error, reason}
