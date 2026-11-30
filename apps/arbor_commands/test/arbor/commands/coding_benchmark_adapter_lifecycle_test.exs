@@ -260,7 +260,7 @@ defmodule Arbor.Commands.CodingBenchmarkAdapterLifecycleTest do
 
   test "unconfirmed timeout retains artifact lease against late writers while fresh invocations stay isolated" do
     outer = min_pipeline_execution_timeout_ms()
-    scenario = production_scenario!(outer, 50)
+    scenario = production_scenario!(outer)
 
     Application.put_env(
       :arbor_commands,
