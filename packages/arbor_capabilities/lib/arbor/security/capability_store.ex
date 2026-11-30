@@ -1439,6 +1439,13 @@ defmodule Arbor.Security.CapabilityStore do
   # ===========================================================================
 
   defp exec_put(cap, state) do
+    case check_capability_id_occupancy(state, cap) do
+      :ok -> exec_put_unoccupied(cap, state)
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  defp exec_put_unoccupied(cap, state) do
     case check_quotas(state, cap) do
       :ok ->
         # Deduplicate: if a capability with the same principal+resource already exists,
@@ -1487,6 +1494,20 @@ defmodule Arbor.Security.CapabilityStore do
 
       {:error, _} = error ->
         {:reply, error, state}
+    end
+  end
+
+  defp check_capability_id_occupancy(state, cap) do
+    case Map.get(state.by_id, cap.id) do
+      nil ->
+        :ok
+
+      %{principal_id: principal_id, resource_uri: resource_uri}
+      when principal_id == cap.principal_id and resource_uri == cap.resource_uri ->
+        :ok
+
+      _ ->
+        {:error, :id_conflict}
     end
   end
 

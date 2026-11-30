@@ -391,13 +391,15 @@ defmodule Arbor.Security.DisclosureCapabilityTest do
       token = String.replace_prefix(cap.resource_uri, prefix, "")
 
       for uri <- [cap.resource_uri <> "/extra", prefix <> String.upcase(token)] do
-        malformed = %{cap | resource_uri: uri}
+        malformed = %{cap | id: capability_id(), resource_uri: uri}
         {:ok, resigned} = SystemAuthority.sign_capability_for_test(malformed)
         {:ok, :stored} = CapabilityStore.put_fixture(resigned)
 
         assert {:error, :disclosure_capability_uri_malformed} =
                  DisclosureCapability.fetch_and_validate(resigned.id, fetch_opts(cap))
       end
+
+      assert {:ok, _} = CapabilityStore.code_change(0, :sys.get_state(CapabilityStore), [])
     end
 
     @tag spec: "VP-05D2A0"
