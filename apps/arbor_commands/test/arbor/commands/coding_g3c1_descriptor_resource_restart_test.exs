@@ -27,6 +27,35 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
   alias Arbor.Orchestrator.CodingTaskExecutor
   alias Arbor.Security
 
+  setup_all do
+    # This module replaces the application registry; no later test may inherit
+    # its private, test-supervised retention journal.
+    on_exit(fn ->
+      default_child =
+        Enum.find(Arbor.Actions.Application.supervision_children(), fn
+          {WorkspaceLeaseRegistry, _opts} -> true
+          _other -> false
+        end)
+
+      assert {WorkspaceLeaseRegistry, [retention_journal: :disabled]} = default_child
+
+      case Supervisor.terminate_child(Arbor.Actions.Supervisor, WorkspaceLeaseRegistry) do
+        :ok ->
+          assert :ok = Supervisor.delete_child(Arbor.Actions.Supervisor, WorkspaceLeaseRegistry)
+
+        {:error, :not_found} ->
+          :ok
+      end
+
+      assert {:ok, _pid} = Supervisor.start_child(Arbor.Actions.Supervisor, default_child)
+
+      assert %{retention_journal: %{status: :disabled}} =
+               :sys.get_state(WorkspaceLeaseRegistry)
+    end)
+
+    :ok
+  end
+
   defmodule CheckpointHoldStore do
     @moduledoc false
     use GenServer
