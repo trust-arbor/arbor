@@ -1459,9 +1459,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_registry_owner.ex",
-    "blob_oid": "58e62e0213eada9e01b45f7fe96e2dcafafb8711",
+    "blob_oid": "b1bb182ef438d19ae216d95b662910a45c63c6e9",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRegistryOwner starts and owns the process registry for optional loopback login flows (lines 9-19). If the retiring Registry partition still holds its name, startup waits for that PID to exit and retries once (lines 21-40). Current owner is arbor_llm. This is listener lifecycle coordination. Class optional_extension."
+    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRegistryOwner owns LoopbackRegistry with one partition (lines 6-19). A retiring partition's DOWN notification triggers one retry (lines 24-32). Parent exit ends the wait (lines 34-36). Expiry returns the original startup failure (lines 37-40). Current owner is arbor_llm. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_resolver.ex",
