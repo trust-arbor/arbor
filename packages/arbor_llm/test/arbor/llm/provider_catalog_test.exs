@@ -10,10 +10,21 @@ defmodule Arbor.LLM.ProviderCatalogTest do
 
     def init(opts), do: opts
 
-    def call(%{method: "GET", path_info: ["api", "tags"]} = conn, _opts) do
-      conn
-      |> put_resp_content_type("application/json")
-      |> send_resp(200, ~s({"models":[{"name":"fixture:latest"}]}))
+    def call(%{method: "GET", path_info: path} = conn, {owner, provider}) do
+      send(owner, {:inventory_request, provider, path})
+
+      case {provider, path} do
+        {:ollama, ["api", "tags"]} ->
+          conn
+          |> put_resp_content_type("application/json")
+          |> send_resp(200, ~s({"models":[{"name":"fixture:latest"}]}))
+
+        {:ollama, ["v1", "models"]} ->
+          send_resp(conn, 200, "")
+
+        _ ->
+          send_resp(conn, 404, "")
+      end
     end
 
     def call(conn, _opts), do: send_resp(conn, 404, "")
@@ -40,30 +51,32 @@ defmodule Arbor.LLM.ProviderCatalogTest do
       end
     end
 
-    test "reports local providers using their inventory endpoints" do
-      ref = {__MODULE__, make_ref()}
+    test "only includes providers whose requirements are met" do
+      ollama_url = start_inventory_fixture(:ollama)
+      lm_studio_url = start_inventory_fixture(:lm_studio)
+      put_llm_env(:ollama, base_url: ollama_url)
+      put_llm_env(:lm_studio, base_url: lm_studio_url)
 
-      start_supervised!(
-        {Plug.Cowboy,
-         scheme: :http, plug: InventoryFixture, ref: ref, ip: {127, 0, 0, 1}, port: 0}
-      )
-
-      base_url = "http://127.0.0.1:#{:ranch.get_port(ref)}/v1"
-      put_llm_env(:ollama, base_url: base_url)
-      put_llm_env(:lm_studio, base_url: base_url)
-      put_llm_env(:trusted_proxy_endpoints, %{"ollama" => [base_url], "lm_studio" => [base_url]})
+      put_llm_env(:trusted_proxy_endpoints, %{
+        "ollama" => [ollama_url],
+        "lm_studio" => [lm_studio_url]
+      })
 
       results = ProviderCatalog.available()
 
-      assert {"ollama", %Capabilities{embeddings: true}} = List.keyfind(results, "ollama", 0)
+      assert {"ollama", %Capabilities{}} = List.keyfind(results, "ollama", 0)
       refute List.keymember?(results, "lm_studio", 0)
+      assert_receive {:inventory_request, :ollama, ["api", "tags"]}
+      assert_receive {:inventory_request, :lm_studio, ["v1", "models"]}
 
-      # The public contract still describes the separate compatibility endpoint.
-      assert {:ok, %RuntimeContract{probes: [%{url: probe_url}]} = contract} =
-               ProviderCatalog.get_contract("ollama")
+      for {provider, _caps} <- results do
+        assert {:ok, %RuntimeContract{} = contract} = ProviderCatalog.get_contract(provider)
 
-      assert probe_url == base_url <> "/models"
-      refute RuntimeContract.available?(contract)
+        assert RuntimeContract.available?(contract),
+               "#{provider} returned as available but contract check fails"
+      end
+
+      assert_receive {:inventory_request, :ollama, ["v1", "models"]}
     end
   end
 
@@ -180,6 +193,21 @@ defmodule Arbor.LLM.ProviderCatalogTest do
       results2 = ProviderCatalog.all(force_refresh: true)
       assert is_list(results2)
     end
+  end
+
+  defp start_inventory_fixture(provider) do
+    ref = {__MODULE__, make_ref()}
+
+    start_supervised!(
+      {Plug.Cowboy,
+       scheme: :http,
+       plug: {InventoryFixture, {self(), provider}},
+       ref: ref,
+       ip: {127, 0, 0, 1},
+       port: 0}
+    )
+
+    "http://127.0.0.1:#{:ranch.get_port(ref)}/v1"
   end
 
   defp put_llm_env(key, value) do

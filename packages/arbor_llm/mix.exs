@@ -29,7 +29,7 @@ defmodule Arbor.LLM.MixProject do
   def application do
     [
       mod: {Arbor.LLM.Application, []},
-      extra_applications: [:logger, :crypto, :xmerl]
+      extra_applications: [:logger, :crypto, :inets, :xmerl]
     ]
   end
 
