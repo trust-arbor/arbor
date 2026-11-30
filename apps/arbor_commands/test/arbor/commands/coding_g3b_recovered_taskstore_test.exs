@@ -1240,12 +1240,7 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
   end
 
   defp wait_for_done(store, task_id) do
-    unless wait_until(
-             fn ->
-               match?({:ok, %{state: :done}}, TaskStore.status(task_id, name: store))
-             end,
-             1_000
-           ) do
+    unless wait_until(fn -> settled_status?(store, task_id) end, 1_000) do
       flunk(
         "timeout waiting for settled terminal; " <>
           "status=#{inspect(TaskStore.status(task_id, name: store))}; " <>
@@ -1254,6 +1249,13 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
     end
 
     true
+  end
+
+  defp settled_status?(store, task_id) do
+    match?({:ok, %{state: :done}}, TaskStore.status(task_id, name: store))
+  catch
+    # The fixture's finalizer can occupy the store beyond a single status call.
+    :exit, {:timeout, {GenServer, :call, [^store, {:status, ^task_id}, _timeout]}} -> false
   end
 
   defp refute_forged_success_finalization(result) when is_map(result) do
