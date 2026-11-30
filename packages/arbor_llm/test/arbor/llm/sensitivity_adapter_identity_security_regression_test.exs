@@ -18,7 +18,13 @@ defmodule Arbor.LLM.SensitivityAdapterIdentitySecurityRegressionTest do
   alias Arbor.LLM.TestSupport.TransportContract
 
   setup do
-    Process.register(self(), __MODULE__)
+    observer = self()
+    Process.register(observer, __MODULE__)
+
+    on_exit(fn ->
+      monitor = Process.monitor(observer)
+      assert_receive {:DOWN, ^monitor, :process, ^observer, _reason}, 1_000
+    end)
 
     TransportContract.setup(
       for level <- [:public, :restricted] do
