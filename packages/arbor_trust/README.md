@@ -51,6 +51,22 @@ cache only after acknowledgement; failed-delete tombstones and serialized
 profiles are unchanged. `[mode: :memory]` is an explicit local/test choice and
 makes no durable restart claim.
 
+Trust queries read events from the EventStore's ETS cache for the life of
+that process. An optional `event_log: {provider, backend, name}` also writes
+events to a provider implementing `Arbor.Trust.Contracts.EventLog`. EventStore
+does not replay that log when it restarts. The `EventStore.start_link/1` option
+takes precedence over `:arbor_trust` application configuration, and `nil`
+selects cache-only operation. To use Persistence, choose `Arbor.Persistence.Core`
+as the provider and start the backend under the configured name. The
+activation-only profile starts PolicyHost without starting EventStore.
+
+
+If a caller previously started the internal EventStore with
+`event_log: :trust_log`, replace the bare name with
+`event_log: {Arbor.Persistence.Core, Arbor.Persistence.EventLog.ETS, :trust_log}`.
+Keep the log backend running under `:trust_log`. A bare name or another invalid
+target refuses startup with `{:error, :invalid_event_log}`.
+
 `profile_sync_transport: nil` explicitly selects single-node cache ownership.
 Configured ProfileSync subscription failure refuses Store startup. Broadcasts
 retain the original event types, origin-node data and product `trust:events`

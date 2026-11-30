@@ -19,10 +19,10 @@ defmodule Arbor.Trust.EventConverter do
   alias Arbor.Persistence.Event, as: PersistenceEvent
 
   @doc """
-  Convert a Trust.Event to a Persistence.Event for durable storage.
+  Convert a Trust.Event for storage through the supplied event log provider.
   """
-  @spec to_persistence_event(TrustEvent.t()) :: PersistenceEvent.t()
-  def to_persistence_event(%TrustEvent{} = event) do
+  @spec to_persistence_event(TrustEvent.t(), module()) :: term()
+  def to_persistence_event(%TrustEvent{} = event, provider) do
     stream_id = stream_id(event)
 
     data = %{
@@ -34,7 +34,7 @@ defmodule Arbor.Trust.EventConverter do
       reason: event.reason
     }
 
-    PersistenceEvent.new(
+    provider.new_event(
       stream_id,
       "arbor.trust.#{event.event_type}",
       data,

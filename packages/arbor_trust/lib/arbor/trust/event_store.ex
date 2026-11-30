@@ -1,25 +1,19 @@
 defmodule Arbor.Trust.EventStore do
   @moduledoc """
-  Persistent storage for trust system events.
+  Bounded in-memory history for trust events, with optional append logging.
 
-  The EventStore provides durable storage for all trust-affecting events,
-  enabling historical analysis, debugging, and audit trails for the progressive
-  trust system.
+  Queries read the indexed ETS cache owned by this process. If an event log
+  provider is configured, the store also requests appends to that provider.
+  Consult the provider for its storage and durability guarantees.
 
-  ## Storage Architecture
+  Starting or restarting the store creates an empty cache. It does not replay
+  the provider log. New events populate the cache and can produce notifications
+  through the configured observation port.
 
-  - `Persistence.EventLog.ETS` for durable event storage (unified event log)
-  - ETS cache for fast indexed reads and recent events
-  - Signals for event notification to other subsystems
-
-  ## Query Capabilities
-
-  - Get all events for an agent
-  - Get events by type
-  - Get events in a time range
-  - Get aggregate statistics
-  - Get tier progression history
-  - Cross-agent queries for system-wide analysis
+  Query cached events by agent, event type, or time range. Timelines, score
+  progression and per-agent statistics use the cached events. System-wide
+  recorded-event counters cover the store's lifetime since its last start,
+  including events pruned from the cache.
 
   ## Usage
 
@@ -45,8 +39,7 @@ defmodule Arbor.Trust.EventStore do
 
   alias Arbor.Common.Pagination.Cursor
   alias Arbor.Contracts.Trust.Event
-  alias Arbor.Persistence.EventLog.ETS, as: PersistenceETS
-  alias Arbor.Trust.{EventConverter, Observation}
+  alias Arbor.Trust.{Config, EventConverter, Observation}
 
   require Logger
 
@@ -130,7 +123,7 @@ defmodule Arbor.Trust.EventStore do
   end
 
   @doc """
-  Get the complete timeline for an agent.
+  Get an agent's timeline from the event cache.
 
   Returns events in chronological order with computed score deltas.
   """
@@ -185,6 +178,22 @@ defmodule Arbor.Trust.EventStore do
 
   @impl true
   def init(opts) do
+    case Keyword.get(opts, :event_log, Config.event_log()) do
+      nil ->
+        init_tables(nil)
+
+      {provider, backend, name} = target
+      when is_atom(provider) and provider not in [nil, true, false] and
+             is_atom(backend) and backend not in [nil, true, false] and
+             is_atom(name) and name not in [nil, true, false] ->
+        init_tables(target)
+
+      _ ->
+        {:stop, :invalid_event_log}
+    end
+  end
+
+  defp init_tables(event_log) do
     # Create ETS tables
     events_table =
       :ets.new(@table_name, [
@@ -201,8 +210,6 @@ defmodule Arbor.Trust.EventStore do
         :named_table,
         {:read_concurrency, true}
       ])
-
-    event_log = opts[:event_log]
 
     state = %__MODULE__{
       events_table: events_table,
@@ -311,11 +318,11 @@ defmodule Arbor.Trust.EventStore do
 
   defp persist_to_event_log(_event, %{event_log: nil}), do: :ok
 
-  defp persist_to_event_log(%Event{} = event, %{event_log: event_log}) do
-    persistence_event = EventConverter.to_persistence_event(event)
+  defp persist_to_event_log(%Event{} = event, %{event_log: {provider, backend, name}}) do
+    persistence_event = EventConverter.to_persistence_event(event, provider)
     stream_id = EventConverter.stream_id(event)
 
-    case PersistenceETS.append(stream_id, persistence_event, name: event_log) do
+    case provider.append(name, backend, stream_id, persistence_event, []) do
       {:ok, _persisted} ->
         :ok
 

@@ -1111,9 +1111,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "e8f2f6efa3819063d11afd0af2bcfac08bc185e6",
+    "blob_oid": "626a65ed2d76303c67c6481c07135f37eaa25a10",
     "class": "system_extension",
-    "rationale": "This Trust module reads application settings, exposes baseline capability data and generates agent-specific capability maps. It applies local feature-domain and mode-map checks and assembles startup-profile maps from selected settings and delegated default/profile inputs. Its responsibility is configuration reading and capability/profile map processing."
+    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. It also reads the optional event-log provider, backend and name target. EventStore validates that target."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
@@ -1123,9 +1123,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_converter.ex",
-    "blob_oid": "daa8bf21697513d687669cbf98f7f869765dc250",
+    "blob_oid": "8ae334d7a58740faf687b98d31944e8ed7aeb1a5",
     "class": "optional_extension",
-    "rationale": "This boundary adapter converts Trust events to and from the Persistence event format and stream naming convention. It belongs with optional durable trust history, not the host's authorization or recovery state."
+    "rationale": "This optional history adapter constructs a provider event from the Trust event fields, using the same Trust stream ID and event type mapping. It can decode the existing Persistence event struct for Trust callers. It executes no storage append or authorization."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_handler.ex",
@@ -1135,9 +1135,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_store.ex",
-    "blob_oid": "19d3fda9ff3e65f71e28ffc933d589af9a84aa7e",
+    "blob_oid": "365b68cf936dab2a67dcba86a3deb4dc734381d5",
     "class": "optional_extension",
-    "rationale": "This GenServer caches and indexes trust events for queries, timelines, progression and statistics, and requests EventLog appends and Observation notifications. Cache processing continues when the event log is nil or an append returns an error; returned append errors are logged."
+    "rationale": "This GenServer owns and indexes the process-local Trust event cache. It accepts cache-only operation or an explicit provider, backend and registered name. When a log is configured it requests appends. A returned append error is logged and does not remove readable cached history. Startup creates empty cache tables and performs no log replay."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy.ex",
@@ -2629,7 +2629,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "294804d86ef77b549c89dcfe6428a2d678d3d948",
+    "blob_oid": "a755ca54c5ddba35014e5bf0e341108117b9e0fc",
     "class": "trusted_host",
     "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
   },
@@ -3310,5 +3310,11 @@
     "blob_oid": "f6f342cee38d4fdf54a0ee491bcbe5304a618298",
     "class": "system_extension",
     "rationale": "Represents a failed call's known effect state and idempotency, validates that description, and lets callers identify an unknown potentially non-idempotent effect. The action or transport boundary supplies the outcome."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/contracts/event_log.ex",
+    "blob_oid": "1e4813adf8d6560518bd86040b3f77d75d032bc5",
+    "class": "optional_extension",
+    "rationale": "Declares event construction and append callbacks for optional Trust history providers. It supplies an interface and does not implement persistence, startup, or authority decisions."
   }
 ]

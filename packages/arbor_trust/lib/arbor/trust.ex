@@ -51,7 +51,6 @@ defmodule Arbor.Trust do
       Arbor.Common.Pagination.Cursor,
       Arbor.Persistence.BufferedStore,
       Arbor.Persistence.Event,
-      Arbor.Persistence.EventLog.ETS,
       Jason,
       Logger,
       Phoenix.PubSub
@@ -61,6 +60,7 @@ defmodule Arbor.Trust do
       CapabilityGrantOwner,
       Config,
       Contracts.ApprovalEvidenceProvider,
+      Contracts.EventLog,
       Contracts.Observation,
       Contracts.ProfileSync,
       Contracts.RuntimeHost,

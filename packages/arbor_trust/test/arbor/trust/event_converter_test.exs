@@ -2,6 +2,7 @@ defmodule Arbor.Trust.EventConverterTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Contracts.Trust.Event, as: TrustEvent
+  alias Arbor.Persistence.Core
   alias Arbor.Persistence.Event, as: PersistenceEvent
   alias Arbor.Trust.EventConverter
 
@@ -23,10 +24,10 @@ defmodule Arbor.Trust.EventConverterTest do
     event
   end
 
-  describe "to_persistence_event/1" do
+  describe "to_persistence_event/2" do
     test "converts a trust event to a persistence event" do
       trust_event = build_trust_event()
-      result = EventConverter.to_persistence_event(trust_event)
+      result = EventConverter.to_persistence_event(trust_event, Core)
 
       assert %PersistenceEvent{} = result
       assert result.id == trust_event.id
@@ -43,7 +44,7 @@ defmodule Arbor.Trust.EventConverterTest do
   describe "from_persistence_event/1" do
     test "converts a persistence event back to a trust event" do
       trust_event = build_trust_event()
-      persistence_event = EventConverter.to_persistence_event(trust_event)
+      persistence_event = EventConverter.to_persistence_event(trust_event, Core)
 
       assert {:ok, restored} = EventConverter.from_persistence_event(persistence_event)
       assert restored.id == trust_event.id
@@ -63,7 +64,7 @@ defmodule Arbor.Trust.EventConverterTest do
           metadata: %{triggered_by: "auto"}
         )
 
-      persistence = EventConverter.to_persistence_event(event)
+      persistence = EventConverter.to_persistence_event(event, Core)
       {:ok, restored} = EventConverter.from_persistence_event(persistence)
 
       assert restored.event_type == :action_success
@@ -270,17 +271,17 @@ defmodule Arbor.Trust.EventConverterTest do
     end
   end
 
-  describe "to_persistence_event/1 additional cases" do
+  describe "to_persistence_event/2 additional cases" do
     test "preserves reason field" do
       event = build_trust_event(reason: :score_threshold)
-      result = EventConverter.to_persistence_event(event)
+      result = EventConverter.to_persistence_event(event, Core)
 
       assert result.data.reason == :score_threshold
     end
 
     test "preserves delta field" do
       event = build_trust_event(previous_score: 10, new_score: 15)
-      result = EventConverter.to_persistence_event(event)
+      result = EventConverter.to_persistence_event(event, Core)
 
       assert result.data.previous_score == 10
       assert result.data.new_score == 15
@@ -288,7 +289,7 @@ defmodule Arbor.Trust.EventConverterTest do
 
     test "handles nil metadata" do
       event = build_trust_event(metadata: nil)
-      result = EventConverter.to_persistence_event(event)
+      result = EventConverter.to_persistence_event(event, Core)
 
       # nil metadata should be converted to empty map
       assert result.metadata == %{}
@@ -296,14 +297,14 @@ defmodule Arbor.Trust.EventConverterTest do
 
     test "preserves event id through conversion" do
       event = build_trust_event()
-      result = EventConverter.to_persistence_event(event)
+      result = EventConverter.to_persistence_event(event, Core)
 
       assert result.id == event.id
     end
 
     test "preserves timestamp through conversion" do
       event = build_trust_event()
-      result = EventConverter.to_persistence_event(event)
+      result = EventConverter.to_persistence_event(event, Core)
 
       assert result.timestamp == event.timestamp
     end
@@ -319,7 +320,7 @@ defmodule Arbor.Trust.EventConverterTest do
           new_score: 45
         )
 
-      persistence = EventConverter.to_persistence_event(original)
+      persistence = EventConverter.to_persistence_event(original, Core)
 
       # Simulate what might happen when data is serialized/deserialized (string keys)
       string_key_data =

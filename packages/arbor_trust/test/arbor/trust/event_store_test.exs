@@ -4,9 +4,11 @@ defmodule Arbor.Trust.EventStoreTest do
   @moduletag :fast
 
   alias Arbor.Contracts.Trust.Event
+  alias Arbor.Persistence.Core
+  alias Arbor.Persistence.EventLog.ETS, as: EventLog
   alias Arbor.Trust.EventStore
 
-  setup do
+  setup context do
     # Stop existing processes if running
     case GenServer.whereis(EventStore) do
       nil -> :ok
@@ -20,12 +22,8 @@ defmodule Arbor.Trust.EventStoreTest do
       end
     end
 
-    # Start the EventStore
-    {:ok, pid} = EventStore.start_link()
-
-    on_exit(fn ->
-      if Process.alive?(pid), do: GenServer.stop(pid, :normal)
-    end)
+    opts = context |> Map.take([:event_log]) |> Map.to_list()
+    pid = start_supervised!({EventStore, opts})
 
     {:ok, pid: pid}
   end
@@ -75,13 +73,53 @@ defmodule Arbor.Trust.EventStoreTest do
     end
 
     test "stops cleanly" do
-      # The on_exit callback will handle stopping; just verify it is alive now
+      # The test supervisor owns cleanup.
       pid = GenServer.whereis(EventStore)
       assert Process.alive?(pid)
+    end
+
+    test "a legacy named log must migrate to an explicit provider" do
+      :ok = stop_supervised(EventStore)
+      start_supervised!({EventLog, name: :legacy_trust_event_log})
+
+      assert {:error, {:invalid_event_log, _child}} =
+               start_supervised({EventStore, event_log: :legacy_trust_event_log})
+
+      assert Process.whereis(EventStore) == nil
+      assert :ets.info(:trust_events_store) == :undefined
+      assert :ets.info(:trust_events_index) == :undefined
     end
   end
 
   describe "record_event/1" do
+    @tag event_log: {Core, EventLog, :trust_test_event_log}
+    test "appends through the configured log and keeps history scoped to the cache process", %{
+      event_log: target
+    } do
+      start_supervised!({EventLog, name: :trust_test_event_log})
+      event = create_event("agent_port", :action_success, metadata: %{action: "example"})
+
+      assert :ok = EventStore.record_event(event)
+      assert {:ok, ^event} = EventStore.get_event(event.id)
+
+      assert {:ok, [persisted]} =
+               EventLog.read_stream("trust:agent_port", name: :trust_test_event_log)
+
+      assert persisted.id == event.id
+      assert persisted.timestamp == event.timestamp
+      assert persisted.type == "arbor.trust.action_success"
+      assert persisted.data["agent_id"] == "agent_port"
+      assert persisted.metadata == %{"action" => "example"}
+
+      :ok = stop_supervised(EventStore)
+      start_supervised!({EventStore, event_log: target})
+
+      assert {:error, :not_found} = EventStore.get_event(event.id)
+
+      assert {:ok, [^persisted]} =
+               EventLog.read_stream("trust:agent_port", name: :trust_test_event_log)
+    end
+
     test "records a single event" do
       event = create_event("agent_1", :action_success, previous_score: 0, new_score: 1)
       assert :ok = EventStore.record_event(event)

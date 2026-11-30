@@ -665,7 +665,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
       {Arbor.Security.Identity.Registry, []},
       {Arbor.Security.Identity.NonceCache, []},
       {Arbor.Security.SystemAuthority, []},
-      {Arbor.Security.CapabilityStore, []},
+      {CapabilityStore, []},
       {Arbor.Security.Reflex.Registry, []}
     ]
 
