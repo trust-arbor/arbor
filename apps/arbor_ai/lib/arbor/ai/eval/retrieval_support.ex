@@ -260,7 +260,8 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
       end,
       deadline_ms,
       timeout,
-      timeout_error
+      timeout_error,
+      :enforce_shorter
     )
   end
 

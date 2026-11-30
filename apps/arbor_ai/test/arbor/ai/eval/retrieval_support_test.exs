@@ -29,6 +29,8 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
       end
     end
 
+    def authorize_llm_sensitivity(%{model: "arbor-eval-queue-fixture"}), do: :ok
+
     def authorize_llm_sensitivity(destination),
       do: Arbor.AI.authorize_llm_sensitivity(destination)
 
@@ -509,6 +511,50 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
 
       assert {:error, :timeout} = :gen_tcp.accept(listener, 0)
     after
+      Task.shutdown(caller, :brutal_kill)
+      :gen_tcp.close(listener)
+    end
+  end
+
+  test "security regression: a queued eval request cannot outlive its shorter deadline" do
+    {url, listener} = hold_sensitivity_on_loopback!()
+    {:ok, {{127, 0, 0, 1}, port}} = :inet.sockname(listener)
+    handler = make_ref()
+    timeout = 3_000
+
+    assert :ok =
+             :telemetry.attach(
+               handler,
+               [:finch, :queue, :start],
+               fn
+                 _event, _measurements, %{request: %{host: "127.0.0.1", port: ^port}}, parent ->
+                   send(parent, {:eval_transport_queue, self()})
+
+                   receive do
+                     :dispatch -> :ok
+                   after
+                     6_000 -> :ok
+                   end
+
+                 _event, _measurements, _metadata, _parent ->
+                   :ok
+               end,
+               self()
+             )
+
+    caller = start_nested_post(url, "arbor-eval-queue-fixture", timeout)
+
+    try do
+      assert_receive {:eval_transport_queue, worker}, 5_000
+      Process.sleep(timeout)
+      send(worker, :dispatch)
+
+      assert {:ok, {:error, {:transport_error, {:deadline_exceeded, ^timeout}}}} =
+               Task.yield(caller, 5_000)
+
+      assert {:error, :timeout} = :gen_tcp.accept(listener, 0)
+    after
+      :telemetry.detach(handler)
       Task.shutdown(caller, :brutal_kill)
       :gen_tcp.close(listener)
     end
