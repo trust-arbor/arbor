@@ -47,6 +47,7 @@ defmodule Arbor.Signals.Taint do
   @type reduction_reason :: :human_review | :consensus | :verified_pipeline
 
   @valid_roles [:control, :data]
+  alias Arbor.Contracts.Security.Taint, as: CanonicalTaint
   alias Arbor.Signals.Config
 
   # =============================================================================
@@ -418,29 +419,7 @@ defmodule Arbor.Signals.Taint do
   `source` and the remaining bounded labels in `chain`.
   """
   @spec propagate_taint([struct()]) :: struct()
-  def propagate_taint([]), do: identity_taint()
-
-  def propagate_taint(inputs) when is_list(inputs) do
-    case validate_propagation_inputs(inputs, 0) do
-      :ok ->
-        case taint_module().join_many(inputs) do
-          {:ok, result} ->
-            if invalid_durable_taint?(result),
-              do: taint_module().invalid_durable_provenance(),
-              else: result
-
-          {:error, _reason} ->
-            taint_module().invalid_durable_provenance()
-        end
-
-      {:error, _reason} ->
-        taint_module().invalid_durable_provenance()
-    end
-  rescue
-    _ -> taint_module().invalid_durable_provenance()
-  end
-
-  def propagate_taint(_inputs), do: taint_module().invalid_durable_provenance()
+  def propagate_taint(inputs), do: CanonicalTaint.propagate_taint(inputs, taint_module())
 
   # ── Data Hash Binding ──────────────────────────────────────────────
 
@@ -583,36 +562,7 @@ defmodule Arbor.Signals.Taint do
   provenance returns the invalid durable-provenance fallback.
   """
   @spec for_llm_output(struct()) :: struct()
-  def for_llm_output(input_taint) do
-    with {:ok, input} <- taint_module().canonicalize(input_taint),
-         {:ok, joined} <-
-           taint_module().join(
-             input,
-             struct(taint_module(),
-               level: :derived,
-               sensitivity: :public,
-               sanitizations: 0,
-               confidence: :plausible,
-               source: "llm_output",
-               chain: []
-             )
-           ),
-         {:ok, output} <-
-           taint_module().new(%{
-             level: joined.level,
-             sensitivity: joined.sensitivity,
-             sanitizations: joined.sanitizations,
-             confidence: joined.confidence,
-             source: "llm_output",
-             chain: input.chain ++ [input.source || "llm"]
-           }) do
-      output
-    else
-      _ -> taint_module().invalid_durable_provenance()
-    end
-  rescue
-    _ -> taint_module().invalid_durable_provenance()
-  end
+  def for_llm_output(input_taint), do: CanonicalTaint.for_llm_output(input_taint, taint_module())
 
   # ── Bridge: atom → struct ────────────────────────────────────────────
 
@@ -633,20 +583,6 @@ defmodule Arbor.Signals.Taint do
   defp taint_module, do: Config.taint_module()
   defp taint_envelope_module, do: Config.taint_envelope_module()
 
-  defp identity_taint do
-    {:ok, taint} =
-      taint_module().new(%{
-        level: :trusted,
-        sensitivity: :public,
-        sanitizations: 0,
-        confidence: :verified,
-        source: nil,
-        chain: []
-      })
-
-    taint
-  end
-
   defp propagate_levels([], level, _count), do: level
 
   defp propagate_levels([head | rest], level, count) do
@@ -658,28 +594,6 @@ defmodule Arbor.Signals.Taint do
   end
 
   defp propagate_levels(_improper_tail, _level, _count), do: :hostile
-
-  defp validate_propagation_inputs([], _count), do: :ok
-
-  defp validate_propagation_inputs([head | rest], count) do
-    if count < taint_module().max_join_inputs() do
-      with {:ok, taint} <- taint_module().canonicalize(head),
-           false <- invalid_durable_taint?(taint),
-           :ok <- validate_propagation_inputs(rest, count + 1) do
-        :ok
-      else
-        _ -> {:error, :invalid_taint}
-      end
-    else
-      {:error, :taint_join_limit_exceeded}
-    end
-  end
-
-  defp validate_propagation_inputs(_improper_tail, _count),
-    do: {:error, :invalid_taint_list}
-
-  defp invalid_durable_taint?(taint),
-    do: taint == taint_module().invalid_durable_provenance()
 
   defp canonical_or_invalid(value) do
     case taint_module().canonicalize(value) do

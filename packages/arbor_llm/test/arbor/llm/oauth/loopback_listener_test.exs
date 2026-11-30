@@ -14,7 +14,9 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
   alias Arbor.LLM.OAuth.Login.LoopbackFlowSupervisor
   alias Arbor.LLM.OAuth.Login.LoopbackOwner
   alias Arbor.LLM.OAuth.Login.LoopbackPrompt
+  alias Arbor.LLM.OAuth.Login.LoopbackRegistryOwner
   alias Arbor.LLM.OAuth.Login.LoopbackResolver
+  alias Arbor.LLM.OAuth.Login.LoopbackRootSupervisor
   alias Arbor.LLM.OAuth.Login.PendingStore
 
   defmodule SharedStubClient do
@@ -452,10 +454,22 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
       Registry.select(@registry, [{{:"$1", :"$2", :_}, [], [{{:"$1", :"$2"}}]}])
 
     application_supervisor = Process.whereis(Arbor.LLM.Supervisor)
+    loopback_root = Process.whereis(LoopbackRootSupervisor)
     old_registry = Process.whereis(@registry)
     old_supervisor = Process.whereis(Arbor.LLM.OAuth.Login.LoopbackSupervisor)
-    Process.exit(old_registry, :kill)
-    assert :ok = LoopbackOwner.response_sent(flow_id)
+    [{_id, partition, :worker, _modules}] = Supervisor.which_children(old_registry)
+    application_monitor = Process.monitor(application_supervisor)
+    assert :erlang.suspend_process(partition)
+
+    try do
+      Process.exit(old_registry, :kill)
+      assert :ok = LoopbackOwner.response_sent(flow_id)
+      assert eventually(fn -> not Process.alive?(old_supervisor) end)
+      refute_receive {:DOWN, ^application_monitor, :process, ^application_supervisor, _}
+    after
+      resume_registry_partition(partition)
+      Process.demonitor(application_monitor, [:flush])
+    end
 
     assert eventually(fn ->
              registry = Process.whereis(@registry)
@@ -466,9 +480,65 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
            end)
 
     assert Process.whereis(Arbor.LLM.Supervisor) == application_supervisor
+    assert Process.whereis(LoopbackRootSupervisor) == loopback_root
     assert eventually(&port_reusable?/0)
     assert eventually(fn -> pending_count() == 0 end)
     assert {:ok, _prompt} = Loopback.start_resolved(:port_1457, [@ipv4])
+  end
+
+  test "registry startup stops when its parent exits during partition retirement" do
+    partition_name = stop_application_loopback!()
+
+    retired_partition =
+      start_supervised!(%{
+        id: :retired_partition,
+        start: {Agent, :start_link, [fn -> :retired end, [name: partition_name]]}
+      })
+
+    recovery_permit = :atomics.new(1, [])
+    :ok = :atomics.put(recovery_permit, 1, 1)
+
+    starter =
+      start_supervised!({Task, fn -> LoopbackRegistryOwner.start_link(recovery_permit) end},
+        id: :starter
+      )
+
+    assert eventually(fn -> waiting_registry_owner(retired_partition) end)
+    owner = waiting_registry_owner(retired_partition)
+    assert is_pid(owner)
+
+    on_exit(fn ->
+      cleanup_monitor = Process.monitor(owner)
+      assert_receive {:DOWN, ^cleanup_monitor, :process, ^owner, _reason}, 6_000
+    end)
+
+    monitor = Process.monitor(owner)
+    Process.exit(starter, :shutdown)
+
+    assert_receive {:DOWN, ^monitor, :process, ^owner, :shutdown}, 2_000
+    assert Process.alive?(retired_partition)
+  end
+
+  test "a stuck retired partition consumes only one recovery wait" do
+    stop_application_loopback!()
+    root = start_supervised!(Supervisor.child_spec(LoopbackRootSupervisor, restart: :temporary))
+    root_monitor = Process.monitor(root)
+    registry = Process.whereis(@registry)
+    [{_, partition, :worker, _}] = Supervisor.which_children(registry)
+
+    assert :erlang.suspend_process(partition)
+
+    try do
+      Process.exit(registry, :kill)
+      assert eventually(fn -> waiting_registry_owner(partition) end)
+
+      # Keep the actual old partition alive until OTP applies the root's normal
+      # restart limit. The unchanged recovery wait is five seconds.
+      assert_receive {:DOWN, ^root_monitor, :process, ^root, :shutdown}, 10_000
+      assert Process.alive?(partition)
+    after
+      :erlang.resume_process(partition)
+    end
   end
 
   test "PendingStore restart tears down listeners and invalidates the flow" do
@@ -499,6 +569,13 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
     end
 
     assert pending_count() == 1
+  end
+
+  defp resume_registry_partition(partition) do
+    :erlang.resume_process(partition)
+  rescue
+    error in ArgumentError ->
+      if Process.alive?(partition), do: reraise(error, __STACKTRACE__)
   end
 
   defp token_response do
@@ -552,6 +629,38 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
   defp pending_count do
     state = :sys.get_state(PendingStore)
     map_size(state.openai)
+  end
+
+  defp stop_application_loopback! do
+    registry = Process.whereis(@registry)
+    [{_, partition, :worker, _}] = Supervisor.which_children(registry)
+    {:registered_name, partition_name} = Process.info(partition, :registered_name)
+    registry_monitor = Process.monitor(registry)
+    partition_monitor = Process.monitor(partition)
+
+    supervisor = Arbor.LLM.Supervisor
+    assert :ok = Supervisor.terminate_child(supervisor, LoopbackRootSupervisor)
+
+    on_exit(fn ->
+      assert eventually(fn ->
+               Process.whereis(@registry) == nil and Process.whereis(partition_name) == nil
+             end)
+
+      assert {:ok, _} = Supervisor.restart_child(supervisor, LoopbackRootSupervisor)
+    end)
+
+    assert_receive {:DOWN, ^registry_monitor, :process, ^registry, _reason}, 5_000
+    assert_receive {:DOWN, ^partition_monitor, :process, ^partition, _reason}, 5_000
+    partition_name
+  end
+
+  defp waiting_registry_owner(retired_partition) do
+    {:monitored_by, monitors} = Process.info(retired_partition, :monitored_by)
+
+    Enum.find(
+      monitors,
+      &(:proc_lib.translate_initial_call(&1) == {LoopbackRegistryOwner, :init, 1})
+    )
   end
 
   defp pending_handle do

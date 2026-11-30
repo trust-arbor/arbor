@@ -1877,13 +1877,16 @@ defmodule Arbor.LLM do
     do: {:error, :invalid_deadline_operation}
 
   @doc false
-  def run_until_deadline(fun, deadline_ms, timeout_ms, timeout_error) when is_function(fun, 0) do
+  def run_until_deadline(fun, deadline_ms, timeout_ms, timeout_error, mode \\ :inherit)
+
+  def run_until_deadline(fun, deadline_ms, timeout_ms, timeout_error, mode)
+      when is_function(fun, 0) and mode in [:inherit, :enforce_shorter] do
     with {:ok, receipt} <- Deadline.receipt_until(deadline_ms, timeout_ms) do
-      Deadline.run(fun, receipt, timeout_error)
+      Deadline.run(fun, receipt, timeout_error, mode)
     end
   end
 
-  def run_until_deadline(_fun, _deadline_ms, _timeout_ms, _timeout_error),
+  def run_until_deadline(_fun, _deadline_ms, _timeout_ms, _timeout_error, _mode),
     do: {:error, :invalid_deadline_operation}
 
   @doc false

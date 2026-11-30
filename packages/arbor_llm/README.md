@@ -17,9 +17,9 @@ The canonical `:arbor_llm` application remains active. Its normal callback owns
 isolated loopback-listener supervisor. Package loading does not acquire an Arbor
 Kernel Runtime, AI, Orchestrator, capability authority or product supervisor.
 
-The first-party dependency closure is passive Kernel, Support and OAuth, plus
-Signals as a code-only dependency for existing taint helpers. Signals is not
-started by this package. ReqLLM, LLMDB and the HTTP libraries are public package
+The first-party runtime dependencies are Kernel, Support and OAuth.
+Capabilities and Signals are compile-only test dependencies so the import
+guard can check both packages. ReqLLM, LLMDB and the HTTP libraries are public package
 dependencies. Existing streaming, request deadlines, response budgets,
 cancellation and typed failure behavior are retained.
 
@@ -32,6 +32,11 @@ of permission. In particular, a standalone consumer must provide its own trusted
 egress policy before an actual model transport can run. Product wiring belongs
 to Arbor's host and the existing AI/Orchestrator owners, which depend on this
 package rather than becoming package dependencies.
+
+Typed steering uses the canonical Kernel taint contract by default. A host
+can set `:steering_taint_provider` under `:arbor_llm` to supply
+`for_llm_output/1` and `propagate_taint/1`. Arbor supplies its configured
+Signals taint provider.
 
 OAuth acquisition uses the existing public OAuth package. Callers own its HTTP
 pool lifetime. Credential storage and OpenCode disclosure acknowledgements have

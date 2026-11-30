@@ -16,7 +16,7 @@ defmodule Arbor.Contracts.Session.TurnAuthority do
 
   use TypedStruct
 
-  alias Arbor.Contracts.Security.SigningAuthority.Validator
+  alias Arbor.Contracts.ClosedAttributes
 
   @max_human_principal_bytes 256
   @turn_id_regex ~r/^turn_[0-9a-f]{32}$/
@@ -41,7 +41,7 @@ defmodule Arbor.Contracts.Session.TurnAuthority do
   @spec new(keyword() | map()) :: {:ok, t()} | {:error, atom()}
   def new(attrs) when is_list(attrs) or is_map(attrs) do
     with {:ok, normalized} <-
-           Validator.extract_attributes(attrs, [
+           ClosedAttributes.extract(attrs, [
              :turn_id,
              :authenticated_principal_id,
              :canonical_owner_id,
