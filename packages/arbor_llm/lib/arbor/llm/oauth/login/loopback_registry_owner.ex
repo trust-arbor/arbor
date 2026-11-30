@@ -4,22 +4,23 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRegistryOwner do
   use GenServer
 
   @registry Arbor.LLM.OAuth.Login.LoopbackRegistry
+  @registry_options [keys: :unique, name: @registry, partitions: 1]
   @partition_exit_timeout_ms 5_000
 
-  def start_link(_opts), do: GenServer.start_link(__MODULE__, :ok)
+  def start_link(_opts), do: GenServer.start_link(__MODULE__, self())
 
   @impl true
-  def init(:ok) do
+  def init(parent) do
     Process.flag(:trap_exit, true)
 
-    case start_registry() do
+    case start_registry(parent) do
       {:ok, registry} -> {:ok, registry}
       {:error, reason} -> {:stop, reason}
     end
   end
 
-  defp start_registry do
-    case Registry.start_link(keys: :unique, name: @registry) do
+  defp start_registry(parent) do
+    case Registry.start_link(@registry_options) do
       {:error, {:shutdown, {:failed_to_start_child, _partition, {:already_started, pid}}}} =
           failure ->
         # A killed Registry can leave its named partition alive while the
@@ -28,7 +29,11 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRegistryOwner do
 
         receive do
           {:DOWN, ^monitor, :process, ^pid, _reason} ->
-            Registry.start_link(keys: :unique, name: @registry)
+            Registry.start_link(@registry_options)
+
+          {:EXIT, ^parent, reason} ->
+            Process.demonitor(monitor, [:flush])
+            {:error, reason}
         after
           @partition_exit_timeout_ms ->
             Process.demonitor(monitor, [:flush])
