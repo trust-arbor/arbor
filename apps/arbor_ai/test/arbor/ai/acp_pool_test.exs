@@ -295,19 +295,10 @@ defmodule Arbor.AI.AcpPoolTest do
       refute Process.alive?(startup_worker)
 
       # The supervisor can still be removing the session after the client worker exits.
-      assert {:ok, true} =
-               Task.async(fn ->
-                 wait_until(
-                   fn ->
-                     %{active: active} =
-                       DynamicSupervisor.count_children(Arbor.AI.AcpPool.Supervisor)
-
-                     active == 0
-                   end,
-                   200
-                 )
-               end)
-               |> Task.yield(200)
+      cleanup = Task.async(&await_no_supervised_sessions/0)
+      result = Task.yield(cleanup, 200)
+      if is_nil(result), do: Task.shutdown(cleanup, :brutal_kill)
+      assert {:ok, %{active: 0}} = result
 
       assert {:ok, %{}} = Task.async(fn -> AcpPool.status() end) |> Task.yield(200)
       assert Process.alive?(pool)
@@ -1601,6 +1592,17 @@ defmodule Arbor.AI.AcpPoolTest do
     end)
 
     :ok
+  end
+
+  defp await_no_supervised_sessions do
+    case DynamicSupervisor.count_children(Arbor.AI.AcpPool.Supervisor) do
+      %{active: 0} = counts ->
+        counts
+
+      _counts ->
+        Process.sleep(10)
+        await_no_supervised_sessions()
+    end
   end
 
   defp wait_until(fun, timeout_ms)
