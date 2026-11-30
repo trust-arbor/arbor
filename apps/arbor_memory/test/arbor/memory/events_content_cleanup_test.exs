@@ -448,29 +448,38 @@ defmodule Arbor.Memory.EventsContentCleanupTest do
     assert {:ok, false} = Persistence.event_stream_absent?(durable, ETS, stream)
   end
 
-  test "not_attempted_deadline appears when outer budget is exhausted early" do
+  test "an exhausted deadline leaves the later archive unattempted", %{hist_durable: durable} do
+    archive = unique_name(:c4d_deadline_archive)
+    archive_target = %{name: archive, backend: ETS, opts: []}
+
+    start_supervised!(
+      {ETS, name: archive, max_age_ms: :infinity, trim_interval_ms: :disabled},
+      id: archive
+    )
+
+    lease_env!(:arbor_memory, :maintenance_archive_target, archive_target)
     target = unique_agent("deadline")
+    stream = ContentCore.stream_id(target)
     seed_all_authorities(target)
+    seed_archive(archive_target, stream)
 
-    # 1ms budget cannot complete four deletes + four verifies.
-    result = Events.delete_agent_content(target, timeout_ms: 1)
+    # Hold the test-owned Historian store until its purge consumes the budget.
+    :ok = :sys.suspend(durable)
 
-    case result do
-      :ok ->
-        # Extremely fast machines may still finish; absence must hold.
-        assert {:ok, true} = Events.agent_content_absent?(target, timeout_ms: 5_000)
+    try do
+      assert {:error, {:cleanup_incomplete, ^target, report}} =
+               Events.delete_agent_content(target, timeout_ms: 500)
 
-      {:error, {:cleanup_incomplete, ^target, report}} ->
-        assert_closed_report(report)
-
-        assert Enum.any?(Map.values(report), fn status ->
-                 status in [
-                   :not_attempted_deadline,
-                   :delete_indeterminate,
-                   :absence_indeterminate
-                 ]
-               end)
+      assert_closed_report(report)
+      assert report.historian == :delete_indeterminate
+      assert report.maintenance_archive == :not_attempted_deadline
+    after
+      :ok = :sys.resume(durable)
     end
+
+    assert {:ok, false} = Persistence.event_stream_absent?(archive, ETS, stream)
+    assert :ok = Events.delete_agent_content(target, timeout_ms: 5_000)
+    assert {:ok, true} = Events.agent_content_absent?(target, timeout_ms: 5_000)
   end
 
   test "unrelated Memory domains and provenance are not removed" do
