@@ -9,11 +9,39 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
     @behaviour Arbor.LLM.Contracts.SensitivityPolicy
 
     @impl true
-    def authorize_llm_sensitivity(_destination) do
-      send(Process.whereis(__MODULE__), {:sensitivity_check_started, self()})
+    def authorize_llm_sensitivity(%{model: model})
+        when model in ["arbor-eval-preflight-fixture", "arbor-eval-wire-fixture"] do
+      entered? = Process.put({__MODULE__, :entered}, true)
+
+      case {model, entered?} do
+        {"arbor-eval-preflight-fixture", nil} ->
+          hold(:sensitivity_check_started)
+
+        {"arbor-eval-preflight-fixture", true} ->
+          send(Process.whereis(__MODULE__), :wire_sensitivity_reached)
+          :ok
+
+        {"arbor-eval-wire-fixture", true} ->
+          hold(:wire_authorization_started)
+
+        {"arbor-eval-wire-fixture", nil} ->
+          :ok
+      end
+    end
+
+    def authorize_llm_sensitivity(destination),
+      do: Arbor.AI.authorize_llm_sensitivity(destination)
+
+    @impl true
+    defdelegate llm_sensitivity_identity(), to: Arbor.AI
+
+    defp hold(stage) do
+      send(Process.whereis(__MODULE__), {stage, self()})
 
       receive do
         :allow -> :ok
+      after
+        6_000 -> {:error, :destination_disallowed}
       end
     end
   end
@@ -402,7 +430,7 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
     {url, server} = start_drip_server(100, 10)
 
     # Warm the same origin so the measured request reaches the drip fixture.
-    assert {:ok, 200, %{}} = RetrievalSupport.post_json(url, %{}, 1_000, 1_024)
+    assert {:ok, 200, %{}} = RetrievalSupport.post_json(url, %{}, 5_000, 1_024)
 
     started = System.monotonic_time(:millisecond)
 
@@ -418,44 +446,102 @@ defmodule Arbor.AI.Eval.RetrievalSupportTest do
   end
 
   test "security regression: the eval deadline covers sensitivity authorization" do
-    assert Process.register(self(), HeldSensitivityPolicy)
-    test_owner = self()
-    original_policy = Application.fetch_env(:arbor_llm, :sensitivity_policy)
-    original_req = Req.default_options()
-    Application.put_env(:arbor_llm, :sensitivity_policy, HeldSensitivityPolicy)
+    {url, listener} = hold_sensitivity_on_loopback!()
 
-    Req.default_options(
-      adapter: fn request ->
-        send(test_owner, :request_started)
-        {request, Req.Response.new(status: 200)}
-      end
-    )
+    caller =
+      Task.async(fn ->
+        started = System.monotonic_time(:millisecond)
+
+        result =
+          RetrievalSupport.post_json(url, %{model: "arbor-eval-preflight-fixture"}, 1_000, 1_024)
+
+        {result, System.monotonic_time(:millisecond) - started}
+      end)
+
+    try do
+      assert_receive {:sensitivity_check_started, worker}, 2_000
+
+      assert {:ok, {{:error, {:transport_error, {:deadline_exceeded, 1_000}}}, elapsed}} =
+               Task.yield(caller, 2_000)
+
+      assert elapsed in 1_000..1_250
+      refute Process.alive?(worker)
+      refute_received :wire_sensitivity_reached
+      assert {:error, :timeout} = :gen_tcp.accept(listener, 0)
+    after
+      Task.shutdown(caller, :brutal_kill)
+      :gen_tcp.close(listener)
+    end
+  end
+
+  test "security regression: expired eval preflight cannot start a request in a longer deadline worker" do
+    {url, listener} = hold_sensitivity_on_loopback!()
+    caller = start_nested_post(url, "arbor-eval-preflight-fixture")
+
+    try do
+      assert_receive {:sensitivity_check_started, worker}, 2_000
+      Process.sleep(1_000)
+      send(worker, :allow)
+
+      assert {:ok, {:error, {:transport_error, {:deadline_exceeded, 1_000}}}} =
+               Task.yield(caller, 1_000)
+
+      refute_received :wire_sensitivity_reached
+      assert {:error, :timeout} = :gen_tcp.accept(listener, 0)
+    after
+      Task.shutdown(caller, :brutal_kill)
+      :gen_tcp.close(listener)
+    end
+  end
+
+  test "security regression: expired wire authorization cannot reach the eval transport" do
+    {url, listener} = hold_sensitivity_on_loopback!()
+    timeout = 3_000
+    caller = start_nested_post(url, "arbor-eval-wire-fixture", timeout)
+
+    try do
+      assert_receive {:wire_authorization_started, worker}, 5_000
+      Process.sleep(timeout)
+      send(worker, :allow)
+
+      assert {:ok, {:error, {:transport_error, {:deadline_exceeded, ^timeout}}}} =
+               Task.yield(caller, 3_000)
+
+      assert {:error, :timeout} = :gen_tcp.accept(listener, 0)
+    after
+      Task.shutdown(caller, :brutal_kill)
+      :gen_tcp.close(listener)
+    end
+  end
+
+  defp start_nested_post(url, model, timeout \\ 1_000) do
+    Task.async(fn ->
+      Arbor.LLM.run_with_deadline(
+        fn -> RetrievalSupport.post_json(url, %{model: model}, timeout, 1_024) end,
+        timeout + 5_000,
+        :outer_timeout
+      )
+    end)
+  end
+
+  defp hold_sensitivity_on_loopback! do
+    {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
+    {:ok, {{127, 0, 0, 1}, port}} = :inet.sockname(listener)
+    origin = "http://127.0.0.1:#{port}"
+    assert Process.register(self(), HeldSensitivityPolicy)
+
+    original_policy = Application.fetch_env(:arbor_llm, :sensitivity_policy)
 
     on_exit(fn ->
       case original_policy do
         {:ok, policy} -> Application.put_env(:arbor_llm, :sensitivity_policy, policy)
         :error -> Application.delete_env(:arbor_llm, :sensitivity_policy)
       end
-
-      Req.default_options(original_req)
     end)
 
-    caller =
-      Task.async(fn ->
-        RetrievalSupport.post_json("http://bounded.test/api/chat", %{}, 1_000, 1_024)
-      end)
-
-    try do
-      assert_receive {:sensitivity_check_started, worker}, 2_000
-
-      assert {:ok, {:error, {:transport_error, {:deadline_exceeded, 1_000}}}} =
-               Task.yield(caller, 2_000)
-
-      refute Process.alive?(worker)
-      refute_received :request_started
-    after
-      Task.shutdown(caller, :brutal_kill)
-    end
+    Application.put_env(:arbor_llm, :trusted_eval_endpoints, [origin])
+    Application.put_env(:arbor_llm, :sensitivity_policy, HeldSensitivityPolicy)
+    {origin <> "/api/chat", listener}
   end
 
   defp minimal_action(module \\ "Arbor.Actions.Test") do

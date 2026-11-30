@@ -240,11 +240,20 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
              :ok <- Arbor.LLM.validate_decoded_term(json, request_json_limits()),
              {:ok, sensitivity_opts} <- Arbor.LLM.carry_sensitivity(json, base_url: canonical_url),
              model = request_model(json),
-             :ok <- Arbor.LLM.authorize_sensitivity(:unknown, model, json, sensitivity_opts),
-             true <- System.monotonic_time(:millisecond) < deadline_ms do
-          do_post_json(canonical_url, json, model, sensitivity_opts, deadline_ms, maximum)
+             :ok <- Arbor.LLM.authorize_sensitivity(:unknown, model, json, sensitivity_opts) do
+          if System.monotonic_time(:millisecond) < deadline_ms do
+            do_post_json(
+              canonical_url,
+              json,
+              model,
+              sensitivity_opts,
+              {deadline_ms, timeout_error},
+              maximum
+            )
+          else
+            {:error, timeout_error}
+          end
         else
-          false -> {:error, timeout_error}
           {:error, {:sensitivity_blocked, _}} = error -> error
           {:error, reason} -> {:error, {:transport_error, bounded_external_reason(reason)}}
         end
@@ -258,25 +267,38 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
   def post_json(_url, _json, _timeout, _max_response_bytes),
     do: {:error, {:transport_error, :invalid_http_request}}
 
-  defp do_post_json(url, json, model, sensitivity_opts, deadline_ms, max_response_bytes) do
+  defp do_post_json(
+         url,
+         json,
+         model,
+         sensitivity_opts,
+         {deadline_ms, timeout_error},
+         max_response_bytes
+       ) do
     into = bounded_response_collector(max_response_bytes)
 
     # The eval URL admits a protocol and origin, not a proven model provider.
     # Unknown destinations retain public access while nonpublic input denies.
+    # The deadline step runs after wire authorization, which can consume the budget.
     request =
       Req.new(
         url: url,
         method: :post,
         json: wire_json(json),
-        receive_timeout: max(deadline_ms - System.monotonic_time(:millisecond), 1),
         redirect: false,
         compressed: false,
         decode_body: false,
         into: into
       )
       |> Arbor.LLM.protect_sensitivity_request(:unknown, model, json, sensitivity_opts)
+      |> Req.Request.append_request_steps(
+        arbor_eval_deadline: &apply_request_deadline(&1, deadline_ms)
+      )
 
     case Req.request(request) do
+      {:ok, %Req.Response{private: %{arbor_eval_deadline_expired: true}}} ->
+        {:error, timeout_error}
+
       {:ok, %Req.Response{private: %{arbor_sensitivity_error: reason}}} ->
         {:error, reason}
 
@@ -305,6 +327,19 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
     exception -> {:error, {:transport_error, exception_diagnostic(exception)}}
   catch
     kind, reason -> {:error, {:transport_error, {kind, bounded_external_reason(reason)}}}
+  end
+
+  defp apply_request_deadline(request, deadline_ms) do
+    remaining_ms = deadline_ms - System.monotonic_time(:millisecond)
+
+    if remaining_ms > 0 do
+      Req.Request.put_option(request, :receive_timeout, remaining_ms)
+    else
+      Req.Request.halt(request, %Req.Response{
+        status: 408,
+        private: %{arbor_eval_deadline_expired: true}
+      })
+    end
   end
 
   defp request_model(json) when is_map(json),
