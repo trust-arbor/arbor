@@ -294,9 +294,18 @@ defmodule Arbor.AI.AcpPoolTest do
       Process.sleep(75)
       refute Process.alive?(startup_worker)
 
-      assert {:ok, %{active: 0}} =
+      # The supervisor can still be removing the session after the client worker exits.
+      assert {:ok, true} =
                Task.async(fn ->
-                 DynamicSupervisor.count_children(Arbor.AI.AcpPool.Supervisor)
+                 wait_until(
+                   fn ->
+                     %{active: active} =
+                       DynamicSupervisor.count_children(Arbor.AI.AcpPool.Supervisor)
+
+                     active == 0
+                   end,
+                   200
+                 )
                end)
                |> Task.yield(200)
 
