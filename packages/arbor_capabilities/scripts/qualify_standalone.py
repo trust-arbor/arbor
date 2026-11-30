@@ -23,7 +23,7 @@ import time
 
 
 PACKAGES = {
-    "arbor_kernel": {"version": "2.0.0-dev", "files": ("lib", "mix.exs", "README.md", "LICENSE", "docs/ADOPTION.md")},
+    "arbor_kernel": {"version": "2.0.0-dev", "files": ("lib", "mix.exs", "README.md", "LICENSE")},
     "arbor_custody": {"version": "0.1.0-dev", "files": ("lib", "mix.exs", "README.md", "LICENSE")},
     "arbor_support": {"version": "0.1.0-dev", "files": ("lib", "c_src", "mix.exs", "README.md", "LICENSE")},
     "arbor_oauth": {"version": "0.1.0-dev", "files": ("lib", "mix.exs", "README.md", "LICENSE")},

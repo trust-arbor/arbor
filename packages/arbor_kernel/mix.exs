@@ -51,14 +51,14 @@ defmodule Arbor.Kernel.MixProject do
     [
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
-      files: ~w(lib mix.exs README.md LICENSE docs/ADOPTION.md)
+      files: ~w(lib mix.exs README.md LICENSE)
     ]
   end
 
   defp docs do
     [
       main: "readme",
-      extras: ["README.md", "docs/ADOPTION.md"]
+      extras: ["README.md"]
     ]
   end
 end
