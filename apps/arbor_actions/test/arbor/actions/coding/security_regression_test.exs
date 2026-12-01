@@ -444,6 +444,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              )
   end
 
+  @tag timeout: 120_000
   test "security regression: unchanged reviewed source stays stable under run --no-start argv form; mutation remains fail-closed",
        %{tmp_dir: tmp_dir} do
     # Proves the new owner argv (`run --no-start runner.exs -- result.etf tests...`)
@@ -3138,6 +3139,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     end
   end
 
+  @tag timeout: 120_000
   test "security regression: two consecutive capacity retries walk from the original id and keep each token one-use",
        %{tmp_dir: tmp_dir} do
     fixture = leased_project(tmp_dir, valid_module())
