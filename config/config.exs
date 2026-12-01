@@ -595,6 +595,7 @@ config :arbor_trust,
     backend: Arbor.Persistence.QueryableStore.Postgres,
     backend_opts: [repo: Arbor.Persistence.Repo],
     collection: "trust_profiles",
+    buffer_provider: Arbor.Persistence.BufferedStore,
     buffered_name: :arbor_trust_profiles
   ]
 

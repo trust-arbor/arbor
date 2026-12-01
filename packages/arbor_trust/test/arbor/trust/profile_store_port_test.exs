@@ -1,0 +1,177 @@
+defmodule Arbor.Trust.ProfileStorePortTest do
+  use ExUnit.Case, async: false
+
+  alias Arbor.Trust.{ProfileStore, Store}
+
+  @moduletag :fast
+  @base [
+    mode: :durable,
+    backend: __MODULE__.Backend,
+    backend_opts: [repo: __MODULE__.Repo],
+    collection: "trust_profiles"
+  ]
+
+  defmodule Backend do
+    @records {__MODULE__, :records}
+
+    def reset, do: :persistent_term.put(@records, %{})
+    def clear, do: :persistent_term.erase(@records)
+
+    def get(key, _opts) do
+      case Map.fetch(records(), key) do
+        {:ok, value} -> {:ok, value}
+        :error -> {:error, :not_found}
+      end
+    end
+
+    def put(key, value, _opts) do
+      :persistent_term.put(@records, Map.put(records(), key, value))
+      :ok
+    end
+
+    def delete(key, _opts) do
+      :persistent_term.put(@records, Map.delete(records(), key))
+      :ok
+    end
+
+    def list(_opts), do: {:ok, Map.keys(records())}
+
+    defp records, do: :persistent_term.get(@records, %{})
+  end
+
+  defmodule BufferProvider do
+    @behaviour Arbor.Trust.Contracts.ProfileBuffer
+
+    def child_spec(opts) do
+      :persistent_term.put({__MODULE__, :options}, opts)
+
+      %{
+        id: __MODULE__,
+        start: {Agent, :start_link, [fn -> :ok end, [name: Keyword.fetch!(opts, :name)]]}
+      }
+    end
+  end
+
+  defmodule MalformedBufferProvider do
+    def child_spec(_opts), do: :not_a_child_spec
+  end
+
+  setup do
+    original = Application.fetch_env(:arbor_trust, :profile_store)
+
+    on_exit(fn ->
+      case original do
+        {:ok, value} -> Application.put_env(:arbor_trust, :profile_store, value)
+        :error -> Application.delete_env(:arbor_trust, :profile_store)
+      end
+
+      :persistent_term.erase({BufferProvider, :options})
+      Backend.clear()
+    end)
+
+    :ok
+  end
+
+  test "standalone durable backend needs no Persistence buffer child" do
+    Application.put_env(:arbor_trust, :profile_store, @base)
+
+    assert {:ok, [{Store, store_opts}]} = ProfileStore.child_specs()
+
+    assert store_opts == [
+             persistence: :durable,
+             durable_backend: Backend,
+             durable_backend_opts: [repo: __MODULE__.Repo],
+             durable_collection: "trust_profiles"
+           ]
+  end
+
+  test "standalone full startup persists and reloads without a buffer child" do
+    original_children = Application.fetch_env(:arbor_trust, :start_children)
+    original_store = Application.fetch_env(:arbor_trust, :profile_store)
+    _ = Application.stop(:arbor_trust)
+    Arbor.Trust.PolicyHost.release_claim()
+    Backend.reset()
+    Application.put_env(:arbor_trust, :start_children, true)
+    Application.put_env(:arbor_trust, :profile_store, @base)
+
+    try do
+      assert {:ok, _} = Application.ensure_all_started(:arbor_trust)
+      assert is_pid(Process.whereis(Store))
+      refute Process.whereis(:arbor_trust_profiles)
+
+      agent_id = "agent_bufferless_#{System.unique_integer([:positive])}"
+      assert {:ok, profile} = Arbor.Contracts.Trust.Profile.new(agent_id)
+      assert :ok = Store.store_profile(profile)
+      assert {:ok, ^profile} = Store.get_profile(agent_id)
+
+      assert :ok = Application.stop(:arbor_trust)
+      Arbor.Trust.PolicyHost.release_claim()
+      assert {:ok, _} = Application.ensure_all_started(:arbor_trust)
+      assert {:ok, ^profile} = Store.get_profile(agent_id)
+      refute Process.whereis(:arbor_trust_profiles)
+    after
+      _ = Application.stop(:arbor_trust)
+      Arbor.Trust.PolicyHost.release_claim()
+      restore_env(:start_children, original_children)
+      restore_env(:profile_store, original_store)
+      {:ok, _} = Application.ensure_all_started(:arbor_trust)
+    end
+  end
+
+  test "an explicit buffer provider receives the historical synchronous options before Store" do
+    config = @base ++ [buffer_provider: BufferProvider, buffered_name: :trust_buffer_probe]
+    Application.put_env(:arbor_trust, :profile_store, config)
+
+    assert {:ok, [%{id: :trust_buffer_probe}, {Store, _store_opts}]} =
+             ProfileStore.child_specs()
+
+    assert :persistent_term.get({BufferProvider, :options}) == [
+             name: :trust_buffer_probe,
+             backend: Backend,
+             backend_opts: [repo: __MODULE__.Repo],
+             write_mode: :sync,
+             collection: "trust_profiles"
+           ]
+  end
+
+  test "old and half-configured buffer shapes fail instead of silently dropping the buffer" do
+    for config <- [
+          @base ++ [buffered_name: :trust_buffer_probe],
+          @base ++ [buffer_provider: BufferProvider]
+        ] do
+      Application.put_env(:arbor_trust, :profile_store, config)
+      assert {:error, :invalid_trust_profile_store} = ProfileStore.child_specs()
+    end
+  end
+
+  test "an unavailable or malformed explicit provider fails closed" do
+    for provider <- [__MODULE__.MissingBufferProvider, MalformedBufferProvider] do
+      Application.put_env(
+        :arbor_trust,
+        :profile_store,
+        @base ++ [buffer_provider: provider, buffered_name: :trust_buffer_probe]
+      )
+
+      assert {:error, :trust_profile_store_unavailable} = ProfileStore.child_specs()
+    end
+  end
+
+  test "ProfileStore never hardcodes a Persistence buffer implementation" do
+    path = Path.expand("../../../lib/arbor/trust/profile_store.ex", __DIR__)
+    quoted = path |> File.read!() |> Code.string_to_quoted!()
+
+    {_quoted, matches} =
+      Macro.prewalk(quoted, [], fn
+        {:__aliases__, _, [:Arbor, :Persistence, :BufferedStore]} = node, found ->
+          {node, [node | found]}
+
+        node, found ->
+          {node, found}
+      end)
+
+    assert matches == []
+  end
+
+  defp restore_env(key, {:ok, value}), do: Application.put_env(:arbor_trust, key, value)
+  defp restore_env(key, :error), do: Application.delete_env(:arbor_trust, key)
+end
