@@ -1177,7 +1177,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/supervisor.ex",
-    "blob_oid": "12b0dca062641bbc459dfe835c40708c73e86395",
+    "blob_oid": "023d05e390cbf035c622cf06e646ba9a3267a828",
     "class": "system_extension",
     "rationale": "This Trust supervisor requests ProfileStore child specifications on enabled startup paths. It combines the profile children returned during init with EventStore, Manager, ConfirmationTracker and CapabilityGrantOwner entries, conditionally appending CircuitBreaker, EventHandler and CapabilitySync from local options. Disabled init selects an empty child list."
   },
@@ -2629,7 +2629,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "a755ca54c5ddba35014e5bf0e341108117b9e0fc",
+    "blob_oid": "1646da453367fc3787c0af80bf79e80709644cc8",
     "class": "trusted_host",
     "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
   },
