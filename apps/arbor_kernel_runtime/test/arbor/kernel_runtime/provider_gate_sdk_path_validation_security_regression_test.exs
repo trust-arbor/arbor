@@ -17,7 +17,7 @@ defmodule Arbor.KernelRuntime.ProviderGateSDKPathValidationSecurityRegressionTes
       )
 
     File.mkdir_p!(root)
-    root = File.cd!(root, &File.cwd!/0)
+    {:ok, root} = SafePath.resolve_real(root)
     on_exit(fn -> File.rm_rf!(root) end)
     {:ok, tmp_dir: root}
   end
