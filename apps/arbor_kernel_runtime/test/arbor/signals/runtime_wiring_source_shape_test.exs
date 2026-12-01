@@ -16,6 +16,7 @@ defmodule Arbor.Signals.RuntimeWiringSourceShapeTest do
       |> hd()
 
     assert chunk =~ "if config_env() != :test do"
+    assert chunk =~ "config :arbor_capabilities_signals, provider_module: Arbor.Security"
     assert chunk =~ "durable_sink_module: Arbor.Historian"
     assert chunk =~ "security_module: Arbor.Capabilities.Signals"
     assert chunk =~ "crypto_module: Arbor.Capabilities.Signals"
@@ -27,6 +28,7 @@ defmodule Arbor.Signals.RuntimeWiringSourceShapeTest do
     refute test_config =~ "security_module"
     refute test_config =~ "crypto_module"
     refute test_config =~ "identity_registry_module"
+    refute test_config =~ "config :arbor_capabilities_signals"
   end
 
   defp find_root(dir) do

@@ -41,8 +41,6 @@ defmodule Arbor.RepoGuards.CompileOnlyDependencyCallsTest do
   # the host. Each is a debt with an owner, not a precedent. Remove the entry
   # when the calls are gone; the second test fails on a stale entry.
   @known_exceptions %{
-    # The consumer ports still delegate to the Capabilities facade.
-    {:arbor_capabilities_signals, :arbor_capabilities} => "adapter composed by arbor_security",
     # Should go through a configured event-store port.
     {:arbor_trust, :arbor_persistence} => "Trust.EventStore and Trust.EventConverter"
   }

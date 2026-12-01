@@ -919,6 +919,8 @@ end
 # Signals durable sink (injected into arbor_signals; nil by default in lib)
 # ============================================================================
 if config_env() != :test do
+  config :arbor_capabilities_signals, provider_module: Arbor.Security
+
   config :arbor_signals,
     durable_sink_module: Arbor.Historian.Host.DurableSink,
     security_module: Arbor.Capabilities.Signals,

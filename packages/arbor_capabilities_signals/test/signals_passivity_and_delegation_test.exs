@@ -31,7 +31,17 @@ defmodule Arbor.Capabilities.Signals.PassivityAndDelegationTest do
     assert Node.alive?() == distributed
   end
 
-  test "public crypto delegates preserve real round trips and authentication failures without authority startup" do
+  test "explicitly bound crypto preserves real round trips and authentication failures without authority startup" do
+    original = Application.fetch_env(:arbor_capabilities_signals, :provider_module)
+
+    on_exit(fn ->
+      case original do
+        {:ok, value} -> Application.put_env(:arbor_capabilities_signals, :provider_module, value)
+        :error -> Application.delete_env(:arbor_capabilities_signals, :provider_module)
+      end
+    end)
+
+    Application.put_env(:arbor_capabilities_signals, :provider_module, Arbor.Security)
     before = started_applications()
     assert {:ok, _} = Application.ensure_all_started(:crypto)
 

@@ -3,6 +3,7 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
 
   @moduletag :fast
 
+  alias Arbor.Capabilities.Signals, as: CapabilitySignals
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Events
@@ -51,8 +52,22 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
   end
 
   test "security regression: all stores establish exact subscriptions under CapabilityAuthorizer" do
+    assert {:ok, Security} =
+             Application.fetch_env(:arbor_capabilities_signals, :provider_module)
+
     assert Arbor.Signals.Config.authorizer() == Arbor.Signals.Adapters.CapabilityAuthorizer
     assert {:error, :unauthorized} = Signals.subscribe("security.*", fn _signal -> :ok end)
+
+    assert {:ok, identity} =
+             Security.generate_identity(name: "adapter-key-#{System.unique_integer([:positive])}")
+
+    assert :ok = Security.register_identity_fixture(identity)
+    on_exit(fn -> Security.deregister_identity_fixture(identity.agent_id) end)
+
+    assert {:ok, identity.public_key} == CapabilitySignals.lookup(identity.agent_id)
+
+    assert {:ok, identity.encryption_public_key} ==
+             CapabilitySignals.lookup_encryption_key(identity.agent_id)
 
     subscriptions = internal_subscriptions()
     assert length(subscriptions) == 11
