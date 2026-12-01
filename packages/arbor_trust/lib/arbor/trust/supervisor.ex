@@ -29,7 +29,8 @@ defmodule Arbor.Trust.Supervisor do
   - `:circuit_breaker_enabled` - Enable circuit breaker (default: true)
   - `:event_handler_enabled` - Enable event handler (default: true)
   - `:capability_sync_enabled` - Enable capability sync (default: true)
-  - `:event_store_enabled` - Start the EventStore cache (default: true)
+  - `:event_store_enabled` - Enable Manager recording to EventStore (default: true;
+    the cache process starts either way)
 
   ## Usage
 

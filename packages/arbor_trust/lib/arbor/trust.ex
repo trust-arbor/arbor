@@ -101,9 +101,10 @@ defmodule Arbor.Trust do
 
   ## Options
 
-  - `:circuit_breaker` - Enable circuit breaker (default: true)
-  - `:decay` - Enable automatic trust decay (default: true)
-  - `:event_store_enabled` - Start the EventStore cache (default: true)
+  - `:circuit_breaker_enabled` - Enable circuit breaker (default: true)
+  - `:decay_enabled` - Enable automatic trust decay (default: true)
+  - `:event_store_enabled` - Enable Manager recording to EventStore (default: true;
+    the cache process starts either way)
   """
   @impl true
   @spec start_link(keyword()) :: GenServer.on_start()
