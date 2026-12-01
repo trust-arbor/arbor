@@ -198,32 +198,6 @@ defmodule Mix.Tasks.Arbor.Packaging.SafeRecoveryArtifactTest do
     assert {:error, :artifact_missing} = Task.execute(["--root", root, "--check"])
   end
 
-  @tag :slow
-  @tag timeout: 300_000
-  test "standalone check starts the minimal Git runtime", %{root: root} do
-    umbrella_root = umbrella_root()
-    build_path = Mix.Project.build_path() <> "-standalone-dev"
-
-    {output, status} =
-      System.cmd(
-        Path.join(umbrella_root, "bin/mix"),
-        ["arbor.packaging.safe_recovery_artifact", "--root", root, "--check"],
-        cd: umbrella_root,
-        env: [
-          {"MIX_ENV", "dev"},
-          {"ARBOR_DB", "sqlite"},
-          {"MIX_DEPS_PATH", System.get_env("MIX_DEPS_PATH") || Path.join(umbrella_root, "deps")},
-          {"MIX_BUILD_PATH", build_path}
-        ],
-        stderr_to_stdout: true
-      )
-
-    assert status == 1, output
-    assert output =~ "overlay_digest_mismatch"
-    refute output =~ "invalid_head"
-    refute output =~ "git_shell_unavailable"
-  end
-
   test "finish_report and exit_reason for every mode", %{root: root} do
     assert {:ok, report} = Task.execute(["--root", root])
     assert :ok = Task.exit_reason("report", report)
@@ -318,7 +292,8 @@ defmodule Mix.Tasks.Arbor.Packaging.SafeRecoveryArtifactTest do
 
   # -- helpers -----------------------------------------------------------------
 
-  defp planted_root! do
+  @doc false
+  def planted_root! do
     root = bare_root!()
     write_rel!(root, @overlay_rel, @overlay_bytes)
     git!(root, ["init", "--quiet"])
@@ -354,12 +329,6 @@ defmodule Mix.Tasks.Arbor.Packaging.SafeRecoveryArtifactTest do
     end
 
     root
-  end
-
-  defp umbrella_root do
-    __DIR__
-    |> Path.join("../../../../../")
-    |> Path.expand()
   end
 
   defp plant_artifact!(root, observed) do
@@ -414,5 +383,48 @@ defmodule Mix.Tasks.Arbor.Packaging.SafeRecoveryArtifactTest do
       [_full, body] -> body
       nil -> flunk("no quality alias found in root mix.exs")
     end
+  end
+end
+
+defmodule Mix.Tasks.Arbor.Packaging.SafeRecoveryArtifactStandaloneRuntimeTest do
+  use ExUnit.Case, async: false
+
+  alias Arbor.Commands.Test.StandaloneDevBuild
+  alias Mix.Tasks.Arbor.Packaging.SafeRecoveryArtifactTest
+
+  @moduletag :slow
+  @moduletag timeout: 300_000
+
+  setup_all do
+    {:ok, umbrella_root} = Arbor.Commands.PackagingRoot.discover(__DIR__)
+
+    {:ok,
+     umbrella_root: umbrella_root, standalone_env: StandaloneDevBuild.prepare!(umbrella_root)}
+  end
+
+  setup do
+    {root, _observed, _manifest, _payload} = SafeRecoveryArtifactTest.planted_root!()
+    on_exit(fn -> File.rm_rf!(root) end)
+    {:ok, root: root}
+  end
+
+  test "standalone check starts the minimal Git runtime", %{
+    root: root,
+    umbrella_root: umbrella_root,
+    standalone_env: env
+  } do
+    {output, status} =
+      System.cmd(
+        Path.join(umbrella_root, "bin/mix"),
+        ["arbor.packaging.safe_recovery_artifact", "--root", root, "--check"],
+        cd: umbrella_root,
+        env: env,
+        stderr_to_stdout: true
+      )
+
+    assert status == 1, output
+    assert output =~ "overlay_digest_mismatch"
+    refute output =~ "invalid_head"
+    refute output =~ "git_shell_unavailable"
   end
 end
