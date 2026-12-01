@@ -96,36 +96,6 @@ defmodule Mix.Tasks.Arbor.Packaging.SourceCouplingProductionPathTest do
     assert report["schema"] == "arbor.packaging.source_coupling.report.v1"
   end
 
-  test "standalone Mix task uses direct runtime and does not start arbor_shell" do
-    root = umbrella_root()
-
-    # `MIX_ENV=test` is not usable here: config/test.exs sets
-    # `config :arbor_shell, start_children: false`. Keep `dev`, matching
-    # real standalone/production task usage, but derive an isolated build
-    # path from this test run's own build root. The task must use
-    # start_direct_runtime/1 rather than Application.ensure_all_started(:arbor_shell).
-    build_path = Mix.Project.build_path() <> "-standalone-dev"
-
-    {output, status} =
-      System.cmd(
-        Path.join(root, "bin/mix"),
-        ["arbor.packaging.source_coupling", "--root", root],
-        cd: root,
-        env: [
-          {"MIX_ENV", "dev"},
-          {"ARBOR_DB", "sqlite"},
-          {"MIX_DEPS_PATH", System.get_env("MIX_DEPS_PATH") || Path.join(root, "deps")},
-          {"MIX_BUILD_PATH", build_path}
-        ],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, output
-    assert output =~ "source-coupling report status="
-    refute output =~ "git_shell_unavailable"
-    refute output =~ "could not start arbor_shell"
-  end
-
   test "production-path compatibility: private module references tracked Arbor module" do
     root = umbrella_root()
 
@@ -233,5 +203,38 @@ defmodule Mix.Tasks.Arbor.Packaging.SourceCouplingProductionPathTest do
   defp umbrella_root do
     {:ok, root} = Arbor.Commands.PackagingRoot.discover(__DIR__)
     root
+  end
+end
+
+defmodule Mix.Tasks.Arbor.Packaging.SourceCouplingStandaloneRuntimeTest do
+  use ExUnit.Case, async: false
+
+  alias Arbor.Commands.Test.StandaloneDevBuild
+
+  @moduletag :slow
+  @moduletag timeout: 300_000
+
+  setup_all do
+    {:ok, root} = Arbor.Commands.PackagingRoot.discover(__DIR__)
+    {:ok, root: root, standalone_env: StandaloneDevBuild.prepare!(root)}
+  end
+
+  test "standalone Mix task uses direct runtime and does not start arbor_shell", %{
+    root: root,
+    standalone_env: env
+  } do
+    {output, status} =
+      System.cmd(
+        Path.join(root, "bin/mix"),
+        ["arbor.packaging.source_coupling", "--root", root],
+        cd: root,
+        env: env,
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+    assert output =~ "source-coupling report status="
+    refute output =~ "git_shell_unavailable"
+    refute output =~ "could not start arbor_shell"
   end
 end
