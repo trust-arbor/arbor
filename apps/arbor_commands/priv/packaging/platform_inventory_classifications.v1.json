@@ -1171,7 +1171,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/store.ex",
-    "blob_oid": "34ee3e7169d8b738b8521541473eb1c4e9353f62",
+    "blob_oid": "c93d3e99f17820bc2446121f5bf98c3c541090fb",
     "class": "system_extension",
     "rationale": "This GenServer caches Trust profiles with memory mode or a configured persistence backend. It caches successful puts and updates after persistence acknowledges them. A successful delete removes the cached profile. Failed deletion caches a disabled profile, records a persistent_term marker, and still returns the persistence error. For binary agent IDs the store makes a best-effort local cast after successful puts, updates and deletes or a failed-delete disable. The configured grant owner receives the agent ID and reason. The owner uses stale scope for updates and all scope for deletes and disables. Cast failures cannot change the store write result. The store neither holds the owner's signing authority nor performs revocation."
   },
@@ -2629,7 +2629,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "1646da453367fc3787c0af80bf79e80709644cc8",
+    "blob_oid": "57fa466f9959046bdfd4b2a707d4a88a2bcfec70",
     "class": "trusted_host",
     "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
   },
@@ -2689,9 +2689,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",
-    "blob_oid": "af8932ed1404c295fb669fb5cde9e99ec691742c",
+    "blob_oid": "c9359a3b1afa9437bb12e2a9282a2ceac8be4d80",
     "class": "system_extension",
-    "rationale": "Builds Trust profile-store child specs from a closed memory or durable provider configuration. It validates the durable backend callbacks and configures acknowledged writes, with runtime persistence delegated to Store and the supplied backend."
+    "rationale": "Builds Trust profile-store child specs from closed memory, direct durable, or explicitly buffered durable configurations. It validates the backend callbacks and optional buffer provider before startup. Store makes and acknowledges authoritative durable writes directly through the supplied backend; a configured buffer is an ancillary supervised child."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/taint_conjunct.ex",
@@ -3316,5 +3316,11 @@
     "blob_oid": "1e4813adf8d6560518bd86040b3f77d75d032bc5",
     "class": "optional_extension",
     "rationale": "Declares event construction and append callbacks for optional Trust history providers. It supplies an interface and does not implement persistence, startup, or authority decisions."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/contracts/profile_buffer.ex",
+    "blob_oid": "de1c735f66c9fd12b878e551ad54d77ffe67b166",
+    "class": "optional_extension",
+    "rationale": "Declares the optional Trust profile-buffer child_spec/1 callback for a host-supplied supervised buffer. The declaration itself provides no storage, durability acknowledgement, policy decision, or startup side effect; Trust Store still writes directly to its configured durable backend."
   }
 ]
