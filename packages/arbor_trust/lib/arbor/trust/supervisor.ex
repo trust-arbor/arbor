@@ -7,14 +7,14 @@ defmodule Arbor.Trust.Supervisor do
   - Trust.Manager - Main trust coordination GenServer
   - Trust.EventHandler - PubSub event subscriber
   - Trust.CircuitBreaker - Anomaly detection
-  - Trust.EventStore - Durable event storage
+  - Trust.EventStore - Process-local event cache with optional append logging
   - Trust.CapabilitySync - Trust↔capability bridge
 
   ## Startup Order
 
   Components are started in dependency order:
   1. Store (no dependencies)
-  2. EventStore (writes to Persistence.EventLog when configured)
+  2. EventStore (appends through a configured event-log provider when present)
   3. Manager (depends on Store)
   4. CircuitBreaker (depends on Manager)
   5. EventHandler (depends on Manager)
@@ -29,7 +29,7 @@ defmodule Arbor.Trust.Supervisor do
   - `:circuit_breaker_enabled` - Enable circuit breaker (default: true)
   - `:event_handler_enabled` - Enable event handler (default: true)
   - `:capability_sync_enabled` - Enable capability sync (default: true)
-  - `:event_store_enabled` - Enable durable event store (default: true)
+  - `:event_store_enabled` - Start the EventStore cache (default: true)
 
   ## Usage
 

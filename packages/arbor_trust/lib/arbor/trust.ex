@@ -32,7 +32,7 @@ defmodule Arbor.Trust do
   This facade delegates to specialized modules:
   - `Arbor.Trust.Manager` - Trust profiles and lifecycle
   - `Arbor.Trust.Store` - In-memory trust profile storage
-  - `Arbor.Trust.EventStore` - Durable event persistence
+  - `Arbor.Trust.EventStore` - Process-local event cache with optional append logging
   - `Arbor.Trust.Config` - Configuration and capability baseline
   """
 
@@ -103,7 +103,7 @@ defmodule Arbor.Trust do
 
   - `:circuit_breaker` - Enable circuit breaker (default: true)
   - `:decay` - Enable automatic trust decay (default: true)
-  - `:event_store` - Enable durable event persistence (default: true)
+  - `:event_store_enabled` - Start the EventStore cache (default: true)
   """
   @impl true
   @spec start_link(keyword()) :: GenServer.on_start()
