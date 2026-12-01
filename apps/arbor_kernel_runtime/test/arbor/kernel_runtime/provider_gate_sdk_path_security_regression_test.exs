@@ -5,6 +5,8 @@ defmodule Arbor.KernelRuntime.ProviderGateSDKPathSecurityRegressionTest do
   """
   use ExUnit.Case, async: false
 
+  alias Arbor.Common.SafePath
+
   # ExUnit's :tmp_dir tag writes inside the repository, which is read-only under
   # contained validation. Allocate a private root under the system tmp dir and
   # resolve it to its physical path.
@@ -16,7 +18,7 @@ defmodule Arbor.KernelRuntime.ProviderGateSDKPathSecurityRegressionTest do
       )
 
     File.mkdir_p!(root)
-    root = File.cd!(root, &File.cwd!/0)
+    {:ok, root} = SafePath.resolve_real(root)
     on_exit(fn -> File.rm_rf!(root) end)
     {:ok, tmp_dir: root}
   end
