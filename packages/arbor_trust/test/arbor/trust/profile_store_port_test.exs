@@ -118,6 +118,35 @@ defmodule Arbor.Trust.ProfileStorePortTest do
     end
   end
 
+  @tag :integration
+  test "cold standalone peer persists without a Persistence BEAM path" do
+    ebins =
+      :code.get_path()
+      |> Enum.map(&List.to_string/1)
+      |> Enum.map(&Path.expand/1)
+      |> Enum.filter(&String.contains?(&1, "/_build/test/lib/"))
+      |> Enum.reject(fn path ->
+        path
+        |> Path.dirname()
+        |> Path.basename()
+        |> String.starts_with?("arbor_persistence")
+      end)
+
+    assert Enum.any?(ebins, &String.ends_with?(&1, "/arbor_trust/ebin"))
+    elixir = System.find_executable("elixir") || flunk("pinned Elixir executable unavailable")
+    probe = Path.expand("../../support/profile_store_without_persistence_probe.exs", __DIR__)
+    args = Enum.flat_map(ebins, &["-pa", &1]) ++ [probe]
+
+    {output, status} =
+      System.cmd(elixir, args,
+        stderr_to_stdout: true,
+        env: [{"ERL_LIBS", ""}, {"ERL_AFLAGS", ""}, {"ERL_ZFLAGS", ""}]
+      )
+
+    assert status == 0, output
+    assert output =~ "PERSISTENCE_BEAM_ABSENT_AND_DURABLE_RELOAD_OK"
+  end
+
   test "an explicit buffer provider receives the historical synchronous options before Store" do
     config = @base ++ [buffer_provider: BufferProvider, buffered_name: :trust_buffer_probe]
     Application.put_env(:arbor_trust, :profile_store, config)
