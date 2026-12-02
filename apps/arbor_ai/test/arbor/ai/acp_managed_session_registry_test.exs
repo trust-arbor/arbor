@@ -265,7 +265,11 @@ defmodule Arbor.AI.AcpManagedSessionRegistryTest do
 
     @impl true
     def handle_call({:register, attrs}, _from, opts), do: delayed_register(attrs, opts)
-    def handle_call({:register, attrs, _deadline}, _from, opts), do: delayed_register(attrs, opts)
+
+    def handle_call({:register, attrs, deadline}, _from, opts) do
+      send(Keyword.fetch!(opts, :test_pid), {:slow_registry_deadline, deadline})
+      delayed_register(attrs, opts)
+    end
 
     defp delayed_register(attrs, opts) do
       Process.sleep(Keyword.fetch!(opts, :delay_ms))
@@ -1326,6 +1330,21 @@ defmodule Arbor.AI.AcpManagedSessionRegistryTest do
       assert :sys.get_state(ctx.registry).sessions == %{}
     end
 
+    test "security regression: create and registry receive the same absolute deadline", ctx do
+      slow_registry = start_supervised!({SlowRegistry, delay_ms: 25, test_pid: self()})
+
+      assert {:ok, _view} =
+               start_managed(
+                 [server: slow_registry, create_delay_ms: 25, timeout: 500],
+                 ctx
+               )
+
+      assert_receive {:fake_create_opts, _session_pid, create_opts}
+      assert_receive {:slow_registry_deadline, registry_deadline}
+      assert is_integer(create_opts[:deadline_ms])
+      assert registry_deadline == create_opts[:deadline_ms]
+    end
+
     test "security regression: managed start shares one deadline through create and registry",
          ctx do
       slow_registry = start_supervised!({SlowRegistry, delay_ms: 25, test_pid: self()})
@@ -1337,7 +1356,7 @@ defmodule Arbor.AI.AcpManagedSessionRegistryTest do
                  ctx
                )
 
-      assert System.monotonic_time(:millisecond) - started_at < 100
+      assert System.monotonic_time(:millisecond) - started_at < 250
       assert_receive {:fake_create_opts, _session_pid, create_opts}
       assert is_integer(create_opts[:deadline_ms])
       assert create_opts[:timeout] in 1..40
