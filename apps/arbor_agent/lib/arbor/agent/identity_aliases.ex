@@ -56,6 +56,7 @@ defmodule Arbor.Agent.IdentityAliases do
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.Core
 
   require Logger
 
@@ -176,7 +177,7 @@ defmodule Arbor.Agent.IdentityAliases do
     alias_key = @alias_prefix <> agent_id
 
     if available?() do
-      case BufferedStore.get(alias_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, alias_key) do
         {:ok, raw} ->
           case unwrap_data(raw) do
             %{primary_id: primary} -> primary
@@ -201,7 +202,7 @@ defmodule Arbor.Agent.IdentityAliases do
   """
   @spec resolve_strict(String.t()) :: {:ok, String.t()} | {:error, atom()}
   def resolve_strict(id) when is_binary(id) and byte_size(id) > 0 do
-    case BufferedStore.get(@alias_prefix <> id, name: @store_name) do
+    case Core.get(@store_name, BufferedStore, @alias_prefix <> id) do
       {:ok, raw} ->
         case unwrap_data(raw) do
           %{primary_id: primary, secondary_id: ^id}
@@ -255,7 +256,7 @@ defmodule Arbor.Agent.IdentityAliases do
 
       # Remove the alias record
       if available?() do
-        BufferedStore.delete(alias_key, name: @store_name)
+        Core.delete(@store_name, BufferedStore, alias_key)
       end
 
       Logger.info("[IdentityAliases] caller=#{caller_id} unlinking #{secondary_id}")
@@ -289,7 +290,7 @@ defmodule Arbor.Agent.IdentityAliases do
           id: "identity_alias:#{secondary_id}"
         )
 
-      BufferedStore.put(alias_key, record, name: @store_name)
+      Core.put(@store_name, BufferedStore, alias_key, record)
 
       # Update the primary's linked identities list
       linked = UserConfig.get(primary_id, :linked_identities) || []

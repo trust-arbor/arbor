@@ -6,6 +6,24 @@ defmodule Arbor.Agent.IdentityAliasesTest do
 
   @manage_resource "arbor://identity/alias/manage"
 
+  test "identity alias data access uses the Persistence Core boundary" do
+    {:ok, {_module, chunks}} =
+      IdentityAliases
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+    assert {Arbor.Persistence.Core, :put, 4} in imports
+    assert {Arbor.Persistence.Core, :delete, 3} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == Arbor.Persistence.BufferedStore and
+               function in [:get, :put, :delete]
+           end)
+  end
+
   setup_all do
     # Real grants and possession proofs exercise the same signed authority and
     # mutation audit gates as production. These synchronous fixtures restore
