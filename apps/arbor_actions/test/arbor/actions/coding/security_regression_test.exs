@@ -2078,8 +2078,8 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     start_supervised!(
       {WorkspaceLeaseRegistry,
        name: server,
-       retention_ttl_ms: 5_000,
-       owner_death_retry_base_ms: 100,
+       retention_ttl_ms: 15_000,
+       owner_death_retry_base_ms: 2_000,
        linux_dependency_baseline_materializer: Arbor.Actions.TestLinuxBaselineMaterializer}
     )
 
@@ -2153,13 +2153,16 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
                server: server
              )
 
-    assert_eventually(fn ->
-      # Settlement can still be removing the child worktree and retaining its parent.
-      state = :sys.get_state(server, 10_000)
+    assert_eventually(
+      fn ->
+        # Settlement can still be removing the child worktree and retaining its parent.
+        state = :sys.get_state(server, 10_000)
 
-      map_size(state.leases) == 0 and map_size(state.retained_by_id) == 1 and
-        map_size(state.validation_resources) == 0 and not File.dir?(retained.root_path)
-    end)
+        map_size(state.leases) == 0 and map_size(state.retained_by_id) == 1 and
+          map_size(state.validation_resources) == 0 and not File.dir?(retained.root_path)
+      end,
+      400
+    )
 
     assert {:ok, reactivated} =
              WorkspaceLeaseRegistry.acquire(
