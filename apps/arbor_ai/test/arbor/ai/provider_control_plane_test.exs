@@ -20,6 +20,25 @@ defmodule Arbor.AI.ProviderControlPlaneTest do
 
   @moduletag :fast
 
+  test "quota persistence uses the Persistence Core boundary" do
+    {:ok, {_module, chunks}} =
+      QuotaTracker
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :put, 4} in imports
+    assert {Arbor.Persistence.Core, :delete, 3} in imports
+    assert {Arbor.Persistence.Core, :list, 2} in imports
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == Arbor.Persistence.BufferedStore and
+               function in [:put, :delete, :list, :get]
+           end)
+  end
+
   defp snapshot(provider, opts \\ []) do
     AI.provider_budget_snapshot(
       provider,

@@ -31,7 +31,7 @@ defmodule Arbor.AI.QuotaTracker do
   use GenServer
 
   alias Arbor.Contracts.Persistence.Record
-  alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.{BufferedStore, Core}
 
   require Logger
 
@@ -402,21 +402,21 @@ defmodule Arbor.AI.QuotaTracker do
     }
 
     record = Record.new(key, data)
-    BufferedStore.put(key, record, name: @store_name)
+    Core.put(@store_name, BufferedStore, key, record)
   catch
     _, _ -> :ok
   end
 
   defp delete_quota(backend) do
     key = "quota:#{backend}"
-    BufferedStore.delete(key, name: @store_name)
+    Core.delete(@store_name, BufferedStore, key)
   catch
     _, _ -> :ok
   end
 
   defp restore_from_store do
     if Process.whereis(@store_name) do
-      case BufferedStore.list(name: @store_name) do
+      case Core.list(@store_name, BufferedStore) do
         {:ok, keys} ->
           keys
           |> Enum.filter(&String.starts_with?(&1, "quota:"))
@@ -435,7 +435,7 @@ defmodule Arbor.AI.QuotaTracker do
   defp restore_quota_key(key, acc) do
     now = DateTime.utc_now()
 
-    case BufferedStore.get(key, name: @store_name) do
+    case Core.get(@store_name, BufferedStore, key) do
       {:ok, %{data: data}} ->
         with {:ok, available_at, _} <- DateTime.from_iso8601(data["available_at"]),
              true <- DateTime.compare(available_at, now) == :gt do
@@ -460,7 +460,7 @@ defmodule Arbor.AI.QuotaTracker do
   end
 
   defp delete_quota_key(key) do
-    BufferedStore.delete(key, name: @store_name)
+    Core.delete(@store_name, BufferedStore, key)
   catch
     _, _ -> :ok
   end
