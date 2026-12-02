@@ -3,7 +3,8 @@ defmodule Arbor.Persistence.Contracts.EventBus do
   Optional, best-effort event transport selected by the composing application.
 
   A provider implements `emit/4` and `subscribe/2`. The host selects one with
-  `config :arbor_persistence, event_bus: MyProvider`. Calls through this module
+  `config :arbor_persistence, event_bus: MyProvider`; this dispatch module
+  cannot be its own provider. Calls through this module
   return `:ok` for emission and `{:error, :unavailable}` for subscription when
   no valid provider is configured or the provider fails. Transport delivery is
   not an acknowledgement of a durable persistence operation.
@@ -42,7 +43,7 @@ defmodule Arbor.Persistence.Contracts.EventBus do
   defp provider do
     provider = Application.get_env(:arbor_persistence, :event_bus)
 
-    if is_atom(provider) and provider not in [nil, true, false] and
+    if is_atom(provider) and provider not in [nil, true, false, __MODULE__] and
          Code.ensure_loaded?(provider) and function_exported?(provider, :emit, 4) and
          function_exported?(provider, :subscribe, 2),
        do: provider,

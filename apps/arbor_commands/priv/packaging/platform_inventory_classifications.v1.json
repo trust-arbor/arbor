@@ -1981,7 +1981,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/event_bus.ex",
-    "blob_oid": "008b2095b95238f42352a6b543c4323038ebaa4a",
+    "blob_oid": "dd5ba79876494e6a06914a627a96ec8c675ffbda",
     "class": "optional_extension",
     "rationale": "Declares emit and subscribe callbacks and dispatches through the configured optional persistence event bus. Emission is best effort, unavailable subscription returns an error, and storage backends work without a provider."
   },

@@ -44,6 +44,14 @@ defmodule Arbor.Persistence.EventTransportProviderTest do
     assert {:error, :unavailable} = EventBus.subscribe("persistence.cache_put", fn _ -> :ok end)
   end
 
+  test "the dispatcher cannot be configured as its own provider" do
+    Application.put_env(:arbor_persistence, :event_bus, EventBus)
+
+    refute EventBus.available?()
+    assert :ok = EventBus.emit(:persistence, :cache_put, %{})
+    assert {:error, :unavailable} = EventBus.subscribe("persistence.cache_put", fn _ -> :ok end)
+  end
+
   test "selected transport forwards actual invalidation callbacks and cluster options" do
     Application.put_env(:arbor_persistence, :event_bus, Bus)
     Application.put_env(:arbor_persistence, :test_event_observer, self())
