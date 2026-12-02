@@ -18,7 +18,7 @@ import time
 
 PACKAGE_INPUTS = ("lib", "mix.exs", "mix.lock", "LICENSE", "README.md")
 CONSUMER_INPUTS = ("lib", "config", "mix.exs", "mix.lock", "README.md")
-LOCK_NAMES = {"jason", "telemetry", "typed_struct"}
+LOCK_NAMES = {"boundary", "jason", "telemetry", "typed_struct"}
 MARKER = "PERSISTENCE_CORE_STANDALONE_OK"
 ADAPTERS = {"sql": "arbor_persistence_sql", "eventstore": "arbor_persistence_eventstore"}
 
@@ -313,7 +313,7 @@ def qualify(args, work, package_source, repository, mix, database_kind, postgres
         raise RuntimeError("Selected package and consumer must retain the same immutable lockfile")
     core_lock = (package_source / "mix.lock").read_bytes()
     if set(re.findall(rb'^\s*"([^\"]+)":', core_lock, re.MULTILINE)) != {name.encode() for name in LOCK_NAMES}:
-        raise RuntimeError("Expected only the three owned public lock records")
+        raise RuntimeError("Expected only the four owned dependency lock records")
     for record in core_lock.splitlines():
         if any(re.match(rb'\s*"' + name.encode() + rb'":', record) for name in LOCK_NAMES):
             if record.strip() not in {line.strip() for line in lock.splitlines()}:
