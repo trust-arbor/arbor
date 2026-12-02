@@ -313,7 +313,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/event_log/ecto.ex",
-    "blob_oid": "939cbc07460c7ac0d4b91655ad4e79601d5a5479",
+    "blob_oid": "e4b426fbd0366c9153c8a7ba859cf2d6361837d1",
     "class": "system_extension",
     "rationale": "This adapter implements durable EventLog operations, reconciliation, purge, and absence checks on a selected Ecto Repo for SQLite or PostgreSQL. It is a replaceable first-party database provider used by the normal profile."
   },
@@ -325,7 +325,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/event_log/postgres_repair.ex",
-    "blob_oid": "cc5c7b83f04178365bba9964b9df3f09975bd9b0",
+    "blob_oid": "794deda80d0508f9c91e4f24ff265a083a613c12",
     "class": "optional_extension",
     "rationale": "This explicit PostgreSQL maintenance module audits and repairs legacy EventLog positions and identities with operator-bound rollback data. It is optional provider-specific repair tooling, not a mandatory host recovery service."
   },
@@ -349,7 +349,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/migration_helper.ex",
-    "blob_oid": "ab3e89249e8b8f5c1a4be4d0586da5f5ca9fdc56",
+    "blob_oid": "72cad16deac2213ca7b9bc0abde4aa37367d98c0",
     "class": "system_extension",
     "rationale": "This helper supplies adapter-aware schema inspection and SQL fragments for the normal SQLite/PostgreSQL Repo migrations. It is lifecycle support for the first-party database provider, not host-owned boot state."
   },
@@ -373,7 +373,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/queryable_store/postgres.ex",
-    "blob_oid": "aaf3b4a7215b939083251337b94f6be304eb706e",
+    "blob_oid": "e0689a849d2501b4af091fc709aa89f070067520",
     "class": "system_extension",
     "rationale": "This Ecto-backed QueryableStore implements namespaced records, bounded listing, filtering, aggregation, tombstones, and linearizable CAS. It is the normal first-party durable key-value provider, not the host durability reference monitor."
   },
@@ -577,7 +577,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/mix/tasks/arbor/event_log/repair.ex",
-    "blob_oid": "c49f923174d3f15eb9eb6c55d93142a83ac5774e",
+    "blob_oid": "78eaf15c8ed55fb0abc609d456f9d0cd5c05b522",
     "class": "optional_extension",
     "rationale": "This Mix task starts database dependencies and exposes audited legacy EventLog repair modes. It is optional PostgreSQL maintenance presentation and should not ship in the safe host payload."
   },
@@ -2167,7 +2167,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/sqlite_busy_timeout.ex",
-    "blob_oid": "49b9b2acd08a8f29b430981e1f89eff83c12ee4e",
+    "blob_oid": "5b162d4d9245de83df7fde0fe8c709990cdbad2e",
     "class": "system_extension",
     "rationale": "Reads, updates and restores an Exqlite busy timeout on a checked-out SQL connection. It tracks the current value in the connection holder and uses connection options when the recorded value is absent. It supplies the normal SQL provider's lock-wait mechanism."
   },
@@ -3334,5 +3334,17 @@
     "blob_oid": "235a89a2921c004d634a51ac32d92b4f88e43ddd",
     "class": "system_extension",
     "rationale": "Declares the named Agent and ETS key-value backends for standalone storage. This Boundary root does not start a backend or decide access authority."
+  },
+  {
+    "path": "packages/arbor_persistence_sql/lib/arbor/persistence/schemas.ex",
+    "blob_oid": "e3a6d64f6a099800bb87efe38d28789a2a9e8de9",
+    "class": "system_extension",
+    "rationale": "Declares the three preserved Ecto schema identities supplied by the SQL adapter. They are normal-profile database-provider data shapes; the product host owns its separate sibling schemas."
+  },
+  {
+    "path": "packages/arbor_persistence_sql/lib/arbor/persistence/sql.ex",
+    "blob_oid": "6b8fae67000332db38bf3c255a4f01913cba78a1",
+    "class": "system_extension",
+    "rationale": "Provides the optional SQL adapter facade for selecting a configured or standalone default Repo without starting it or performing a query. It is first-party normal-profile provider configuration, not host-owned authority."
   }
 ]
