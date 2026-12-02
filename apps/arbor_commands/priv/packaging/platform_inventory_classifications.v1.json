@@ -583,7 +583,7 @@
   },
   {
     "path": "packages/arbor_persistence_eventstore/lib/arbor/persistence/ecto.ex",
-    "blob_oid": "4938290b04779d125ebc60fd3a685d24b97af637",
+    "blob_oid": "13f58e35e51ae7ed618600c41bf9c334254116f6",
     "class": "optional_extension",
     "rationale": "This facade exposes an explicitly configured EventStore-backed Postgres adapter and a configuration-presence check under :arbor_persistence_eventstore. The separate EventStore package is an opt-in Arbor-supplied adapter whose EventStore child is explicitly supervised by its consumer."
   },
@@ -619,7 +619,7 @@
   },
   {
     "path": "packages/arbor_persistence_eventstore/lib/mix/tasks/arbor.event_log.migrate.ex",
-    "blob_oid": "1469df74b3fa6b25c055625fb6d66c8b875fd3fc",
+    "blob_oid": "d4e6a54192a2457b0a121b1bb0f2910f7e6a66a6",
     "class": "optional_extension",
     "rationale": "This Mix task runs and verifies the optional EventStore provider's PostgreSQL migrations. It is provider-specific operator tooling and is not part of normal or safe boot."
   },
