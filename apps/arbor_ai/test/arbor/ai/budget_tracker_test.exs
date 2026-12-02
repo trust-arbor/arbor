@@ -5,6 +5,30 @@ defmodule Arbor.AI.BudgetTrackerTest do
 
   @moduletag :fast
 
+  test "budget persistence uses the Persistence Core boundary" do
+    beam_path =
+      :arbor_ai
+      |> Application.app_dir("ebin")
+      |> to_string()
+      |> Path.join(Atom.to_string(BudgetTracker) <> ".beam")
+
+    {:ok, {_module, chunks}} =
+      beam_path
+      |> String.to_charlist()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+    assert {Arbor.Persistence.Core, :list, 2} in imports
+    assert {Arbor.Persistence.Core, :put, 4} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == Arbor.Persistence.BufferedStore and
+               function in [:get, :list, :put]
+           end)
+  end
+
   setup do
     # Ensure BudgetTracker is started
     unless BudgetTracker.started?() do

@@ -58,6 +58,7 @@ defmodule Arbor.AI.BudgetTracker do
 
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.Core
   alias Arbor.Signals
 
   # ETS table name
@@ -778,7 +779,7 @@ defmodule Arbor.AI.BudgetTracker do
 
   defp restore_from_store do
     if Process.whereis(@store_name) do
-      case BufferedStore.get("budget:summary", name: @store_name) do
+      case Core.get(@store_name, BufferedStore, "budget:summary") do
         {:ok, %{data: data}} ->
           if data["date"] == Date.to_iso8601(Date.utc_today()) do
             :ets.insert(@table, {:total_spent, data["spent"] || 0.0})
@@ -797,12 +798,12 @@ defmodule Arbor.AI.BudgetTracker do
   end
 
   defp restore_backend_stats do
-    case BufferedStore.list(name: @store_name) do
+    case Core.list(@store_name, BufferedStore) do
       {:ok, keys} ->
         keys
         |> Enum.filter(&String.starts_with?(&1, "budget:backend:"))
         |> Enum.each(fn key ->
-          case BufferedStore.get(key, name: @store_name) do
+          case Core.get(@store_name, BufferedStore, key) do
             {:ok, %{data: data}} ->
               backend =
                 key
@@ -848,14 +849,14 @@ defmodule Arbor.AI.BudgetTracker do
     }
 
     record = Record.new("budget:summary", summary)
-    BufferedStore.put("budget:summary", record, name: @store_name)
+    Core.put(@store_name, BufferedStore, "budget:summary", record)
 
     # Persist per-backend stats
     collect_backend_stats()
     |> Enum.each(fn {backend, stats} ->
       key = "budget:backend:#{backend}"
       data = %{"requests" => stats.requests, "tokens" => stats.tokens, "cost" => stats.cost}
-      BufferedStore.put(key, Record.new(key, data), name: @store_name)
+      Core.put(@store_name, BufferedStore, key, Record.new(key, data))
     end)
   catch
     _, _ -> :ok
