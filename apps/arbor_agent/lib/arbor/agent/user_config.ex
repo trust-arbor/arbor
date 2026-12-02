@@ -50,7 +50,7 @@ defmodule Arbor.Agent.UserConfig do
   """
 
   alias Arbor.Contracts.Persistence.Record
-  alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.{BufferedStore, Core}
 
   require Logger
 
@@ -172,7 +172,7 @@ defmodule Arbor.Agent.UserConfig do
   @spec delete_all(String.t()) :: :ok
   def delete_all(principal_id) when is_binary(principal_id) do
     if available?() do
-      BufferedStore.delete(principal_id, name: @store_name)
+      Core.delete(@store_name, BufferedStore, principal_id)
     end
 
     :ok
@@ -184,7 +184,7 @@ defmodule Arbor.Agent.UserConfig do
   @spec list_configured_users() :: [String.t()]
   def list_configured_users do
     if available?() do
-      case BufferedStore.list(name: @store_name) do
+      case Core.list(@store_name, BufferedStore) do
         {:ok, keys} -> keys
         _ -> []
       end
@@ -259,7 +259,7 @@ defmodule Arbor.Agent.UserConfig do
 
   defp load_config_map(principal_id) do
     if available?() do
-      case BufferedStore.get(principal_id, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, principal_id) do
         {:ok, raw} -> unwrap_config(raw)
         {:error, :not_found} -> %{}
         {:error, _} -> %{}
@@ -272,7 +272,7 @@ defmodule Arbor.Agent.UserConfig do
   defp store_config_map(principal_id, config) when is_map(config) do
     record = Record.new(principal_id, config, id: "user_config:#{principal_id}")
 
-    BufferedStore.put(principal_id, record, name: @store_name)
+    Core.put(@store_name, BufferedStore, principal_id, record)
   end
 
   # Record struct from backend (loaded from disk after restart)

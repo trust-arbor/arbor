@@ -7,6 +7,24 @@ defmodule Arbor.Agent.UserConfigTest do
 
   @moduletag :fast
 
+  test "user config data access uses the Persistence Core boundary" do
+    {:ok, {_module, chunks}} =
+      UserConfig
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :delete, 3} in imports
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+    assert {Arbor.Persistence.Core, :list, 2} in imports
+    assert {Arbor.Persistence.Core, :put, 4} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == BufferedStore and function in [:delete, :get, :list, :put]
+           end)
+  end
+
   setup do
     # Start with the real store name since UserConfig hardcodes it
     start_supervised!(
