@@ -9,6 +9,7 @@ defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
   alias Arbor.Orchestrator.CodingPlan.ArtifactStore
   alias Arbor.Orchestrator.Config
   alias Arbor.Security
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
   alias Mix.Tasks.Arbor.Coding.Check
 
   @moduletag :integration
@@ -503,7 +504,7 @@ defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
     :ok = Arbor.Commands.Test.AgentAuthorityTopology.ensure_owned!()
 
     :ok = Arbor.Security.TestBootstrap.start!()
-    :ok = Arbor.Signals.restore_runtime_fixture()
+    :ok = SignalsRuntime.restore_runtime_fixture()
 
     unless Process.whereis(Arbor.Trust.Store) do
       start_supervised!({Arbor.Trust.Store, []})
