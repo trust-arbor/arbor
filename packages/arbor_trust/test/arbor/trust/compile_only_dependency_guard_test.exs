@@ -5,9 +5,7 @@ defmodule Arbor.Trust.CompileOnlyDependencyGuardTest do
   Trust is a layer on Capabilities and declares it as an ordinary runtime
   dependency (2026-11-21; it used to be compile-only while making 79 live
   calls). Persistence stays compile-only so that a Trust peer does not load
-  it. The two calls listed below are the event-store path, which only runs
-  when the host has configured and started Persistence. Do not add to the
-  list: route new needs through a configured port.
+  it. Trust writes to a configured event log through a port.
 
   The check reads compiled import tables, so aliases and `defdelegate` cannot
   hide a call.
@@ -17,12 +15,7 @@ defmodule Arbor.Trust.CompileOnlyDependencyGuardTest do
   @moduletag :fast
 
   @compile_only [:arbor_persistence]
-  @known_exceptions MapSet.new([
-                      {Arbor.Trust.EventConverter, Arbor.Persistence.Event, :new, 4},
-                      {Arbor.Trust.EventStore, Arbor.Persistence.EventLog.ETS, :append, 3}
-                    ])
-
-  test "Trust calls no compile-only dependency beyond the recorded exceptions" do
+  test "Trust calls no compile-only dependency" do
     {:ok, trust_modules} = :application.get_key(:arbor_trust, :modules)
 
     forbidden =
@@ -43,13 +36,8 @@ defmodule Arbor.Trust.CompileOnlyDependencyGuardTest do
           function != :__struct__,
           do: {module, target, function, arity}
 
-    unexpected = Enum.reject(calls, &MapSet.member?(@known_exceptions, &1))
-
-    assert unexpected == [],
-           "Trust calls a compile-only dependency at runtime: #{inspect(unexpected)}"
-
-    assert MapSet.new(calls) == @known_exceptions,
-           "a recorded exception no longer exists; remove it from @known_exceptions"
+    assert calls == [],
+           "Trust calls a compile-only dependency at runtime: #{inspect(calls)}"
   end
 
   test "Capabilities is a declared runtime dependency" do

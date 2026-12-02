@@ -40,10 +40,7 @@ defmodule Arbor.RepoGuards.CompileOnlyDependencyCallsTest do
   # {caller, compile-only dependency} pairs that call without a runtime path to
   # the host. Each is a debt with an owner, not a precedent. Remove the entry
   # when the calls are gone; the second test fails on a stale entry.
-  @known_exceptions %{
-    # Should go through a configured event-store port.
-    {:arbor_trust, :arbor_persistence} => "Trust.EventStore and Trust.EventConverter"
-  }
+  @known_exceptions %{}
 
   test "a compile-only dependency is called only by its host or by an app that depends on the host" do
     projects = projects()

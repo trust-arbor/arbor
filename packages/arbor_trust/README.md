@@ -31,7 +31,8 @@ before PolicyHost claims. Product RuntimeHost binds KernelRuntime first and
 composes the existing provider gate; it never owns a second Trust tree.
 
 Full enabled startup requires explicit `profile_store`. Missing configuration
-fails rather than selecting a product SQL backend. The durable shape is:
+fails rather than selecting a product SQL backend. A standalone consumer can
+use a valid durable backend without a buffer:
 
 ```elixir
 config :arbor_trust,
@@ -39,17 +40,40 @@ config :arbor_trust,
     mode: :durable,
     backend: MyApp.ProfileStore,
     backend_opts: [repo: MyApp.Repo],
-    collection: "trust_profiles",
-    buffered_name: :arbor_trust_profiles
+    collection: "trust_profiles"
   ]
 ```
 
 The backend implements the existing Persistence Store `get/2`, `put/3`,
-`delete/2`, `list/1` callbacks. BufferedStore retains its historical name and
-collection. Trust.Store still writes directly to the backend and updates its
-cache only after acknowledgement; failed-delete tombstones and serialized
-profiles are unchanged. `[mode: :memory]` is an explicit local/test choice and
-makes no durable restart claim.
+`delete/2`, `list/1` callbacks. To supervise an optional buffer, add both
+`buffer_provider: MyApp.ProfileBuffer` and `buffered_name: :arbor_trust_profiles`.
+The provider implements `Arbor.Trust.Contracts.ProfileBuffer.child_spec/1`
+and receives the backend, backend options, collection, name, and
+`write_mode: :sync`. The product supplies `Arbor.Persistence.BufferedStore`
+explicitly and keeps its historical name and collection. Existing durable
+configurations with only `buffered_name` must add `buffer_provider`; Trust
+rejects a half-configured buffer rather than silently dropping it.
+
+Trust.Store writes directly to the backend and updates its cache only after
+acknowledgement; failed-delete tombstones and serialized profiles are
+unchanged. `[mode: :memory]` is an explicit local/test choice and makes no
+durable restart claim.
+
+Trust queries read events from the EventStore's ETS cache for the life of
+that process. An optional `event_log: {provider, backend, name}` also writes
+events to a provider implementing `Arbor.Trust.Contracts.EventLog`. EventStore
+does not replay that log when it restarts. The `EventStore.start_link/1` option
+takes precedence over `:arbor_trust` application configuration, and `nil`
+selects cache-only operation. To use Persistence, choose `Arbor.Persistence.Core`
+as the provider and start the backend under the configured name. The
+activation-only profile starts PolicyHost without starting EventStore.
+
+
+If a caller previously started the internal EventStore with
+`event_log: :trust_log`, replace the bare name with
+`event_log: {Arbor.Persistence.Core, Arbor.Persistence.EventLog.ETS, :trust_log}`.
+Keep the log backend running under `:trust_log`. A bare name or another invalid
+target refuses startup with `{:error, :invalid_event_log}`.
 
 `profile_sync_transport: nil` explicitly selects single-node cache ownership.
 Configured ProfileSync subscription failure refuses Store startup. Broadcasts

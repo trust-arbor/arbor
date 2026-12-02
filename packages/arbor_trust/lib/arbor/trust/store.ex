@@ -6,7 +6,7 @@ defmodule Arbor.Trust.Store do
   caching. It implements a write-through cache pattern similar to
   CapabilityStore:
 
-  - All writes go to ETS (and optionally PostgreSQL for persistence)
+  - Durable writes go directly to the configured backend before ETS caching
   - Reads from ETS cache
   - Cache entries have TTL for freshness
 
@@ -490,12 +490,15 @@ defmodule Arbor.Trust.Store do
   defp list_and_load_profiles(state) do
     case durable_list(state) do
       {:ok, keys} ->
-        Logger.info("[Trust.Store] Loading #{length(keys)} persisted profiles from BufferedStore")
+        Logger.info(
+          "[Trust.Store] Loading #{length(keys)} persisted profiles from durable backend"
+        )
+
         Enum.count(keys, &load_one_profile(&1, state))
 
       other ->
         Logger.warning(
-          "[Trust.Store] Unexpected list result from BufferedStore: #{inspect(other)}"
+          "[Trust.Store] Unexpected list result from durable backend: #{inspect(other)}"
         )
 
         0
@@ -576,12 +579,10 @@ defmodule Arbor.Trust.Store do
     :persistent_term.put(@failed_deletion_key, MapSet.delete(failed, agent_id))
   end
 
-  # BufferedStore intentionally keeps accepting writes when its backend is
-  # unavailable. Trust profiles carry authorization policy, so durable mode
-  # cannot use that best-effort acknowledgement path. The supervisor still
-  # starts BufferedStore first for compatibility with the shared persistence
-  # topology; this store calls the configured backend directly and caches only
-  # after the backend acknowledges the record.
+  # The optional buffer provider may have different acknowledgement behavior.
+  # Trust profiles carry authorization policy, so this store always calls the
+  # configured durable backend directly and caches only after it acknowledges
+  # the record. A configured buffer is an ancillary supervised child.
   defp durable_put(_key, _record, %{durable_backend: nil}),
     do: {:error, :trust_profile_persistence_unavailable}
 

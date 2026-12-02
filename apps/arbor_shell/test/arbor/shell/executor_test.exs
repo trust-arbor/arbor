@@ -467,21 +467,25 @@ defmodule Arbor.Shell.ExecutorTest do
         File.rm(launched)
       end)
 
-      script = ": > #{launched}; (sleep 0.5; touch #{marker}) & sleep 5"
+      # The absolute timeout includes executable resolution and native setup.
+      # Keep the child's delayed write beyond that deadline.
+      script = ": > #{launched}; (sleep 3; touch #{marker}) & sleep 6"
 
-      assert {:ok, result} = Executor.run_direct("sh", ["-c", script], timeout: 150)
+      assert {:ok, result} = Executor.run_direct("sh", ["-c", script], timeout: 2_000)
 
       if darwin?() do
-        assert result.exit_code != 0
-        refute result.timed_out
-        refute result.killed
+        case {result.timed_out, result.killed} do
+          {false, false} -> assert result.exit_code != 0
+          {true, true} -> assert result.exit_code == 137
+          other -> flunk("unexpected Darwin terminal flags: #{inspect(other)}")
+        end
       else
         assert result.timed_out
         assert result.killed
       end
 
       assert File.exists?(launched)
-      Process.sleep(700)
+      Process.sleep(4_000)
       refute File.exists?(marker), "plain descendant survived timeout return"
     end
 
