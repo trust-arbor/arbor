@@ -9,6 +9,18 @@ defmodule Arbor.Memory.EventsArchiveReadRegressionTest do
 
   @moduletag :fast
 
+  test "archive identity uses the public Persistence facade" do
+    {:ok, {_module, chunks}} =
+      Events
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence, :canonical_event_fingerprint, 2} in imports
+    refute {Arbor.Persistence.EventLog, :event_fingerprint, 2} in imports
+  end
+
   defmodule ProbeEventLog do
     @moduledoc false
 
@@ -179,8 +191,7 @@ defmodule Arbor.Memory.EventsArchiveReadRegressionTest do
         data: %{"version" => "durable"}
       )
 
-    durable_fingerprint =
-      Arbor.Persistence.EventLog.event_fingerprint(stream_id, durable_conflict)
+    durable_fingerprint = Persistence.canonical_event_fingerprint(stream_id, durable_conflict)
 
     target = %{
       name: unique_name(:signed_cursor_probe),

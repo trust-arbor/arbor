@@ -791,7 +791,7 @@ defmodule Arbor.Memory.Events do
       counterpart = if source == :legacy, do: target, else: legacy_target()
       counterpart_head = if source == :legacy, do: cursor.durable_head, else: cursor.legacy_head
       stream_id = cursor.stream_id
-      fingerprint = Arbor.Persistence.EventLog.event_fingerprint(stream_id, event)
+      fingerprint = Persistence.canonical_event_fingerprint(stream_id, event)
 
       case read_counterpart_identity(counterpart, stream_id, event.id, counterpart_head) do
         {:ok, nil} when is_binary(fingerprint) ->
