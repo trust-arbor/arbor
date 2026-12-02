@@ -1,4 +1,5 @@
 defmodule Mix.Tasks.Arbor.EventLog.Migrate do
+  use Boundary, classify_to: Arbor.Persistence.Ecto
   @shortdoc "Migrates Arbor's EventStore EventLog schema"
 
   use Mix.Task

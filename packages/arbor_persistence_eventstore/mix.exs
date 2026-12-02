@@ -8,7 +8,10 @@ defmodule Arbor.Persistence.EventStore.MixProject do
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      compilers: [:boundary] ++ Mix.compilers(),
+      boundary: [default: [type: :strict, check: [aliases: true]]],
       deps: [
+        {:boundary, "~> 0.10", runtime: false},
         {:arbor_persistence, "~> 0.1.0-dev", path: "../arbor_persistence", env: Mix.env()},
         {:eventstore, "~> 1.4"},
         {:postgrex, "~> 0.19"},

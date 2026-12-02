@@ -72,6 +72,19 @@ defmodule Arbor.Persistence.Ecto do
   without migrating your event data.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.Event,
+      Arbor.Persistence.EventLog,
+      EventStore,
+      Jason,
+      Logger,
+      Mix,
+      Postgrex
+    ],
+    exports: [EventLog, EventLogSchema, EventSerializer, EventStore]
+
   @doc """
   Returns the configured EventStore module.
   """

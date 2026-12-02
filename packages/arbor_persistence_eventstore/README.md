@@ -7,6 +7,13 @@ Arbor host, Kernel, Security, Signals or SQL adapter.
 Module names remain `Arbor.Persistence.Ecto.*`. Configuration is owned by
 `:arbor_persistence_eventstore`:
 
+The package's explicit public modules are `Arbor.Persistence.Ecto` and its
+`EventLog`, `EventStore`, `EventSerializer`, and `EventLogSchema` children.
+`EventLog` implements the core event-log behaviour; `EventStore` and its
+serializer are configured and supervised by the consumer; `EventLogSchema`
+provides migration and schema-verification operations. The application
+supervisor remains internal.
+
 ```elixir
 config :arbor_persistence_eventstore, Arbor.Persistence.Ecto.EventStore,
   database: "my_events",
