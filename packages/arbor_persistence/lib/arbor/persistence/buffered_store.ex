@@ -40,7 +40,6 @@ defmodule Arbor.Persistence.BufferedStore do
     deps: [
       Arbor.Persistence.ContractProviders,
       Arbor.Persistence.Contracts,
-      Arbor.Persistence.Events,
       Arbor.Persistence.Filter,
       Arbor.Persistence.Revision,
       Logger
@@ -52,8 +51,9 @@ defmodule Arbor.Persistence.BufferedStore do
   require Logger
 
   alias Arbor.Persistence.ContractProviders
+  alias Arbor.Persistence.Contracts.EventBus
 
-  alias Arbor.Persistence.{Events, Filter, Revision}
+  alias Arbor.Persistence.{Filter, Revision}
 
   @behaviour Arbor.Persistence.Contracts.Store
 
@@ -1516,7 +1516,7 @@ defmodule Arbor.Persistence.BufferedStore do
   defp emit_distributed_signal(%{distributed: false}, _type, _key), do: :ok
 
   defp emit_distributed_signal(%{distributed: true, collection: collection}, type, key) do
-    Events.emit(
+    EventBus.emit(
       :persistence,
       type,
       %{
@@ -1629,11 +1629,11 @@ defmodule Arbor.Persistence.BufferedStore do
   end
 
   defp subscribe_to_distributed_signals(collection) do
-    if Events.available?() do
+    if EventBus.available?() do
       me = self()
 
       for type <- ~w(cache_put cache_delete) do
-        Events.subscribe("persistence.#{type}", fn signal ->
+        EventBus.subscribe("persistence.#{type}", fn signal ->
           # Only forward if it's for our collection
           if Map.get(signal.data, :collection) == collection do
             send(me, {:signal_received, signal})

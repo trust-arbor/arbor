@@ -1,7 +1,8 @@
 defmodule Arbor.Persistence.EventTransportProviderTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Persistence.{BufferedStore, Events}
+  alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.Contracts.EventBus
 
   defmodule Bus do
     def emit(category, type, data, opts) do
@@ -38,9 +39,9 @@ defmodule Arbor.Persistence.EventTransportProviderTest do
 
   test "absent event transport remains optional" do
     Application.put_env(:arbor_persistence, :event_bus, nil)
-    refute Events.available?()
-    assert :ok = Events.emit(:persistence, :cache_put, %{})
-    assert {:error, :unavailable} = Events.subscribe("persistence.cache_put", fn _ -> :ok end)
+    refute EventBus.available?()
+    assert :ok = EventBus.emit(:persistence, :cache_put, %{})
+    assert {:error, :unavailable} = EventBus.subscribe("persistence.cache_put", fn _ -> :ok end)
   end
 
   test "selected transport forwards actual invalidation callbacks and cluster options" do

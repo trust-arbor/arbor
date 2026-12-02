@@ -30,23 +30,26 @@ migrated as a side effect of dependency adoption.
 
 ## Public modules
 
-The 13 strict Boundary roots are `Core`, `BufferedStore`, `Checkpoint`,
-`ContractProviders`, `Contracts`, `Event`, `EventLog`, `Events`, `Filter`,
+The 12 strict Boundary roots are `Core`, `BufferedStore`, `Checkpoint`,
+`ContractProviders`, `Contracts`, `Event`, `EventLog`, `Filter`,
 `QueryableStore`, `Record`, `Revision`, and `Store` under `Arbor.Persistence`.
 Each root is implicitly exported. Their 18 named child exports are:
 
 | Root | Exported children | Use |
 | --- | --- | --- |
 | `Checkpoint` | `Store.Agent`, `Store.ETS` | Composed checkpoint backends |
-| `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Package-owned types and behaviours |
+| `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Package-owned types, behaviours, and optional event transport |
 | `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `EventRecords`, `Snapshotter` | Log backends, composition and adapter support |
 | `QueryableStore` | `Agent`, `ETS` | Structured in-process backends |
 | `Store` | `Agent`, `ETS` | Key-value in-process backends |
 
 `Core` is the client facade (50 function names, 84 arities). `ContractProviders`
-and `Revision` are backend contract-binding support; `Events` is the optional
-event-bus transport. `EventLog.BoundedWorker` and `EventLog.EventRecords` are
-used by the SQL and EventStore adapters. These are explicit adapter interfaces,
+and `Revision` are backend contract-binding support. `Contracts.EventBus` owns
+the optional event-bus callback contract and its best-effort provider dispatch
+(`available?/0`, `emit/3,4`, and `subscribe/2`). The former
+`Arbor.Persistence.Events` module has been removed; callers use
+`Arbor.Persistence.Contracts.EventBus`. `EventLog.BoundedWorker` and
+`EventLog.EventRecords` are used by the SQL and EventStore adapters. These are explicit adapter interfaces,
 not substitutes for the client facade. `Core.Authorization` and
 `EventLog.ProjectionCore` are private implementation modules.
 

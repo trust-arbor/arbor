@@ -223,7 +223,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store.ex",
-    "blob_oid": "8f758b34ab94c0592d303033b87358e8215a2c1a",
+    "blob_oid": "0e88b8850cdc50eb88d3dee764f282ca966e4d6c",
     "class": "system_extension",
     "rationale": "This GenServer implements a normal-profile ETS cache over a pluggable Store backend, including hydration, replication, and acknowledged write modes. Its authority-mode and authoritative-read API is mixed with replaceable cache/backend mechanics; the future minimal host store and durability admission must be split out before this remains a provider."
   },
@@ -235,7 +235,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/checkpoint.ex",
-    "blob_oid": "1d2ec15e715a78100fe9a97ae67ebfc3d39633bb",
+    "blob_oid": "895172c4e601288a308c73d011f4b0b106cebb9b",
     "class": "system_extension",
     "rationale": "This module provides process checkpoint save, retrying load, periodic scheduling, and callback-based restore over a caller-selected Store. It supports normal agent recovery but is not the extension-platform boot recovery mechanism and is not non-bypassable host code."
   },
@@ -1981,9 +1981,9 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/event_bus.ex",
-    "blob_oid": "24fb808143f6c921836f9d4710fad40a563f5efc",
+    "blob_oid": "008b2095b95238f42352a6b543c4323038ebaa4a",
     "class": "optional_extension",
-    "rationale": "Declares emit and subscribe callbacks for the optional best-effort persistence event bus. Storage backends can be composed without this bus interface."
+    "rationale": "Declares emit and subscribe callbacks and dispatches through the configured optional persistence event bus. Emission is best effort, unavailable subscription returns an error, and storage backends work without a provider."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/filter.ex",
@@ -2026,12 +2026,6 @@
     "blob_oid": "d06941ab7daa5a81d602e2998ce5aee160a5229a",
     "class": "system_extension",
     "rationale": "Validates batches of durably committed, positioned events and plans projection inserts against caller-supplied resident identity and position rows. It returns an insertion plan or conflict without mutating a backend or assigning durable positions."
-  },
-  {
-    "path": "packages/arbor_persistence/lib/arbor/persistence/events.ex",
-    "blob_oid": "056ca27b3890c3a8b6b8e23b992e6769b84934a2",
-    "class": "optional_extension",
-    "rationale": "Forwards emission and subscription through the configured optional persistence event bus. Emission is best effort and unavailable subscription returns an error. It supplies integration signals around persistence."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/revision.ex",

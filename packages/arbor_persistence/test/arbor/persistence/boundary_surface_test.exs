@@ -26,7 +26,6 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
       Arbor.Persistence.EventLog.EventRecords,
       Arbor.Persistence.EventLog.Snapshotter
     ],
-    Arbor.Persistence.Events => [],
     Arbor.Persistence.Filter => [],
     Arbor.Persistence.QueryableStore => [
       Arbor.Persistence.QueryableStore.Agent,
@@ -85,6 +84,11 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
 
     assert Boundary.for_module(view, Arbor.Persistence.EventLog.ProjectionCore).name ==
              Arbor.Persistence.EventLog
+
+    assert Boundary.for_module(view, Arbor.Persistence.Contracts.EventBus).name ==
+             Arbor.Persistence.Contracts
+
+    refute Arbor.Persistence.Events in Application.spec(:arbor_persistence, :modules)
 
     refute Arbor.Persistence.Core.Authorization in @expected_exports[Arbor.Persistence.Core]
 

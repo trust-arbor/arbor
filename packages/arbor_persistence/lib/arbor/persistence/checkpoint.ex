@@ -68,10 +68,10 @@ defmodule Arbor.Persistence.Checkpoint do
 
   use Boundary,
     top_level?: true,
-    deps: [Arbor.Persistence.Contracts, Arbor.Persistence.Events, Logger],
+    deps: [Arbor.Persistence.Contracts, Logger],
     exports: [Store.Agent, Store.ETS]
 
-  alias Arbor.Persistence.Events, as: Signals
+  alias Arbor.Persistence.Contracts.EventBus
 
   require Logger
 
@@ -449,7 +449,7 @@ defmodule Arbor.Persistence.Checkpoint do
   # Signals may not be started yet (checkpoint starts before signals).
   # Emit best-effort without crashing.
   defp safe_emit(type, data) do
-    Signals.emit(:checkpoint, type, data)
+    EventBus.emit(:checkpoint, type, data)
   rescue
     _ -> :ok
   catch
