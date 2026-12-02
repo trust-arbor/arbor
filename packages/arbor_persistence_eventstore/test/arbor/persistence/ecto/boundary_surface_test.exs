@@ -8,6 +8,16 @@ defmodule Arbor.Persistence.Ecto.BoundarySurfaceTest do
     Arbor.Persistence.Ecto.EventStore
   ]
 
+  @expected_deps [
+    {Arbor.Persistence.Event, :runtime},
+    {Arbor.Persistence.EventLog, :runtime},
+    {EventStore, :runtime},
+    {Jason, :runtime},
+    {Logger, :runtime},
+    {Mix, :runtime},
+    {Postgrex, :runtime}
+  ]
+
   test "the adapter has an explicit, strict public SPI" do
     project = Mix.Project.config()
 
@@ -16,9 +26,12 @@ defmodule Arbor.Persistence.Ecto.BoundarySurfaceTest do
 
     view = Boundary.Mix.View.build()
     root = Boundary.for_module(view, Arbor.Persistence.Ecto)
+    [definition] = Keyword.fetch!(Arbor.Persistence.Ecto.__info__(:attributes), Boundary)
 
     assert root.name == Arbor.Persistence.Ecto
     assert Enum.sort(root.exports) == Enum.sort(@expected_exports)
+    assert Enum.sort(root.deps) == Enum.sort(@expected_deps)
+    assert definition.opts[:top_level?] == true
     assert root.type == :strict
     assert root.check.in and root.check.out and root.check.aliases
     assert root.dirty_xrefs == MapSet.new()
@@ -26,11 +39,14 @@ defmodule Arbor.Persistence.Ecto.BoundarySurfaceTest do
 
   test "the application supervisor stays inside the adapter boundary" do
     view = Boundary.Mix.View.build()
+    source_root = Path.expand("../../../../lib", __DIR__) <> "/"
 
     modules =
       :arbor_persistence_eventstore
       |> Application.spec(:modules)
-      |> Enum.filter(&String.starts_with?(Atom.to_string(&1), "Elixir.Arbor.Persistence.Ecto."))
+      |> Enum.filter(fn module ->
+        String.starts_with?(module.__info__(:compile)[:source] |> to_string(), source_root)
+      end)
 
     refute modules == []
 
@@ -39,9 +55,6 @@ defmodule Arbor.Persistence.Ecto.BoundarySurfaceTest do
              "unclassified adapter module: #{inspect(module)}"
     end
 
-    assert Boundary.for_module(view, Mix.Tasks.Arbor.EventLog.Migrate).name ==
-             Arbor.Persistence.Ecto
-
-    refute Arbor.Persistence.Ecto.Application in @expected_exports
+    refute Arbor.Persistence.Ecto.Application in Boundary.for_module(view, Arbor.Persistence.Ecto).exports
   end
 end
