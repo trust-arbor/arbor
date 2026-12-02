@@ -8,6 +8,22 @@ defmodule Arbor.Agent.ProfileStoreTest do
 
   @store_name :arbor_agent_profiles
 
+  test "profile reads use the Persistence Core boundary" do
+    {:ok, {_module, chunks}} =
+      ProfileStore
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+    assert {Arbor.Persistence.Core, :list, 2} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == BufferedStore and function in [:get, :list]
+           end)
+  end
+
   defmodule FailingProfileBackend do
     @moduledoc false
     @behaviour Arbor.Contracts.Persistence.Store

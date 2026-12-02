@@ -58,7 +58,7 @@ defmodule Arbor.Agent.ProfileStore do
   alias Arbor.Agent.Profile
   alias Arbor.Agent.ProfileAuthorityMutationCore
   alias Arbor.Contracts.Persistence.Record
-  alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.{BufferedStore, Core}
 
   require Logger
 
@@ -230,7 +230,7 @@ defmodule Arbor.Agent.ProfileStore do
   @spec list_profiles() :: [Profile.t()]
   def list_profiles do
     if available?() do
-      {:ok, keys} = BufferedStore.list(name: @store_name)
+      {:ok, keys} = Core.list(@store_name, BufferedStore)
 
       keys
       |> Enum.map(&load_from_store/1)
@@ -548,7 +548,7 @@ defmodule Arbor.Agent.ProfileStore do
 
   defp load_serialized_from_store(agent_id) do
     if available?() do
-      case BufferedStore.get(agent_id, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, agent_id) do
         {:ok, raw} ->
           case unwrap_record(raw) do
             data when is_map(data) and not is_struct(data) -> {:ok, data}
