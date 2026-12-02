@@ -7,6 +7,23 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
 
   @store_name :arbor_orchestrator_jobs
 
+  test "job data access uses the Persistence Core boundary" do
+    {:ok, {_module, chunks}} =
+      JobRegistry
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+    assert {Arbor.Persistence.Core, :list, 2} in imports
+    assert {Arbor.Persistence.Core, :put, 4} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == Arbor.Persistence.BufferedStore and function in [:get, :list, :put]
+           end)
+  end
+
   setup do
     clear_store()
     on_exit(fn -> clear_store() end)

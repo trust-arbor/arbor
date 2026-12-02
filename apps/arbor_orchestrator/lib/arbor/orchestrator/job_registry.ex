@@ -13,6 +13,8 @@ defmodule Arbor.Orchestrator.JobRegistry do
 
   use GenServer
 
+  alias Arbor.Persistence.{BufferedStore, Core}
+
   @store_name :arbor_orchestrator_jobs
 
   defmodule Entry do
@@ -86,7 +88,7 @@ defmodule Arbor.Orchestrator.JobRegistry do
   Returns a specific pipeline entry by ID, or nil if not found.
   """
   def get(pipeline_id) do
-    case Arbor.Persistence.BufferedStore.get(pipeline_id, name: @store_name) do
+    case Core.get(@store_name, BufferedStore, pipeline_id) do
       {:ok, %Entry{} = entry} -> entry
       {:ok, data} when is_map(data) -> entry_from_map(data)
       _ -> nil
@@ -184,7 +186,7 @@ defmodule Arbor.Orchestrator.JobRegistry do
           []
         end
 
-    case Arbor.Persistence.BufferedStore.start_link(store_opts) do
+    case BufferedStore.start_link(store_opts) do
       {:ok, _pid} -> :ok
       {:error, {:already_started, _pid}} -> :ok
     end
@@ -233,7 +235,7 @@ defmodule Arbor.Orchestrator.JobRegistry do
 
   def handle_call({:claim_for_recovery, pipeline_id, claiming_node}, _from, state) do
     result =
-      case Arbor.Persistence.BufferedStore.get(pipeline_id, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, pipeline_id) do
         {:ok, %Entry{status: :interrupted, owner_node: nil} = entry} ->
           updated = %{entry | owner_node: claiming_node, status: :recovering}
           put_entry(pipeline_id, updated)
@@ -293,11 +295,11 @@ defmodule Arbor.Orchestrator.JobRegistry do
   # the PipelineStatus Facade. No event correlation needed.
 
   defp store_list do
-    case Arbor.Persistence.BufferedStore.list(name: @store_name) do
+    case Core.list(@store_name, BufferedStore) do
       {:ok, keys} ->
         keys
         |> Enum.map(fn key ->
-          case Arbor.Persistence.BufferedStore.get(key, name: @store_name) do
+          case Core.get(@store_name, BufferedStore, key) do
             {:ok, %Entry{} = entry} -> entry
             {:ok, data} when is_map(data) -> entry_from_map(data)
             _ -> nil
@@ -316,13 +318,13 @@ defmodule Arbor.Orchestrator.JobRegistry do
   end
 
   defp put_entry(pipeline_id, entry) do
-    Arbor.Persistence.BufferedStore.put(pipeline_id, entry, name: @store_name)
+    Core.put(@store_name, BufferedStore, pipeline_id, entry)
   rescue
     _ -> :ok
   end
 
   defp update_entry(pipeline_id, update_fn) do
-    case Arbor.Persistence.BufferedStore.get(pipeline_id, name: @store_name) do
+    case Core.get(@store_name, BufferedStore, pipeline_id) do
       {:ok, %Entry{} = entry} ->
         updated = update_fn.(entry)
         put_entry(pipeline_id, updated)
