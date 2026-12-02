@@ -585,7 +585,7 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
       target: target
     } do
       pid = spawn_keepalive()
-      FakeRepo.configure(delete_reply: {0, nil}, count_reply: 0)
+      FakeRepo.configure(delete_reply: {0, nil}, count_reply: 0, delete_sleep_ms: 600)
 
       # Sleep quanta large enough that every adjacent remaining strictly decreases
       # across Registry → supervisor → terminate → post-effect → final-proof.
@@ -601,7 +601,7 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
                Embedding.delete_agent_content(target,
                  repo: FakeRepo,
                  process_evidence: FakeEvidence,
-                 timeout_ms: 500
+                 timeout_ms: 2_000
                )
 
       timeouts = FakeEvidence.timeout_log()
@@ -623,7 +623,8 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
       # Minimum happy path: R,S,T,R,S,R,S
       assert length(ops) >= 7
 
-      assert List.first(remainings) <= 500
+      # The pre-effect delete consumes at least 600 ms of this one deadline.
+      assert List.first(remainings) <= 1_400
 
       pairs = Enum.chunk_every(remainings, 2, 1, :discard)
       assert Enum.all?(pairs, fn [a, b] -> b < a end)

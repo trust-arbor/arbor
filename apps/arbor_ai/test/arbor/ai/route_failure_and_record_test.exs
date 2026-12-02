@@ -16,6 +16,12 @@ defmodule Arbor.AI.RouteFailureAndRecordTest do
     RouteFailureStore.clear_sync(:xai_oauth)
     QuotaTracker.clear_sync(:openai_oauth)
     QuotaTracker.clear_sync(:xai_oauth)
+
+    on_exit(fn ->
+      QuotaTracker.clear_sync(:openai_oauth)
+      QuotaTracker.clear_sync(:xai_oauth)
+    end)
+
     :ok
   end
 
