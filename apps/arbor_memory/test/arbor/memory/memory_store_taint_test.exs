@@ -289,6 +289,46 @@ defmodule Arbor.Memory.MemoryStoreTaintTest do
     :ok
   end
 
+  test "compatibility reads use the Persistence Core boundary" do
+    {:ok, {_module, chunks}} =
+      MemoryStore
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Persistence.Core, :get, 3} in imports
+    assert {Arbor.Persistence.Core, :list, 2} in imports
+
+    refute Enum.any?(imports, fn {module, function, _arity} ->
+             module == BufferedStore and function in [:get, :list]
+           end)
+  end
+
+  test "raw collection reads prefer namespaced records and retain bare-key fallback" do
+    namespaced = %{"source" => "namespaced"}
+    legacy = %{"source" => "legacy"}
+
+    put_raw("raw:alpha", namespaced, %{})
+
+    assert :ok =
+             BufferedStore.put(
+               "alpha",
+               Record.new("alpha", legacy, id: "raw:alpha"),
+               name: @store_name
+             )
+
+    assert {:ok, ^namespaced} = MemoryStore.load("raw", "alpha")
+    assert {:ok, [{"alpha", ^namespaced}]} = MemoryStore.load_all("raw")
+    assert {:ok, [{"alpha", ^namespaced}]} = MemoryStore.load_by_prefix("raw", "al")
+
+    assert :ok = BufferedStore.delete("raw:alpha", name: @store_name)
+
+    assert {:ok, ^legacy} = MemoryStore.load("raw", "alpha")
+    assert {:ok, [{"alpha", ^legacy}]} = MemoryStore.load_all("raw")
+    assert {:ok, [{"alpha", ^legacy}]} = MemoryStore.load_by_prefix("raw", "al")
+  end
+
   describe "durable writes" do
     test "stores a JSON-safe payload-bound envelope from the actual data" do
       data = %{"secret" => "value"}

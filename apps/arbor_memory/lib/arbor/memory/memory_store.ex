@@ -6,8 +6,9 @@ defmodule Arbor.Memory.MemoryStore do
   helpers to persist to a durable backend via `BufferedStore` for
   crash recovery and startup loading.
 
-  Routes through `Arbor.Persistence.BufferedStore` at `:arbor_memory_durable`.
-  The BufferedStore handles ETS caching + backend writes internally.
+  Compatibility reads use `Arbor.Persistence.Core` with BufferedStore at
+  `:arbor_memory_durable`. The BufferedStore handles ETS caching + backend
+  writes internally.
   All operations degrade gracefully — if the store process is not running
   (e.g., in tests), callers continue in ETS-only mode.
   """
@@ -27,6 +28,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.Core
 
   require Logger
 
@@ -172,13 +174,13 @@ defmodule Arbor.Memory.MemoryStore do
     if available?() do
       composite_key = "#{namespace}:#{key}"
 
-      case BufferedStore.get(composite_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, composite_key) do
         {:ok, %Record{data: data}} ->
           {:ok, data}
 
         {:error, :not_found} ->
           # Fallback: try bare key (old data loaded from Postgres without prefix)
-          case BufferedStore.get(key, name: @store_name) do
+          case Core.get(@store_name, BufferedStore, key) do
             {:ok, %Record{data: data}} -> {:ok, data}
             _ -> {:error, :not_found}
           end
@@ -208,7 +210,7 @@ defmodule Arbor.Memory.MemoryStore do
     if available?() do
       prefix = "#{namespace}:"
 
-      {:ok, keys} = BufferedStore.list(name: @store_name)
+      {:ok, keys} = Core.list(@store_name, BufferedStore)
 
       # Match keys with namespace prefix (new format) first
       prefixed = Enum.filter(keys, &String.starts_with?(&1, prefix))
@@ -240,7 +242,7 @@ defmodule Arbor.Memory.MemoryStore do
     if available?() do
       full_prefix = "#{namespace}:#{prefix}"
 
-      {:ok, keys} = BufferedStore.list(name: @store_name)
+      {:ok, keys} = Core.list(@store_name, BufferedStore)
 
       # Match prefixed keys first
       prefixed = Enum.filter(keys, &String.starts_with?(&1, full_prefix))
@@ -276,7 +278,7 @@ defmodule Arbor.Memory.MemoryStore do
   def load_all_tainted(namespace) when is_binary(namespace) do
     if available?() do
       prefix = "#{namespace}:"
-      {:ok, keys} = BufferedStore.list(name: @store_name)
+      {:ok, keys} = Core.list(@store_name, BufferedStore)
 
       prefixed = Enum.filter(keys, &String.starts_with?(&1, prefix))
 
@@ -313,7 +315,7 @@ defmodule Arbor.Memory.MemoryStore do
   def load_by_prefix_tainted(namespace, prefix) when is_binary(namespace) and is_binary(prefix) do
     if available?() do
       full_prefix = "#{namespace}:#{prefix}"
-      {:ok, keys} = BufferedStore.list(name: @store_name)
+      {:ok, keys} = Core.list(@store_name, BufferedStore)
 
       prefixed = Enum.filter(keys, &String.starts_with?(&1, full_prefix))
 
@@ -343,7 +345,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   defp load_prefixed_records(prefixed_keys, prefix) do
     Enum.reduce(prefixed_keys, [], fn composite_key, acc ->
-      case BufferedStore.get(composite_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, composite_key) do
         {:ok, %Record{key: k, data: data}} ->
           [{String.replace_prefix(k, prefix, ""), data} | acc]
 
@@ -355,7 +357,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   defp load_compat_records(keys, prefix) do
     Enum.reduce(keys, [], fn ets_key, acc ->
-      case BufferedStore.get(ets_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, ets_key) do
         {:ok, %Record{id: id, key: k, data: data}} when is_binary(id) ->
           if String.starts_with?(id, prefix), do: [{k, data} | acc], else: acc
 
@@ -369,7 +371,7 @@ defmodule Arbor.Memory.MemoryStore do
     keys
     |> Enum.filter(&String.starts_with?(&1, key_prefix))
     |> Enum.reduce([], fn ets_key, acc ->
-      case BufferedStore.get(ets_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, ets_key) do
         {:ok, %Record{id: id, key: k, data: data}} when is_binary(id) ->
           if String.starts_with?(id, id_prefix), do: [{k, data} | acc], else: acc
 
@@ -381,7 +383,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   defp load_prefixed_record_entries(prefixed_keys, prefix) do
     Enum.reduce(prefixed_keys, [], fn composite_key, acc ->
-      case BufferedStore.get(composite_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, composite_key) do
         {:ok, %Record{key: k} = record} ->
           [{String.replace_prefix(k, prefix, ""), record} | acc]
 
@@ -394,7 +396,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   defp load_compat_record_entries(keys, prefix) do
     Enum.reduce(keys, [], fn ets_key, acc ->
-      case BufferedStore.get(ets_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, ets_key) do
         {:ok, %Record{id: id, key: k} = record} when is_binary(id) ->
           if String.starts_with?(id, prefix), do: [{k, record} | acc], else: acc
 
@@ -409,7 +411,7 @@ defmodule Arbor.Memory.MemoryStore do
     keys
     |> Enum.filter(&String.starts_with?(&1, key_prefix))
     |> Enum.reduce([], fn ets_key, acc ->
-      case BufferedStore.get(ets_key, name: @store_name) do
+      case Core.get(@store_name, BufferedStore, ets_key) do
         {:ok, %Record{id: id, key: k} = record} when is_binary(id) ->
           if String.starts_with?(id, id_prefix), do: [{k, record} | acc], else: acc
 
@@ -1967,13 +1969,13 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp load_record_with_metadata(composite_key, bare_key) do
-    case BufferedStore.get(composite_key, name: @store_name) do
+    case Core.get(@store_name, BufferedStore, composite_key) do
       {:ok, %Record{} = record} ->
         {:ok, record}
 
       {:error, :not_found} ->
         # Fallback: try bare key
-        case BufferedStore.get(bare_key, name: @store_name) do
+        case Core.get(@store_name, BufferedStore, bare_key) do
           {:ok, %Record{} = record} ->
             {:ok, record}
 
