@@ -22,10 +22,11 @@ defmodule Mix.Tasks.Arbor.EventLog.Repair do
   snapshot or performs an explicitly reviewed index downgrade.
   """
 
+  use Boundary, classify_to: Arbor.Persistence.EventLog.PostgresRepair
+
   use Mix.Task
 
   alias Arbor.Persistence.EventLog.PostgresRepair
-  alias Arbor.Persistence.SQL.Config, as: SQLConfig
 
   @switches [
     apply_positions: :boolean,
@@ -43,7 +44,7 @@ defmodule Mix.Tasks.Arbor.EventLog.Repair do
   @impl Mix.Task
   def run(args) do
     Mix.Task.run("app.config")
-    run(args, SQLConfig.default_repo())
+    run(args, Arbor.Persistence.SQL.default_repo())
   end
 
   @doc false

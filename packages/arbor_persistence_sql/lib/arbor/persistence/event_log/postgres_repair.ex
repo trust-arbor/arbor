@@ -9,9 +9,20 @@ defmodule Arbor.Persistence.EventLog.PostgresRepair do
   before that snapshot.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.Event,
+      Arbor.Persistence.EventLog,
+      Arbor.Persistence.SQL,
+      Ecto,
+      Ecto.Adapters.Postgres,
+      Mix
+    ],
+    exports: []
+
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
-  alias Arbor.Persistence.SQL.Config, as: SQLConfig
 
   @max_position 2_147_483_647
   @position_batches "arbor_event_log_position_repair_batches"
@@ -44,7 +55,7 @@ defmodule Arbor.Persistence.EventLog.PostgresRepair do
 
   @doc "Audits legacy global positions without changing data."
   @spec audit(module()) :: {:ok, audit()} | {:error, term()}
-  def audit(repo \\ SQLConfig.default_repo()) do
+  def audit(repo \\ Arbor.Persistence.SQL.default_repo()) do
     with :ok <- postgres_repo(repo) do
       {:ok, audit!(repo)}
     end
@@ -66,7 +77,7 @@ defmodule Arbor.Persistence.EventLog.PostgresRepair do
       when is_integer(expected_count) and is_integer(expected_old_max) and
              is_binary(source_backup_digest) do
     apply_positions(
-      SQLConfig.default_repo(),
+      Arbor.Persistence.SQL.default_repo(),
       expected_count,
       expected_old_max,
       source_backup_digest
@@ -119,7 +130,7 @@ defmodule Arbor.Persistence.EventLog.PostgresRepair do
 
   @doc "Restores the exact retained old positions for an applied repair batch."
   @spec rollback_positions(module(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
-  def rollback_positions(repo \\ SQLConfig.default_repo(), batch_id, confirmation)
+  def rollback_positions(repo \\ Arbor.Persistence.SQL.default_repo(), batch_id, confirmation)
 
   def rollback_positions(repo, batch_id, confirmation)
       when is_binary(batch_id) and is_binary(confirmation) do
@@ -165,7 +176,7 @@ defmodule Arbor.Persistence.EventLog.PostgresRepair do
   @spec stage_identity(module(), String.t(), String.t(), pos_integer()) ::
           {:ok, map()} | {:error, term()}
   def stage_identity(
-        repo \\ SQLConfig.default_repo(),
+        repo \\ Arbor.Persistence.SQL.default_repo(),
         batch_id,
         source_backup_digest,
         batch_size \\ @default_batch_size
@@ -224,7 +235,7 @@ defmodule Arbor.Persistence.EventLog.PostgresRepair do
   @spec apply_staged_identity(module(), String.t(), pos_integer()) ::
           {:ok, map()} | {:error, term()}
   def apply_staged_identity(
-        repo \\ SQLConfig.default_repo(),
+        repo \\ Arbor.Persistence.SQL.default_repo(),
         batch_id,
         batch_size \\ @default_batch_size
       )

@@ -4,6 +4,16 @@ PostgreSQL and SQLite implementations of the generic Store and EventLog
 protocols in `arbor_persistence`. This adapter has no Kernel, Security, Signals,
 product-schema or native-vector dependency.
 
+The public adapter modules are `Arbor.Persistence.SQL` (repository selection)
+and its `Repo` child, `Arbor.Persistence.EventLog.Ecto`,
+`Arbor.Persistence.QueryableStore.Postgres`, `Arbor.Persistence.MigrationHelper`,
+and `Arbor.Persistence.SQLiteBusyTimeout`. The separate
+`Arbor.Persistence.EventLog.PostgresRepair` root is optional operator tooling.
+`Arbor.Persistence.Schemas` exposes the adapter's `Event`,
+`EventLogOperation`, and `Record` Ecto schema identities for its backends and
+migrations. `Arbor.Persistence.SQL.Config` remains internal; use
+`Arbor.Persistence.SQL.default_repo/0` to read the selected repository.
+
 The ordinary application starts no Repo and runs no migrations. Supply a Repo
 through backend options (`repo: MyRepo`) or configure
 `config :arbor_persistence_sql, repo: MyRepo`. The optional

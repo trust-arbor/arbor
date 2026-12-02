@@ -49,13 +49,27 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
   affected rows), scoped by true `(namespace, key)`.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.ContractProviders,
+      Arbor.Persistence.Contracts,
+      Arbor.Persistence.SQL,
+      Arbor.Persistence.Schemas,
+      Ecto,
+      Ecto.Adapters.Postgres,
+      Ecto.Adapters.SQLite3,
+      Jason,
+      Logger
+    ],
+    exports: []
+
   @behaviour Arbor.Persistence.Contracts.Store
 
   import Ecto.Query
 
   alias Arbor.Persistence.ContractProviders
   alias Arbor.Persistence.Schemas.Record, as: RecordSchema
-  alias Arbor.Persistence.SQL.Config, as: SQLConfig
 
   require Logger
 
@@ -369,7 +383,7 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
   end
 
   defp repo_from_opts(opts) do
-    Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
   end
 
   defp adapter_kind(repo) do

@@ -46,6 +46,23 @@ defmodule Arbor.Persistence.EventLog.Ecto do
       )
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.Event,
+      Arbor.Persistence.EventLog,
+      Arbor.Persistence.SQL,
+      Arbor.Persistence.SQLiteBusyTimeout,
+      Arbor.Persistence.Schemas,
+      DBConnection,
+      Ecto,
+      Ecto.Adapters.Postgres,
+      Ecto.Adapters.SQL,
+      Ecto.Adapters.SQLite3,
+      Logger
+    ],
+    exports: []
+
   @behaviour Arbor.Persistence.EventLog
 
   import Ecto.Query
@@ -54,7 +71,6 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   alias Arbor.Persistence.EventLog.BoundedWorker
   alias Arbor.Persistence.Schemas.Event, as: EventSchema
   alias Arbor.Persistence.Schemas.EventLogOperation, as: OperationSchema
-  alias Arbor.Persistence.SQL.Config, as: SQLConfig
   alias Arbor.Persistence.SQLiteBusyTimeout
   alias Ecto.{Adapter, Adapters.SQL}
 
@@ -442,7 +458,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
       Process.put(phase_key, :prewrite)
 
       with_append_errors(context, fn ->
-        repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+        repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
         transaction(repo, append_deadline_mono, fn ->
           append_in_transaction(
@@ -781,10 +797,11 @@ defmodule Arbor.Persistence.EventLog.Ecto do
     end
   end
 
-  defp context_repo(context), do: Keyword.get_lazy(context.opts, :repo, &SQLConfig.default_repo/0)
+  defp context_repo(context),
+    do: Keyword.get_lazy(context.opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
   defp fetch_repo(opts) do
-    case Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0) do
+    case Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0) do
       repo when is_atom(repo) and not is_nil(repo) ->
         if Code.ensure_loaded?(repo) and valid_append_repo?(repo),
           do: {:ok, repo},
@@ -796,7 +813,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   end
 
   defp fetch_purge_repo(opts) do
-    case Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0) do
+    case Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0) do
       repo when is_atom(repo) and not is_nil(repo) ->
         if Code.ensure_loaded?(repo) and database_repo?(repo) and valid_purge_repo?(repo),
           do: {:ok, repo},
@@ -866,7 +883,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def read_stream(stream_id, opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
     from = Keyword.get(opts, :from, 0)
     limit = Keyword.get(opts, :limit)
     direction = Keyword.get(opts, :direction, :forward)
@@ -893,7 +910,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   @impl Arbor.Persistence.EventLog
   def read_stream_range(stream_id, opts \\ []) do
     with {:ok, range} <- EventLog.validate_stream_range(stream_id, opts) do
-      repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+      repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
       events =
         from(e in EventSchema,
@@ -917,7 +934,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   @impl Arbor.Persistence.EventLog
   def event_identity(stream_id, event_id, opts \\ []) do
     with {:ok, max_event_number} <- EventLog.validate_identity_read(stream_id, event_id, opts) do
-      repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+      repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
       identity =
         from(e in EventSchema,
@@ -956,7 +973,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
     reader = Arbor.Persistence.EventLog.EventRecords
 
     with {:ok, bound} <- reader.validate_request(stream_id, event_ids, opts) do
-      repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+      repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
       head_condition =
         if is_nil(bound) do
@@ -1018,7 +1035,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   @impl true
   def read_stream_head(stream_id, opts \\ []) do
     with {:ok, max_current_age_ms} <- EventLog.validate_head_read(stream_id, opts) do
-      repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+      repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
       event =
         stream_id
@@ -1050,7 +1067,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def read_all(opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
     from_pos = Keyword.get(opts, :from, 0)
     limit = Keyword.get(opts, :limit)
     agent_id = Keyword.get(opts, :agent_id)
@@ -1087,7 +1104,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def read_agent_events(agent_id, opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
     from_pos = Keyword.get(opts, :from, 0)
     limit = Keyword.get(opts, :limit)
     type = Keyword.get(opts, :type)
@@ -1117,7 +1134,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def stream_exists?(stream_id, opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
     query = from(e in EventSchema, where: e.stream_id == ^stream_id, limit: 1, select: 1)
 
@@ -1131,7 +1148,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def stream_version(stream_id, opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
     {:ok, get_current_version(repo, stream_id)}
   rescue
     e ->
@@ -1156,7 +1173,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def list_streams(opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
     streams =
       from(e in EventSchema, select: e.stream_id, distinct: true, order_by: e.stream_id)
@@ -1173,7 +1190,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def stream_count(opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
     count =
       from(e in EventSchema, select: count(e.stream_id, :distinct))
@@ -1190,7 +1207,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
   """
   @impl true
   def event_count(opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
     count =
       from(e in EventSchema, select: count())
@@ -1245,7 +1262,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
            }}
           | {:error, term()}
   def metadata_snapshot(opts \\ []) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
     stream_versions_query =
       from(e in EventSchema,
@@ -1622,7 +1639,7 @@ defmodule Arbor.Persistence.EventLog.Ecto do
          deadline_mono,
          lock_attempt
        ) do
-    repo = Keyword.get_lazy(opts, :repo, &SQLConfig.default_repo/0)
+    repo = Keyword.get_lazy(opts, :repo, &Arbor.Persistence.SQL.default_repo/0)
 
     case EventLog.remaining_timeout(deadline_mono) do
       {:error, :operation_timeout} ->

@@ -34,6 +34,11 @@ defmodule Arbor.Persistence.MigrationHelper do
   safe on Postgres partial-upgrade schemas.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [Ecto, Ecto.Adapters.Postgres, Ecto.Adapters.SQLite3, Ecto.Migration],
+    exports: []
+
   @doc "Returns true if the current repo uses the Postgres adapter."
   def postgres? do
     adapter() == Ecto.Adapters.Postgres

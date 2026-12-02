@@ -1,6 +1,11 @@
 defmodule Arbor.Persistence.SQLiteBusyTimeout do
   @moduledoc false
 
+  use Boundary,
+    top_level?: true,
+    deps: [DBConnection, Ecto, Ecto.Adapters.SQL, Exqlite],
+    exports: []
+
   # Exqlite 0.42 stores the busy timeout on the NIF connection. Reading or
   # writing `PRAGMA busy_timeout` reports 0 and replaces the custom busy
   # handler, so later lock waits cannot be cancelled. The last value set on a

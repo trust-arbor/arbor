@@ -10,6 +10,8 @@ defmodule Arbor.Persistence.SQL.MixProject do
       elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      compilers: [:boundary] ++ Mix.compilers(),
+      boundary: [default: [type: :strict, check: [aliases: true]]],
       deps: deps(),
       description: "SQL backends for Arbor Persistence's Store and EventLog protocols",
       source_url: @source_url,
@@ -25,10 +27,14 @@ defmodule Arbor.Persistence.SQL.MixProject do
 
   defp deps do
     [
+      {:boundary, "~> 0.10", runtime: false},
       {:arbor_persistence, "~> 0.1.0-dev", path: "../arbor_persistence", env: Mix.env()},
+      {:db_connection, "~> 2.9"},
+      {:ecto, "~> 3.10"},
       {:ecto_sql, "~> 3.10"},
       {:postgrex, "~> 0.18"},
       {:ecto_sqlite3, "~> 0.18"},
+      {:exqlite, "~> 0.40"},
       {:jason, "~> 1.4"}
     ]
   end
