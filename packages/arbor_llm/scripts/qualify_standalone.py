@@ -25,7 +25,7 @@ import time
 
 GUARD_SHA256 = "8beec5f29d2efc13880db83aaa4d871b505f017efbcc1cf99a675d71a034fbd5"
 PACKAGES = {
-    "arbor_kernel": ("2.0.0-dev", ("lib", "mix.exs", "README.md", "LICENSE", "docs/ADOPTION.md"),
+    "arbor_kernel": ("2.0.0-dev", ("lib", "mix.exs", "README.md", "LICENSE"),
                      {"typed_struct": "~> 0.3", "jason": "~> 1.4", "boundary": "~> 0.10"}),
     "arbor_support": ("0.1.0-dev", ("lib", "c_src", "mix.exs", "README.md", "LICENSE"),
                       {"arbor_kernel": "~> 2.0.0-dev", "boundary": "~> 0.10"}),

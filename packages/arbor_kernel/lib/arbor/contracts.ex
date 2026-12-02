@@ -10,7 +10,10 @@ defmodule Arbor.Contracts do
   - `Arbor.Types` and `Arbor.Identifiers`
   - `Arbor.Contracts.Security.Taint`, `TaintEnvelope`, `TaintedValue` and
     `Classification`
+  - `Arbor.Contracts.Tool.CallFailure`, shared by tool executors, callers
+    and invocation auditing
   - `Arbor.Contracts.Coding.CanonicalJson` and `SourceInventory`
+  - `Arbor.Contracts.ClosedAttributes`, shared by signing and turn contracts
   - `Arbor.Contracts.Persistence.*`, the store port implemented by
     Capabilities, Trust, Memory and the Persistence host
   - `Arbor.Contracts.Extension.Envelope`, verified at boot by Kernel Runtime
@@ -31,6 +34,7 @@ defmodule Arbor.Contracts do
   @spec list_contracts() :: [module()]
   def list_contracts do
     [
+      Arbor.Contracts.ClosedAttributes,
       Arbor.Contracts.Coding.CanonicalJson,
       Arbor.Contracts.Coding.SourceInventory,
       Arbor.Contracts.Extension.Envelope,
@@ -49,7 +53,8 @@ defmodule Arbor.Contracts do
       Arbor.Contracts.Security.Sanitizer,
       Arbor.Contracts.Security.Taint,
       Arbor.Contracts.Security.TaintEnvelope,
-      Arbor.Contracts.Security.TaintedValue
+      Arbor.Contracts.Security.TaintedValue,
+      Arbor.Contracts.Tool.CallFailure
     ]
   end
 end

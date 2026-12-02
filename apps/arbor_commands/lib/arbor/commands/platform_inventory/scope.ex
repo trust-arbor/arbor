@@ -18,6 +18,8 @@ defmodule Arbor.Commands.PlatformInventory.Scope do
     arbor_persistence arbor_persistence_sql arbor_persistence_eventstore
   )
   @relocated_sources %{
+    "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex" => "arbor_kernel",
+    "packages/arbor_kernel/lib/arbor/contracts/tool/call_failure.ex" => "arbor_kernel",
     "apps/arbor_orchestrator/lib/arbor/llm/arbor_actions_executor.ex" => "arbor_orchestrator",
     "apps/arbor_commands/lib/mix/tasks/arbor.login.ex" => "arbor_commands",
     "apps/arbor_commands/lib/mix/tasks/arbor.oauth.login.ex" => "arbor_commands",

@@ -7,8 +7,10 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackRootSupervisor do
 
   @impl true
   def init(:ok) do
+    recovery_permit = :atomics.new(1, [])
+
     children = [
-      Arbor.LLM.OAuth.Login.LoopbackRegistryOwner,
+      {Arbor.LLM.OAuth.Login.LoopbackRegistryOwner, recovery_permit},
       Arbor.LLM.OAuth.Login.LoopbackSupervisor
     ]
 

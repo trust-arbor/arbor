@@ -20,6 +20,8 @@ defmodule Arbor.Common.Time do
       "2026-01-26 17:00:00"
   """
 
+  use Boundary, top_level?: true, deps: [], exports: []
+
   @doc """
   Format a datetime as relative time ("just now", "5m ago", "2h ago", "3d ago").
 

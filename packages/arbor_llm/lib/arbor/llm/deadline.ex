@@ -106,19 +106,22 @@ defmodule Arbor.LLM.Deadline do
     do: {:error, {:invalid_timeout, {1, @maximum_timeout_ms}}}
 
   @spec run((-> term()), receipt(), term()) :: term()
-  def run(fun, %{deadline_ms: deadline_ms} = receipt, timeout_error)
-      when is_function(fun, 0) and is_integer(deadline_ms) do
-    effective = inherited_deadline(deadline_ms)
-    receipt = %{receipt | deadline_ms: effective}
+  @spec run((-> term()), receipt(), term(), :inherit | :enforce_shorter) :: term()
+  def run(fun, receipt, timeout_error, mode \\ :inherit)
 
-    if Process.get(@worker_key) do
-      run_inline(fun, receipt, timeout_error)
-    else
-      run_owned(fun, receipt, timeout_error)
+  def run(fun, %{deadline_ms: deadline_ms} = receipt, timeout_error, mode)
+      when is_function(fun, 0) and is_integer(deadline_ms) and
+             mode in [:inherit, :enforce_shorter] do
+    case current_deadline() do
+      inherited when is_integer(inherited) and (mode == :inherit or inherited <= deadline_ms) ->
+        run_inline(fun, %{receipt | deadline_ms: min(inherited, deadline_ms)}, timeout_error)
+
+      _ ->
+        run_owned(fun, receipt, timeout_error)
     end
   end
 
-  def run(_fun, _receipt, _timeout_error), do: {:error, :invalid_deadline_operation}
+  def run(_fun, _receipt, _timeout_error, _mode), do: {:error, :invalid_deadline_operation}
 
   @spec current_deadline() :: integer() | nil
   def current_deadline, do: Process.get(@worker_key)
@@ -170,13 +173,6 @@ defmodule Arbor.LLM.Deadline do
 
   defp option_list(_improper_or_non_keyword, _acc, _count),
     do: {:error, {:invalid_options, :keyword_required}}
-
-  defp inherited_deadline(deadline_ms) do
-    case Process.get(@worker_key) do
-      inherited when is_integer(inherited) -> min(inherited, deadline_ms)
-      _ -> deadline_ms
-    end
-  end
 
   defp run_inline(fun, receipt, timeout_error) do
     result = safely_apply(fun)

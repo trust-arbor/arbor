@@ -578,6 +578,7 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
          name: unique(:store),
          task_supervisor: supervisor,
          cleanup_supervisor: supervisor,
+         executor_finalization_timeout_ms: 10_000,
          recovery_force_ready: false,
          task_control_recovery_facade: TaskControlRecoveryMemory,
          task_control_security_module: TrackingSecurity,
@@ -587,12 +588,7 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
 
     assert wait_until(fn -> TaskStore.recovery_ready?(name: store) end)
 
-    unless wait_until(
-             fn ->
-               match?({:ok, %{state: :done}}, TaskStore.status(task_id, name: store))
-             end,
-             1_000
-           ) do
+    unless wait_until(fn -> settled_status?(store, task_id) end, 1_000) do
       store_state = :sys.get_state(store)
       recovery_pid = get_in(store_state, [:tasks, task_id, :pid])
       finalization_error = get_in(store_state, [:tasks, task_id, :error])
@@ -1239,12 +1235,7 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
   end
 
   defp wait_for_done(store, task_id) do
-    unless wait_until(
-             fn ->
-               match?({:ok, %{state: :done}}, TaskStore.status(task_id, name: store))
-             end,
-             1_000
-           ) do
+    unless wait_until(fn -> settled_status?(store, task_id) end, 1_000) do
       flunk(
         "timeout waiting for settled terminal; " <>
           "status=#{inspect(TaskStore.status(task_id, name: store))}; " <>
@@ -1253,6 +1244,13 @@ defmodule Arbor.Commands.CodingG3BRecoveredTaskStoreTest do
     end
 
     true
+  end
+
+  defp settled_status?(store, task_id) do
+    match?({:ok, %{state: :done}}, TaskStore.status(task_id, name: store))
+  catch
+    # The fixture's finalizer can occupy the store beyond a single status call.
+    :exit, {:timeout, {GenServer, :call, [^store, {:status, ^task_id}, _timeout]}} -> false
   end
 
   defp refute_forged_success_finalization(result) when is_map(result) do

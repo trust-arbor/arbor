@@ -5,6 +5,31 @@ defmodule Arbor.LLM.ProviderCatalogTest do
   alias Arbor.Contracts.AI.{Capabilities, RuntimeContract}
   alias Arbor.LLM.ProviderCatalog
 
+  defmodule InventoryFixture do
+    import Plug.Conn
+
+    def init(opts), do: opts
+
+    def call(%{method: "GET", path_info: path} = conn, {owner, provider}) do
+      send(owner, {:inventory_request, provider, path})
+
+      case {provider, path} do
+        {:ollama, ["api", "tags"]} ->
+          conn
+          |> put_resp_content_type("application/json")
+          |> send_resp(200, ~s({"models":[{"name":"fixture:latest"}]}))
+
+        {:ollama, ["v1", "models"]} ->
+          send_resp(conn, 200, "")
+
+        _ ->
+          send_resp(conn, 404, "")
+      end
+    end
+
+    def call(conn, _opts), do: send_resp(conn, 404, "")
+  end
+
   # Clean ETS table between tests
   setup do
     if :ets.whereis(:arbor_provider_catalog) != :undefined do
@@ -27,17 +52,31 @@ defmodule Arbor.LLM.ProviderCatalogTest do
     end
 
     test "only includes providers whose requirements are met" do
+      ollama_url = start_inventory_fixture(:ollama)
+      lm_studio_url = start_inventory_fixture(:lm_studio)
+      put_llm_env(:ollama, base_url: ollama_url)
+      put_llm_env(:lm_studio, base_url: lm_studio_url)
+
+      put_llm_env(:trusted_proxy_endpoints, %{
+        "ollama" => [ollama_url],
+        "lm_studio" => [lm_studio_url]
+      })
+
       results = ProviderCatalog.available()
 
-      # All returned providers should have their requirements satisfied
-      for {provider, _caps} <- results do
-        {:ok, contract} = ProviderCatalog.get_contract(provider)
+      assert {"ollama", %Capabilities{}} = List.keyfind(results, "ollama", 0)
+      refute List.keymember?(results, "lm_studio", 0)
+      assert_receive {:inventory_request, :ollama, ["api", "tags"]}
+      assert_receive {:inventory_request, :lm_studio, ["v1", "models"]}
 
-        if contract do
-          assert RuntimeContract.available?(contract),
-                 "#{provider} returned as available but contract check fails"
-        end
+      for {provider, _caps} <- results do
+        assert {:ok, %RuntimeContract{} = contract} = ProviderCatalog.get_contract(provider)
+
+        assert RuntimeContract.available?(contract),
+               "#{provider} returned as available but contract check fails"
       end
+
+      assert_receive {:inventory_request, :ollama, ["v1", "models"]}
     end
   end
 
@@ -154,5 +193,33 @@ defmodule Arbor.LLM.ProviderCatalogTest do
       results2 = ProviderCatalog.all(force_refresh: true)
       assert is_list(results2)
     end
+  end
+
+  defp start_inventory_fixture(provider) do
+    ref = {__MODULE__, make_ref()}
+
+    start_supervised!(
+      {Plug.Cowboy,
+       scheme: :http,
+       plug: {InventoryFixture, {self(), provider}},
+       ref: ref,
+       ip: {127, 0, 0, 1},
+       port: 0}
+    )
+
+    "http://127.0.0.1:#{:ranch.get_port(ref)}/v1"
+  end
+
+  defp put_llm_env(key, value) do
+    original = Application.fetch_env(:arbor_llm, key)
+
+    on_exit(fn ->
+      case original do
+        {:ok, value} -> Application.put_env(:arbor_llm, key, value)
+        :error -> Application.delete_env(:arbor_llm, key)
+      end
+    end)
+
+    Application.put_env(:arbor_llm, key, value)
   end
 end

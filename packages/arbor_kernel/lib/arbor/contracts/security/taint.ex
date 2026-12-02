@@ -171,6 +171,68 @@ defmodule Arbor.Contracts.Security.Taint do
 
   def join_many(_values), do: {:error, :invalid_taint_list}
 
+  @doc "Join taint dimensions and retain bounded provenance. Invalid inputs fail closed."
+  @spec propagate_taint(term()) :: t()
+  @spec propagate_taint(term(), module()) :: struct()
+  def propagate_taint(inputs, taint_module \\ __MODULE__)
+  def propagate_taint([], taint_module), do: identity_taint(taint_module)
+
+  def propagate_taint(inputs, taint_module) when is_list(inputs) do
+    case validate_propagation_inputs(inputs, 0, taint_module) do
+      :ok ->
+        case taint_module.join_many(inputs) do
+          {:ok, result} ->
+            if invalid_durable_taint?(result, taint_module),
+              do: taint_module.invalid_durable_provenance(),
+              else: result
+
+          {:error, _reason} ->
+            taint_module.invalid_durable_provenance()
+        end
+
+      {:error, _reason} ->
+        taint_module.invalid_durable_provenance()
+    end
+  rescue
+    _ -> taint_module.invalid_durable_provenance()
+  end
+
+  def propagate_taint(_inputs, taint_module), do: taint_module.invalid_durable_provenance()
+
+  @doc "Clear sanitizations and add bounded model-output provenance."
+  @spec for_llm_output(term()) :: t()
+  @spec for_llm_output(term(), module()) :: struct()
+  def for_llm_output(input_taint, taint_module \\ __MODULE__) do
+    with {:ok, input} <- taint_module.canonicalize(input_taint),
+         {:ok, joined} <-
+           taint_module.join(
+             input,
+             struct(taint_module,
+               level: :derived,
+               sensitivity: :public,
+               sanitizations: 0,
+               confidence: :plausible,
+               source: "llm_output",
+               chain: []
+             )
+           ),
+         {:ok, output} <-
+           taint_module.new(%{
+             level: joined.level,
+             sensitivity: joined.sensitivity,
+             sanitizations: joined.sanitizations,
+             confidence: joined.confidence,
+             source: "llm_output",
+             chain: input.chain ++ [input.source || "llm"]
+           }) do
+      output
+    else
+      _ -> taint_module.invalid_durable_provenance()
+    end
+  rescue
+    _ -> taint_module.invalid_durable_provenance()
+  end
+
   @doc "Returns the exact string-keyed taint representation used by durable envelopes."
   @spec to_persisted(term()) :: {:ok, map()} | {:error, atom()}
   def to_persisted(value) do
@@ -215,6 +277,42 @@ defmodule Arbor.Contracts.Security.Taint do
   @doc "Returns valid confidence levels in certainty order."
   @spec confidences() :: [confidence()]
   def confidences, do: [:unverified, :plausible, :corroborated, :verified]
+
+  defp identity_taint(taint_module) do
+    {:ok, taint} =
+      taint_module.new(%{
+        level: :trusted,
+        sensitivity: :public,
+        sanitizations: 0,
+        confidence: :verified,
+        source: nil,
+        chain: []
+      })
+
+    taint
+  end
+
+  defp validate_propagation_inputs([], _count, _taint_module), do: :ok
+
+  defp validate_propagation_inputs([head | rest], count, taint_module) do
+    if count < taint_module.max_join_inputs() do
+      with {:ok, taint} <- taint_module.canonicalize(head),
+           false <- invalid_durable_taint?(taint, taint_module),
+           :ok <- validate_propagation_inputs(rest, count + 1, taint_module) do
+        :ok
+      else
+        _ -> {:error, :invalid_taint}
+      end
+    else
+      {:error, :taint_join_limit_exceeded}
+    end
+  end
+
+  defp validate_propagation_inputs(_improper_tail, _count, _taint_module),
+    do: {:error, :invalid_taint_list}
+
+  defp invalid_durable_taint?(taint, taint_module),
+    do: taint == taint_module.invalid_durable_provenance()
 
   defp exact_attributes(attrs) when is_map(attrs) and not is_struct(attrs) do
     if map_size(attrs) != length(@taint_fields) do

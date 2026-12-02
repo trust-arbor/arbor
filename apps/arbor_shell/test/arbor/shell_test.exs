@@ -196,7 +196,7 @@ defmodule Arbor.ShellTest do
   describe "kill/1" do
     test "returns not_running for completed execution" do
       {:ok, exec_id} = Shell.execute_async("echo done", sandbox: :none)
-      Process.sleep(200)
+      assert {:ok, %{exit_code: 0}} = Shell.get_result(exec_id, wait: true, timeout: 5000)
 
       assert {:error, :not_running} = Shell.kill(exec_id)
     end

@@ -24,6 +24,7 @@ defmodule Arbor.Trust.ApplicationStartProfileHostIntegrationTest do
     assert MapSet.member?(ids, Arbor.Trust.ProviderGate)
     assert MapSet.member?(ids, Arbor.Trust.Supervisor)
     assert Process.whereis(Arbor.Trust.Manager)
+    assert is_pid(Process.whereis(:arbor_trust_profiles))
     assert Arbor.Trust.healthy?()
 
     started = Application.started_applications() |> Enum.map(&elem(&1, 0))

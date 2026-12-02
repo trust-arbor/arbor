@@ -1,4 +1,4 @@
-defmodule Arbor.Contracts.Consensus.AgentMailboxTest do
+defmodule Arbor.Consensus.AgentMailboxTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Contracts.Consensus.AgentMailbox

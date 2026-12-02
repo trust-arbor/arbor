@@ -32,7 +32,7 @@ from cold_support import (require, sha, save_json, git, git_state, metadata,
 
 BASE = "fafa2689158f29f6aa20ccc03ad8b41052a900b6"
 PACKAGES = {
-    "arbor_kernel": ("2.0.0-dev", ("lib", "mix.exs", "README.md", "LICENSE", "docs/ADOPTION.md")),
+    "arbor_kernel": ("2.0.0-dev", ("lib", "mix.exs", "README.md", "LICENSE")),
     "arbor_custody": ("0.1.0-dev", ("lib", "mix.exs", "README.md", "LICENSE")),
     "arbor_support": ("0.1.0-dev", ("lib", "c_src", "mix.exs", "README.md", "LICENSE")),
     "arbor_oauth": ("0.1.0-dev", ("lib", "mix.exs", "README.md", "LICENSE")),

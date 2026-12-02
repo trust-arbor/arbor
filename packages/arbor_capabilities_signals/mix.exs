@@ -12,11 +12,12 @@ defmodule Arbor.Capabilities.Signals.MixProject do
       compilers: [:boundary] ++ Mix.compilers(),
       boundary: [default: [type: :strict, check: [aliases: true]]],
       deps: [
-        {:arbor_capabilities, "~> 0.1.0-dev", path: "../arbor_capabilities", runtime: false},
+        {:arbor_capabilities, "~> 0.1.0-dev",
+         path: "../arbor_capabilities", only: :test, runtime: false},
         {:arbor_signals, "~> 0.2.0-dev", path: "../arbor_signals", runtime: false},
         {:boundary, "~> 0.10", runtime: false}
       ],
-      description: "Capabilities-backed authorization, identity keys, and crypto for Signals",
+      description: "Explicitly bound authorization, identity keys, and crypto for Signals",
       source_url: @source_url,
       package: [
         licenses: ["MIT"],

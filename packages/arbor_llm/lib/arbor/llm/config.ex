@@ -12,6 +12,16 @@ defmodule Arbor.LLM.Config do
   def tool_executor, do: Application.get_env(:arbor_llm, :tool_executor)
   def preprocessor_provider, do: Application.get_env(:arbor_llm, :preprocessor_provider)
   def signal_module, do: Application.get_env(:arbor_llm, :signal_module)
+
+  @doc "Trusted steering taint provider implementing for_llm_output/1 and propagate_taint/1."
+  def steering_taint_provider do
+    Application.get_env(
+      :arbor_llm,
+      :steering_taint_provider,
+      Arbor.Contracts.Security.Taint
+    )
+  end
+
   def telemetry_store, do: Application.get_env(:arbor_llm, :telemetry_store)
   def disclosure_prompt, do: Application.get_env(:arbor_llm, :disclosure_prompt)
 

@@ -103,7 +103,7 @@ defmodule Arbor.Security.Store.JSONFileClusterLockSecurityRegressionTest do
     if Node.alive?() do
       :ok
     else
-      name = random_name("jsonfile_cas_origin")
+      name = random_name("jsonfile_cas_origin", "@localhost")
 
       case :net_kernel.start([name, :shortnames]) do
         {:ok, _pid} -> :ok
@@ -118,7 +118,9 @@ defmodule Arbor.Security.Store.JSONFileClusterLockSecurityRegressionTest do
 
     :peer.start_link(%{
       name: name,
+      host: ~c"localhost",
       longnames: false,
+      connection: :standard_io,
       args: peer_code_path_args(),
       wait_boot: 30_000
     })
@@ -165,8 +167,8 @@ defmodule Arbor.Security.Store.JSONFileClusterLockSecurityRegressionTest do
     path
   end
 
-  defp random_name(prefix) do
+  defp random_name(prefix, host_suffix \\ "") do
     suffix = Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
-    String.to_atom("#{prefix}_#{suffix}")
+    String.to_atom("#{prefix}_#{suffix}#{host_suffix}")
   end
 end

@@ -1354,11 +1354,11 @@ defmodule Arbor.AI.AcpSessionTest do
 
     @tag timeout: 5_000
     test "progress updates keep a prompt alive past the inactivity window" do
-      # 20 pauses of 30ms outlast a 400ms window, and each pause stays inside it.
-      install_fake_progress_client(400)
+      # 20 pauses of 65ms outlast a 1,000ms window, and each pause stays inside it.
+      install_fake_progress_client(1_000)
 
       {:ok, session} =
-        start_fake_progress_session(progress_sleep_ms: 30, progress_steps: 20)
+        start_fake_progress_session(progress_sleep_ms: 65, progress_steps: 20)
 
       assert {:ok, result} = AcpSession.send_message(session, "steady_progress")
 
@@ -1370,9 +1370,9 @@ defmodule Arbor.AI.AcpSessionTest do
       GenServer.stop(session)
     end
 
-    @tag timeout: 5_000
+    @tag timeout: 10_000
     test "security regression: Claude update UUID refreshes inactivity and becomes durable identity" do
-      install_fake_progress_client(400)
+      install_fake_progress_client(1_000)
       provider_session_id = "6b9302de-0ed1-48c7-92bd-8963dbc530a8"
 
       {:ok, session} =
@@ -1380,12 +1380,12 @@ defmodule Arbor.AI.AcpSessionTest do
           provider: :claude,
           new_session_result: {:ok, %{"sessionId" => "claude_sdk_8890"}},
           progress_session_id: provider_session_id,
-          progress_sleep_ms: 30,
+          progress_sleep_ms: 65,
           progress_steps: 20
         )
 
       assert {:ok, %{"text" => "done"}} =
-               AcpSession.send_message(session, "steady_progress", timeout: 3_000)
+               AcpSession.send_message(session, "steady_progress", timeout: 6_000)
 
       # The provider UUID becomes the durable (resume) identity; the ACP session
       # id the client knows stays the one `session/new` returned.

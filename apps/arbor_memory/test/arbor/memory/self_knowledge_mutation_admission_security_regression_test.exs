@@ -143,6 +143,8 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
     assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
     await_durable!(agent_id)
     wait_until(fn -> match?({:ok, %{active_roots: 0}}, MutationAdmission.status(agent_id)) end)
+    # The worker releases its root before its supervisor removes it.
+    wait_until(fn -> writer_children() == [] end)
 
     true = :ets.delete(@ets_table, agent_id)
     assert [] = :ets.lookup(@ets_table, agent_id)

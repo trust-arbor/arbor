@@ -4720,6 +4720,8 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
           }
         })
 
+      plan_started_at = System.system_time(:millisecond)
+
       assert {:ok, _result} =
                CodingTaskExecutor.run(
                  "agent_1",
@@ -4734,8 +4736,13 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
       assert plan_bound_opts[:initial_values]["coding_budget.interaction_wait_ms"] == 20_000
       assert_receive {:coding_executor_runner_observed_at, plan_observed_at}
 
-      assert (plan_bound_opts[:initial_values]["session.run_deadline_unix_ms"] -
-                plan_observed_at) in 19_000..20_000
+      # The executor sets the absolute deadline before signing and run binding.
+      # Those steps can consume budget before the runner observes it.
+      plan_deadline = plan_bound_opts[:initial_values]["session.run_deadline_unix_ms"]
+      assert (plan_deadline - 20_000) in plan_started_at..plan_observed_at
+      assert plan_deadline > plan_observed_at
+
+      context_started_at = System.system_time(:millisecond)
 
       assert {:ok, _result} =
                CodingTaskExecutor.run(
@@ -4751,8 +4758,9 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
       assert context_bound_opts[:initial_values]["coding_budget.interaction_wait_ms"] == 12_000
       assert_receive {:coding_executor_runner_observed_at, context_observed_at}
 
-      assert (context_bound_opts[:initial_values]["session.run_deadline_unix_ms"] -
-                context_observed_at) in 11_000..12_000
+      context_deadline = context_bound_opts[:initial_values]["session.run_deadline_unix_ms"]
+      assert (context_deadline - 12_000) in context_started_at..context_observed_at
+      assert context_deadline > context_observed_at
     end
 
     test "terminates the linked runner when the executor owner is cancelled" do

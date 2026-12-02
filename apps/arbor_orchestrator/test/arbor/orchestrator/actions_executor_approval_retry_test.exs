@@ -6,6 +6,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
   alias Arbor.Orchestrator.ActionsExecutor
   alias Arbor.Actions.TestFixtures.SessionClassifyReplacementAction
   alias Arbor.Common.ActionRegistry
+  alias Arbor.Contracts.Comms.ApprovalAnswer
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Security
 
@@ -682,21 +683,22 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
         )
       end)
 
-    request = await_pending_request(agent_id)
-
-    assert {:ok, {:error, message}} = Task.yield(execution, 500)
+    assert {:ok, {:error, message}} = Task.yield(execution, 3_000)
     assert message =~ "timed out after 0s"
     refute message =~ "timed out after 10s"
 
+    assert [_, request_id] = Regex.run(~r/Request ID: (irq_[^.\s]+)\./, message)
+    assert {:ok, ^request_id} = ApprovalAnswer.validate_request_id(request_id)
+
     refute Enum.any?(
              Arbor.Comms.InteractionRouter.pending(),
-             &(&1.request_id == request.request_id)
+             &(&1.request_id == request_id)
            )
 
     assert {:error, {:already_terminal, :abandoned}} =
-             Arbor.Comms.InteractionRouter.respond(request.request_id, :approved)
+             Arbor.Comms.InteractionRouter.respond(request_id, :approved)
 
-    assert :not_found = Arbor.Comms.InteractionRouter.get_response(request.request_id)
+    assert :not_found = Arbor.Comms.InteractionRouter.get_response(request_id)
   end
 
   defp await_pending_request(agent_id, attempts \\ 100)

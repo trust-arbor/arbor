@@ -1021,7 +1021,7 @@
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell/trusted_build/lease.ex",
-    "blob_oid": "18ad460a95a653dacbfa17a294ff702a5d873910",
+    "blob_oid": "e5b32d7a0878e2fd546c182ab4246568dd490cae",
     "class": "trusted_host",
     "rationale": "Owns the unforgeable lease token, owner binding, phase admission and terminal commit, permit-gated fallback, bounded retrying cleanup with kill helper, and staged overlay and cookie operations. These owner-only transitions are the fixed ownership authority over build trees and workspaces."
   },
@@ -1045,7 +1045,7 @@
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell/trusted_build/plan.ex",
-    "blob_oid": "2880b78975d7d8a22716b0f75133f398a48e3171",
+    "blob_oid": "2694c4cc27b4611ca042fad46bb8b96542809aa0",
     "class": "trusted_host",
     "rationale": "Defines the closed phase set and order, the fixed argv per phase, bounded timeouts, the writable-name allowlist, and the pinned environment vocabulary for build execution. Build runners consume these ceilings but cannot choose or weaken them."
   },
@@ -1111,9 +1111,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "e8f2f6efa3819063d11afd0af2bcfac08bc185e6",
+    "blob_oid": "626a65ed2d76303c67c6481c07135f37eaa25a10",
     "class": "system_extension",
-    "rationale": "This Trust module reads application settings, exposes baseline capability data and generates agent-specific capability maps. It applies local feature-domain and mode-map checks and assembles startup-profile maps from selected settings and delegated default/profile inputs. Its responsibility is configuration reading and capability/profile map processing."
+    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. It also reads the optional event-log provider, backend and name target. EventStore validates that target."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
@@ -1123,9 +1123,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_converter.ex",
-    "blob_oid": "daa8bf21697513d687669cbf98f7f869765dc250",
+    "blob_oid": "8ae334d7a58740faf687b98d31944e8ed7aeb1a5",
     "class": "optional_extension",
-    "rationale": "This boundary adapter converts Trust events to and from the Persistence event format and stream naming convention. It belongs with optional durable trust history, not the host's authorization or recovery state."
+    "rationale": "This optional history adapter constructs a provider event from the Trust event fields, using the same Trust stream ID and event type mapping. It can decode the existing Persistence event struct for Trust callers. It executes no storage append or authorization."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_handler.ex",
@@ -1135,9 +1135,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_store.ex",
-    "blob_oid": "19d3fda9ff3e65f71e28ffc933d589af9a84aa7e",
+    "blob_oid": "365b68cf936dab2a67dcba86a3deb4dc734381d5",
     "class": "optional_extension",
-    "rationale": "This GenServer caches and indexes trust events for queries, timelines, progression and statistics, and requests EventLog appends and Observation notifications. Cache processing continues when the event log is nil or an append returns an error; returned append errors are logged."
+    "rationale": "This GenServer owns and indexes the process-local Trust event cache. It accepts cache-only operation or an explicit provider, backend and registered name. When a log is configured it requests appends. A returned append error is logged and does not remove readable cached history. Startup creates empty cache tables and performs no log replay."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy.ex",
@@ -1171,13 +1171,13 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/store.ex",
-    "blob_oid": "34ee3e7169d8b738b8521541473eb1c4e9353f62",
+    "blob_oid": "c93d3e99f17820bc2446121f5bf98c3c541090fb",
     "class": "system_extension",
     "rationale": "This GenServer caches Trust profiles with memory mode or a configured persistence backend. It caches successful puts and updates after persistence acknowledges them. A successful delete removes the cached profile. Failed deletion caches a disabled profile, records a persistent_term marker, and still returns the persistence error. For binary agent IDs the store makes a best-effort local cast after successful puts, updates and deletes or a failed-delete disable. The configured grant owner receives the agent ID and reason. The owner uses stale scope for updates and all scope for deletes and disables. Cast failures cannot change the store write result. The store neither holds the owner's signing authority nor performs revocation."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/supervisor.ex",
-    "blob_oid": "12b0dca062641bbc459dfe835c40708c73e86395",
+    "blob_oid": "023d05e390cbf035c622cf06e646ba9a3267a828",
     "class": "system_extension",
     "rationale": "This Trust supervisor requests ProfileStore child specifications on enabled startup paths. It combines the profile children returned during init with EventStore, Manager, ConfirmationTracker and CapabilityGrantOwner entries, conditionally appending CircuitBreaker, EventHandler and CapabilitySync from local options. Disabled init selects an empty child list."
   },
@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "2d723756dff1c7ff99b7918d4491a3bae3f188bf",
+    "blob_oid": "c7fdcf1a3937e50a35b9014269dcee5fe72ab3b8",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups only modules compiled by arbor_llm under their historical namespaces. The declaration defines no facade and no ownership of modules from other applications. It declares LLM, Contracts, AI.LLMError and Orchestrator.ToolHooks exports, and names the Arbor.Contracts.Security, Arbor.Contracts.Tool and TypedStruct dependencies. The declaration itself performs no credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It declares LLM, Contracts, AI.LLMError and Orchestrator.ToolHooks exports and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "a0b004bca0c3d781efbeaea55818efacd37d2ec7",
+    "blob_oid": "331acff7deca5f363bc5ad6d0941a6d8e19986fa",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.authorize_sensitivity/4 is defdelegate to Sensitivity.authorize (llm.ex:4-7); the facade does not reimplement the egress gate. configure_provider_client/1 (113-118) installs Client options and the doc at 107-109 says it does not discover credentials, call a provider, or validate adapter modules. read_bounded_regular_file/2 (1890-1891) delegates to FileReceipt. decode_embedding_response/2 (1902-1903) delegates to Boundary. Current owner is arbor_llm. This is the normal-profile LLM facade. Mixed eval and login delegates do not make the facade the fixed boundary. Class system_extension."
+    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. Current owner is arbor_llm. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/abort_error.ex",
@@ -1267,9 +1267,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/config.ex",
-    "blob_oid": "a51bd15a2d1310ddbf9f1644c878869610ad9673",
+    "blob_oid": "745e2cafecf064f9362e8b7c6498ee4d096c92bd",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Config.sensitivity_policy/0 (config.ex:8-9) and dispatcher/0 (11) read :arbor_llm application env. tool_invocation_auditor/0 (5-6) documents that a missing required auditor fails closed at the caller. external_provider_adapters/1 (26-41) filters the host registry and drops the acp entry when discover_acp is false; request options cannot insert adapter modules. Current owner is arbor_llm. This is the collaborator lookup seam. It does not itself admit egress or custody credentials. Class system_extension."
+    "rationale": "Resolves the LLM tool invocation auditor, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. The module supplies configuration without admitting egress or holding credentials."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/configuration_error.ex",
@@ -1297,9 +1297,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/deadline.ex",
-    "blob_oid": "29dd14b20bad4978240f13e9dadf3d31f452be25",
+    "blob_oid": "08952a8a0b9b0852fa6b6ba9aef687f92dd28637",
     "class": "trusted_host",
-    "rationale": "Arbor.LLM.Deadline.receipt/2 (deadline.ex:79-86) closes a requested timeout at @maximum_timeout_ms 900000 and inherits an already-running worker deadline. run/3 (109-118) either runs inline under that deadline or run_owned/5 (190-198), whose run_owner_guard/5 (206-220) links the worker, monitors the caller, and reap_operation/1 (286-295) kills the worker on caller death or timeout. Current owner is arbor_llm. This is invocation containment and recovery: a provider transport is not trusted to stop itself. Class trusted_host."
+    "rationale": "Arbor.LLM.Deadline.receipt/2 and receipt_until/2 bound time and inherit an earlier worker deadline. With enforce_shorter, run/4 starts an owner for a strictly shorter deadline and reuses equal or earlier inherited ownership. run_owner_guard/5 links the worker and monitors the caller. Caller death, explicit cancellation, deadline expiry, or cleanup failure reach reap_operation/1. It kills a live worker and waits for its linked EXIT. If that EXIT is still absent after one second, it kills the guard. Current owner is arbor_llm. This is invocation containment. Class trusted_host."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/dispatcher.ex",
@@ -1459,9 +1459,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_registry_owner.ex",
-    "blob_oid": "e94971e57025775d9e37c47a78da89973bebbfd1",
+    "blob_oid": "09b489423029d03368f0134504ae08bd943b9b3a",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRegistryOwner.start_link/1 (loopback_registry_owner.ex:8) and init/1 (11) own the process registry for loopback flows. Current owner is arbor_llm. The registry exists so optional login flows can be addressed. It is not a capability or credential registry. Class optional_extension."
+    "rationale": "Owns the single-partition unique-key Registry for optional local OAuth loopback flows. Both starts use the same explicit options. A successful start permits one recovery wait for a retiring partition on the next start. The five-second wait preserves the original startup failure if it expires, and a linked parent exit cancels the wait. Further failed starts use the supervisor's ordinary restart handling. Current owner is arbor_llm. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_resolver.ex",
@@ -1471,9 +1471,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_root_supervisor.ex",
-    "blob_oid": "5af9d27312d5551ff34f979834c06e81076b61bc",
+    "blob_oid": "616ed5014b5d6975d4722e5e4a557fab06740cf6",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.LoopbackRootSupervisor.init/1 (loopback_root_supervisor.ex:9-15) starts LoopbackRegistryOwner and LoopbackSupervisor under rest_for_one. start_link/1 is at line 6. Current owner is arbor_llm. Application.start/2 supervises this tree, but the tree itself is optional login process ownership, not RecoveryProofStore. Class optional_extension."
+    "rationale": "Supervises the Registry owner and loopback flow supervisor under rest_for_one. The private recovery permit is shared only by starts within this supervisor. It lets a recovering Registry wait once for partition retirement and preserves supervision of the optional OAuth flow tree."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback_supervisor.ex",
@@ -1765,9 +1765,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_loop.ex",
-    "blob_oid": "6e3e8fa2f308cf795b334f6bdffb73e566d89187",
+    "blob_oid": "330489744bcaada6ab7e49410f46068ecdaf4ab4",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ToolLoop.run/3 (tool_loop.ex:118-126) checks credential exclusivity and memory-write runtime, then tool_configuration/1, before run_loop. @default_max_turns is 50 (line 104). It validates decoded tool arguments with ResponseBudget at the call site on line 1889. Current owner is arbor_llm. Multi-turn tool execution consumes authority and budgets; it is not the reference monitor that grants them. Class system_extension."
+    "rationale": "Coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. It consumes the supplied execution authority and budgets without granting either."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_result_budget.ex",
@@ -1951,9 +1951,9 @@
   },
   {
     "path": "packages/arbor_capabilities_signals/lib/arbor/capabilities/signals.ex",
-    "blob_oid": "5241d3e6dca76a1d3ce9327008b7c5454ff21cf5",
+    "blob_oid": "8a775737f7aea0c6e02b603a4ba561363fe585a5",
     "class": "system_extension",
-    "rationale": "Implements Signals Authorization, Crypto and IdentityKeys ports by directly forwarding eight callbacks to the public Arbor.Security facade. This first-party integration contains no local authorization-decision, key-storage or cryptographic implementation and adds no process or absence fallback; delegated effects and availability depend on the facade and host configuration."
+    "rationale": "Implements Signals Authorization, Crypto and IdentityKeys ports by forwarding eight callbacks to an explicitly configured provider_module. Before a callback, it requires a loaded provider exporting all eight callbacks; absent or incomplete configuration raises ProviderUnavailableError without choosing an authority or starting another application. The adapter contains no local authorization decision, key storage or cryptographic implementation; delegated effects and availability depend on the configured provider."
   },
   {
     "path": "apps/arbor_security/lib/arbor/security/adapters/signals_transport.ex",
@@ -2629,7 +2629,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "294804d86ef77b549c89dcfe6428a2d678d3d948",
+    "blob_oid": "57fa466f9959046bdfd4b2a707d4a88a2bcfec70",
     "class": "trusted_host",
     "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
   },
@@ -2689,9 +2689,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",
-    "blob_oid": "af8932ed1404c295fb669fb5cde9e99ec691742c",
+    "blob_oid": "c9359a3b1afa9437bb12e2a9282a2ceac8be4d80",
     "class": "system_extension",
-    "rationale": "Builds Trust profile-store child specs from a closed memory or durable provider configuration. It validates the durable backend callbacks and configures acknowledged writes, with runtime persistence delegated to Store and the supplied backend."
+    "rationale": "Builds Trust profile-store child specs from closed memory, direct durable, or explicitly buffered durable configurations. It validates the backend callbacks and optional buffer provider before startup. Store makes and acknowledges authoritative durable writes directly through the supplied backend; a configured buffer is an ancillary supervised child."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/taint_conjunct.ex",
@@ -2755,27 +2755,15 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority/validator.ex",
-    "blob_oid": "dcc8283f3cd1995cb56a35ae6243ba2528c9d002",
+    "blob_oid": "6513320c9f72fb01ddf80366c40e8e86997ce3ee",
     "class": "system_extension",
-    "rationale": "Normalizes a closed atom-or-string key set, rejects duplicate keys and validates token, principal and purpose fields for opaque credential envelopes. A valid shape is input to the broker's authority checks."
+    "rationale": "Delegates closed attribute extraction and validates token, principal, and purpose fields for opaque credential envelopes. A valid shape is input to the broker's authority checks."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/signing_authority_bootstrap.ex",
     "blob_oid": "c0e4dbc6b8bf0c33e26718235526215171823c0f",
     "class": "system_extension",
     "rationale": "Validates and redacts the opaque signing-authority bootstrap slot containing a token, principal and purpose. The broker owns the restart state and the caller-bound claim."
-  },
-  {
-    "path": "packages/arbor_capabilities/lib/arbor/contracts/tool.ex",
-    "blob_oid": "1905cd7adfc3b0e01e279b49f529f9ba11f86751",
-    "class": "system_extension",
-    "rationale": "Declares the Boundary namespace for tool contracts with their pre-split module names. It supplies compile-time ownership and export metadata."
-  },
-  {
-    "path": "packages/arbor_capabilities/lib/arbor/contracts/tool/call_failure.ex",
-    "blob_oid": "bf4fa9ca3b88e4d4c22f16d954b116a2ce0a41bc",
-    "class": "system_extension",
-    "rationale": "Represents a failed call's known effect state and idempotency, validates that description, and lets callers identify an unknown potentially non-idempotent effect. The action or transport boundary supplies the outcome."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/audit_journal_file_proofs.ex",
@@ -2971,7 +2959,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/capability_store.ex",
-    "blob_oid": "5c5a0fc07712649aa033ad0f77e914629149400a",
+    "blob_oid": "7b6e6a0049590b7933c0b3f5aef8e3317b64b447",
     "class": "trusted_host",
     "rationale": "Owns the live capability index and its authoritative storage integration. It maintains principal and capability lookup, authorizing selection, mutation and revocation state, and expiry cleanup."
   },
@@ -3079,7 +3067,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "cfa5568128af5418cfa724898acd126ff0b32cd2",
+    "blob_oid": "91ecd5262856d29c4c4f381b892ed53e5293758f",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3193,9 +3181,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/contracts/session/turn_authority.ex",
-    "blob_oid": "9419c171c11b285a734c859d6f876d1576f8d016",
+    "blob_oid": "5c27a877c16e3b9769101cddef75309a1356fdd8",
     "class": "system_extension",
-    "rationale": "Defines the closed redacted identity value carried for one authenticated session turn. It validates turn, proof subject, optional owner and disclosure-capability identifiers for the caller's composition."
+    "rationale": "Defines a closed redacted value for one authenticated session turn. It validates turn and subject identities and optional owner and disclosure-capability identifiers."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signing_authority_broker.ex",
@@ -3310,5 +3298,29 @@
     "blob_oid": "c96787a74daf5a505aabe1cb470b4376e4221c05",
     "class": "trusted_host",
     "rationale": "Enforces local worker custody by requiring the live claiming process and its private reference for worker operations. Maintains per-notice publication reservations."
+  },
+  {
+    "path": "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex",
+    "blob_oid": "3258d836f1c74e7dc5a27c621b80203eac8fcf09",
+    "class": "system_extension",
+    "rationale": "Normalizes a caller-supplied closed key set for SigningAuthority and LLM turn envelopes. It rejects malformed inputs, unknown keys, and duplicate atom and string spellings without interning atoms. The caller continues to decide authority."
+  },
+  {
+    "path": "packages/arbor_kernel/lib/arbor/contracts/tool/call_failure.ex",
+    "blob_oid": "f6f342cee38d4fdf54a0ee491bcbe5304a618298",
+    "class": "system_extension",
+    "rationale": "Represents a failed call's known effect state and idempotency, validates that description, and lets callers identify an unknown potentially non-idempotent effect. The action or transport boundary supplies the outcome."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/contracts/event_log.ex",
+    "blob_oid": "1e4813adf8d6560518bd86040b3f77d75d032bc5",
+    "class": "optional_extension",
+    "rationale": "Declares event construction and append callbacks for optional Trust history providers. It supplies an interface and does not implement persistence, startup, or authority decisions."
+  },
+  {
+    "path": "packages/arbor_trust/lib/arbor/trust/contracts/profile_buffer.ex",
+    "blob_oid": "de1c735f66c9fd12b878e551ad54d77ffe67b166",
+    "class": "optional_extension",
+    "rationale": "Declares the optional Trust profile-buffer child_spec/1 callback for a host-supplied supervised buffer. The declaration itself provides no storage, durability acknowledgement, policy decision, or startup side effect; Trust Store still writes directly to its configured durable backend."
   }
 ]

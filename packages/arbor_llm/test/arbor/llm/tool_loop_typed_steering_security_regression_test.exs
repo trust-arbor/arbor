@@ -9,9 +9,10 @@ defmodule Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest do
 
   alias Arbor.Contracts.Security.Taint
   alias Arbor.Contracts.Session.SteeringMessage
-  alias Arbor.LLM.{Client, ContentPart, Message, Request, Response, ToolLoop}
+  alias Arbor.LLM.{Client, Config, ContentPart, Message, Request, Response, ToolLoop}
   alias Arbor.LLM.TestSupport.SensitivityFixture
   alias Arbor.Signals.Signal
+  alias Arbor.Signals.Taint, as: SignalsTaint
 
   defmodule AdapterSupport do
     @moduledoc false
@@ -117,6 +118,20 @@ defmodule Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest do
       })
 
       {:ok, "recorded"}
+    end
+  end
+
+  defmodule RecordingTaintProvider do
+    @moduledoc false
+
+    def for_llm_output(taint) do
+      send(Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest, {:model_output_taint, taint})
+      SignalsTaint.for_llm_output(taint)
+    end
+
+    def propagate_taint(inputs) do
+      send(Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest, {:joined_taint, inputs})
+      SignalsTaint.propagate_taint(inputs)
     end
   end
 
@@ -250,6 +265,56 @@ defmodule Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest do
            end)
 
     refute_receive {:absent_observer_audit, _}
+  end
+
+  test "typed steering uses the taint provider configured by its host" do
+    previous = Application.fetch_env(:arbor_llm, :steering_taint_provider)
+    on_exit(fn -> restore_config(:arbor_llm, :steering_taint_provider, previous) end)
+    Application.put_env(:arbor_llm, :steering_taint_provider, RecordingTaintProvider)
+
+    message = steering_message(901, "model output provenance")
+    steer_check = fn _descriptor -> {:ok, [message]} end
+
+    assert {:ok, %{taint: %Taint{sanitizations: 0, source: "llm_output"}}} =
+             run(OneRoundAdapter, on_steer_check: steer_check, tool_taint: trusted_taint())
+
+    assert_receive {:model_output_taint, taint}
+    assert taint == message.taint
+    assert_receive {:joined_taint, [%Taint{source: nil}, %Taint{source: nil}]}
+  end
+
+  test "default steering taint preserves canonical Signals parity and fails closed" do
+    previous_steering = Application.fetch_env(:arbor_llm, :steering_taint_provider)
+    previous_signals = Application.fetch_env(:arbor_signals, :taint_module)
+
+    on_exit(fn ->
+      restore_config(:arbor_llm, :steering_taint_provider, previous_steering)
+      restore_config(:arbor_signals, :taint_module, previous_signals)
+    end)
+
+    Application.delete_env(:arbor_llm, :steering_taint_provider)
+    Application.put_env(:arbor_signals, :taint_module, Taint)
+
+    assert Config.steering_taint_provider() == Taint
+    assert %Taint{} = identity = Taint.propagate_taint([])
+    assert identity == SignalsTaint.propagate_taint([])
+
+    invalid = Taint.invalid_durable_provenance()
+    trusted = trusted_taint()
+    oversized = List.duplicate(trusted, Taint.max_join_inputs() + 1)
+
+    for values <- [:not_a_list, oversized, [trusted, invalid]] do
+      assert Taint.propagate_taint(values) == invalid
+      assert SignalsTaint.propagate_taint(values) == invalid
+    end
+
+    assert Taint.for_llm_output(invalid) == SignalsTaint.for_llm_output(invalid)
+
+    message = steering_message(902, "steering with the default taint provider")
+    steer_check = fn _descriptor -> {:ok, [message]} end
+
+    assert {:ok, %{taint: %Taint{sanitizations: 0, source: "llm_output"}}} =
+             run(OneRoundAdapter, on_steer_check: steer_check, tool_taint: trusted)
   end
 
   test "security regression: malformed steering callback fails before provider or tool I/O" do

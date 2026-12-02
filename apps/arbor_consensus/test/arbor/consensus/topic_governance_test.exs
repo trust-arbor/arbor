@@ -87,9 +87,12 @@ defmodule Arbor.Consensus.TopicGovernanceTest do
       {:ok, proposal} = Proposal.new(proposal_attrs)
       {:ok, proposal_id} = Coordinator.submit(proposal, server: coord)
 
-      # Should be accepted for evaluation
+      {:ok, stored_proposal} = Coordinator.get_proposal(proposal_id, coord)
+      assert stored_proposal.topic == :topic_governance
+
+      # The council may finish before the status call follows submission.
       {:ok, status} = Coordinator.get_status(proposal_id, coord)
-      assert status == :evaluating
+      assert status in [:evaluating, :approved]
     end
 
     test "topic governance approval flow", %{coordinator: coord} do

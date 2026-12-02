@@ -3,6 +3,19 @@ defmodule Arbor.Contracts.AI.RuntimeContractTest do
 
   alias Arbor.Contracts.AI.{Capabilities, RuntimeContract}
 
+  defmodule ProbeEndpoint do
+    @behaviour Plug
+
+    @impl true
+    def init(opts), do: opts
+
+    @impl true
+    def call(conn, opts) do
+      send(Keyword.fetch!(opts, :observer), {:runtime_probe, conn.method, conn.request_path})
+      Plug.Conn.send_resp(conn, 200, "ok")
+    end
+  end
+
   describe "new/1" do
     test "creates contract from keyword list" do
       {:ok, contract} =
@@ -163,6 +176,28 @@ defmodule Arbor.Contracts.AI.RuntimeContractTest do
 
       assert {:ok, results} = RuntimeContract.check(contract)
       assert results.cli_tools == :ok
+    end
+
+    test "runs the default HTTP probe with the package's runtime dependencies" do
+      ref = {__MODULE__, make_ref()}
+
+      {:ok, _pid} =
+        Plug.Cowboy.http(ProbeEndpoint, [observer: self()], ref: ref, port: 0, ip: {127, 0, 0, 1})
+
+      on_exit(fn -> Plug.Cowboy.shutdown(ref) end)
+      url = "http://127.0.0.1:#{:ranch.get_port(ref)}/ready"
+
+      {:ok, contract} =
+        RuntimeContract.new(
+          provider: "local_test",
+          display_name: "Local Test",
+          type: :local,
+          probes: [%{type: :http, url: url}]
+        )
+
+      assert {:ok, %{probes: :ok}} = RuntimeContract.check(contract)
+      assert_receive {:runtime_probe, "GET", "/ready"}
+      assert :inets in Application.spec(:arbor_llm, :applications)
     end
 
     test "fails when HTTP probe doesn't respond" do

@@ -77,6 +77,10 @@ defmodule Arbor.Trust.Config do
   @spec pubsub() :: module() | nil
   def pubsub, do: get(:pubsub, nil)
 
+  @doc "Optional event log target as a provider, backend and registered name."
+  @spec event_log() :: {module(), module(), atom()} | nil
+  def event_log, do: get(:event_log, nil)
+
   @doc "Owner-read adapter for answered approval evidence; absent standalone wiring denies recording."
   @spec approval_evidence_provider() :: module() | nil
   def approval_evidence_provider, do: get(:approval_evidence_provider, nil)

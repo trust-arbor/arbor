@@ -43,6 +43,7 @@ defmodule Arbor.Common do
       Arbor.Common.SensitiveData,
       Arbor.Common.SensitivityClassifier,
       Arbor.Common.Sanitizers.PromptInjection,
+      Arbor.Common.Time,
       Arbor.Contracts,
       Arbor.Custody,
       Arbor.Identifiers,

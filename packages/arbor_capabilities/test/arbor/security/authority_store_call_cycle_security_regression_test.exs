@@ -197,6 +197,36 @@ defmodule Arbor.Security.AuthorityStoreCallCycleSecurityRegressionTest do
              SystemAuthority.authorize_capability_mutation_proof(proof, :grant, cap)
   end
 
+  test "security regression: an authorized grant cannot reuse an id for another resource", ctx do
+    {cap, payload} = signed_grant_request(ctx)
+    proof = sign_request(ctx.actor, payload)
+
+    assert {:ok, ^cap, receipt} =
+             SystemAuthority.authorize_capability_mutation_proof(proof, :grant, cap)
+
+    assert {:ok, stored} = CapabilityStore.put_authorized(cap, :grant, receipt)
+
+    changed = %{cap | resource_uri: cap.resource_uri <> "/other"}
+
+    assert {:ok, changed_payload} =
+             SystemAuthority.capability_mutation_request_payload(:grant, changed)
+
+    changed_proof = sign_request(ctx.actor, changed_payload)
+
+    assert {:ok, ^changed, changed_receipt} =
+             SystemAuthority.authorize_capability_mutation_proof(changed_proof, :grant, changed)
+
+    assert {:error, :id_conflict} =
+             CapabilityStore.put_authorized(changed, :grant, changed_receipt)
+
+    # Mutation attestations are one-use even when the store rejects admission.
+    assert {:error, :capability_mutation_unauthorized} =
+             CapabilityStore.put_authorized(changed, :grant, changed_receipt)
+
+    assert {:ok, ^stored} = CapabilityStore.get(cap.id)
+    assert {:ok, _} = CapabilityStore.code_change(0, :sys.get_state(CapabilityStore), [])
+  end
+
   test "security regression: a proof can authorize delegation from its exact parent", ctx do
     assert {:ok, parent} =
              Security.grant_fixture(

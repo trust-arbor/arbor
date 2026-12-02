@@ -12,14 +12,10 @@ defmodule Arbor.Shell.TrustedBuildDarwinTest do
   alias Arbor.Shell.TrustedBuildTestHelpers, as: Helpers
 
   @darwin? match?({:unix, :darwin}, :os.type())
-  @package_paths %{
-    "ARBOR_KERNEL_PATH" => "arbor_kernel",
-    "ARBOR_CAPABILITIES_PATH" => "arbor_capabilities",
-    "ARBOR_SUPPORT_PATH" => "arbor_support",
-    "ARBOR_PERSISTENCE_PATH" => "arbor_persistence",
-    "ARBOR_CUSTODY_PATH" => "arbor_custody",
-    "ARBOR_OAUTH_PATH" => "arbor_oauth"
-  }
+  @package_path_keys ~w(
+    ARBOR_KERNEL_PATH ARBOR_CAPABILITIES_PATH ARBOR_SUPPORT_PATH ARBOR_PERSISTENCE_PATH
+    ARBOR_CUSTODY_PATH ARBOR_OAUTH_PATH ARBOR_CAPABILITIES_OIDC_PATH
+  )
 
   setup do
     if @darwin? do
@@ -42,13 +38,16 @@ defmodule Arbor.Shell.TrustedBuildDarwinTest do
     if @darwin? do
       lease = context.lease
       source = context.source
-      inherited = System.get_env("ARBOR_KERNEL_PATH")
-      System.put_env("ARBOR_KERNEL_PATH", "/caller/kernel")
+      inherited = Map.take(System.get_env(), @package_path_keys)
+      System.put_env(Enum.map(@package_path_keys, &{&1, "/caller/package"}))
 
       on_exit(fn ->
-        if inherited,
-          do: System.put_env("ARBOR_KERNEL_PATH", inherited),
-          else: System.delete_env("ARBOR_KERNEL_PATH")
+        Enum.each(@package_path_keys, fn key ->
+          case Map.fetch(inherited, key) do
+            {:ok, value} -> System.put_env(key, value)
+            :error -> System.delete_env(key)
+          end
+        end)
       end)
 
       assert {:ok, deps} = Shell.execute_trusted_build(lease, "deps_get")
@@ -69,12 +68,7 @@ defmodule Arbor.Shell.TrustedBuildDarwinTest do
       Enum.each(Plan.env_keys(), fn key -> assert key in keys end)
       refute "USER" in keys
       refute "SHELL" in keys
-      refute "ARBOR_CAPABILITIES_OIDC_PATH" in keys
-
-      for {key, package} <- @package_paths do
-        assert File.read!(Path.join(state.roots.build.path, key)) ==
-                 Path.join([state.identities.source.path, "packages", package])
-      end
+      assert Enum.filter(keys, &(&1 in @package_path_keys)) == []
 
       lock_file = Path.join(state.roots.build.path, "mix_os_concurrency_lock.txt")
       assert File.exists?(lock_file)
@@ -230,9 +224,6 @@ defmodule Arbor.Shell.TrustedBuildDarwinTest do
                 Path.join(build, "env_keys.txt"),
                 System.get_env() |> Map.keys() |> Enum.sort() |> Enum.join("\\n")
               )
-              for key <- #{inspect(Map.keys(@package_paths))} do
-                File.write!(Path.join(build, key), System.get_env(key) || "")
-              end
               File.write!(
                 Path.join(build, "mix_os_concurrency_lock.txt"),
                 System.get_env("MIX_OS_CONCURRENCY_LOCK") || ""

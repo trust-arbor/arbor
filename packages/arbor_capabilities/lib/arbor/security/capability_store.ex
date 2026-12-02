@@ -1439,6 +1439,13 @@ defmodule Arbor.Security.CapabilityStore do
   # ===========================================================================
 
   defp exec_put(cap, state) do
+    case check_capability_id_occupancy(state, cap) do
+      :ok -> exec_put_unoccupied(cap, state)
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  defp exec_put_unoccupied(cap, state) do
     case check_quotas(state, cap) do
       :ok ->
         # Deduplicate: if a capability with the same principal+resource already exists,
@@ -1465,12 +1472,14 @@ defmodule Arbor.Security.CapabilityStore do
                 {state, ^id} = maybe_replace_existing(state, cap)
                 state = add_capability_to_state(state, cap)
 
-                emit_revocation_signal(
-                  state,
-                  :capability_revoked,
-                  [existing_cap.id],
-                  existing_cap.principal_id
-                )
+                if existing_cap.id != cap.id do
+                  emit_revocation_signal(
+                    state,
+                    :capability_revoked,
+                    [existing_cap.id],
+                    existing_cap.principal_id
+                  )
+                end
 
                 emit_capability_signal(state, :capability_granted, cap)
                 {:reply, {:ok, :stored}, state}
@@ -1487,6 +1496,20 @@ defmodule Arbor.Security.CapabilityStore do
 
       {:error, _} = error ->
         {:reply, error, state}
+    end
+  end
+
+  defp check_capability_id_occupancy(state, cap) do
+    case Map.get(state.by_id, cap.id) do
+      nil ->
+        :ok
+
+      %{principal_id: principal_id, resource_uri: resource_uri}
+      when principal_id == cap.principal_id and resource_uri == cap.resource_uri ->
+        :ok
+
+      _ ->
+        {:error, :id_conflict}
     end
   end
 
@@ -3879,6 +3902,21 @@ defmodule Arbor.Security.CapabilityStore do
   end
 
   defp add_capability_to_indexes(state, cap) do
+    state =
+      case Map.get(state.by_id, cap.id) do
+        %Capability{} = previous ->
+          usage = Map.fetch(state.by_usage, cap.id)
+          state = remove_capability_from_indexes(state, cap.id, previous)
+
+          case usage do
+            {:ok, count} -> put_in(state, [:by_usage, cap.id], count)
+            :error -> state
+          end
+
+        nil ->
+          state
+      end
+
     principal_ids = Map.get(state.by_principal, cap.principal_id, [])
     updated_ids = if cap.id in principal_ids, do: principal_ids, else: [cap.id | principal_ids]
 

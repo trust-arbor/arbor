@@ -839,7 +839,7 @@ static void trusted_build_replace_environ(const trusted_build_paths *paths) {
   if (erlang_n <= 0 || (size_t)erlang_n >= sizeof(erlang_bin)) _exit(126);
   int elixir_n = snprintf(elixir_bin, sizeof(elixir_bin), "%s/bin", paths->elixir_root);
   if (elixir_n <= 0 || (size_t)elixir_n >= sizeof(elixir_bin)) _exit(126);
-  /* Suffix locked to Plan.closed_env/3 Darwin policy. Not taken from environ. */
+  /* Suffix locked to Plan.closed_env/2 Darwin policy. Not taken from environ. */
   int path_n =
       snprintf(path_value, sizeof(path_value), "%s:%s:/usr/bin:/bin", erlang_bin, elixir_bin);
   if (path_n <= 0 || (size_t)path_n >= sizeof(path_value)) _exit(126);
@@ -869,23 +869,6 @@ static void trusted_build_replace_environ(const trusted_build_paths *paths) {
   if (setenv("PATH", path_value, 1) != 0) _exit(126);
   if (setenv("LANG", "C", 1) != 0) _exit(126);
   if (setenv("LC_ALL", "C", 1) != 0) _exit(126);
-
-  static const char *const package_paths[][2] = {
-      {"ARBOR_KERNEL_PATH", "arbor_kernel"},
-      {"ARBOR_CAPABILITIES_PATH", "arbor_capabilities"},
-      {"ARBOR_SUPPORT_PATH", "arbor_support"},
-      {"ARBOR_PERSISTENCE_PATH", "arbor_persistence"},
-      {"ARBOR_CUSTODY_PATH", "arbor_custody"},
-      {"ARBOR_OAUTH_PATH", "arbor_oauth"},
-  };
-
-  for (size_t i = 0; i < sizeof(package_paths) / sizeof(package_paths[0]); i++) {
-    char package_path[4096];
-    int n = snprintf(package_path, sizeof(package_path), "%s/packages/%s",
-                     paths->source, package_paths[i][1]);
-    if (n <= 0 || (size_t)n >= sizeof(package_path)) _exit(126);
-    if (setenv(package_paths[i][0], package_path, 1) != 0) _exit(126);
-  }
 }
 
 static void darwin_exec_trusted_build(const char *path, char **target_argv) {

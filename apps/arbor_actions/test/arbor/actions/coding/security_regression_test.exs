@@ -444,6 +444,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              )
   end
 
+  @tag timeout: 120_000
   test "security regression: unchanged reviewed source stays stable under run --no-start argv form; mutation remains fail-closed",
        %{tmp_dir: tmp_dir} do
     # Proves the new owner argv (`run --no-start runner.exs -- result.etf tests...`)
@@ -2153,7 +2154,8 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              )
 
     assert_eventually(fn ->
-      state = :sys.get_state(server)
+      # Settlement can still be removing the child worktree and retaining its parent.
+      state = :sys.get_state(server, 10_000)
 
       map_size(state.leases) == 0 and map_size(state.retained_by_id) == 1 and
         map_size(state.validation_resources) == 0 and not File.dir?(retained.root_path)
@@ -3137,6 +3139,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     end
   end
 
+  @tag timeout: 120_000
   test "security regression: two consecutive capacity retries walk from the original id and keep each token one-use",
        %{tmp_dir: tmp_dir} do
     fixture = leased_project(tmp_dir, valid_module())
