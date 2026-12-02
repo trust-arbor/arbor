@@ -10,7 +10,10 @@ defmodule Arbor.Persistence.Core.MixProject do
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      compilers: [:boundary] ++ Mix.compilers(),
+      boundary: [default: [type: :strict, check: [aliases: true]]],
       deps: [
+        {:boundary, "~> 0.10", runtime: false},
         {:jason, "~> 1.4"},
         {:typed_struct, "~> 0.3", runtime: false},
         {:telemetry, "~> 1.0"}

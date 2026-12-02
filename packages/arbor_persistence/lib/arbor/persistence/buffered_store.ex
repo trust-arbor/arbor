@@ -35,6 +35,18 @@ defmodule Arbor.Persistence.BufferedStore do
       BufferedStore.get("key", name: :my_store)
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.ContractProviders,
+      Arbor.Persistence.Contracts,
+      Arbor.Persistence.Events,
+      Arbor.Persistence.Filter,
+      Arbor.Persistence.Revision,
+      Logger
+    ],
+    exports: []
+
   use GenServer
 
   require Logger

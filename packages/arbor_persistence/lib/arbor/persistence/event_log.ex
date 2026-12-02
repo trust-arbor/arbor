@@ -21,6 +21,18 @@ defmodule Arbor.Persistence.EventLog do
       end
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.ContractProviders,
+      Arbor.Persistence.Contracts,
+      Arbor.Persistence.Event,
+      Arbor.Persistence.Record,
+      Jason,
+      Logger
+    ],
+    exports: [Agent, ETS, BoundedWorker, EventRecords, Snapshotter]
+
   alias Arbor.Persistence.ContractProviders
 
   alias Arbor.Persistence.Contracts.AppendOperation

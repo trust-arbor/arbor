@@ -14,7 +14,7 @@ defmodule Arbor.Persistence.Contracts.RecordTest do
       assert record.metadata == %{}
       assert record.revision == 0
       assert record.generation == 0
-      assert String.starts_with?(record.id, "rec_")
+      assert record.id =~ ~r/^rec_[0-9a-f]{32}$/
       assert %DateTime{} = record.inserted_at
       assert %DateTime{} = record.updated_at
     end

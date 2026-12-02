@@ -66,6 +66,11 @@ defmodule Arbor.Persistence.Checkpoint do
   - `version` - Schema version for migration support
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Persistence.Contracts, Arbor.Persistence.Events, Logger],
+    exports: [Store.Agent, Store.ETS]
+
   alias Arbor.Persistence.Events, as: Signals
 
   require Logger

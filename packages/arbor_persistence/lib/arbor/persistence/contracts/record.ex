@@ -38,8 +38,6 @@ defmodule Arbor.Persistence.Contracts.Record do
 
   use TypedStruct
 
-  alias Arbor.Persistence.Identifiers
-
   typedstruct do
     @typedoc "A persistence record with metadata, timestamps, and fencing tokens"
 
@@ -63,9 +61,10 @@ defmodule Arbor.Persistence.Contracts.Record do
   @spec new(String.t(), map(), keyword()) :: t()
   def new(key, data \\ %{}, opts \\ []) do
     now = DateTime.utc_now()
+    generated_id = "rec_" <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
 
     %__MODULE__{
-      id: Keyword.get(opts, :id, Identifiers.generate_id("rec_")),
+      id: Keyword.get(opts, :id, generated_id),
       key: key,
       data: data,
       metadata: Keyword.get(opts, :metadata, %{}),

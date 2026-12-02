@@ -12,9 +12,8 @@ defmodule Arbor.Persistence.Event do
   an event with atom keys.
   """
 
+  use Boundary, top_level?: true, deps: [{TypedStruct, :compile}, Jason], exports: []
   use TypedStruct
-
-  alias Arbor.Persistence.Identifiers
 
   typedstruct do
     @typedoc "An immutable event log entry"
@@ -39,8 +38,10 @@ defmodule Arbor.Persistence.Event do
   """
   @spec new(String.t(), String.t(), map(), keyword()) :: t()
   def new(stream_id, type, data \\ %{}, opts \\ []) do
+    generated_id = "evt_" <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
     %__MODULE__{
-      id: Keyword.get(opts, :id, Identifiers.generate_id("evt_")),
+      id: Keyword.get(opts, :id, generated_id),
       stream_id: stream_id,
       event_number: Keyword.get(opts, :event_number, 0),
       global_position: Keyword.get(opts, :global_position),

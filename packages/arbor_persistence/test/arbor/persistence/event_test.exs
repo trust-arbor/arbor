@@ -8,7 +8,7 @@ defmodule Arbor.Persistence.EventTest do
     test "creates event with auto-generated id and timestamp" do
       event = Event.new("stream-1", "user_created", %{name: "Alice"})
 
-      assert String.starts_with?(event.id, "evt_")
+      assert event.id =~ ~r/^evt_[0-9a-f]{32}$/
       assert event.stream_id == "stream-1"
       assert event.type == "user_created"
       assert event.data == %{name: "Alice"}
@@ -26,6 +26,11 @@ defmodule Arbor.Persistence.EventTest do
 
       assert event.causation_id == "cause_123"
       assert event.correlation_id == "corr_456"
+    end
+
+    test "keeps a caller-provided ID" do
+      event = Event.new("stream-1", "user_created", %{}, id: "event-from-upstream")
+      assert event.id == "event-from-upstream"
     end
 
     test "creates event with custom metadata" do

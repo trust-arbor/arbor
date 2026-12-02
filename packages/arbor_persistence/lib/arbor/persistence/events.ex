@@ -1,6 +1,8 @@
 defmodule Arbor.Persistence.Events do
   @moduledoc false
 
+  use Boundary, top_level?: true, exports: []
+
   @spec available?() :: boolean()
   def available?, do: not is_nil(provider())
 

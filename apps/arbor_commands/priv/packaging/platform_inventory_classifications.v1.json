@@ -223,7 +223,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store.ex",
-    "blob_oid": "d607944ac415290a88cf24b3029a68006d955751",
+    "blob_oid": "8f758b34ab94c0592d303033b87358e8215a2c1a",
     "class": "system_extension",
     "rationale": "This GenServer implements a normal-profile ETS cache over a pluggable Store backend, including hydration, replication, and acknowledged write modes. Its authority-mode and authoritative-read API is mixed with replaceable cache/backend mechanics; the future minimal host store and durability admission must be split out before this remains a provider."
   },
@@ -235,7 +235,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/checkpoint.ex",
-    "blob_oid": "82320ac0ae33fd3ad10ece33ea00d674d8037b6e",
+    "blob_oid": "1d2ec15e715a78100fe9a97ae67ebfc3d39633bb",
     "class": "system_extension",
     "rationale": "This module provides process checkpoint save, retrying load, periodic scheduling, and callback-based restore over a caller-selected Store. It supports normal agent recovery but is not the extension-platform boot recovery mechanism and is not non-bypassable host code."
   },
@@ -289,13 +289,13 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event.ex",
-    "blob_oid": "ca19e3ffd17ed0271c3035873fd51fb56127932b",
+    "blob_oid": "9e68ff02dfab15b8d603464f2501c59e2022158d",
     "class": "system_extension",
-    "rationale": "This typed event value and constructor are the in-app representation used by the first-party EventLog providers. The generic cross-extension envelope belongs in Kernel, while this Persistence event model belongs with the normal-profile event provider protocol."
+    "rationale": "This typed event value and constructor are the in-app representation used by the first-party EventLog providers. The constructor eagerly generates a prefixed logical ID from 16 random bytes, and uses it only when the caller supplies no ID. The generic cross-extension envelope belongs in Kernel; this Persistence event model belongs with the normal-profile event provider protocol."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log.ex",
-    "blob_oid": "d5941f39b7c24f7395b6e70436866509570a294d",
+    "blob_oid": "bdb9c55e2e03e223986c009eb85a60a666716907",
     "class": "system_extension",
     "rationale": "This file defines the EventLog callback surface and implements bounded request, deadline, fingerprint, receipt, and reconciliation rules shared by its adapters. It is the normal first-party event-provider protocol, not the mandatory security audit spool or a pre-Platform primitive."
   },
@@ -337,7 +337,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/filter.ex",
-    "blob_oid": "55f8d663e6d4172665296feb6a61763beb392dbb",
+    "blob_oid": "46d357a728105b1acadc088af49ba76a35c472fe",
     "class": "system_extension",
     "rationale": "This Persistence namespace facade delegates query-filter construction and evaluation through the selected persistence contract provider. It supplies a compatibility API for queryable storage providers."
   },
@@ -379,7 +379,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/record.ex",
-    "blob_oid": "a549a2aaf9cbd9103b20b2fd98574a61efc2c6a7",
+    "blob_oid": "eca004596aad518f4f06eb137e1f44dce1168f26",
     "class": "system_extension",
     "rationale": "This Persistence namespace wrapper constructs and updates records through the selected persistence contract provider. It supplies a compatibility API for storage providers."
   },
@@ -1962,14 +1962,8 @@
     "rationale": "Implements Security SignalTransport by directly forwarding six callbacks to the public Signals facade: configuration checks, subscriptions, remote-mutation admission and emission. The wrapper adds no intermediary process or local owner-provenance, custody or durability implementation; those semantics depend on the delegated surfaces and host configuration."
   },
   {
-    "path": "packages/arbor_persistence/lib/arbor/persistence/authorization.ex",
-    "blob_oid": "0db9efc2a1290c1f483eb3bc9ecdfdbc2739707d",
-    "class": "system_extension",
-    "rationale": "This fail-closed persistence authorization client delegates to the configured provider. It validates authorized, binary pending-approval and error results. An absent provider, malformed result or provider failure cannot authorize an operation. The client holds no identity or grant authority."
-  },
-  {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contract_providers.ex",
-    "blob_oid": "107d21d7cae61287b2a38d8a08c73e0207217c85",
+    "blob_oid": "8e1cfe7861169b048e9c92209e68ac4f8d0bc7e6",
     "class": "system_extension",
     "rationale": "Captures and validates a configured set of record, revision, filter and append-operation contracts. Store owners pin the bindings and use scoped owner and table references around callbacks. It supplies backend binding and call context within persistence."
   },
@@ -1999,9 +1993,9 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/record.ex",
-    "blob_oid": "55f311f8f4f062dc03cef5e2bf591282dd2d237e",
+    "blob_oid": "f1c06d665096b22486ff7a0919a2dffdd27ab11b",
     "class": "system_extension",
-    "rationale": "Defines the persistence record value with key, data, metadata, revision, generation and timestamps. Constructor and update helpers return record values without storage I/O."
+    "rationale": "Defines the persistence record value with key, data, metadata, revision, generation and timestamps. Its constructor eagerly generates a prefixed logical ID from 16 random bytes, and uses it only when the caller supplies no ID; the store key remains the physical identity. Constructor and update helpers perform no storage I/O and do not authenticate a principal."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/revision.ex",
@@ -2017,7 +2011,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
-    "blob_oid": "9a3e699ce25814fa130e9420e38870cc57dff53e",
+    "blob_oid": "3023818cc8077ed4bd7be12f6c654357680d2e48",
     "class": "system_extension",
     "rationale": "Exposes generic store, acknowledged buffering and bounded event-log APIs. The four authorize functions for put, get, append and stream reads check the configured authorizer and fail closed before effects. Ordinary backend APIs use a caller-selected backend without authorizing the caller. The buffering and event APIs provide normal storage mechanisms rather than boot recovery or security audit authority."
   },
@@ -2035,19 +2029,13 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/events.ex",
-    "blob_oid": "5b3326cee8c779bad9f903fe0b90c30abb8922ee",
+    "blob_oid": "056ca27b3890c3a8b6b8e23b992e6769b84934a2",
     "class": "optional_extension",
     "rationale": "Forwards emission and subscription through the configured optional persistence event bus. Emission is best effort and unavailable subscription returns an error. It supplies integration signals around persistence."
   },
   {
-    "path": "packages/arbor_persistence/lib/arbor/persistence/identifiers.ex",
-    "blob_oid": "d70186f91380233f58e432321f37e9a92d2fc67b",
-    "class": "system_extension",
-    "rationale": "Generates prefixed logical persistence identifiers from the lowercase hexadecimal encoding of 16 random bytes. Records use these as logical IDs. A separate key supplies physical identity in the store. This helper does not authenticate a principal."
-  },
-  {
     "path": "packages/arbor_persistence/lib/arbor/persistence/revision.ex",
-    "blob_oid": "492cf2b8cbdb07ad92beb8e4a7799aa66dd0907a",
+    "blob_oid": "93655e428931eb88387ccac02b911c15b64ef5fb",
     "class": "system_extension",
     "rationale": "Delegates record revision, generation and conditional-operation semantics to the configured persistence contract binding. It preserves the value rules selected for a store owner."
   },
@@ -3322,5 +3310,29 @@
     "blob_oid": "de1c735f66c9fd12b878e551ad54d77ffe67b166",
     "class": "optional_extension",
     "rationale": "Declares the optional Trust profile-buffer child_spec/1 callback for a host-supplied supervised buffer. The declaration itself provides no storage, durability acknowledgement, policy decision, or startup side effect; Trust Store still writes directly to its configured durable backend."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts.ex",
+    "blob_oid": "2913857205a12ad358baa926d66f007559f19875",
+    "class": "system_extension",
+    "rationale": "Declares the named public contract modules for the package-owned store, query, authorization, event-bus and append protocols. This Boundary root contains no runtime decision or storage effect."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/core/authorization.ex",
+    "blob_oid": "b997bae43df813f17a4a810136b9719d15e2b8bf",
+    "class": "system_extension",
+    "rationale": "This Core-private, fail-closed persistence authorization client delegates to the configured provider. It validates authorized, binary pending-approval and error results. An absent provider, malformed result or provider failure cannot authorize an operation; the client holds no identity or grant authority."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/queryable_store.ex",
+    "blob_oid": "46322395e5386678f48c2ce2f14f062861fcabd1",
+    "class": "system_extension",
+    "rationale": "Declares the named Agent and ETS queryable backends for standalone structured storage. This Boundary root does not start a backend or decide access authority."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/store.ex",
+    "blob_oid": "235a89a2921c004d634a51ac32d92b4f88e43ddd",
+    "class": "system_extension",
+    "rationale": "Declares the named Agent and ETS key-value backends for standalone storage. This Boundary root does not start a backend or decide access authority."
   }
 ]

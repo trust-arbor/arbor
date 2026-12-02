@@ -1,6 +1,11 @@
 defmodule Arbor.Persistence.Filter do
   @moduledoc "Composable queries using the selected exact persistence Filter contract."
 
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Persistence.ContractProviders],
+    exports: []
+
   alias Arbor.Persistence.ContractProviders
   @type t :: struct()
 

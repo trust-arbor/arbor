@@ -6,6 +6,11 @@ defmodule Arbor.Persistence.Record do
   their original passive contract without changing stored struct identities.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Persistence.ContractProviders],
+    exports: []
+
   alias Arbor.Persistence.ContractProviders
   @type t :: struct()
 

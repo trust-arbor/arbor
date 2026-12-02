@@ -1,4 +1,4 @@
-defmodule Arbor.Persistence.Authorization do
+defmodule Arbor.Persistence.Core.Authorization do
   @moduledoc false
 
   @spec authorize(term(), String.t(), atom(), keyword()) :: term()

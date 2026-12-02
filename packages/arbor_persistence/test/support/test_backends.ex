@@ -3,6 +3,11 @@ defmodule Arbor.Persistence.TestBackends do
   Test backends that simulate failures for error-path testing.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Persistence.Contracts, Arbor.Persistence.EventLog],
+    exports: []
+
   defmodule FailingStore do
     @moduledoc false
     @behaviour Arbor.Persistence.Contracts.Store

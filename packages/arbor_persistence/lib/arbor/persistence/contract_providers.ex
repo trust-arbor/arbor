@@ -8,6 +8,11 @@ defmodule Arbor.Persistence.ContractProviders do
   replace that binding, and foreign structs are never converted automatically.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Persistence.Contracts],
+    exports: []
+
   alias Arbor.Persistence.Contracts
 
   @binding_key {__MODULE__, :owner_binding}

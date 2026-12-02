@@ -1,6 +1,11 @@
 defmodule Arbor.Persistence.Revision do
   @moduledoc false
 
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Persistence.ContractProviders],
+    exports: []
+
   alias Arbor.Persistence.ContractProviders
 
   def key_mismatch?(key, value),

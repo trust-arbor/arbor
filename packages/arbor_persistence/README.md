@@ -4,7 +4,8 @@ Standalone storage mechanisms from the authoritative Arbor monorepo. The public
 facade is `Arbor.Persistence.Core`; the Arbor product retains its broader
 `Arbor.Persistence` facade in the host application.
 
-The core depends only on Jason, TypedStruct (at compile time) and Telemetry.
+The core's runtime dependencies are Jason and Telemetry; TypedStruct and
+Boundary are compile-time dependencies.
 Starting `:arbor_persistence` creates no supervisor, stores, database processes,
 or migrations. Callers start the required Agent/ETS stores, BufferedStore,
 EventLog or checkpoint resources under their own supervision trees.
@@ -26,6 +27,33 @@ Optional SQL and EventStore packages depend on this core independently. Product
 sessions, conversations, notices, vectors, credentials, schema history and backup
 scheduling remain host-owned. Backend protocol epochs and persisted data are not
 migrated as a side effect of dependency adoption.
+
+## Public modules
+
+The 13 strict Boundary roots are `Core`, `BufferedStore`, `Checkpoint`,
+`ContractProviders`, `Contracts`, `Event`, `EventLog`, `Events`, `Filter`,
+`QueryableStore`, `Record`, `Revision`, and `Store` under `Arbor.Persistence`.
+Each root is implicitly exported. Their 18 named child exports are:
+
+| Root | Exported children | Use |
+| --- | --- | --- |
+| `Checkpoint` | `Store.Agent`, `Store.ETS` | Composed checkpoint backends |
+| `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Package-owned types and behaviours |
+| `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `EventRecords`, `Snapshotter` | Log backends, composition and adapter support |
+| `QueryableStore` | `Agent`, `ETS` | Structured in-process backends |
+| `Store` | `Agent`, `ETS` | Key-value in-process backends |
+
+`Core` is the client facade (50 function names, 84 arities). `ContractProviders`
+and `Revision` are backend contract-binding support; `Events` is the optional
+event-bus transport. `EventLog.BoundedWorker` and `EventLog.EventRecords` are
+used by the SQL and EventStore adapters. These are explicit adapter interfaces,
+not substitutes for the client facade. `Core.Authorization` and
+`EventLog.ProjectionCore` are private implementation modules.
+
+Boundary restricts module imports, not individual functions on an exported
+module. Existing direct consumer calls into `BufferedStore` and the adapter
+interfaces remain tracked for migration; their presence does not expand the
+intended client entry point beyond `Core`.
 
 ## Contracts and composition
 

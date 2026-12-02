@@ -6,8 +6,21 @@ defmodule Arbor.Persistence.Core do
   Authorization is selected through the fail-closed authorization provider port.
   """
 
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Persistence.BufferedStore,
+      Arbor.Persistence.ContractProviders,
+      Arbor.Persistence.Contracts,
+      Arbor.Persistence.Event,
+      Arbor.Persistence.EventLog,
+      Arbor.Persistence.Filter,
+      Arbor.Persistence.QueryableStore,
+      Arbor.Persistence.Record
+    ],
+    exports: []
+
   alias Arbor.Persistence.{
-    Authorization,
     BufferedStore,
     ContractProviders,
     Event,
@@ -16,6 +29,7 @@ defmodule Arbor.Persistence.Core do
     Record
   }
 
+  alias Arbor.Persistence.Core.Authorization
   alias Arbor.Persistence.Contracts.AppendOperation
   alias Arbor.Persistence.EventLog.BoundedWorker
 
