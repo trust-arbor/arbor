@@ -79,13 +79,13 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "107b9b34c9410353cce144ae85706deb39125755",
+    "blob_oid": "dc43e108df45cb5a21420c0165fa8ea222e25d2d",
     "class": "system_extension",
-    "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and enumerates seven exported child modules."
+    "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and enumerates six exported child modules; the audit puller remains internal."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/application.ex",
-    "blob_oid": "0179dec9a75480620c6b3ad43aa382bda6467124",
+    "blob_oid": "60a77e4cda339fd01700b8952bbb7b98ec1ce42b",
     "class": "system_extension",
     "rationale": "This application supplies projection-mode ETS, stream-registry and authority-audit-puller children to Historian's supervisor when enabled, then calls the observation port after successful supervisor startup. This module contains no durable metadata or identity replay implementation. It coordinates Historian-specific startup."
   },
