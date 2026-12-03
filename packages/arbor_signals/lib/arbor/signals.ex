@@ -82,6 +82,10 @@ defmodule Arbor.Signals do
   @spec cluster_trust_boundary() :: :distribution_cookie_root
   def cluster_trust_boundary, do: Config.cluster_trust_boundary()
 
+  @doc "Return the currently configured topics that require authorization."
+  @spec restricted_topics() :: [atom()]
+  def restricted_topics, do: Config.restricted_topics()
+
   # ===========================================================================
   # Public API
   # ===========================================================================

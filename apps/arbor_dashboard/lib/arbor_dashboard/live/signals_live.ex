@@ -13,7 +13,6 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
   import Arbor.Web.Helpers
 
   alias Arbor.Dashboard.Cores.SignalsCore
-  alias Arbor.Signals.Config, as: SignalsConfig
   alias Arbor.Web.{Helpers, Icons, SignalLive}
 
   @stats_refresh_interval :timer.seconds(5)
@@ -22,7 +21,7 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
   def mount(_params, _session, socket) do
     # Subscribe individually: a wildcard overlaps privileged topics, and this
     # dashboard has no subscription principal. Icons are presentation only.
-    subscribed_categories = SignalsCore.supported_categories(SignalsConfig.restricted_topics())
+    subscribed_categories = SignalsCore.supported_categories(Arbor.Signals.restricted_topics())
 
     {signals, stats} =
       if connected?(socket) do

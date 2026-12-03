@@ -3,6 +3,7 @@ defmodule Arbor.SignalsTest do
 
   alias Arbor.Signals
   alias Arbor.Signals.Bus
+  alias Arbor.Signals.Config.Testing
   alias Arbor.Signals.Contracts.API
   alias Arbor.Signals.Signal
 
@@ -129,6 +130,14 @@ defmodule Arbor.SignalsTest do
       assert before.total_published <= published
       assert published <= after_stats.total_published
       refute Map.has_key?(stats, :bus)
+    end
+  end
+
+  describe "restricted_topics/0" do
+    test "returns the current owner-configured restricted categories" do
+      Testing.isolate_namespace()
+      Testing.put(:restricted_topics, [:security, :identity, :skill])
+      assert Signals.restricted_topics() == [:security, :identity, :skill]
     end
   end
 
