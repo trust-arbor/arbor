@@ -15,6 +15,7 @@ defmodule Arbor.Consensus.EventStore do
 
   alias Arbor.Consensus.EventConverter
   alias Arbor.Contracts.Consensus.ConsensusEvent
+  alias Arbor.Persistence.EventLog.Client, as: PersistenceEventLogClient
   alias Arbor.Persistence.EventLog.ETS, as: PersistenceETS
 
   require Logger
@@ -241,7 +242,13 @@ defmodule Arbor.Consensus.EventStore do
     persistence_event = EventConverter.to_persistence_event(event)
     stream_id = EventConverter.stream_id(event)
 
-    case PersistenceETS.append(stream_id, persistence_event, name: event_log) do
+    case PersistenceEventLogClient.append(
+           event_log,
+           PersistenceETS,
+           stream_id,
+           persistence_event,
+           []
+         ) do
       {:ok, _persisted} ->
         :ok
 

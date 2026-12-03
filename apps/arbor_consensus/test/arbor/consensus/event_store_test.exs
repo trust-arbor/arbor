@@ -3,6 +3,7 @@ defmodule Arbor.Consensus.EventStoreTest do
 
   alias Arbor.Consensus.EventStore
   alias Arbor.Contracts.Consensus.ConsensusEvent
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.ETS, as: EventLogETS
 
   setup do
@@ -284,6 +285,14 @@ defmodule Arbor.Consensus.EventStoreTest do
   end
 
   describe "event_log persistence" do
+    test "uses the EventLog client for append instead of calling the backend directly" do
+      {:ok, {EventStore, [imports: imports]}} =
+        :beam_lib.chunks(:code.which(EventStore), [:imports])
+
+      assert {EventLogClient, :append, 5} in imports
+      refute {EventLogETS, :append, 3} in imports
+    end
+
     test "persists events to configured event_log" do
       # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
       table_name = :"elog_test_#{:rand.uniform(1_000_000)}"
@@ -312,7 +321,31 @@ defmodule Arbor.Consensus.EventStoreTest do
           name: elog_name
         )
 
-      assert events != []
+      assert [%Arbor.Persistence.Event{} = persisted] = events
+      assert persisted.id == event.id
+      assert persisted.stream_id == "consensus:persist_prop"
+      assert persisted.type == "arbor.consensus.proposal_submitted"
+      assert persisted.data["proposal_id"] == event.proposal_id
+    end
+
+    test "keeps the in-memory event when the configured EventLog is unavailable" do
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      table_name = :"elog_missing_table_#{:rand.uniform(1_000_000)}"
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      name = :"elog_missing_store_#{:rand.uniform(1_000_000)}"
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      missing_log = :"elog_missing_backend_#{:rand.uniform(1_000_000)}"
+
+      {:ok, _} =
+        EventStore.start_link(
+          name: name,
+          table_name: table_name,
+          event_log: missing_log
+        )
+
+      event = build_event(%{proposal_id: "missing_log_prop"})
+      assert :ok = EventStore.append(event, name)
+      assert [^event] = EventStore.query([proposal_id: "missing_log_prop"], name)
     end
   end
 
