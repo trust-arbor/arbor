@@ -1,6 +1,6 @@
 defmodule Arbor.Persistence.Core do
   @moduledoc """
-  Generic stores, acknowledged buffering, bounded event logs and checkpoints.
+  Generic stores, acknowledged buffering, and authorized access to event logs.
 
   Product applications retain their own schema, credentials and lifetime composition.
   Authorization is selected through the fail-closed authorization provider port.

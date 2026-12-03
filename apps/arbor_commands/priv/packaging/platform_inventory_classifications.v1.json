@@ -79,7 +79,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "db01a035c420dbe5cb575688146013e9a4eb84f8",
+    "blob_oid": "88ebbef06f135a35c52b72af739040f996140a5f",
     "class": "system_extension",
     "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and enumerates seven exported child modules."
   },
@@ -97,7 +97,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/durable_signal_sink.ex",
-    "blob_oid": "3fbba534a7266b5e32a50b835a2dad9f9f2a69ac",
+    "blob_oid": "09cb0cdbca0b7a7f9342e4a7789ea6e8e55d1097",
     "class": "system_extension",
     "rationale": "This Historian adapter constructs a Persistence event and calls the configured durable target inline. A singleton event reply is passed to a submission-match predicate; a truthy result permits best-effort hot projection and an :ok return path. Durable-target or reply failures return persist_failed. It coordinates provider-specific event delivery and projection."
   },
@@ -121,7 +121,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/query_engine.ex",
-    "blob_oid": "e6b72472d5da2abac248246e0af3dbfedfdd1e17",
+    "blob_oid": "a214bed4050176c8a20f8a31123c98d4ff6096a1",
     "class": "system_extension",
     "rationale": "This Historian query module resolves Config targets and conditionally calls projection-probe, stream-read and event-conversion interfaces. It offers convenience reads, option-driven filters and paginated filtered or signal-ID scans with local page/cursor checks and error paths. It coordinates provider-specific query options and reply processing."
   },
@@ -133,7 +133,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/stream_content.ex",
-    "blob_oid": "12f05d42a7027a2cbac20f7ded5ab021ef78dbea",
+    "blob_oid": "4cdb02188b6acb1c29c7b2fb9b69c530fcd043db",
     "class": "system_extension",
     "rationale": "This Historian lifecycle shell admits stream-delete requests, requests durable purge, and requires an affirmative absence reply before requesting hot projection eviction. Delete success requires an eviction acknowledgement; absent? consults only the durable target. It reports stage and progress uncertainty for this provider-specific stream-content workflow."
   },
@@ -193,7 +193,7 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence.ex",
-    "blob_oid": "94cb4fda2b1f5f1b9fcaed2826729a7f84b6a56f",
+    "blob_oid": "d563bac4d68d99c5da41c6c36a8031a4cedf7360",
     "class": "system_extension",
     "rationale": "This public facade dispatches normal-profile key-value, event, vector, session, relationship, telemetry, and Ecto operations to concrete Persistence implementations. Its authorization and durability-reporting clauses are mixed into a provider-facing facade and must split into the future host admission and invocation boundary rather than making the whole file trusted host."
   },
@@ -295,9 +295,15 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log.ex",
-    "blob_oid": "bdb9c55e2e03e223986c009eb85a60a666716907",
+    "blob_oid": "8ea0dfd487453ed0088146f23687d99dd90110bc",
     "class": "system_extension",
     "rationale": "This file defines the EventLog callback surface and implements bounded request, deadline, fingerprint, receipt, and reconciliation rules shared by its adapters. It is the normal first-party event-provider protocol, not the mandatory security audit spool or a pre-Platform primitive."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/client.ex",
+    "blob_oid": "56e56149adc49e280dcc11754cef1ed8b187d14b",
+    "class": "system_extension",
+    "rationale": "This public client constructs Persistence events and invokes a caller-selected EventLog backend for append, reconciliation, reads, purge, absence, projection and stream queries. It uses EventLog validation, deadlines, fingerprint and acknowledgement rules and bounded workers for selected effects, while some ordinary reads delegate directly. The host owns backend lifetime and caller authorization; this normal-profile first-party event provider client is neither mandatory safe-mode audit storage nor host admission authority."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/agent.ex",
@@ -1789,7 +1795,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/authority_audit_puller.ex",
-    "blob_oid": "0701fa44876a289dea21b6c58553859b4ff61f86",
+    "blob_oid": "46a7d472886046782b2444191f456ed6b6a3559f",
     "class": "system_extension",
     "rationale": "This Historian worker polls the authority-source port, requests a node-restart durable EventLog target and rereads submitted content before requesting acknowledgement of the source intent. It retries delivery failures and reports stuck conflicts. It coordinates provider-specific durable audit delivery; journal admission and retirement remain delegated to the source."
   },
@@ -1831,13 +1837,13 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/security_invocation_sink.ex",
-    "blob_oid": "c095bc7e3040b8ebc82344699c7b7c41e0663348",
+    "blob_oid": "aa9bc4c3a9ac8e70a7ee10d8f75ddaa404b196b9",
     "class": "system_extension",
     "rationale": "Validates invocation-audit event shape, requests a node-restart durable target and appends the event. It checks a singleton append reply against the submission or rereads after an ambiguous append, and exposes bounded readback and implementation identity data. It implements durable audit-provider delivery rather than the host decision to admit an effect."
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/adapters/security_event_log.ex",
-    "blob_oid": "1d1fc475112819d84eb12f2375411d05eec0f432",
+    "blob_oid": "80b794436f3929a3dbf6aa48d2492921517482f8",
     "class": "system_extension",
     "rationale": "Implements Security's EventLogAdapter by translating persist/read requests onto Historian and a configured Persistence target. It retains persist_failed/event_log_unavailable error mapping, rejects projection-backed reads and applies target options. This is normal history-provider integration; downstream authorization and journal authority remain outside this adapter."
   },
@@ -2011,9 +2017,9 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
-    "blob_oid": "3023818cc8077ed4bd7be12f6c654357680d2e48",
+    "blob_oid": "81ac3b47c988e19ce0551f3c8c477d8dde3134fc",
     "class": "system_extension",
-    "rationale": "Exposes generic store, acknowledged buffering and bounded event-log APIs. The four authorize functions for put, get, append and stream reads check the configured authorizer and fail closed before effects. Ordinary backend APIs use a caller-selected backend without authorizing the caller. The buffering and event APIs provide normal storage mechanisms rather than boot recovery or security audit authority."
+    "rationale": "Exposes generic key-value store and acknowledged buffering APIs, durability inspection, and four agent-facing authorization wrappers for put, get, append and stream reads. The wrappers consult the configured fail-closed authorizer before effects; the event wrappers then call EventLog.Client. Ordinary store APIs use a caller-selected backend without caller authorization. These are normal storage mechanisms, not boot recovery or security audit authority."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/event_records.ex",
