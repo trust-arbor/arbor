@@ -79,7 +79,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "88ebbef06f135a35c52b72af739040f996140a5f",
+    "blob_oid": "107b9b34c9410353cce144ae85706deb39125755",
     "class": "system_extension",
     "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and enumerates seven exported child modules."
   },
@@ -2215,7 +2215,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/contracts/api/historian.ex",
-    "blob_oid": "6f75a4f5481e2c4eca1f27e44a6ce6e644633d8f",
+    "blob_oid": "b520c2f6248bf5f45ebe57faccef642a3177d035",
     "class": "system_extension",
     "rationale": "Declares the Historian facade callbacks for history queries, timeline reconstruction, stream metadata, health and complete stream-content removal and absence checking. It supplies interface shapes and delegates the effects to implementations."
   },
