@@ -162,7 +162,8 @@ defmodule Arbor.Consensus.Config do
   Event log backend configuration for crash recovery.
 
   Returns `{module, opts}` tuple for the configured event log, or `nil` if
-  event logging is disabled.
+  event logging is disabled. A configured target requires exactly one non-nil
+  atom `:name` in its keyword options; malformed targets fail before dispatch.
 
   ## Configuration
 
@@ -172,7 +173,7 @@ defmodule Arbor.Consensus.Config do
   Or for production with Postgres:
 
       config :arbor_consensus,
-        event_log: {Arbor.Persistence.Ecto.EventLog, []}
+        event_log: {Arbor.Persistence.Ecto.EventLog, name: :consensus_events}
   """
   @spec event_log() :: {module(), keyword()} | nil
   def event_log do

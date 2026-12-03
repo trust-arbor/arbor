@@ -34,7 +34,9 @@ defmodule Arbor.Consensus.StateRecovery do
   """
 
   alias Arbor.Consensus.Config
+  alias Arbor.Consensus.EventLogTarget
   alias Arbor.Contracts.Consensus.Events
+  alias Arbor.Persistence.EventLog.Client
 
   require Logger
 
@@ -66,14 +68,14 @@ defmodule Arbor.Consensus.StateRecovery do
   """
   @spec rebuild_from_events(term()) :: {:ok, recovered_state()} | {:error, term()}
   def rebuild_from_events(event_log_config) do
-    case event_log_config do
-      nil ->
+    case EventLogTarget.resolve(event_log_config, :read) do
+      :disabled ->
         {:ok, empty_state()}
 
-      {module, opts} ->
+      {:ok, name, module, opts} ->
         stream_id = Config.event_stream()
 
-        case module.read_stream(stream_id, opts) do
+        case Client.read_stream(name, module, stream_id, opts) do
           {:ok, events} ->
             state = replay_events(events)
             {:ok, state}
@@ -85,6 +87,9 @@ defmodule Arbor.Consensus.StateRecovery do
             Logger.error("StateRecovery: failed to read events: #{inspect(reason)}")
             error
         end
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

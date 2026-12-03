@@ -33,8 +33,10 @@ defmodule Arbor.Consensus.EventEmitter do
   """
 
   alias Arbor.Consensus.Config
+  alias Arbor.Consensus.EventLogTarget
   alias Arbor.Contracts.Consensus.Events
   alias Arbor.Persistence.Event, as: PersistenceEvent
+  alias Arbor.Persistence.EventLog.Client
   alias Arbor.Signals
 
   require Logger
@@ -53,8 +55,8 @@ defmodule Arbor.Consensus.EventEmitter do
   """
   @spec emit(event(), opts()) :: :ok | {:error, term()}
   def emit(event, opts \\ []) do
-    case event_log_config() do
-      nil ->
+    case EventLogTarget.resolve(event_log_config(), :append) do
+      :disabled ->
         # No event log configured - events are not persisted
         Logger.debug("EventEmitter: no event_log configured, event not persisted",
           event_type: event.__struct__.event_type()
@@ -62,8 +64,11 @@ defmodule Arbor.Consensus.EventEmitter do
 
         :ok
 
-      {module, log_opts} ->
-        do_emit(event, module, log_opts, opts)
+      {:ok, name, module, log_opts} ->
+        do_emit(event, name, module, log_opts, opts)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -72,11 +77,11 @@ defmodule Arbor.Consensus.EventEmitter do
   """
   @spec emit_all([event()], opts()) :: :ok | {:error, term()}
   def emit_all(events, opts \\ []) when is_list(events) do
-    case event_log_config() do
-      nil ->
+    case EventLogTarget.resolve(event_log_config(), :append) do
+      :disabled ->
         :ok
 
-      {module, log_opts} ->
+      {:ok, name, module, log_opts} ->
         stream_id = Config.event_stream()
 
         persistence_events =
@@ -101,7 +106,7 @@ defmodule Arbor.Consensus.EventEmitter do
             )
           end)
 
-        case module.append(stream_id, persistence_events, log_opts) do
+        case Client.append(name, module, stream_id, persistence_events, log_opts) do
           {:ok, _persisted} ->
             Logger.debug("EventEmitter: emitted #{length(events)} events")
             :ok
@@ -110,6 +115,9 @@ defmodule Arbor.Consensus.EventEmitter do
             Logger.error("EventEmitter: failed to emit events: #{inspect(reason)}")
             error
         end
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -368,7 +376,7 @@ defmodule Arbor.Consensus.EventEmitter do
   # Private Functions
   # ============================================================================
 
-  defp do_emit(event, module, log_opts, opts) do
+  defp do_emit(event, name, module, log_opts, opts) do
     stream_id = Config.event_stream()
 
     # Get event data as map from Events module
@@ -393,7 +401,7 @@ defmodule Arbor.Consensus.EventEmitter do
         timestamp: event_map.timestamp
       )
 
-    case module.append(stream_id, persistence_event, log_opts) do
+    case Client.append(name, module, stream_id, persistence_event, log_opts) do
       {:ok, [_persisted]} ->
         Logger.debug("EventEmitter: emitted #{event.__struct__.event_type()}")
         :ok

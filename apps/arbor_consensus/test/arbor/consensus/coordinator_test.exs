@@ -1100,7 +1100,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       Application.put_env(
         :arbor_consensus,
         :event_log,
-        {TestHelpers.TestEventLog, [table: table]}
+        {TestHelpers.TestEventLog, [name: :consensus_test_event_log, table: table]}
       )
 
       {_pid, coord} =
@@ -1175,7 +1175,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       Application.put_env(
         :arbor_consensus,
         :event_log,
-        {TestHelpers.TestEventLog, [table: table]}
+        {TestHelpers.TestEventLog, [name: :consensus_test_event_log, table: table]}
       )
 
       Application.put_env(:arbor_consensus, :recovery_strategy, :deadlock)
@@ -1240,7 +1240,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       Application.put_env(
         :arbor_consensus,
         :event_log,
-        {TestHelpers.TestEventLog, [table: table]}
+        {TestHelpers.TestEventLog, [name: :consensus_test_event_log, table: table]}
       )
 
       Application.put_env(:arbor_consensus, :recovery_strategy, :resume)
@@ -1310,7 +1310,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       Application.put_env(
         :arbor_consensus,
         :event_log,
-        {TestHelpers.TestEventLog, [table: table]}
+        {TestHelpers.TestEventLog, [name: :consensus_test_event_log, table: table]}
       )
 
       Application.put_env(:arbor_consensus, :recovery_strategy, :restart)
@@ -1334,7 +1334,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       Application.put_env(
         :arbor_consensus,
         :event_log,
-        {TestHelpers.TestEventLog, [table: table]}
+        {TestHelpers.TestEventLog, [name: :consensus_test_event_log, table: table]}
       )
 
       Application.put_env(:arbor_consensus, :emit_recovery_events, false)

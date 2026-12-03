@@ -16,7 +16,12 @@ defmodule Arbor.Consensus.PendingApprovalRecoverySettlementTest do
     original_event_log = Application.fetch_env(:arbor_consensus, :event_log)
     original_emit_recovery = Application.fetch_env(:arbor_consensus, :emit_recovery_events)
 
-    Application.put_env(:arbor_consensus, :event_log, {FailingEventLog, []})
+    Application.put_env(
+      :arbor_consensus,
+      :event_log,
+      {FailingEventLog, name: :consensus_test_event_log}
+    )
+
     Application.put_env(:arbor_consensus, :emit_recovery_events, false)
 
     on_exit(fn ->
@@ -122,7 +127,12 @@ defmodule Arbor.Consensus.PendingApprovalDurableSettlementTest do
   end
 
   test "security regression: failed cancellation append cannot publish settlement" do
-    Application.put_env(:arbor_consensus, :event_log, {AppendFailingEventLog, []})
+    Application.put_env(
+      :arbor_consensus,
+      :event_log,
+      {AppendFailingEventLog, name: :consensus_test_event_log}
+    )
+
     Application.put_env(:arbor_consensus, :event_persistence_strategy, :with_event_log)
     Application.put_env(:arbor_consensus, :emit_recovery_events, false)
 
