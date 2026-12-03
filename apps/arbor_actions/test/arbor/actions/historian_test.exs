@@ -6,6 +6,17 @@ defmodule Arbor.Actions.HistorianTest do
   @moduletag :fast
 
   describe "QueryEvents" do
+    test "self-scoped query uses the agent stream while explicit targets keep their scope" do
+      context = %{agent_id: "agent_001"}
+
+      assert Historian.QueryEvents.self_scoped_resource(%{}, context) ==
+               "arbor://historian/query/agent:agent_001"
+
+      assert is_nil(Historian.QueryEvents.self_scoped_resource(%{stream: "general"}, context))
+      assert is_nil(Historian.QueryEvents.self_scoped_resource(%{category: "security"}, context))
+      assert is_nil(Historian.QueryEvents.self_scoped_resource(%{}, %{}))
+    end
+
     test "schema validates correctly" do
       # All params are optional
       assert {:ok, _} = Historian.QueryEvents.validate_params(%{})

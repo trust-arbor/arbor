@@ -4,7 +4,6 @@ defmodule Arbor.Historian.SelfScopedQueryAuthorizationTest do
   @moduletag :fast
 
   alias Arbor.Historian
-  alias Arbor.Historian.StreamIds
 
   # Trust mints the canonical `arbor://historian/query`; the facade gates the
   # scoped stream. Since 2026-08-25 the minted parent covers the agent's OWN
@@ -36,13 +35,15 @@ defmodule Arbor.Historian.SelfScopedQueryAuthorizationTest do
   test "the minted parent authorizes the agent's own stream", %{agent: agent} do
     refute match?(
              {:error, {:unauthorized, _}},
-             Historian.authorize_query(agent, stream: StreamIds.for_agent(agent), limit: 5)
+             Historian.authorize_query(agent, stream: Historian.agent_stream_id(agent), limit: 5)
            )
   end
 
   test "security regression: the parent does not open another agent's stream", %{agent: agent} do
     assert {:error, {:unauthorized, _}} =
-             Historian.authorize_query(agent, stream: StreamIds.for_agent("agent_someone_else"))
+             Historian.authorize_query(agent,
+               stream: Historian.agent_stream_id("agent_someone_else")
+             )
   end
 
   test "security regression: the parent does not open the global stream", %{agent: agent} do
@@ -55,7 +56,7 @@ defmodule Arbor.Historian.SelfScopedQueryAuthorizationTest do
 
   test "security regression: a session-bound minted parent works only with its scope forwarded" do
     agent = "agent_hist_scoped_#{:erlang.unique_integer([:positive])}"
-    own = StreamIds.for_agent(agent)
+    own = Historian.agent_stream_id(agent)
 
     {:ok, _} =
       Arbor.Security.grant_fixture(

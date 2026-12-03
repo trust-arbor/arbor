@@ -57,8 +57,7 @@ defmodule Arbor.Historian do
       Config,
       Contracts.AuthoritySource,
       Contracts.Authorizer,
-      Contracts.Observation,
-      StreamIds
+      Contracts.Observation
     ]
 
   @behaviour Arbor.Contracts.API.Historian
@@ -503,6 +502,11 @@ defmodule Arbor.Historian do
   defdelegate taint_summary(agent_id, opts \\ []), to: TaintQuery
 
   # ── Stream Registry ──
+
+  @doc "Build the canonical stream ID for an agent."
+  @spec agent_stream_id(String.t()) :: String.t()
+  @impl Arbor.Contracts.API.Historian
+  def agent_stream_id(agent_id), do: Arbor.Historian.StreamIds.for_agent(agent_id)
 
   @doc "List all known stream IDs."
   @spec streams() :: [String.t()]

@@ -122,7 +122,7 @@ defmodule Arbor.Actions.Historian do
       case context[:agent_id] do
         id when is_binary(id) ->
           if is_nil(params[:stream]) and is_nil(params[:category]) do
-            "arbor://historian/query/" <> Arbor.Historian.StreamIds.for_agent(id)
+            "arbor://historian/query/" <> Arbor.Historian.agent_stream_id(id)
           end
 
         _ ->
@@ -172,7 +172,7 @@ defmodule Arbor.Actions.Historian do
           if Keyword.has_key?(opts, :stream) or Keyword.has_key?(opts, :category) do
             opts
           else
-            Keyword.put(opts, :stream, Arbor.Historian.StreamIds.for_agent(id))
+            Keyword.put(opts, :stream, Arbor.Historian.agent_stream_id(id))
           end
 
         _ ->

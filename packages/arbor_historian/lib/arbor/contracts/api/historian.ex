@@ -258,6 +258,9 @@ defmodule Arbor.Contracts.API.Historian do
   # Streams
   # ===========================================================================
 
+  @doc "Build the canonical stream ID used for an agent's history."
+  @callback agent_stream_id(agent_id()) :: stream_id()
+
   @doc """
   List all known stream IDs.
   """
@@ -358,6 +361,7 @@ defmodule Arbor.Contracts.API.Historian do
     causality_chain: 2,
     timeline_summary: 2,
     # Streams
+    agent_stream_id: 1,
     streams: 0,
     stream_info: 1,
     all_streams: 0,

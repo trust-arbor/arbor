@@ -84,6 +84,7 @@ defmodule Arbor.Contracts.API.HistorianTest do
     causality_chain: 2,
     timeline_summary: 2,
     streams: 0,
+    agent_stream_id: 1,
     stream_info: 1,
     all_streams: 0,
     stats: 0,

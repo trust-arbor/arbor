@@ -24,14 +24,18 @@ The Hex payload is restricted to `lib`, `mix.exs`, this README and the license.
 `Arbor.Contracts.API.Historian` is the package-owned facade contract. Its
 required callbacks are `recent/1`, `for_agent/2`, `for_category/2`,
 `for_session/2`, `for_correlation/2`, `query/1`, `find_by_signal_id/2`,
-`start_link/1` and `healthy?/0`. Its 15 optional callbacks cover aggregation,
-timelines, stream metadata, and complete stream-content operations. The facade
-also offers default-argument arities for the query methods.
+`start_link/1` and `healthy?/0`. Its 16 optional callbacks cover aggregation,
+timelines, stream IDs and metadata, and complete stream-content operations.
+The facade also offers default-argument arities for the query methods.
 
 `recent/0` is a facade convenience arity that reads all global entries by
 default. The behavior callback is `recent/1` and takes explicit query options,
 including `:limit`. Both facade arities return `{:ok, entries}` or a bounded
 error when the authoritative target, read, or scan fails.
+
+Use `Arbor.Historian.agent_stream_id(agent_id)` when a caller needs the
+canonical `agent:<id>` stream name. `StreamIds` is an internal builder and is
+not part of the package Boundary export list.
 
 The duplicate verbose callback names were removed. Callers and behavior
 implementers should use these corresponding facade names:

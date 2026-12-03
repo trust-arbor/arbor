@@ -332,7 +332,7 @@ defmodule HistorianStandaloneConsumer do
 
     ensure(
       Historian.authorize_query("agent_leaf",
-        stream: Arbor.Historian.StreamIds.for_agent("agent_leaf")
+        stream: Arbor.Historian.agent_stream_id("agent_leaf")
       ) ==
         {:error, {:unauthorized, :consumer_not_authorized}},
       "observer acquired authority"
