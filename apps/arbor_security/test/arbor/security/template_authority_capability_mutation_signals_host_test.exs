@@ -87,6 +87,26 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     refute Process.alive?(pid)
   end
 
+  @tag capture_log: true
+  test "fixture cleanup does not hide an abnormal crash before stop" do
+    # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+    name = :"cas_cleanup_crash_#{unique_integer()}"
+    {:ok, pid} = StopFailureBackend.start_link(name, :normal)
+    Process.unlink(pid)
+
+    crash_after_monitor = fn ^pid ->
+      ref = Process.monitor(pid)
+      Process.exit(pid, :unexpected_stop)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :unexpected_stop}, 1_000
+    end
+
+    assert {:noproc, {GenServer, :stop, [^pid, :normal, :infinity]}} =
+             catch_exit(stop_named_process(name, crash_after_monitor))
+
+    refute Process.alive?(pid)
+    assert Process.whereis(name) == nil
+  end
+
   defp acknowledged_available? do
     function_exported?(Arbor.Security, :acknowledged_grant, 1) and
       function_exported?(Arbor.Security, :acknowledged_revoke, 1) and
@@ -174,7 +194,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     TestBootstrap.restore_supervised_tree!()
   end
 
-  defp stop_named_process(name) do
+  defp stop_named_process(name, after_monitor \\ fn _pid -> :ok end) do
     case Process.whereis(name) do
       nil ->
         :ok
@@ -183,6 +203,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
         ref = Process.monitor(pid)
 
         try do
+          after_monitor.(pid)
           GenServer.stop(pid)
         catch
           :exit, reason ->
@@ -213,7 +234,11 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
 
   defp stopped_named_process?(ref, pid, name) do
     receive do
-      {:DOWN, ^ref, :process, ^pid, _reason} -> Process.whereis(name) == nil
+      {:DOWN, ^ref, :process, ^pid, reason} when reason in [:normal, :shutdown, :noproc] ->
+        Process.whereis(name) == nil
+
+      {:DOWN, ^ref, :process, ^pid, _abnormal_reason} ->
+        false
     after
       1_000 -> false
     end
