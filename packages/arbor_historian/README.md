@@ -79,9 +79,11 @@ outages and conflicts retain the original operation identity and pending state.
 Memory-only tests do not qualify audit retirement.
 
 The actual OTP callback still supervises the projection, StreamRegistry and
-AuthorityAuditPuller directly under `Arbor.Historian.Supervisor`. The historical
-public `start_link/1` two-child path remains distinct. `:start_children` retains
-its existing suppression behavior. No product host owns a second authority tree.
+the internal audit puller directly under `Arbor.Historian.Supervisor`. Trusted
+hosts can request a bounded pull with `Arbor.Historian.flush_authority_audit/0`.
+The historical public `start_link/1` two-child path remains distinct.
+`:start_children` retains its existing suppression behavior. No product host
+owns a second authority tree.
 
 ## Owning and product tests
 

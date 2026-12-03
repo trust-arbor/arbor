@@ -31,7 +31,8 @@ if Mix.env() == :test do
       ],
       exports: []
 
-    alias Arbor.Historian.{AuthorityAuditPuller, TestAuditRepo}
+    alias Arbor.Historian.Application, as: HistorianApplication
+    alias Arbor.Historian.TestAuditRepo
 
     def start_default_lane! do
       if private_database_lane?(System.argv()), do: :ok, else: start!()
@@ -91,11 +92,8 @@ if Mix.env() == :test do
         opts: [repo: TestAuditRepo]
       })
 
-      Application.put_env(
-        :arbor_capabilities,
-        :authority_audit_consumer_name,
-        AuthorityAuditPuller
-      )
+      puller_spec = HistorianApplication.audit_puller_test_spec(poll_interval_ms: 25)
+      Application.put_env(:arbor_capabilities, :authority_audit_consumer_name, puller_spec.id)
 
       Application.put_env(
         :arbor_capabilities,
@@ -103,8 +101,7 @@ if Mix.env() == :test do
         :arbor_historian
       )
 
-      {:ok, _puller} =
-        Supervisor.start_child(supervisor, {AuthorityAuditPuller, poll_interval_ms: 25})
+      {:ok, _puller} = Supervisor.start_child(supervisor, puller_spec)
 
       System.at_exit(fn _status -> File.rm_rf(root) end)
       :ok

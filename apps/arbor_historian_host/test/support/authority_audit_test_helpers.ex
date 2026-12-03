@@ -6,7 +6,7 @@ defmodule Arbor.Historian.AuthorityAuditTestHelpers do
   import ExUnit.Assertions
   import ExUnit.Callbacks
 
-  alias Arbor.Historian.AuthorityAuditPuller
+  alias Arbor.Historian.Application, as: HistorianApplication
 
   defmodule LegacyEventLog do
     @moduledoc false
@@ -56,7 +56,8 @@ defmodule Arbor.Historian.AuthorityAuditTestHelpers do
 
     # Core's test bootstrap may bind its own synthetic consumer. This fixture
     # explicitly owns the real named puller and restores both prior bindings.
-    Application.put_env(:arbor_capabilities, :authority_audit_consumer_name, AuthorityAuditPuller)
+    puller_spec = HistorianApplication.audit_puller_test_spec(poll_interval_ms: 60_000)
+    Application.put_env(:arbor_capabilities, :authority_audit_consumer_name, puller_spec.id)
     Application.put_env(:arbor_capabilities, :authority_audit_consumer_application, :test)
     Process.put({__MODULE__, :manual_consumer_bound}, true)
     :ok
@@ -64,7 +65,7 @@ defmodule Arbor.Historian.AuthorityAuditTestHelpers do
 
   def start_manual_puller! do
     :ok = prepare_manual_puller!()
-    pid = start_supervised!({AuthorityAuditPuller, poll_interval_ms: 60_000})
+    pid = start_supervised!(HistorianApplication.audit_puller_test_spec(poll_interval_ms: 60_000))
     %{timer: timer} = :sys.get_state(pid)
 
     # These protocol lanes own all delivery through public explicit flushes.

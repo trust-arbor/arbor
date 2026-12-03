@@ -46,6 +46,11 @@ defmodule Arbor.Historian.Application do
     end
   end
 
+  if Mix.env() == :test do
+    @doc false
+    def audit_puller_test_spec(opts), do: Arbor.Historian.AuthorityAuditPuller.child_spec(opts)
+  end
+
   defp emit_started do
     Observation.emit(:historian, :started, %{})
   end

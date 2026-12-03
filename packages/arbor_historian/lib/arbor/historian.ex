@@ -54,7 +54,6 @@ defmodule Arbor.Historian do
     ],
     exports: [
       Application,
-      AuthorityAuditPuller,
       Config,
       Contracts.AuthoritySource,
       Contracts.Authorizer,

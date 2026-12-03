@@ -63,6 +63,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       @moduledoc false
       # Shipped to the peers as object code; runs only lib modules there.
       alias Arbor.Historian
+      alias Arbor.Historian.Application, as: HistorianApplication
       alias Arbor.Historian.AuthorityAuditRetirementPeerRestartTest.PeerSinkRepo, as: Repo
       alias Arbor.Historian.Config, as: HistorianConfig
       alias Arbor.Persistence.Core, as: Persistence
@@ -130,7 +131,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
         for child <- [
               {Arbor.Persistence.EventLog.ETS,
                name: Arbor.Historian.EventLog.ETS, mode: :projection},
-              {Arbor.Historian.AuthorityAuditPuller, poll_interval_ms: 60_000}
+              HistorianApplication.audit_puller_test_spec(poll_interval_ms: 60_000)
             ] do
           {:ok, _} = Supervisor.start_child(Arbor.Historian.Supervisor, child)
         end
