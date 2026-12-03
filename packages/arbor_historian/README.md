@@ -28,6 +28,11 @@ required callbacks are `recent/1`, `for_agent/2`, `for_category/2`,
 timelines, stream metadata, and complete stream-content operations. The facade
 also offers default-argument arities for the query methods.
 
+`recent/0` is a facade convenience arity that reads all global entries by
+default. The behavior callback is `recent/1` and takes explicit query options,
+including `:limit`. Both facade arities return `{:ok, entries}` or a bounded
+error when the authoritative target, read, or scan fails.
+
 The duplicate verbose callback names were removed. Callers and behavior
 implementers should use these corresponding facade names:
 

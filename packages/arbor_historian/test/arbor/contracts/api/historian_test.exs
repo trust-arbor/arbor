@@ -191,6 +191,32 @@ defmodule Arbor.Contracts.API.HistorianTest do
     end
   end
 
+  test "recent callback and both facade arities expose history entries and authoritative errors" do
+    assert {:ok, types} = Code.Typespec.fetch_types(Historian)
+    result = type_body!(types, :recent_result)
+
+    for atom <- [
+          :history_entry,
+          :authoritative_target_unavailable,
+          :authoritative_target_rejected,
+          :authoritative_read_failed,
+          :scan_limit_exceeded
+        ] do
+      assert type_contains_atom?(result, atom)
+    end
+
+    assert {:ok, callbacks} = Code.Typespec.fetch_callbacks(Historian)
+    assert {{:recent, 1}, [callback]} = List.keyfind(callbacks, {:recent, 1}, 0)
+    assert type_contains_atom?(Code.Typespec.spec_to_quoted(:recent, callback), :recent_result)
+
+    assert {:ok, specs} = Code.Typespec.fetch_specs(Arbor.Historian)
+
+    for arity <- [0, 1] do
+      assert {{:recent, ^arity}, [spec]} = List.keyfind(specs, {:recent, arity}, 0)
+      assert type_contains_atom?(Code.Typespec.spec_to_quoted(:recent, spec), :recent_result)
+    end
+  end
+
   defp type_def!(types, name) when is_list(types) and is_atom(name) do
     case Enum.find(types, fn
            {:type, {^name, _type, _vars}} -> true

@@ -294,8 +294,14 @@ defmodule Arbor.Historian do
 
   # ── Querying ──
 
-  @doc "Read the global stream (all entries, newest last)."
-  @spec recent(keyword()) :: {:ok, [QueryEngine.query_opts()]}
+  @doc """
+  Read the global stream. With default options, returns all entries newest-last.
+
+  Returns an error if the authority is unavailable or rejected, the read fails,
+  or the scan limit is exceeded.
+  """
+  @spec recent() :: Arbor.Contracts.API.Historian.recent_result()
+  @spec recent(keyword()) :: Arbor.Contracts.API.Historian.recent_result()
   @impl Arbor.Contracts.API.Historian
   defdelegate recent(opts \\ []), to: QueryEngine, as: :read_global
 

@@ -42,6 +42,26 @@ defmodule Arbor.Contracts.API.Historian do
   @type span :: struct()
   @type query_opts :: keyword()
 
+  @typep backend_failure :: :backend_exception | :backend_exit | :backend_throw | :backend_failure
+
+  @typedoc "Global history entries or an error from the authoritative read."
+  @type recent_result ::
+          {:ok, [history_entry()]}
+          | {:error,
+             {:authoritative_target_unavailable,
+              :invalid_configuration
+              | :invalid_target
+              | :malformed_authority_reply
+              | backend_failure()}
+             | {:authoritative_target_rejected, :projection}
+             | {:authoritative_read_failed,
+                :malformed_success_reply
+                | :backend_error
+                | :malformed_reply
+                | :malformed_event_page
+                | backend_failure()}
+             | {:scan_limit_exceeded, %{max_scan: pos_integer()}}}
+
   @typedoc "Bounded absolute deadline for complete-history stream content ops (ms)."
   @type stream_content_timeout_ms :: 1..60_000
 
@@ -112,11 +132,12 @@ defmodule Arbor.Contracts.API.Historian do
   @doc """
   Read recent history entries from the global stream.
 
-  Returns entries ordered newest-last. Accepts query options such as
-  `:limit` to cap the number of results.
+  With the default forward direction, returns all entries ordered newest-last.
+  Query options such as `:limit` can cap the number of results. An unavailable
+  or rejected authority, a failed read, or a scan limit violation returns an
+  error.
   """
-  @callback recent(query_opts()) ::
-              {:ok, [history_entry()]}
+  @callback recent(query_opts()) :: recent_result()
 
   @doc """
   Read history entries for a specific agent.
