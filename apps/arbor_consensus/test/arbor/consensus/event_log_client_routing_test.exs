@@ -1,9 +1,11 @@
 defmodule Arbor.Consensus.EventLogClientRoutingTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Consensus.Coordinator
   alias Arbor.Consensus.EventEmitter
   alias Arbor.Consensus.StateRecovery
   alias Arbor.Consensus.Config
+  alias Arbor.Consensus.TestHelpers
   alias Arbor.Contracts.Consensus.Events
   alias Arbor.Persistence.EventLog.ETS
 
@@ -37,6 +39,21 @@ defmodule Arbor.Consensus.EventLogClientRoutingTest do
     assert EventEmitter.enabled?()
     assert Config.event_log_enabled?()
     assert {:error, :invalid_event_log} = EventEmitter.emit(proposal_event("invalid_enabled"))
+    refute_received {:backend_append, _, _, _}
+  end
+
+  test "Coordinator rejects a malformed target before storing a proposal" do
+    Application.put_env(:arbor_consensus, :event_log, nil)
+    {_pid, coord} = TestHelpers.start_test_coordinator()
+    proposal = TestHelpers.build_proposal()
+
+    Application.put_env(:arbor_consensus, :event_log, {RecordingLog, observer: self()})
+
+    assert {:error, :invalid_event_log} =
+             Coordinator.submit(proposal, server: coord, human_approval: true)
+
+    assert Coordinator.list_proposals(coord) == []
+    assert {:error, :not_found} = Coordinator.get_status(proposal.id, coord)
     refute_received {:backend_append, _, _, _}
   end
 

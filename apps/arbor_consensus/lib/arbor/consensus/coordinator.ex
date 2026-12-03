@@ -24,7 +24,7 @@ defmodule Arbor.Consensus.Coordinator do
 
   use GenServer
 
-  alias Arbor.Consensus.{Config, EventEmitter, EventStore, StateRecovery}
+  alias Arbor.Consensus.{Config, EventEmitter, EventLogTarget, EventStore, StateRecovery}
   alias Arbor.Consensus.Coordinator.{TopicRouting, Voting}
   alias Arbor.Contracts.Coding.PendingApprovalIdentity
   alias Arbor.Contracts.Consensus.{ConsensusEvent, CouncilDecision, Proposal}
@@ -354,6 +354,7 @@ defmodule Arbor.Consensus.Coordinator do
   @impl true
   def handle_call({:submit, proposal_or_attrs, opts}, _from, state) do
     with {:ok, proposal} <- resolve_proposal(proposal_or_attrs),
+         :ok <- validate_event_log_target(),
          {:ok, proposal} <- TopicRouting.maybe_route_via_topic_matcher(proposal),
          :ok <- check_capacity(state),
          :ok <- check_duplicate_unless_advisory(state, proposal),
@@ -794,6 +795,14 @@ defmodule Arbor.Consensus.Coordinator do
 
   defp resolve_proposal(attrs) when is_map(attrs) do
     Proposal.new(attrs)
+  end
+
+  defp validate_event_log_target do
+    case EventLogTarget.resolve(Config.event_log(), :append) do
+      :disabled -> :ok
+      {:ok, _name, _backend, _opts} -> :ok
+      {:error, _reason} = error -> error
+    end
   end
 
   defp check_capacity(state) do
