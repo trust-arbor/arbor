@@ -1,6 +1,6 @@
 defmodule Arbor.Persistence.EventRecordReadTest do
   use ExUnit.Case, async: true
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.{Event, EventLog}
   @moduletag :fast
 
@@ -22,10 +22,10 @@ defmodule Arbor.Persistence.EventRecordReadTest do
       events =
         for n <- 1..100, do: Event.new("stream", "transition", %{value: n}, id: "event_#{n}")
 
-      assert {:ok, _} = Persistence.append(name, backend, "stream", events)
+      assert {:ok, _} = EventLogClient.append(name, backend, "stream", events)
 
       assert {:ok, %{events: selected, head: head}} =
-               Persistence.read_event_records(
+               EventLogClient.read_event_records(
                  name,
                  backend,
                  "stream",
@@ -37,13 +37,13 @@ defmodule Arbor.Persistence.EventRecordReadTest do
       assert head.event_number == 50
 
       assert {:ok, %{events: [last], head: latest}} =
-               Persistence.read_event_records(name, backend, "stream", ["event_100"])
+               EventLogClient.read_event_records(name, backend, "stream", ["event_100"])
 
       assert last.id == latest.id
       assert latest.event_number == 100
 
       assert {:error, :head_unavailable} =
-               Persistence.read_event_records(name, backend, "stream", ["event_1"],
+               EventLogClient.read_event_records(name, backend, "stream", ["event_1"],
                  max_event_number: 101
                )
     end
@@ -63,7 +63,7 @@ defmodule Arbor.Persistence.EventRecordReadTest do
     Process.put(:invalid_record_reader, valid)
 
     assert {:ok, ^valid} =
-             Persistence.read_event_records(:invalid_record_reader, Invalid, "stream", ["one"])
+             EventLogClient.read_event_records(:invalid_record_reader, Invalid, "stream", ["one"])
 
     for bad <- [
           %{event | stream_id: "other"},
@@ -75,20 +75,22 @@ defmodule Arbor.Persistence.EventRecordReadTest do
       Process.put(:invalid_record_reader, %{events: [bad], head: event})
 
       assert {:error, :event_records_invalid} =
-               Persistence.read_event_records(:invalid_record_reader, Invalid, "stream", ["one"])
+               EventLogClient.read_event_records(:invalid_record_reader, Invalid, "stream", [
+                 "one"
+               ])
     end
 
     Process.put(:invalid_record_reader, %{events: [event], head: nil})
 
     assert {:error, :event_records_invalid} =
-             Persistence.read_event_records(:invalid_record_reader, Invalid, "stream", ["one"],
+             EventLogClient.read_event_records(:invalid_record_reader, Invalid, "stream", ["one"],
                max_event_number: 1
              )
   end
 
   test "unsupported adapters and invalid bounds never trigger a stream replay fallback" do
     assert {:error, :event_records_not_supported} =
-             Persistence.read_event_records(:records, Unsupported, "stream", ["one"])
+             EventLogClient.read_event_records(:records, Unsupported, "stream", ["one"])
 
     for {ids, opts} <- [
           {[], []},
@@ -99,7 +101,7 @@ defmodule Arbor.Persistence.EventRecordReadTest do
           {["one"], [max_event_number: 1, max_event_number: 2]}
         ] do
       assert {:error, :invalid_precondition} =
-               Persistence.read_event_records(:records, Unsupported, "stream", ids, opts)
+               EventLogClient.read_event_records(:records, Unsupported, "stream", ids, opts)
     end
   end
 
@@ -108,7 +110,7 @@ defmodule Arbor.Persistence.EventRecordReadTest do
     start_supervised!({EventLog.Agent, name: name})
 
     assert {:ok, _} =
-             Persistence.append(name, EventLog.Agent, "stream", [
+             EventLogClient.append(name, EventLog.Agent, "stream", [
                Event.new("stream", "transition", %{text: "saved"}, id: "one")
              ])
 
@@ -117,7 +119,7 @@ defmodule Arbor.Persistence.EventRecordReadTest do
     end)
 
     assert {:error, :event_records_invalid} =
-             Persistence.read_event_records(name, EventLog.Agent, "stream", ["one"])
+             EventLogClient.read_event_records(name, EventLog.Agent, "stream", ["one"])
   end
 
   test "security regression exact records enforce a cumulative byte bound" do
@@ -139,7 +141,7 @@ defmodule Arbor.Persistence.EventRecordReadTest do
     Process.put(:large_record_reader, %{events: events, head: List.last(events)})
 
     assert {:error, :event_records_invalid} =
-             Persistence.read_event_records(
+             EventLogClient.read_event_records(
                :large_record_reader,
                Invalid,
                "stream",

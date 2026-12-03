@@ -5,6 +5,7 @@ defmodule Arbor.PersistenceTest do
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Persistence.Contracts.{AppendOperation, Filter, Record}
   alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.QueryableStore
@@ -1227,20 +1228,20 @@ defmodule Arbor.PersistenceTest do
 
     test "append/read_stream/read_all", %{name: name, backend: backend} do
       event = Event.new("s1", "test_type", %{v: 1})
-      {:ok, [persisted]} = Persistence.append(name, backend, "s1", event)
+      {:ok, [persisted]} = EventLogClient.append(name, backend, "s1", event)
       assert persisted.event_number == 1
 
-      {:ok, stream} = Persistence.read_stream(name, backend, "s1")
+      {:ok, stream} = EventLogClient.read_stream(name, backend, "s1")
       assert length(stream) == 1
 
-      {:ok, all} = Persistence.read_all(name, backend)
+      {:ok, all} = EventLogClient.read_all(name, backend)
       assert length(all) == 1
     end
 
     test "public facade validates exact committed append acknowledgements" do
       stream_id = "facade-ack"
       submitted = Event.new(stream_id, "created", %{value: 1})
-      fingerprint = Persistence.canonical_event_fingerprint(stream_id, submitted)
+      fingerprint = EventLogClient.canonical_event_fingerprint(stream_id, submitted)
 
       committed = %Event{
         submitted
@@ -1250,43 +1251,43 @@ defmodule Arbor.PersistenceTest do
       }
 
       assert is_binary(fingerprint)
-      assert Persistence.committed_event_matches_submission?(stream_id, submitted, committed)
+      assert EventLogClient.committed_event_matches_submission?(stream_id, submitted, committed)
 
-      refute Persistence.committed_event_matches_submission?(
+      refute EventLogClient.committed_event_matches_submission?(
                stream_id,
                submitted,
                %Event{committed | type: "forged"}
              )
 
-      refute Persistence.committed_event_matches_submission?(
+      refute EventLogClient.committed_event_matches_submission?(
                stream_id,
                submitted,
                %Event{committed | operation_fingerprint: "forged"}
              )
 
-      refute Persistence.committed_event_matches_submission?(
+      refute EventLogClient.committed_event_matches_submission?(
                stream_id,
                submitted,
                %Event{committed | stream_id: "another-stream"}
              )
 
-      refute Persistence.committed_event_matches_submission?(
+      refute EventLogClient.committed_event_matches_submission?(
                stream_id,
                submitted,
                %Event{committed | event_number: nil}
              )
 
-      refute Persistence.committed_event_matches_submission?(stream_id, submitted, %{})
+      refute EventLogClient.committed_event_matches_submission?(stream_id, submitted, %{})
     end
 
     test "forwards append preconditions and bounded head reads", %{name: name, backend: backend} do
       event = Event.new("s1", "started", %{})
 
       assert {:ok, [_]} =
-               Persistence.append(name, backend, "s1", event, expected_version: 0)
+               EventLogClient.append(name, backend, "s1", event, expected_version: 0)
 
       assert {:error, :version_conflict} =
-               Persistence.append(
+               EventLogClient.append(
                  name,
                  backend,
                  "s1",
@@ -1295,7 +1296,7 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:ok, %Event{event_number: 1}} =
-               Persistence.read_stream_head(name, backend, "s1")
+               EventLogClient.read_stream_head(name, backend, "s1")
     end
 
     test "facade rejects improper append input and forged reconciliation operations", %{
@@ -1305,10 +1306,10 @@ defmodule Arbor.PersistenceTest do
       event = Event.new("facade-bounds", "created", %{value: 1})
 
       assert {:error, :invalid_events} =
-               Persistence.append(name, backend, "facade-bounds", [event | :improper])
+               EventLogClient.append(name, backend, "facade-bounds", [event | :improper])
 
       assert {:error, :invalid_precondition} =
-               Persistence.append(
+               EventLogClient.append(
                  name,
                  backend,
                  "facade-bounds",
@@ -1326,11 +1327,11 @@ defmodule Arbor.PersistenceTest do
             %AppendOperation{operation | event_ids: oversized_ids, fingerprints: %{}}
           ] do
         assert {:error, :invalid_append_operation} =
-                 Persistence.reconcile_append(name, backend, forged)
+                 EventLogClient.reconcile_append(name, backend, forged)
       end
 
       assert {:error, :invalid_precondition} =
-               Persistence.reconcile_append(
+               EventLogClient.reconcile_append(
                  name,
                  backend,
                  operation,
@@ -1349,28 +1350,28 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:error, :head_unavailable} =
-               Persistence.read_stream_head(name, backend, "durable-only")
+               EventLogClient.read_stream_head(name, backend, "durable-only")
     end
 
     test "stream_exists?/stream_version", %{name: name, backend: backend} do
-      refute Persistence.stream_exists?(name, backend, "s1")
-      Persistence.append(name, backend, "s1", Event.new("s1", "t", %{}))
-      assert Persistence.stream_exists?(name, backend, "s1")
-      assert {:ok, 1} = Persistence.stream_version(name, backend, "s1")
+      refute EventLogClient.stream_exists?(name, backend, "s1")
+      EventLogClient.append(name, backend, "s1", Event.new("s1", "t", %{}))
+      assert EventLogClient.stream_exists?(name, backend, "s1")
+      assert {:ok, 1} = EventLogClient.stream_version(name, backend, "s1")
     end
 
     test "list_streams/stream_count/event_count", %{name: name, backend: backend} do
-      Persistence.append(name, backend, "s1", Event.new("s1", "t", %{}))
-      Persistence.append(name, backend, "s2", Event.new("s2", "t", %{}))
+      EventLogClient.append(name, backend, "s1", Event.new("s1", "t", %{}))
+      EventLogClient.append(name, backend, "s2", Event.new("s2", "t", %{}))
 
-      {:ok, streams} = Persistence.list_streams(name, backend)
+      {:ok, streams} = EventLogClient.list_streams(name, backend)
       assert "s1" in streams
       assert "s2" in streams
 
-      {:ok, count} = Persistence.stream_count(name, backend)
+      {:ok, count} = EventLogClient.stream_count(name, backend)
       assert count == 2
 
-      {:ok, events} = Persistence.event_count(name, backend)
+      {:ok, events} = EventLogClient.event_count(name, backend)
       assert events == 2
     end
   end
@@ -1399,7 +1400,7 @@ defmodule Arbor.PersistenceTest do
     end
   end
 
-  test "core operations have a single public name" do
+  test "client operations have a single public name" do
     operations = [
       {:store_value_by_key_using_backend, :put, 5},
       {:retrieve_value_by_key_using_backend, :get, 4},
@@ -1430,7 +1431,7 @@ defmodule Arbor.PersistenceTest do
        4}
     ]
 
-    exports = Persistence.__info__(:functions)
+    exports = Persistence.__info__(:functions) ++ EventLogClient.__info__(:functions)
 
     for {legacy, canonical, arity} <- operations do
       refute {legacy, arity} in exports
@@ -1475,29 +1476,29 @@ defmodule Arbor.PersistenceTest do
       event = Event.new("s1", "t", %{})
 
       assert {:ok, [_]} =
-               Persistence.append(name, backend, "s1", event, [])
+               EventLogClient.append(name, backend, "s1", event, [])
 
       assert {:ok, [_]} =
-               Persistence.read_stream(name, backend, "s1", [])
+               EventLogClient.read_stream(name, backend, "s1", [])
 
       assert {:ok, %Event{event_number: 1}} =
-               Persistence.read_stream_head(name, backend, "s1", [])
+               EventLogClient.read_stream_head(name, backend, "s1", [])
 
-      assert {:ok, [_]} = Persistence.read_all(name, backend, [])
+      assert {:ok, [_]} = EventLogClient.read_all(name, backend, [])
 
-      assert Persistence.stream_exists?(name, backend, "s1", [])
+      assert EventLogClient.stream_exists?(name, backend, "s1", [])
 
       assert {:ok, 1} =
-               Persistence.stream_version(name, backend, "s1", [])
+               EventLogClient.stream_version(name, backend, "s1", [])
 
-      assert {:ok, streams} = Persistence.list_streams(name, backend, [])
+      assert {:ok, streams} = EventLogClient.list_streams(name, backend, [])
       assert "s1" in streams
 
-      assert {:ok, 1} = Persistence.stream_count(name, backend, [])
-      assert {:ok, 1} = Persistence.event_count(name, backend, [])
+      assert {:ok, 1} = EventLogClient.stream_count(name, backend, [])
+      assert {:ok, 1} = EventLogClient.event_count(name, backend, [])
 
       assert :ok =
-               Persistence.purge_stream(
+               EventLogClient.purge_stream(
                  name,
                  backend,
                  "s1",
@@ -1505,9 +1506,9 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:ok, []} =
-               Persistence.read_stream(name, backend, "s1", [])
+               EventLogClient.read_stream(name, backend, "s1", [])
 
-      refute Persistence.stream_exists?(name, backend, "s1", [])
+      refute EventLogClient.stream_exists?(name, backend, "s1", [])
     end
 
     test "queryable store operations" do
@@ -1552,9 +1553,9 @@ defmodule Arbor.PersistenceTest do
 
     test "failing event log returns errors" do
       event = Event.new("s1", "t", %{})
-      assert {:error, :append_failed} = Persistence.append(:x, FailingEventLog, "s1", event)
-      assert {:error, :read_failed} = Persistence.read_stream(:x, FailingEventLog, "s1")
-      assert {:error, :read_failed} = Persistence.read_all(:x, FailingEventLog)
+      assert {:error, :append_failed} = EventLogClient.append(:x, FailingEventLog, "s1", event)
+      assert {:error, :read_failed} = EventLogClient.read_stream(:x, FailingEventLog, "s1")
+      assert {:error, :read_failed} = EventLogClient.read_all(:x, FailingEventLog)
     end
   end
 end

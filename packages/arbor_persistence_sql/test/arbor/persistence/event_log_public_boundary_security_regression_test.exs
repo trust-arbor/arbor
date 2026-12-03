@@ -2,6 +2,7 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.{Event, EventLog}
   alias Arbor.Persistence.EventLog.Agent, as: AgentEventLog
   alias Arbor.Persistence.EventLog.BoundedWorker
@@ -116,7 +117,7 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
     event = Event.new("public-deadline", "must-not-commit", %{})
 
     assert {:error, {:append_indeterminate, _operation}} =
-             Persistence.append(name, DeadlineExtendingBackend, "public-deadline", event,
+             EventLogClient.append(name, DeadlineExtendingBackend, "public-deadline", event,
                append_timeout_ms: 10
              )
 
@@ -130,7 +131,11 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
     event = Event.new("public-ets-deadline", "must-not-commit", %{})
 
     assert {:error, {:append_indeterminate, _operation}} =
-             Persistence.append(name, DeadlineExtendingETSBackend, "public-ets-deadline", event,
+             EventLogClient.append(
+               name,
+               DeadlineExtendingETSBackend,
+               "public-ets-deadline",
+               event,
                append_timeout_ms: 10
              )
 
@@ -148,7 +153,7 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
              )
 
     assert {:error, :identity_history_unavailable} =
-             Persistence.event_identity(
+             EventLogClient.event_identity(
                name,
                ETS,
                "durable-stream",
@@ -180,12 +185,12 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
     event = Event.new(stream_id, "arbor.review.ordinary", %{value: 1})
 
     assert {:error, {:append_indeterminate, operation}} =
-             Persistence.append(name, CommitThenRaiseBackend, stream_id, event)
+             EventLogClient.append(name, CommitThenRaiseBackend, stream_id, event)
 
     assert {:ok, 1} = AgentEventLog.stream_version(stream_id, name: name)
 
     assert {:ok, {:committed, [%Event{id: committed_id}]}} =
-             Persistence.reconcile_append(name, CommitThenRaiseBackend, operation)
+             EventLogClient.reconcile_append(name, CommitThenRaiseBackend, operation)
 
     assert committed_id == event.id
   end
@@ -244,7 +249,7 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
         end)
 
         result =
-          Persistence.append(
+          EventLogClient.append(
             :public_ecto_timeout_hook,
             EctoEventLog,
             "caller-hook-timeout",
@@ -288,13 +293,13 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
     for {backend, backend_name} <- [{AgentEventLog, name}, {ETS, ets_name}],
         invalid_stream <- [String.duplicate("s", 256), <<255>>] do
       assert {:error, :invalid_stream_id} =
-               Persistence.append(backend_name, backend, invalid_stream, event)
+               EventLogClient.append(backend_name, backend, invalid_stream, event)
     end
 
     oversized_type = %Event{event | type: String.duplicate("t", 256)}
 
     assert {:error, :invalid_events} =
-             Persistence.append(name, AgentEventLog, "bounded", oversized_type)
+             EventLogClient.append(name, AgentEventLog, "bounded", oversized_type)
 
     assert {:ok, 0} = AgentEventLog.stream_version("bounded", name: name)
   end
@@ -311,7 +316,7 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
     }
 
     assert {:error, :invalid_append_operation} =
-             Persistence.reconcile_append(
+             EventLogClient.reconcile_append(
                :fingerprint_dispatch_spy,
                ReconcileDispatchSpy,
                forged,
@@ -326,7 +331,7 @@ defmodule Arbor.Persistence.EventLogPublicBoundarySecurityRegressionTest do
 
     for invalid_name <- [%{not: :a_name}, nil] do
       assert {:error, :invalid_precondition} =
-               Persistence.append(invalid_name, AgentEventLog, "invalid-name", event)
+               EventLogClient.append(invalid_name, AgentEventLog, "invalid-name", event)
     end
   end
 

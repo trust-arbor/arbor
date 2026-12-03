@@ -22,6 +22,7 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
     Arbor.Persistence.EventLog => [
       Arbor.Persistence.EventLog.Agent,
       Arbor.Persistence.EventLog.BoundedWorker,
+      Arbor.Persistence.EventLog.Client,
       Arbor.Persistence.EventLog.ETS,
       Arbor.Persistence.EventLog.EventRecords,
       Arbor.Persistence.EventLog.Snapshotter

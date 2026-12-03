@@ -26,7 +26,8 @@ Independent generic migrations live in `priv/repo/migrations` under
 they do not replace an application's historical migration directory. Arbor's
 host keeps its original full history and Repo identity.
 
-Call `Arbor.Persistence.Core` for the generic facade. Contract providers are
+Call `Arbor.Persistence.EventLog.Client` for event-log operations and
+`Arbor.Persistence.Core` for key-value and authorized operations. Contract providers are
 configured atomically on the core application; the SQL adapter captures the
 selected exact Record/Revision/Filter types before each operation. Host struct
 identities and generation/revision fencing remain separate from standalone

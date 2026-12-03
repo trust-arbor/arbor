@@ -66,6 +66,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       alias Arbor.Historian.AuthorityAuditRetirementPeerRestartTest.PeerSinkRepo, as: Repo
       alias Arbor.Historian.Config, as: HistorianConfig
       alias Arbor.Persistence.Core, as: Persistence
+      alias Arbor.Persistence.EventLog.Client, as: EventLogClient
       alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
       alias Arbor.Security
       alias Arbor.Security.AuditJournalOwner
@@ -74,8 +75,8 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       @conflict_event [:arbor, :historian, :authority_audit, :conflict]
       @puller_calls [
         {Persistence, :durability_class, 3},
-        {Persistence, :read_stream, 4},
-        {Persistence, :append, 5},
+        {EventLogClient, :read_stream, 4},
+        {EventLogClient, :append, 5},
         {Security, :acknowledge_authority_audit, 2}
       ]
 
@@ -252,7 +253,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       def raw_append(record), do: AuditJournalOwner.append(AuditJournalOwner, record)
 
       def read(stream),
-        do: Persistence.read_stream(@target_name, EctoEventLog, stream, repo: Repo)
+        do: EventLogClient.read_stream(@target_name, EctoEventLog, stream, repo: Repo)
 
       # The acknowledgement boundary is the puller's exact readback: every
       # delivered row is committed content whose stored operation fingerprint
@@ -270,7 +271,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
             case read(stream) do
               {:ok, [event]} ->
                 is_binary(event.operation_fingerprint) and
-                  Persistence.canonical_event_fingerprint(stream, event) ==
+                  EventLogClient.canonical_event_fingerprint(stream, event) ==
                     event.operation_fingerprint
 
               _ ->

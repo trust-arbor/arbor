@@ -2,7 +2,7 @@ defmodule Arbor.Historian.AuditStreamDeletionSecurityRegressionTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Historian
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.ETS
 
@@ -36,10 +36,10 @@ defmodule Arbor.Historian.AuditStreamDeletionSecurityRegressionTest do
          %{durable: durable, hot: hot} do
       for stream <- [@prefix, @prefix <> "agent_regression"] do
         event = Event.new(stream, "security.audit", %{"evidence" => "retain"})
-        assert {:ok, [persisted]} = Persistence.append(durable, ETS, stream, event)
+        assert {:ok, [persisted]} = EventLogClient.append(durable, ETS, stream, event)
 
         assert {:ok, %{projected: 1}} =
-                 Persistence.project_committed_events(hot, ETS, [persisted])
+                 EventLogClient.project_committed_events(hot, ETS, [persisted])
 
         for delete <- [
               &Historian.delete_stream_content/2,
@@ -47,8 +47,8 @@ defmodule Arbor.Historian.AuditStreamDeletionSecurityRegressionTest do
             ] do
           assert {:error, :delete_not_supported} = delete.(stream, [])
           assert {:ok, false} = Historian.stream_content_absent?(stream)
-          assert {:ok, [^persisted]} = Persistence.read_stream(durable, ETS, stream)
-          assert {:ok, [^persisted]} = Persistence.read_stream(hot, ETS, stream)
+          assert {:ok, [^persisted]} = EventLogClient.read_stream(durable, ETS, stream)
+          assert {:ok, [^persisted]} = EventLogClient.read_stream(hot, ETS, stream)
         end
       end
     end
@@ -56,7 +56,10 @@ defmodule Arbor.Historian.AuditStreamDeletionSecurityRegressionTest do
 
   test "ordinary complete-history deletion remains supported", %{durable: durable} do
     stream = "session:audit_deletion_regression"
-    assert {:ok, [_]} = Persistence.append(durable, ETS, stream, Event.new(stream, "test", %{}))
+
+    assert {:ok, [_]} =
+             EventLogClient.append(durable, ETS, stream, Event.new(stream, "test", %{}))
+
     assert :ok = Historian.delete_stream_content(stream)
     assert {:ok, true} = Historian.stream_content_absent?(stream)
   end

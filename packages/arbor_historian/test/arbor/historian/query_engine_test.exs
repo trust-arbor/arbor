@@ -5,7 +5,7 @@ defmodule Arbor.Historian.QueryEngineTest do
 
   alias Arbor.Historian.QueryEngine
   alias Arbor.Historian.TestHelpers
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.ETS, as: PersistenceETS
 
@@ -1000,11 +1000,11 @@ defmodule Arbor.Historian.QueryEngineTest do
 
       projected = %{
         projected
-        | operation_fingerprint: Persistence.canonical_event_fingerprint("global", projected)
+        | operation_fingerprint: EventLogClient.canonical_event_fingerprint("global", projected)
       }
 
       assert {:ok, %{projected: 1}} =
-               Persistence.project_committed_events(
+               EventLogClient.project_committed_events(
                  projection,
                  PersistenceETS,
                  [projected]

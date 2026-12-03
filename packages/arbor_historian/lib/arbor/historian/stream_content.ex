@@ -11,7 +11,7 @@ defmodule Arbor.Historian.StreamContent do
 
   alias Arbor.Historian.Config
   alias Arbor.Historian.StreamContent.Core
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @type delete_result ::
           :ok
@@ -157,7 +157,7 @@ defmodule Arbor.Historian.StreamContent do
   end
 
   defp safe_evict(name, backend, stream_id, opts) do
-    Persistence.evict_projected_stream(name, backend, stream_id, opts)
+    EventLogClient.evict_projected_stream(name, backend, stream_id, opts)
   rescue
     _ -> {:error, :backend_unavailable}
   catch
@@ -183,7 +183,7 @@ defmodule Arbor.Historian.StreamContent do
   end
 
   defp safe_purge(name, backend, stream_id, opts) do
-    Persistence.purge_stream(name, backend, stream_id, opts)
+    EventLogClient.purge_stream(name, backend, stream_id, opts)
   rescue
     _ -> {:error, {:purge_indeterminate, stream_id}}
   catch
@@ -192,7 +192,7 @@ defmodule Arbor.Historian.StreamContent do
   end
 
   defp safe_absent(name, backend, stream_id, opts) do
-    Persistence.event_stream_absent?(name, backend, stream_id, opts)
+    EventLogClient.event_stream_absent?(name, backend, stream_id, opts)
   rescue
     _ -> {:error, {:absence_indeterminate, stream_id}}
   catch

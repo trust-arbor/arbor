@@ -1,7 +1,6 @@
 defmodule Arbor.Persistence.EventLogBoundedWorkerDeadlineSecurityRegressionTest do
   use ExUnit.Case, async: false
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.EventLog.BoundedWorker
 
@@ -94,7 +93,7 @@ defmodule Arbor.Persistence.EventLogBoundedWorkerDeadlineSecurityRegressionTest 
             receive do
               {:run_purge, ^token} ->
                 result =
-                  Persistence.purge_stream(
+                  EventLogClient.purge_stream(
                     :deadline_handoff_store,
                     DispatchSpyBackend,
                     "purge-deadline-handoff",

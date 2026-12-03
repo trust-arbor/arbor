@@ -1,7 +1,6 @@
 defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
   use ExUnit.Case, async: false
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.{Event, EventLog}
   alias Arbor.Persistence.EventLog.Agent, as: AgentEventLog
   alias Arbor.Persistence.EventLog.BoundedWorker
@@ -106,35 +105,38 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
 
       assert {:ok, target_operation} = EventLog.build_operation(target, target_events)
       assert {:ok, survivor_operation} = EventLog.build_operation(survivor, [survivor_event])
-      assert {:ok, [_first, _second]} = Persistence.append(name, backend, target, target_events)
-      assert {:ok, [surviving]} = Persistence.append(name, backend, survivor, survivor_event)
 
-      assert :ok = Persistence.purge_stream(name, backend, target)
-      assert {:ok, []} = Persistence.read_stream(name, backend, target)
-      assert {:ok, 0} = Persistence.stream_version(name, backend, target)
-      refute Persistence.stream_exists?(name, backend, target)
+      assert {:ok, [_first, _second]} =
+               EventLogClient.append(name, backend, target, target_events)
+
+      assert {:ok, [surviving]} = EventLogClient.append(name, backend, survivor, survivor_event)
+
+      assert :ok = EventLogClient.purge_stream(name, backend, target)
+      assert {:ok, []} = EventLogClient.read_stream(name, backend, target)
+      assert {:ok, 0} = EventLogClient.stream_version(name, backend, target)
+      refute EventLogClient.stream_exists?(name, backend, target)
 
       Enum.each(target_events, fn event ->
-        assert {:ok, nil} = Persistence.event_identity(name, backend, target, event.id)
+        assert {:ok, nil} = EventLogClient.event_identity(name, backend, target, event.id)
       end)
 
-      assert {:ok, :absent} = Persistence.reconcile_append(name, backend, target_operation)
-      assert {:ok, [remaining]} = Persistence.read_all(name, backend)
+      assert {:ok, :absent} = EventLogClient.reconcile_append(name, backend, target_operation)
+      assert {:ok, [remaining]} = EventLogClient.read_all(name, backend)
       assert remaining.id == surviving.id
       assert remaining.global_position == surviving.global_position
 
-      assert :ok = Persistence.purge_stream(name, backend, target)
+      assert :ok = EventLogClient.purge_stream(name, backend, target)
 
       next = Event.new(survivor, "survivor.updated", %{"ordinal" => 2})
 
       assert {:ok, [persisted_next]} =
-               Persistence.append(name, backend, survivor, next, expected_version: 1)
+               EventLogClient.append(name, backend, survivor, next, expected_version: 1)
 
       assert persisted_next.event_number == 2
       assert persisted_next.global_position > surviving.global_position
 
       assert {:ok, {:committed, [reconciled]}} =
-               Persistence.reconcile_append(name, backend, survivor_operation)
+               EventLogClient.reconcile_append(name, backend, survivor_operation)
 
       assert reconciled.id == surviving.id
     end
@@ -145,10 +147,10 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
   } do
     stream_id = "purge-subscribers"
     event = Event.new(stream_id, "subscriber.created", %{})
-    assert {:ok, [_]} = Persistence.append(name, ETS, stream_id, event)
+    assert {:ok, [_]} = EventLogClient.append(name, ETS, stream_id, event)
     assert {:ok, ref} = ETS.subscribe(stream_id, self(), name: name)
 
-    assert :ok = Persistence.purge_stream(name, ETS, stream_id)
+    assert :ok = EventLogClient.purge_stream(name, ETS, stream_id)
 
     state = :sys.get_state(name)
     refute Map.has_key?(state.stream_versions, stream_id)
@@ -167,8 +169,8 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     target_event = Event.new(target, "target.created", %{})
     survivor_event = Event.new(survivor, "survivor.created", %{})
 
-    assert {:ok, [target_row]} = Persistence.append(name, ETS, target, target_event)
-    assert {:ok, [survivor_row]} = Persistence.append(name, ETS, survivor, survivor_event)
+    assert {:ok, [target_row]} = EventLogClient.append(name, ETS, target, target_event)
+    assert {:ok, [survivor_row]} = EventLogClient.append(name, ETS, survivor, survivor_event)
 
     :sys.replace_state(name, fn state ->
       :ets.insert(
@@ -180,13 +182,13 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     end)
 
     assert {:error, {:purge_indeterminate, ^target}} =
-             Persistence.purge_stream(name, ETS, target)
+             EventLogClient.purge_stream(name, ETS, target)
 
-    assert {:ok, [surviving]} = Persistence.read_stream(name, ETS, survivor)
+    assert {:ok, [surviving]} = EventLogClient.read_stream(name, ETS, survivor)
     assert surviving.id == survivor_event.id
 
     assert {:ok, fingerprint} =
-             Persistence.event_identity(name, ETS, survivor, survivor_event.id)
+             EventLogClient.event_identity(name, ETS, survivor, survivor_event.id)
 
     assert is_binary(fingerprint)
   end
@@ -200,20 +202,20 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     survivor_event = Event.new(survivor, "survivor.created", %{})
 
     assert {:ok, target_operation} = EventLog.build_operation(target, [target_event])
-    assert {:ok, [target_row]} = Persistence.append(name, ETS, target, target_event)
-    assert {:ok, [survivor_row]} = Persistence.append(name, ETS, survivor, survivor_event)
+    assert {:ok, [target_row]} = EventLogClient.append(name, ETS, target, target_event)
+    assert {:ok, [survivor_row]} = EventLogClient.append(name, ETS, survivor, survivor_event)
 
     :sys.replace_state(name, fn state ->
       true = :ets.delete(state.stream_table, {target, target_row.event_number})
       state
     end)
 
-    assert :ok = Persistence.purge_stream(name, ETS, target)
-    assert {:ok, []} = Persistence.read_stream(name, ETS, target)
-    assert {:ok, nil} = Persistence.event_identity(name, ETS, target, target_event.id)
-    assert {:ok, :absent} = Persistence.reconcile_append(name, ETS, target_operation)
+    assert :ok = EventLogClient.purge_stream(name, ETS, target)
+    assert {:ok, []} = EventLogClient.read_stream(name, ETS, target)
+    assert {:ok, nil} = EventLogClient.event_identity(name, ETS, target, target_event.id)
+    assert {:ok, :absent} = EventLogClient.reconcile_append(name, ETS, target_operation)
 
-    assert {:ok, [surviving]} = Persistence.read_stream(name, ETS, survivor)
+    assert {:ok, [surviving]} = EventLogClient.read_stream(name, ETS, survivor)
     assert surviving.id == survivor_event.id
     assert surviving.global_position == survivor_row.global_position
   end
@@ -223,13 +225,13 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
   } do
     stream_id = "purge-lost-ack"
     event = Event.new(stream_id, "purge.started", %{})
-    assert {:ok, [_]} = Persistence.append(name, AgentEventLog, stream_id, event)
+    assert {:ok, [_]} = EventLogClient.append(name, AgentEventLog, stream_id, event)
 
     CommitThenBlockBackend.install(self())
     on_exit(&CommitThenBlockBackend.clear/0)
 
     assert {:error, {:purge_indeterminate, ^stream_id}} =
-             Persistence.purge_stream(name, CommitThenBlockBackend, stream_id,
+             EventLogClient.purge_stream(name, CommitThenBlockBackend, stream_id,
                purge_timeout_ms: 50
              )
 
@@ -238,8 +240,8 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     assert_receive {:DOWN, ^worker_ref, :process, ^worker, _reason}, 500
     refute Process.alive?(worker)
     refute_receive {:DOWN, _ref, :process, ^worker, _reason}
-    assert {:ok, []} = Persistence.read_stream(name, AgentEventLog, stream_id)
-    assert :ok = Persistence.purge_stream(name, AgentEventLog, stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(name, AgentEventLog, stream_id)
+    assert :ok = EventLogClient.purge_stream(name, AgentEventLog, stream_id)
   end
 
   test "security regression: caller death terminates the owned purge worker before release", %{
@@ -252,7 +254,7 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     caller =
       spawn(fn ->
         result =
-          Persistence.purge_stream(name, BlockThenSideEffectBackend, "purge-owner-death",
+          EventLogClient.purge_stream(name, BlockThenSideEffectBackend, "purge-owner-death",
             purge_timeout_ms: 5_000
           )
 
@@ -303,7 +305,7 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     caller =
       spawn(fn ->
         result =
-          Persistence.purge_stream(name, BlockThenSideEffectBackend, "purge-coordinator-death",
+          EventLogClient.purge_stream(name, BlockThenSideEffectBackend, "purge-coordinator-death",
             purge_timeout_ms: 5_000
           )
 
@@ -375,7 +377,7 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     on_exit(&BlockThenSideEffectBackend.clear/0)
 
     assert {:error, {:purge_indeterminate, "purge-trap-exit-timeout"}} =
-             Persistence.purge_stream(
+             EventLogClient.purge_stream(
                name,
                BlockThenSideEffectBackend,
                "purge-trap-exit-timeout",
@@ -410,26 +412,26 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     stream_id = "purge-fail-closed"
 
     assert {:error, :purge_not_supported} =
-             Persistence.purge_stream(name, UnsupportedBackend, stream_id)
+             EventLogClient.purge_stream(name, UnsupportedBackend, stream_id)
 
     assert {:error, {:purge_indeterminate, ^stream_id}} =
-             Persistence.purge_stream(name, MalformedBackend, stream_id)
+             EventLogClient.purge_stream(name, MalformedBackend, stream_id)
 
     assert {:error, {:purge_indeterminate, ^stream_id}} =
-             Persistence.purge_stream(name, CrashingBackend, stream_id)
+             EventLogClient.purge_stream(name, CrashingBackend, stream_id)
   end
 
   test "security regression: stream and purge options are closed before backend dispatch", %{
     agent_name: name
   } do
     assert {:error, :invalid_stream_id} =
-             Persistence.purge_stream(name, AgentEventLog, "")
+             EventLogClient.purge_stream(name, AgentEventLog, "")
 
     assert {:error, :invalid_precondition} =
-             Persistence.purge_stream(name, AgentEventLog, "closed-options", unknown: true)
+             EventLogClient.purge_stream(name, AgentEventLog, "closed-options", unknown: true)
 
     assert {:error, :invalid_precondition} =
-             Persistence.purge_stream(
+             EventLogClient.purge_stream(
                name,
                AgentEventLog,
                "duplicate-options",
@@ -438,7 +440,9 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
              )
 
     assert {:error, :invalid_precondition} =
-             Persistence.purge_stream(name, AgentEventLog, "invalid-timeout", purge_timeout_ms: 0)
+             EventLogClient.purge_stream(name, AgentEventLog, "invalid-timeout",
+               purge_timeout_ms: 0
+             )
   end
 
   defp assert_queued_real_backend_purge_is_cancelled(name, backend, death) do
@@ -448,10 +452,10 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     target_event = Event.new(target, "target.created", %{"stream" => "target"})
     survivor_event = Event.new(survivor, "survivor.created", %{"stream" => "survivor"})
 
-    assert {:ok, [persisted_target]} = Persistence.append(name, backend, target, target_event)
+    assert {:ok, [persisted_target]} = EventLogClient.append(name, backend, target, target_event)
 
     assert {:ok, [persisted_survivor]} =
-             Persistence.append(name, backend, survivor, survivor_event)
+             EventLogClient.append(name, backend, survivor, survivor_event)
 
     backend_owner = Process.whereis(name)
     assert is_pid(backend_owner)
@@ -465,7 +469,7 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     caller =
       spawn(fn ->
         result =
-          Persistence.purge_stream(name, backend, target,
+          EventLogClient.purge_stream(name, backend, target,
             purge_timeout_ms: @ownership_regression_timeout_ms
           )
 
@@ -518,15 +522,15 @@ defmodule Arbor.Persistence.EventLogPurgeSecurityRegressionTest do
     assert elapsed_ms < @ownership_regression_timeout_ms
     assert :ok = :sys.resume(backend_owner)
 
-    assert {:ok, [remaining_target]} = Persistence.read_stream(name, backend, target)
+    assert {:ok, [remaining_target]} = EventLogClient.read_stream(name, backend, target)
     assert remaining_target.id == persisted_target.id
     assert remaining_target.global_position == persisted_target.global_position
-    assert {:ok, 1} = Persistence.stream_version(name, backend, target)
+    assert {:ok, 1} = EventLogClient.stream_version(name, backend, target)
 
-    assert {:ok, [remaining_survivor]} = Persistence.read_stream(name, backend, survivor)
+    assert {:ok, [remaining_survivor]} = EventLogClient.read_stream(name, backend, survivor)
     assert remaining_survivor.id == persisted_survivor.id
     assert remaining_survivor.global_position == persisted_survivor.global_position
-    assert {:ok, 1} = Persistence.stream_version(name, backend, survivor)
+    assert {:ok, 1} = EventLogClient.stream_version(name, backend, survivor)
   end
 
   defp await_queued_purge_owner(backend_owner, attempts \\ 1_000)

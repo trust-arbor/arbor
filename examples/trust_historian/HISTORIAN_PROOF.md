@@ -7,7 +7,8 @@ node-restart authority. No DiskLog/File backend or fake durability is introduced
 The module is `PairedStandaloneConsumer.HistorianProof`. It uses the historical
 public `Arbor.Security` facade from `arbor_capabilities`, the public
 `Arbor.Security.Contracts.AuditJournal.canonical_intent_bytes/1`, actual canonical
-Historian application/Puller, public `Arbor.Persistence.Core`, and actual public
+Historian application/Puller, public `Arbor.Persistence.Core` and
+`Arbor.Persistence.EventLog.Client`, and actual public
 `Arbor.Persistence.EventLog.Ecto` with `Arbor.Persistence.SQL.Repo`. It uses no
 Core test API, raw journal append, fixture mutation or ambient product facade.
 

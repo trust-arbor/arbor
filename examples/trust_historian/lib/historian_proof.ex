@@ -9,6 +9,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
   alias Arbor.Historian
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.EventLog.ETS
   alias Arbor.Security
@@ -193,7 +194,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
 
       for item <- pending do
         {:ok, []} =
-          Persistence.read_stream(@volatile, ETS, stream(item["operation_id"]), limit: 2)
+          EventLogClient.read_stream(@volatile, ETS, stream(item["operation_id"]), limit: 2)
       end
 
       :ok = pause!()
@@ -433,7 +434,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
       Event.new(stream(id), "capability_granted", %{"wrong" => "deliberate-conflict"}, id: id)
 
     {:ok, [committed]} =
-      Persistence.append(target.name, target.backend, stream(id), wrong, target.opts)
+      EventLogClient.append(target.name, target.backend, stream(id), wrong, target.opts)
 
     fingerprint = committed.operation_fingerprint
     Application.put_env(:arbor_historian, :authority_source, AuthoritySource)
@@ -710,7 +711,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
       "SQL content does not bind exact original intent"
     )
 
-    fingerprint = Persistence.canonical_event_fingerprint(event.stream_id, event)
+    fingerprint = EventLogClient.canonical_event_fingerprint(event.stream_id, event)
     ensure(fingerprint == event.operation_fingerprint, "SQL content fingerprint changed")
     %{"intent_sha256" => digest, "operation_fingerprint" => fingerprint}
   end
@@ -875,7 +876,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
 
   defp read_operation(target, id),
     do:
-      Persistence.read_stream(
+      EventLogClient.read_stream(
         target.name,
         target.backend,
         stream(id),

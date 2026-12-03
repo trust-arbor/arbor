@@ -2,7 +2,7 @@ defmodule Arbor.Historian.StreamContentTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Historian
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.ETS
 
@@ -553,27 +553,29 @@ defmodule Arbor.Historian.StreamContentTest do
 
     for stream <- [target, prefix_related, unrelated] do
       event = Event.new(stream, "test.created", %{"stream" => stream})
-      assert {:ok, [persisted]} = Persistence.append(durable, ETS, stream, event)
-      assert {:ok, %{projected: 1}} = Persistence.project_committed_events(hot, ETS, [persisted])
+      assert {:ok, [persisted]} = EventLogClient.append(durable, ETS, stream, event)
+
+      assert {:ok, %{projected: 1}} =
+               EventLogClient.project_committed_events(hot, ETS, [persisted])
     end
 
-    assert {:ok, [prefix_d]} = Persistence.read_stream(durable, ETS, prefix_related)
-    assert {:ok, [unrelated_d]} = Persistence.read_stream(durable, ETS, unrelated)
-    assert {:ok, [prefix_h]} = Persistence.read_stream(hot, ETS, prefix_related)
-    assert {:ok, [unrelated_h]} = Persistence.read_stream(hot, ETS, unrelated)
+    assert {:ok, [prefix_d]} = EventLogClient.read_stream(durable, ETS, prefix_related)
+    assert {:ok, [unrelated_d]} = EventLogClient.read_stream(durable, ETS, unrelated)
+    assert {:ok, [prefix_h]} = EventLogClient.read_stream(hot, ETS, prefix_related)
+    assert {:ok, [unrelated_h]} = EventLogClient.read_stream(hot, ETS, unrelated)
 
     assert {:ok, false} = Historian.stream_content_absent?(target)
     assert :ok = Historian.delete_stream_content(target, timeout_ms: 5_000)
     assert {:ok, true} = Historian.stream_content_absent?(target)
     assert :ok = Historian.delete_stream_content(target, timeout_ms: 5_000)
 
-    assert {:ok, []} = Persistence.read_stream(durable, ETS, target)
-    assert {:ok, []} = Persistence.read_stream(hot, ETS, target)
+    assert {:ok, []} = EventLogClient.read_stream(durable, ETS, target)
+    assert {:ok, []} = EventLogClient.read_stream(hot, ETS, target)
 
-    assert {:ok, [prefix_d_after]} = Persistence.read_stream(durable, ETS, prefix_related)
-    assert {:ok, [unrelated_d_after]} = Persistence.read_stream(durable, ETS, unrelated)
-    assert {:ok, [prefix_h_after]} = Persistence.read_stream(hot, ETS, prefix_related)
-    assert {:ok, [unrelated_h_after]} = Persistence.read_stream(hot, ETS, unrelated)
+    assert {:ok, [prefix_d_after]} = EventLogClient.read_stream(durable, ETS, prefix_related)
+    assert {:ok, [unrelated_d_after]} = EventLogClient.read_stream(durable, ETS, unrelated)
+    assert {:ok, [prefix_h_after]} = EventLogClient.read_stream(hot, ETS, prefix_related)
+    assert {:ok, [unrelated_h_after]} = EventLogClient.read_stream(hot, ETS, unrelated)
 
     assert prefix_d_after.id == prefix_d.id
     assert prefix_d_after.global_position == prefix_d.global_position
@@ -587,7 +589,7 @@ defmodule Arbor.Historian.StreamContentTest do
     next = Event.new(prefix_related, "test.updated", %{"n" => 2})
 
     assert {:ok, [persisted]} =
-             Persistence.append(durable, ETS, prefix_related, next, expected_version: 1)
+             EventLogClient.append(durable, ETS, prefix_related, next, expected_version: 1)
 
     assert persisted.event_number == 2
     assert persisted.global_position > prefix_d.global_position

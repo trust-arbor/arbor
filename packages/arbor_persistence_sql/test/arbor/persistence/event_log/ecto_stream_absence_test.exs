@@ -2,8 +2,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
   use Arbor.Persistence.SQL.TestSupport.DatabaseCase, async: false
 
   import Ecto.Query
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.Schemas.{Event, EventLogOperation}
   alias Arbor.Persistence.SQL.Repo
@@ -31,19 +30,21 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
       Arbor.Persistence.Event.new(survivor, "survivor.created", %{"ordinal" => 1})
 
     assert {:ok, [_first, _second]} =
-             Persistence.append(:ecto_absence, EctoEventLog, target, target_events, repo: Repo)
+             EventLogClient.append(:ecto_absence, EctoEventLog, target, target_events, repo: Repo)
 
     assert {:ok, [surviving]} =
-             Persistence.append(:ecto_absence, EctoEventLog, survivor, survivor_event, repo: Repo)
+             EventLogClient.append(:ecto_absence, EctoEventLog, survivor, survivor_event,
+               repo: Repo
+             )
 
     assert row_count(Event, target) == 2
     assert row_count(EventLogOperation, target) == 1
 
     assert {:ok, false} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
 
     assert {:ok, false} =
-             Persistence.event_stream_absent?(
+             EventLogClient.event_stream_absent?(
                :ecto_absence,
                EctoEventLog,
                target,
@@ -52,7 +53,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
 
     # Read-only: repeated checks leave rows untouched.
     assert {:ok, false} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
 
     assert row_count(Event, target) == 2
     assert row_count(EventLogOperation, target) == 1
@@ -60,13 +61,13 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
     assert row_count(EventLogOperation, survivor) == 1
 
     assert :ok =
-             Persistence.purge_stream(:ecto_absence, EctoEventLog, target, repo: Repo)
+             EventLogClient.purge_stream(:ecto_absence, EctoEventLog, target, repo: Repo)
 
     assert {:ok, true} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
 
     assert {:ok, true} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, target, repo: Repo)
 
     assert row_count(Event, target) == 0
     assert row_count(EventLogOperation, target) == 0
@@ -74,7 +75,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
     assert row_count(EventLogOperation, survivor) == 1
 
     assert {:ok, [remaining]} =
-             Persistence.read_stream(:ecto_absence, EctoEventLog, survivor, repo: Repo)
+             EventLogClient.read_stream(:ecto_absence, EctoEventLog, survivor, repo: Repo)
 
     assert remaining.id == surviving.id
     assert remaining.global_position == surviving.global_position
@@ -101,7 +102,9 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
     assert row_count(EventLogOperation, stream_id) == 1
 
     assert {:ok, false} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id, repo: Repo),
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+               repo: Repo
+             ),
            "operation-fence rows alone must keep complete absence false"
 
     # Read-only: fence rows survive the check.
@@ -111,7 +114,9 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
     assert row_count(EventLogOperation, stream_id) == 0
 
     assert {:ok, true} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id, repo: Repo)
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+               repo: Repo
+             )
   end
 
   test "ecto protocol epoch unavailability never returns true" do
@@ -121,7 +126,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
 
     try do
       result =
-        Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+        EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
           repo: Repo,
           absence_timeout_ms: 1_000
         )
@@ -138,14 +143,16 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
     end
 
     assert {:ok, true} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id, repo: Repo)
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+               repo: Repo
+             )
   end
 
   test "ecto never returns true for missing repo option validation failures" do
     stream_id = "ecto-absence-invalid-repo"
 
     assert {:error, :invalid_precondition} =
-             Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+             EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
                repo: :not_a_real_repo_module_xyz
              )
   end
@@ -188,7 +195,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
             )
 
           assert {:ok, true} =
-                   Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+                   EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
                      repo: Repo
                    )
 
@@ -201,7 +208,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
 
           append_task =
             Task.async(fn ->
-              Persistence.append(:ecto_absence, EctoEventLog, stream_id, event,
+              EventLogClient.append(:ecto_absence, EctoEventLog, stream_id, event,
                 repo: Repo,
                 append_timeout_ms: 15_000
               )
@@ -215,7 +222,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
           # Public append holds the global append-ordering authority; absence
           # assembled against that in-flight observation must not return true.
           contended =
-            Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+            EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
               repo: Repo,
               absence_timeout_ms: 500
             )
@@ -230,7 +237,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
           put_race_cleanup!(cleanup, :append_task, nil)
 
           assert {:ok, false} =
-                   Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+                   EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
                      repo: Repo
                    ),
                  "committed public append surfaces must be observed as retained"
@@ -285,7 +292,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
             )
 
           assert {:ok, true} =
-                   Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+                   EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
                      repo: Repo
                    )
 
@@ -298,7 +305,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
 
           append_task =
             Task.async(fn ->
-              Persistence.append(:ecto_absence, EctoEventLog, stream_id, event,
+              EventLogClient.append(:ecto_absence, EctoEventLog, stream_id, event,
                 repo: Repo,
                 append_timeout_ms: 15_000
               )
@@ -312,7 +319,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
           # Public append holds BEGIN IMMEDIATE write authority; absence
           # assembled against that in-flight observation must not return true.
           contended =
-            Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+            EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
               repo: Repo,
               absence_timeout_ms: 500
             )
@@ -327,7 +334,7 @@ defmodule Arbor.Persistence.EventLog.EctoStreamAbsenceTest do
           put_race_cleanup!(cleanup, :append_task, nil)
 
           assert {:ok, false} =
-                   Persistence.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
+                   EventLogClient.event_stream_absent?(:ecto_absence, EctoEventLog, stream_id,
                      repo: Repo
                    ),
                  "committed public append surfaces must be observed as retained"

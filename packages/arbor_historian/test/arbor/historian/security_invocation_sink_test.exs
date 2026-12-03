@@ -61,6 +61,15 @@ defmodule Arbor.Historian.SecurityInvocationSinkTest do
              Arbor.Historian.persist_security_invocation(event())
   end
 
+  test "audit identity binds the EventLog client implementation" do
+    assert {:ok, %{"implementation" => implementation}} =
+             Arbor.Historian.SecurityInvocationSink.identity()
+
+    modules = Enum.map(implementation, & &1["module"])
+    assert Atom.to_string(Arbor.Persistence.Core) in modules
+    assert Atom.to_string(Arbor.Persistence.EventLog.Client) in modules
+  end
+
   defp event do
     id = "inv_" <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
 

@@ -40,7 +40,7 @@ defmodule Arbor.Historian.QueryEngine do
   alias Arbor.Historian.HistoryEntry
   alias Arbor.Historian.Ports.Observation
   alias Arbor.Historian.StreamIds
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @default_filtered_max_scan 10_000
   @default_durable_page_size 1_000
@@ -185,9 +185,9 @@ defmodule Arbor.Historian.QueryEngine do
   defp target_error(reason), do: {:error, {:authoritative_target_unavailable, reason}}
 
   defp reject_projection_mode(target, stream_id) do
-    if Persistence.supports_projection?(target.backend) do
+    if EventLogClient.supports_projection?(target.backend) do
       case facade_call(fn ->
-             Persistence.resident_projected_stream_version(
+             EventLogClient.resident_projected_stream_version(
                target.name,
                target.backend,
                stream_id,
@@ -233,7 +233,7 @@ defmodule Arbor.Historian.QueryEngine do
 
   defp facade_read(target, stream_id, opts) do
     case facade_call(fn ->
-           Persistence.read_stream(target.name, target.backend, stream_id, opts)
+           EventLogClient.read_stream(target.name, target.backend, stream_id, opts)
          end) do
       {:returned, {:ok, events}} when is_list(events) ->
         {:ok, events}

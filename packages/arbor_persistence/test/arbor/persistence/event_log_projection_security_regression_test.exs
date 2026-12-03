@@ -14,8 +14,7 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
   @moduletag :fast
 
   import ExUnit.CaptureLog
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.EventLog.ETS
@@ -102,7 +101,7 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
     assert {:error, :projection_read_only} = ETS.append("stream", [unpositioned], name: name)
 
     assert {:error, :projection_read_only} =
-             Persistence.append(name, ETS, "stream", [unpositioned])
+             EventLogClient.append(name, ETS, "stream", [unpositioned])
 
     assert {:ok, 0} = ETS.event_count(name: name)
     assert {:ok, []} = ETS.list_streams(name: name)
@@ -118,7 +117,7 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
     assert {:error, :projection_read_only} = ETS.reconcile_append(operation, name: name)
 
     assert {:error, :projection_read_only} =
-             Persistence.reconcile_append(name, ETS, operation)
+             EventLogClient.reconcile_append(name, ETS, operation)
   end
 
   test "security regression: projection identity replay and metadata rehydrate are read-only",
@@ -229,7 +228,7 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
     assert {:error, :absence_not_supported} = ETS.stream_absent("never_seen", name: name)
 
     assert {:error, :absence_not_supported} =
-             Persistence.event_stream_absent?(name, ETS, "never_seen")
+             EventLogClient.event_stream_absent?(name, ETS, "never_seen")
 
     assert {:ok, _} = ETS.project_committed_events([positioned("evt_a", 1, 1)], name: name)
     assert {:error, :absence_not_supported} = ETS.stream_absent("stream", name: name)
@@ -262,7 +261,7 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
     assert {:error, :head_unavailable} =
              ETS.read_stream_head("stream", name: name, max_current_age_ms: 60_000)
 
-    assert {:error, :head_unavailable} = Persistence.read_stream_head(name, ETS, "stream")
+    assert {:error, :head_unavailable} = EventLogClient.read_stream_head(name, ETS, "stream")
   end
 
   test "security regression: projected events never notify subscribers", %{name: name} do
@@ -295,11 +294,11 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
     assert Enum.all?(events, &(:erlang.external_size(&1) == bounded_event_bytes))
 
     assert {:error, :projection_batch_bytes_exceeded} =
-             Persistence.project_committed_events(name, ETS, events)
+             EventLogClient.project_committed_events(name, ETS, events)
 
-    assert {:ok, 0} = Persistence.event_count(name, ETS)
-    assert {:ok, []} = Persistence.list_streams(name, ETS)
-    assert {:ok, 0} = Persistence.resident_projected_stream_version(name, ETS, "stream")
+    assert {:ok, 0} = EventLogClient.event_count(name, ETS)
+    assert {:ok, []} = EventLogClient.list_streams(name, ETS)
+    assert {:ok, 0} = EventLogClient.resident_projected_stream_version(name, ETS, "stream")
 
     assert {:ok, %{global_position: 0, observed_global_position: 0}} =
              ETS.projection_status(name: name)
@@ -309,10 +308,10 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
 
     # Four fixtures remain below the aggregate ceiling; the fifth crosses it.
     assert {:ok, %{projected: 4, skipped: 0}} =
-             Persistence.project_committed_events(name, ETS, Enum.take(events, 4))
+             EventLogClient.project_committed_events(name, ETS, Enum.take(events, 4))
 
-    assert {:ok, 4} = Persistence.event_count(name, ETS)
-    assert {:ok, 4} = Persistence.resident_projected_stream_version(name, ETS, "stream")
+    assert {:ok, 4} = EventLogClient.event_count(name, ETS)
+    assert {:ok, 4} = EventLogClient.resident_projected_stream_version(name, ETS, "stream")
   end
 
   test "security regression: a tampered third event leaves all five projection surfaces unchanged",
@@ -403,7 +402,7 @@ defmodule Arbor.Persistence.EventLogProjectionSecurityRegressionTest do
              ETS.project_committed_events([positioned("evt_a", 1, 1)], name: name)
 
     assert {:error, :projection_mode_required} =
-             Persistence.project_committed_events(name, ETS, [positioned("evt_a", 1, 1)])
+             EventLogClient.project_committed_events(name, ETS, [positioned("evt_a", 1, 1)])
 
     assert {:ok, 0} = ETS.event_count(name: name)
 

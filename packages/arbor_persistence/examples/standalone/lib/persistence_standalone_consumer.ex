@@ -1,7 +1,8 @@
 defmodule PersistenceStandaloneConsumer do
-  @moduledoc "Independent public Core canary, executable in a production release without Mix."
+  @moduledoc "Independent public Core and EventLog client canary for a production release without Mix."
 
   alias Arbor.Persistence.{Core, Event, EventLog, Record, Store}
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Contracts.Record, as: OwnedRecord
 
   @agent_store __MODULE__.AgentStore
@@ -80,15 +81,15 @@ defmodule PersistenceStandaloneConsumer do
     {:ok, owner} = EventLog.Agent.start_link(name: @event_log)
 
     try do
-      event = Core.new_event("standalone", "ready", %{value: 42})
+      event = EventLogClient.new_event("standalone", "ready", %{value: 42})
 
       {:ok, [%Event{event_number: 1, global_position: 1, data: %{"value" => 42}} = committed]} =
-        Core.append(@event_log, EventLog.Agent, "standalone", event)
+        EventLogClient.append(@event_log, EventLog.Agent, "standalone", event)
 
       true = committed.id == event.id
-      {:ok, [^committed]} = Core.read_stream(@event_log, EventLog.Agent, "standalone")
-      {:ok, [^committed]} = Core.append(@event_log, EventLog.Agent, "standalone", event)
-      {:ok, [^committed]} = Core.read_stream(@event_log, EventLog.Agent, "standalone")
+      {:ok, [^committed]} = EventLogClient.read_stream(@event_log, EventLog.Agent, "standalone")
+      {:ok, [^committed]} = EventLogClient.append(@event_log, EventLog.Agent, "standalone", event)
+      {:ok, [^committed]} = EventLogClient.read_stream(@event_log, EventLog.Agent, "standalone")
     after
       GenServer.stop(owner)
     end

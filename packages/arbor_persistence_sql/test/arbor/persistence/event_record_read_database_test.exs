@@ -1,6 +1,6 @@
 defmodule Arbor.Persistence.EventRecordReadDatabaseTest do
   use Arbor.Persistence.SQL.TestSupport.DatabaseCase, async: false
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.{Event, EventLog}
   @moduletag :database
 
@@ -8,7 +8,7 @@ defmodule Arbor.Persistence.EventRecordReadDatabaseTest do
     events =
       for n <- 1..200, do: Event.new("exact_stream", "transition", %{value: n}, id: "exact_#{n}")
 
-    assert {:ok, _} = Persistence.append(:journal, EventLog.Ecto, "exact_stream", events)
+    assert {:ok, _} = EventLogClient.append(:journal, EventLog.Ecto, "exact_stream", events)
     observer = self()
     ref = "exact_records_#{System.unique_integer([:positive])}"
 
@@ -25,7 +25,7 @@ defmodule Arbor.Persistence.EventRecordReadDatabaseTest do
     on_exit(fn -> :telemetry.detach(ref) end)
 
     assert {:ok, %{events: selected, head: head}} =
-             Persistence.read_event_records(
+             EventLogClient.read_event_records(
                :journal,
                EventLog.Ecto,
                "exact_stream",
@@ -50,32 +50,46 @@ defmodule Arbor.Persistence.EventRecordReadDatabaseTest do
     assert Enum.all?(queries, &(not String.contains?(&1.query, "OFFSET")))
 
     assert {:error, :head_unavailable} =
-             Persistence.read_event_records(:journal, EventLog.Ecto, "exact_stream", ["exact_1"],
+             EventLogClient.read_event_records(
+               :journal,
+               EventLog.Ecto,
+               "exact_stream",
+               ["exact_1"],
                max_event_number: 201
              )
 
     assert {:ok, %{events: [], head: nil}} =
-             Persistence.read_event_records(:journal, EventLog.Ecto, "exact_stream", ["exact_1"],
+             EventLogClient.read_event_records(
+               :journal,
+               EventLog.Ecto,
+               "exact_stream",
+               ["exact_1"],
                max_event_number: 0
              )
 
     assert {:ok, %{events: [%{id: "exact_100"}], head: %{event_number: 200}}} =
-             Persistence.read_event_records(:journal, EventLog.Ecto, "exact_stream", ["exact_100"])
+             EventLogClient.read_event_records(:journal, EventLog.Ecto, "exact_stream", [
+               "exact_100"
+             ])
   end
 
   test "security regression durable requested IDs from another stream fail closed" do
     assert {:ok, _} =
-             Persistence.append(:journal, EventLog.Ecto, "owned", [
+             EventLogClient.append(:journal, EventLog.Ecto, "owned", [
                Event.new("owned", "transition", %{}, id: "owned_event")
              ])
 
     assert {:ok, _} =
-             Persistence.append(:journal, EventLog.Ecto, "foreign", [
+             EventLogClient.append(:journal, EventLog.Ecto, "foreign", [
                Event.new("foreign", "transition", %{}, id: "foreign_event")
              ])
 
     assert {:error, :event_records_invalid} =
-             Persistence.read_event_records(:journal, EventLog.Ecto, "owned", ["foreign_event"],
+             EventLogClient.read_event_records(
+               :journal,
+               EventLog.Ecto,
+               "owned",
+               ["foreign_event"],
                max_event_number: 1
              )
   end

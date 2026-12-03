@@ -2,8 +2,7 @@ defmodule Arbor.Persistence.EventLog.EctoPurgeSecurityRegressionTest do
   use Arbor.Persistence.SQL.TestSupport.DatabaseCase, async: false
 
   import Ecto.Query
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.Schemas.{Event, EventLogOperation}
@@ -34,36 +33,40 @@ defmodule Arbor.Persistence.EventLog.EctoPurgeSecurityRegressionTest do
     assert {:ok, survivor_operation} = EventLog.build_operation(survivor, [survivor_event])
 
     assert {:ok, [_first, _second]} =
-             Persistence.append(:ecto_purge, EctoEventLog, target, target_events, repo: Repo)
+             EventLogClient.append(:ecto_purge, EctoEventLog, target, target_events, repo: Repo)
 
     assert {:ok, [surviving]} =
-             Persistence.append(:ecto_purge, EctoEventLog, survivor, survivor_event, repo: Repo)
+             EventLogClient.append(:ecto_purge, EctoEventLog, survivor, survivor_event,
+               repo: Repo
+             )
 
     assert row_count(Event, target) == 2
     assert row_count(EventLogOperation, target) == 1
     assert %EventLogOperation{} = Repo.get(EventLogOperation, target_operation.operation_id)
 
     assert :ok =
-             Persistence.purge_stream(:ecto_purge, EctoEventLog, target, repo: Repo)
+             EventLogClient.purge_stream(:ecto_purge, EctoEventLog, target, repo: Repo)
 
     assert row_count(Event, target) == 0
     assert row_count(EventLogOperation, target) == 0
     assert row_count(Event, survivor) == 1
     assert row_count(EventLogOperation, survivor) == 1
-    assert {:ok, []} = Persistence.read_stream(:ecto_purge, EctoEventLog, target, repo: Repo)
-    assert {:ok, 0} = Persistence.stream_version(:ecto_purge, EctoEventLog, target, repo: Repo)
-    refute Persistence.stream_exists?(:ecto_purge, EctoEventLog, target, repo: Repo)
+    assert {:ok, []} = EventLogClient.read_stream(:ecto_purge, EctoEventLog, target, repo: Repo)
+    assert {:ok, 0} = EventLogClient.stream_version(:ecto_purge, EctoEventLog, target, repo: Repo)
+    refute EventLogClient.stream_exists?(:ecto_purge, EctoEventLog, target, repo: Repo)
 
     Enum.each(target_events, fn event ->
       assert {:ok, nil} =
-               Persistence.event_identity(:ecto_purge, EctoEventLog, target, event.id, repo: Repo)
+               EventLogClient.event_identity(:ecto_purge, EctoEventLog, target, event.id,
+                 repo: Repo
+               )
     end)
 
     assert :ok =
-             Persistence.purge_stream(:ecto_purge, EctoEventLog, target, repo: Repo)
+             EventLogClient.purge_stream(:ecto_purge, EctoEventLog, target, repo: Repo)
 
     assert {:ok, [remaining]} =
-             Persistence.read_stream(:ecto_purge, EctoEventLog, survivor, repo: Repo)
+             EventLogClient.read_stream(:ecto_purge, EctoEventLog, survivor, repo: Repo)
 
     assert remaining.id == surviving.id
     assert remaining.global_position == surviving.global_position
@@ -75,7 +78,7 @@ defmodule Arbor.Persistence.EventLog.EctoPurgeSecurityRegressionTest do
     assert snapshot.stream_versions == %{survivor => 1}
 
     assert {:ok, {:committed, [reconciled]}} =
-             Persistence.reconcile_append(
+             EventLogClient.reconcile_append(
                :ecto_purge,
                EctoEventLog,
                survivor_operation,
@@ -90,12 +93,12 @@ defmodule Arbor.Persistence.EventLog.EctoPurgeSecurityRegressionTest do
     event = Arbor.Persistence.Event.new(stream_id, "target.created", %{})
 
     assert {:ok, [_]} =
-             Persistence.append(:ecto_purge, EctoEventLog, stream_id, event, repo: Repo)
+             EventLogClient.append(:ecto_purge, EctoEventLog, stream_id, event, repo: Repo)
 
     install_operation_delete_blocker(stream_id)
 
     assert {:error, {:purge_indeterminate, ^stream_id}} =
-             Persistence.purge_stream(:ecto_purge, EctoEventLog, stream_id,
+             EventLogClient.purge_stream(:ecto_purge, EctoEventLog, stream_id,
                repo: Repo,
                purge_timeout_ms: 1_000
              )
@@ -106,7 +109,7 @@ defmodule Arbor.Persistence.EventLog.EctoPurgeSecurityRegressionTest do
     remove_operation_delete_blocker()
 
     assert :ok =
-             Persistence.purge_stream(:ecto_purge, EctoEventLog, stream_id, repo: Repo)
+             EventLogClient.purge_stream(:ecto_purge, EctoEventLog, stream_id, repo: Repo)
 
     assert row_count(Event, stream_id) == 0
     assert row_count(EventLogOperation, stream_id) == 0

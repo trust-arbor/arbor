@@ -1,7 +1,7 @@
 defmodule Arbor.Persistence.EventStreamAbsenceSecurityRegressionTest do
   use ExUnit.Case, async: true
 
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   defmodule MalformedBackend do
     def stream_absent(_stream_id, _opts), do: nil
@@ -24,11 +24,11 @@ defmodule Arbor.Persistence.EventStreamAbsenceSecurityRegressionTest do
 
     for backend <- [MalformedBackend, RaisingBackend] do
       assert {:error, {:absence_indeterminate, ^stream_id}} =
-               apply(Persistence, :event_stream_absent?, [store_name, backend, stream_id, []])
+               apply(EventLogClient, :event_stream_absent?, [store_name, backend, stream_id, []])
     end
 
     assert {:error, {:absence_indeterminate, ^stream_id}} =
-             apply(Persistence, :event_stream_absent?, [
+             apply(EventLogClient, :event_stream_absent?, [
                store_name,
                BlockingBackend,
                stream_id,
@@ -36,7 +36,7 @@ defmodule Arbor.Persistence.EventStreamAbsenceSecurityRegressionTest do
              ])
 
     assert {:error, :absence_not_supported} =
-             apply(Persistence, :event_stream_absent?, [
+             apply(EventLogClient, :event_stream_absent?, [
                store_name,
                UnsupportedBackend,
                stream_id,

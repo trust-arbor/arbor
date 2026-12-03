@@ -26,7 +26,7 @@ defmodule Arbor.Historian.StreamContentIntegrationTest do
   use Arbor.Persistence.DatabaseCase, async: false
 
   alias Arbor.Historian
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.EventLog.ETS
@@ -102,14 +102,14 @@ defmodule Arbor.Historian.StreamContentIntegrationTest do
           })
 
         assert {:ok, [persisted]} =
-                 Persistence.append(durable_name, EctoEventLog, stream, event, repo: Repo)
+                 EventLogClient.append(durable_name, EctoEventLog, stream, event, repo: Repo)
 
         assert is_binary(persisted.id)
         assert is_integer(persisted.global_position)
         assert persisted.stream_id == stream
 
         assert {:ok, %{projected: 1, skipped: 0}} =
-                 Persistence.project_committed_events(hot_name, ETS, [persisted])
+                 EventLogClient.project_committed_events(hot_name, ETS, [persisted])
 
         {stream, persisted}
       end
@@ -119,18 +119,18 @@ defmodule Arbor.Historian.StreamContentIntegrationTest do
     {_unrelated_stream, unrelated_d} = List.keyfind(durable_receipts, unrelated, 0)
 
     assert {:ok, [prefix_d_read]} =
-             Persistence.read_stream(durable_name, EctoEventLog, prefix_related, repo: Repo)
+             EventLogClient.read_stream(durable_name, EctoEventLog, prefix_related, repo: Repo)
 
     assert {:ok, [unrelated_d_read]} =
-             Persistence.read_stream(durable_name, EctoEventLog, unrelated, repo: Repo)
+             EventLogClient.read_stream(durable_name, EctoEventLog, unrelated, repo: Repo)
 
     assert prefix_d_read.id == prefix_d.id
     assert prefix_d_read.global_position == prefix_d.global_position
     assert unrelated_d_read.id == unrelated_d.id
     assert unrelated_d_read.global_position == unrelated_d.global_position
 
-    assert {:ok, [prefix_h]} = Persistence.read_stream(hot_name, ETS, prefix_related)
-    assert {:ok, [unrelated_h]} = Persistence.read_stream(hot_name, ETS, unrelated)
+    assert {:ok, [prefix_h]} = EventLogClient.read_stream(hot_name, ETS, prefix_related)
+    assert {:ok, [unrelated_h]} = EventLogClient.read_stream(hot_name, ETS, unrelated)
 
     assert {:ok, false} = Historian.stream_content_absent?(target, timeout_ms: 10_000)
     assert :ok = Historian.delete_stream_content(target, timeout_ms: 10_000)
@@ -139,18 +139,18 @@ defmodule Arbor.Historian.StreamContentIntegrationTest do
 
     # Real Ecto absence receipt (not inject backend).
     assert {:ok, true} =
-             Persistence.event_stream_absent?(durable_name, EctoEventLog, target, repo: Repo)
+             EventLogClient.event_stream_absent?(durable_name, EctoEventLog, target, repo: Repo)
 
-    assert {:ok, []} = Persistence.read_stream(hot_name, ETS, target)
+    assert {:ok, []} = EventLogClient.read_stream(hot_name, ETS, target)
 
     assert {:ok, [prefix_d_after]} =
-             Persistence.read_stream(durable_name, EctoEventLog, prefix_related, repo: Repo)
+             EventLogClient.read_stream(durable_name, EctoEventLog, prefix_related, repo: Repo)
 
     assert {:ok, [unrelated_d_after]} =
-             Persistence.read_stream(durable_name, EctoEventLog, unrelated, repo: Repo)
+             EventLogClient.read_stream(durable_name, EctoEventLog, unrelated, repo: Repo)
 
-    assert {:ok, [prefix_h_after]} = Persistence.read_stream(hot_name, ETS, prefix_related)
-    assert {:ok, [unrelated_h_after]} = Persistence.read_stream(hot_name, ETS, unrelated)
+    assert {:ok, [prefix_h_after]} = EventLogClient.read_stream(hot_name, ETS, prefix_related)
+    assert {:ok, [unrelated_h_after]} = EventLogClient.read_stream(hot_name, ETS, unrelated)
 
     assert prefix_d_after.id == prefix_d.id
     assert prefix_d_after.global_position == prefix_d.global_position

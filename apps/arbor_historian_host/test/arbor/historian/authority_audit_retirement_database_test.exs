@@ -43,6 +43,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
   alias Arbor.Historian
   alias Arbor.Historian.AuthorityAuditTestHelpers
   alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.EventLog.ETS, as: ETSEventLog
@@ -239,7 +240,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     assert length(pending) == 512
     assert Enum.all?(pending, &(&1["status"] == "effect_applied"))
     first = hd(pending)["operation_id"]
-    assert {:ok, []} = Persistence.read_stream(volatile, ETSEventLog, stream(first))
+    assert {:ok, []} = EventLogClient.read_stream(volatile, ETSEventLog, stream(first))
 
     {:ok, stalled} = Security.audit_journal_status()
     assert stalled["pending_count"] == 512
@@ -310,7 +311,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     # journal never consults Historian: G's v2 twin is still below the floor,
     # and exact live facts short-circuit at the store without reaching it.
     assert {:error, :delete_not_supported} = Historian.delete_stream_content(g_stream)
-    assert :ok = Persistence.purge_stream(@target_name, EctoEventLog, g_stream, repo: SinkRepo)
+    assert :ok = EventLogClient.purge_stream(@target_name, EctoEventLog, g_stream, repo: SinkRepo)
     assert {:ok, true} = Historian.stream_content_absent?(g_stream)
 
     assert {:error, :retired_version} =
@@ -332,7 +333,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     bad = Event.new(stream(k_op), "capability_granted", %{"wrong" => "body"}, id: k_op)
 
     assert {:ok, [_]} =
-             Persistence.append(@target_name, EctoEventLog, stream(k_op), bad, repo: SinkRepo)
+             EventLogClient.append(@target_name, EctoEventLog, stream(k_op), bad, repo: SinkRepo)
 
     log =
       capture_log(fn ->
@@ -459,7 +460,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
   end
 
   defp read(repo, stream),
-    do: Persistence.read_stream(@target_name, EctoEventLog, stream, repo: repo)
+    do: EventLogClient.read_stream(@target_name, EctoEventLog, stream, repo: repo)
 
   defp row_count(repo) do
     %{rows: [[count]]} =

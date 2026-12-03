@@ -4,8 +4,8 @@ defmodule Arbor.Historian.DurableSignalSink do
   require Logger
 
   alias Arbor.Historian.Config
-  alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   # Security and signal appends are best-effort: a lock records a gap and the
   # caller continues. The default EventLog deadline is 5_000 ms. Exqlite 0.42
@@ -107,7 +107,7 @@ defmodule Arbor.Historian.DurableSignalSink do
   end
 
   defp dispatch_hot(stream_id, committed_events, target) do
-    case Persistence.project_committed_events(
+    case EventLogClient.project_committed_events(
            target.name,
            target.backend,
            committed_events,
@@ -155,12 +155,12 @@ defmodule Arbor.Historian.DurableSignalSink do
     end
   end
 
-  # In-process observe-before-:ok (P1C-B). Persistence.append applies
+  # In-process observe-before-:ok (P1C-B). EventLogClient.append applies
   # EventLog's operation deadline; do not wrap in Task.start.
   defp commit_durable(stream_id, event, target) do
     opts = Keyword.put_new(target.opts, :append_timeout_ms, @best_effort_append_timeout_ms)
 
-    case Persistence.append(target.name, target.backend, stream_id, event, opts) do
+    case EventLogClient.append(target.name, target.backend, stream_id, event, opts) do
       {:ok, committed_events} ->
         if valid_committed_reply?(committed_events, stream_id, event) do
           {:ok, committed_events}
@@ -184,7 +184,7 @@ defmodule Arbor.Historian.DurableSignalSink do
   end
 
   defp valid_committed_reply?([%Event{} = committed], stream_id, %Event{} = submitted) do
-    Persistence.committed_event_matches_submission?(stream_id, submitted, committed)
+    EventLogClient.committed_event_matches_submission?(stream_id, submitted, committed)
   rescue
     _ -> false
   end

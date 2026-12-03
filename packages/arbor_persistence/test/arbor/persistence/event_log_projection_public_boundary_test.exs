@@ -1,13 +1,12 @@
 defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
   @moduledoc """
-  The projection primitive as consumers reach it: through `Arbor.Persistence.Core`,
+  The projection primitive as consumers reach it: through `Arbor.Persistence.EventLog.Client`,
   never by calling backend internals.
   """
 
   use ExUnit.Case, async: true
   @moduletag :fast
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.EventLog.ETS
@@ -34,11 +33,11 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
 
   describe "supports_projection?/1" do
     test "is true only for a backend exporting project_committed_events/2" do
-      assert Persistence.supports_projection?(ETS)
-      refute Persistence.supports_projection?(StoreETS)
-      refute Persistence.supports_projection?(:not_a_module)
-      refute Persistence.supports_projection?(nil)
-      refute Persistence.supports_projection?("Elixir.Nope")
+      assert EventLogClient.supports_projection?(ETS)
+      refute EventLogClient.supports_projection?(StoreETS)
+      refute EventLogClient.supports_projection?(:not_a_module)
+      refute EventLogClient.supports_projection?(nil)
+      refute EventLogClient.supports_projection?("Elixir.Nope")
     end
   end
 
@@ -50,14 +49,14 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
       ]
 
       assert {:ok, %{projected: 2, skipped: 0}} =
-               Persistence.project_committed_events(name, ETS, events)
+               EventLogClient.project_committed_events(name, ETS, events)
 
-      assert {:ok, [first, second]} = Persistence.read_stream(name, ETS, "alpha")
+      assert {:ok, [first, second]} = EventLogClient.read_stream(name, ETS, "alpha")
       assert {first.event_number, first.global_position} == {4, 88}
       assert {second.event_number, second.global_position} == {5, 91}
 
       assert {:ok, %{projected: 0, skipped: 2}} =
-               Persistence.project_committed_events(name, ETS, events)
+               EventLogClient.project_committed_events(name, ETS, events)
     end
 
     test "rejects an event above the authoritative EventLog byte ceiling", %{name: name} do
@@ -71,52 +70,52 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
         )
 
       assert {:error, :projection_event_too_large} =
-               Persistence.project_committed_events(name, ETS, [oversized])
+               EventLogClient.project_committed_events(name, ETS, [oversized])
 
-      assert {:ok, 0} = Persistence.event_count(name, ETS)
-      assert {:ok, []} = Persistence.list_streams(name, ETS)
+      assert {:ok, 0} = EventLogClient.event_count(name, ETS)
+      assert {:ok, []} = EventLogClient.list_streams(name, ETS)
     end
 
     test "surfaces the per-surface conflict vocabulary", %{name: name} do
       assert {:ok, _} =
-               Persistence.project_committed_events(name, ETS, [
+               EventLogClient.project_committed_events(name, ETS, [
                  event(id: "evt_a", event_number: 1, global_position: 1)
                ])
 
       assert {:error, :global_position_conflict} =
-               Persistence.project_committed_events(name, ETS, [
+               EventLogClient.project_committed_events(name, ETS, [
                  event(id: "evt_b", event_number: 2, global_position: 1)
                ])
 
       assert {:error, :stream_position_conflict} =
-               Persistence.project_committed_events(name, ETS, [
+               EventLogClient.project_committed_events(name, ETS, [
                  event(id: "evt_c", event_number: 1, global_position: 2)
                ])
 
       assert {:error, :event_id_conflict} =
-               Persistence.project_committed_events(name, ETS, [
+               EventLogClient.project_committed_events(name, ETS, [
                  event(id: "evt_a", event_number: 1, global_position: 1, data: %{"v" => 2})
                ])
     end
 
     test "rejects a backend that does not implement projection", %{name: name} do
       assert {:error, :projection_not_supported} =
-               Persistence.project_committed_events(name, StoreETS, [
+               EventLogClient.project_committed_events(name, StoreETS, [
                  event(id: "evt_a", event_number: 1, global_position: 1)
                ])
 
       assert {:error, :projection_not_supported} =
-               Persistence.project_committed_events(name, NotALoadedModule, [])
+               EventLogClient.project_committed_events(name, NotALoadedModule, [])
     end
 
     test "rejects an invalid store name and invalid options", %{name: name} do
       events = [event(id: "evt_a", event_number: 1, global_position: 1)]
 
       assert {:error, :invalid_precondition} =
-               Persistence.project_committed_events("not_an_atom", ETS, events)
+               EventLogClient.project_committed_events("not_an_atom", ETS, events)
 
       assert {:error, :invalid_precondition} =
-               Persistence.project_committed_events(name, ETS, events, %{not: :a_keyword_list})
+               EventLogClient.project_committed_events(name, ETS, events, %{not: :a_keyword_list})
     end
 
     test "refuses an authoritative backend without touching it" do
@@ -124,12 +123,12 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
       start_supervised!({ETS, name: authoritative}, id: authoritative)
 
       assert {:error, :projection_mode_required} =
-               Persistence.project_committed_events(authoritative, ETS, [
+               EventLogClient.project_committed_events(authoritative, ETS, [
                  event(id: "evt_a", event_number: 1, global_position: 1)
                ])
 
-      assert {:ok, 0} = Persistence.event_count(authoritative, ETS)
-      assert {:ok, []} = Persistence.list_streams(authoritative, ETS)
+      assert {:ok, 0} = EventLogClient.event_count(authoritative, ETS)
+      assert {:ok, []} = EventLogClient.list_streams(authoritative, ETS)
     end
   end
 
@@ -137,31 +136,31 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
     events = [event(id: "evt_a", event_number: 1, global_position: 1)]
 
     assert {:ok, %{projected: 1, skipped: 0}} =
-             Persistence.project_committed_events(name, ETS, events, [])
+             EventLogClient.project_committed_events(name, ETS, events, [])
 
     assert {:ok, %{projected: 0, skipped: 1}} =
-             Persistence.project_committed_events(name, ETS, events, [])
+             EventLogClient.project_committed_events(name, ETS, events, [])
 
-    assert {:ok, 1} = Persistence.resident_projected_stream_version(name, ETS, "stream", [])
-    assert {:ok, %{evicted: 1}} = Persistence.evict_projected_stream(name, ETS, "stream", [])
+    assert {:ok, 1} = EventLogClient.resident_projected_stream_version(name, ETS, "stream", [])
+    assert {:ok, %{evicted: 1}} = EventLogClient.evict_projected_stream(name, ETS, "stream", [])
   end
 
   test "reads through the facade describe resident rows only", %{name: name} do
     assert {:ok, _} =
-             Persistence.project_committed_events(name, ETS, [
+             EventLogClient.project_committed_events(name, ETS, [
                event(id: "evt_a", stream_id: "alpha", event_number: 2, global_position: 700)
              ])
 
-    assert {:ok, 1} = Persistence.event_count(name, ETS)
-    assert {:ok, 1} = Persistence.stream_count(name, ETS)
-    assert {:ok, ["alpha"]} = Persistence.list_streams(name, ETS)
-    assert Persistence.stream_exists?(name, ETS, "alpha")
-    assert {:error, :head_unavailable} = Persistence.read_stream_head(name, ETS, "alpha")
+    assert {:ok, 1} = EventLogClient.event_count(name, ETS)
+    assert {:ok, 1} = EventLogClient.stream_count(name, ETS)
+    assert {:ok, ["alpha"]} = EventLogClient.list_streams(name, ETS)
+    assert EventLogClient.stream_exists?(name, ETS, "alpha")
+    assert {:error, :head_unavailable} = EventLogClient.read_stream_head(name, ETS, "alpha")
   end
 
   test "the facade refuses to assert absence on a projection", %{name: name} do
     assert {:error, :absence_not_supported} =
-             Persistence.event_stream_absent?(name, ETS, "alpha")
+             EventLogClient.event_stream_absent?(name, ETS, "alpha")
   end
 
   test "security regression: authoritative stream_version never derives projection authority",
@@ -172,26 +171,26 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
     ]
 
     assert {:ok, %{projected: 2}} =
-             Persistence.project_committed_events(name, ETS, events)
+             EventLogClient.project_committed_events(name, ETS, events)
 
     assert {:error, :stream_version_unavailable} =
-             Persistence.stream_version(name, ETS, "gapped")
+             EventLogClient.stream_version(name, ETS, "gapped")
 
-    assert {:ok, 9} = Persistence.resident_projected_stream_version(name, ETS, "gapped")
-    assert {:ok, 0} = Persistence.resident_projected_stream_version(name, ETS, "missing")
+    assert {:ok, 9} = EventLogClient.resident_projected_stream_version(name, ETS, "gapped")
+    assert {:ok, 0} = EventLogClient.resident_projected_stream_version(name, ETS, "missing")
   end
 
   test "security regression: durable purge cannot evict a resident projection", %{name: name} do
     projected = event(id: "evt_a", event_number: 7, global_position: 41)
 
     assert {:ok, %{projected: 1}} =
-             Persistence.project_committed_events(name, ETS, [projected])
+             EventLogClient.project_committed_events(name, ETS, [projected])
 
     assert {:error, :purge_not_supported} =
-             Persistence.purge_stream(name, ETS, "stream")
+             EventLogClient.purge_stream(name, ETS, "stream")
 
-    assert {:ok, [^projected]} = Persistence.read_stream(name, ETS, "stream")
-    assert {:ok, 7} = Persistence.resident_projected_stream_version(name, ETS, "stream")
+    assert {:ok, [^projected]} = EventLogClient.read_stream(name, ETS, "stream")
+    assert {:ok, 7} = EventLogClient.resident_projected_stream_version(name, ETS, "stream")
   end
 
   test "projection eviction is exact, idempotent, and permits byte-identical re-projection",
@@ -200,27 +199,27 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
     beta = event(id: "evt_b", stream_id: "beta", event_number: 3, global_position: 42)
 
     assert {:ok, %{projected: 2}} =
-             Persistence.project_committed_events(name, ETS, [alpha, beta])
+             EventLogClient.project_committed_events(name, ETS, [alpha, beta])
 
     assert {:ok, %{evicted: 1}} =
-             Persistence.evict_projected_stream(name, ETS, "alpha")
+             EventLogClient.evict_projected_stream(name, ETS, "alpha")
 
     assert {:ok, %{evicted: 0}} =
-             Persistence.evict_projected_stream(name, ETS, "alpha")
+             EventLogClient.evict_projected_stream(name, ETS, "alpha")
 
-    assert {:ok, []} = Persistence.read_stream(name, ETS, "alpha")
-    assert {:ok, [^beta]} = Persistence.read_stream(name, ETS, "beta")
-    assert {:ok, 0} = Persistence.resident_projected_stream_version(name, ETS, "alpha")
+    assert {:ok, []} = EventLogClient.read_stream(name, ETS, "alpha")
+    assert {:ok, [^beta]} = EventLogClient.read_stream(name, ETS, "beta")
+    assert {:ok, 0} = EventLogClient.resident_projected_stream_version(name, ETS, "alpha")
 
     assert {:ok, %{projected: 1, skipped: 0}} =
-             Persistence.project_committed_events(name, ETS, [alpha])
+             EventLogClient.project_committed_events(name, ETS, [alpha])
   end
 
   test "projection eviction bounds dispatch and keeps backend projection opts sealed" do
     started_mono = System.monotonic_time(:millisecond)
 
     assert {:error, :backend_unavailable} =
-             Persistence.evict_projected_stream(
+             EventLogClient.evict_projected_stream(
                :bounded_projection,
                BlockingEvictionBackend,
                "alpha",
@@ -234,22 +233,22 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
 
   test "projection control APIs reject unsupported backends and invalid inputs", %{name: name} do
     assert {:error, :projection_not_supported} =
-             Persistence.evict_projected_stream(name, StoreETS, "stream")
+             EventLogClient.evict_projected_stream(name, StoreETS, "stream")
 
     assert {:error, :projection_not_supported} =
-             Persistence.resident_projected_stream_version(name, StoreETS, "stream")
+             EventLogClient.resident_projected_stream_version(name, StoreETS, "stream")
 
     assert {:error, :invalid_stream_id} =
-             Persistence.evict_projected_stream(name, ETS, "")
+             EventLogClient.evict_projected_stream(name, ETS, "")
 
     assert {:error, :invalid_precondition} =
-             Persistence.resident_projected_stream_version(name, ETS, "stream", %{bad: :opts})
+             EventLogClient.resident_projected_stream_version(name, ETS, "stream", %{bad: :opts})
 
     assert {:error, :invalid_precondition} =
-             Persistence.evict_projected_stream(name, ETS, "stream", timeout_ms: 0)
+             EventLogClient.evict_projected_stream(name, ETS, "stream", timeout_ms: 0)
 
     assert {:error, :invalid_precondition} =
-             Persistence.evict_projected_stream(name, ETS, "stream", timeout_ms: 60_001)
+             EventLogClient.evict_projected_stream(name, ETS, "stream", timeout_ms: 60_001)
   end
 
   test "authoritative mode retains purge and version authority but rejects projection controls" do
@@ -257,20 +256,20 @@ defmodule Arbor.Persistence.EventLogProjectionPublicBoundaryTest do
     start_supervised!({ETS, name: name}, id: name)
 
     assert {:ok, [_]} =
-             Persistence.append(name, ETS, "authoritative", [
+             EventLogClient.append(name, ETS, "authoritative", [
                Event.new("authoritative", "created", %{"value" => 1})
              ])
 
-    assert {:ok, 1} = Persistence.stream_version(name, ETS, "authoritative")
+    assert {:ok, 1} = EventLogClient.stream_version(name, ETS, "authoritative")
 
     assert {:error, :projection_mode_required} =
-             Persistence.resident_projected_stream_version(name, ETS, "authoritative")
+             EventLogClient.resident_projected_stream_version(name, ETS, "authoritative")
 
     assert {:error, :projection_mode_required} =
-             Persistence.evict_projected_stream(name, ETS, "authoritative")
+             EventLogClient.evict_projected_stream(name, ETS, "authoritative")
 
-    assert :ok = Persistence.purge_stream(name, ETS, "authoritative")
-    assert {:ok, 0} = Persistence.stream_version(name, ETS, "authoritative")
+    assert :ok = EventLogClient.purge_stream(name, ETS, "authoritative")
+    assert {:ok, 0} = EventLogClient.stream_version(name, ETS, "authoritative")
   end
 
   # --- helpers ---

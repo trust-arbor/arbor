@@ -31,7 +31,7 @@ defmodule Arbor.Persistence.EventLog do
       Jason,
       Logger
     ],
-    exports: [Agent, ETS, BoundedWorker, EventRecords, Snapshotter]
+    exports: [Agent, ETS, BoundedWorker, Client, EventRecords, Snapshotter]
 
   alias Arbor.Persistence.ContractProviders
 

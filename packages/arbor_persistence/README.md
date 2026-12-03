@@ -1,8 +1,10 @@
 # Arbor Persistence Core
 
 Standalone storage mechanisms from the authoritative Arbor monorepo. The public
-facade is `Arbor.Persistence.Core`; the Arbor product retains its broader
-`Arbor.Persistence` facade in the host application.
+client surfaces are `Arbor.Persistence.Core` for key-value and authorized
+operations and `Arbor.Persistence.EventLog.Client` for event-stream operations.
+The Arbor product retains its broader `Arbor.Persistence` facade in the host
+application.
 
 The core's runtime dependencies are Jason and Telemetry; TypedStruct and
 Boundary are compile-time dependencies.
@@ -12,6 +14,11 @@ EventLog or checkpoint resources under their own supervision trees.
 
 Use `Core.put/5`, `Core.get/4`, and `Core.list/3` for key-value storage.
 The store name selects the owner, and the backend supplies the implementation.
+Use `EventLog.Client` for event construction, append, stream reads, projection,
+purge, and reconciliation. The host starts the selected backend and supplies its
+name to the client. Agent-initiated event writes and reads use
+`Core.authorize_append/6` and `Core.authorize_read_stream/5`, which authorize
+before calling the same EventLog client operations.
 
 ```elixir
 alias Arbor.Persistence.Core
@@ -33,17 +40,21 @@ migrated as a side effect of dependency adoption.
 The 12 strict Boundary roots are `Core`, `BufferedStore`, `Checkpoint`,
 `ContractProviders`, `Contracts`, `Event`, `EventLog`, `Filter`,
 `QueryableStore`, `Record`, `Revision`, and `Store` under `Arbor.Persistence`.
-Each root is implicitly exported. Their 18 named child exports are:
+Each root is implicitly exported. Their 19 named child exports are:
 
 | Root | Exported children | Use |
 | --- | --- | --- |
 | `Checkpoint` | `Store.Agent`, `Store.ETS` | Composed checkpoint backends |
 | `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Package-owned types, behaviours, and optional event transport |
-| `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `EventRecords`, `Snapshotter` | Log backends, composition and adapter support |
+| `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `Client`, `EventRecords`, `Snapshotter` | Event-stream client, backends, composition and adapter support |
 | `QueryableStore` | `Agent`, `ETS` | Structured in-process backends |
 | `Store` | `Agent`, `ETS` | Key-value in-process backends |
 
-`Core` is the client facade (50 function names, 84 arities). `ContractProviders`
+`Core` exposes 28 function names and 43 arities; `EventLog.Client` exposes 22
+names and 41 arities. Existing callers of `Core` event operations move to
+`EventLog.Client` with the same function names and arguments. Event and Record
+module identities stay unchanged, including for persisted terms. The product
+host's own facade and callback names remain unchanged. `ContractProviders`
 and `Revision` are backend contract-binding support. `Contracts.EventBus` owns
 the optional event-bus callback contract and its best-effort provider dispatch
 (`available?/0`, `emit/3,4`, and `subscribe/2`). The former
@@ -56,7 +67,7 @@ not substitutes for the client facade. `Core.Authorization` and
 Boundary restricts module imports, not individual functions on an exported
 module. Existing direct consumer calls into `BufferedStore` and the adapter
 interfaces remain tracked for migration; their presence does not expand the
-intended client entry point beyond `Core`.
+intended client entry points beyond `Core` and `EventLog.Client`.
 
 ## Contracts and composition
 

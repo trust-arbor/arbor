@@ -38,6 +38,11 @@ defmodule Arbor.Historian.SecurityInvocationDurabilitySecurityRegressionTest do
              Arbor.Historian.persist_security_invocation(event)
 
     assert {:ok, []} =
-             Arbor.Persistence.Core.read_stream(name, ETS, "security:invocation:" <> id, [])
+             Arbor.Persistence.EventLog.Client.read_stream(
+               name,
+               ETS,
+               "security:invocation:" <> id,
+               []
+             )
   end
 end

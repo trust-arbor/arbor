@@ -4,8 +4,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
   import ExUnit.CaptureLog
 
   @moduletag :fast
-
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.ETS
   alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
@@ -69,8 +68,8 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
       end
 
     assert :ok = Task.await(task)
-    assert {:ok, [^durable_event]} = Persistence.read_stream(ctx.durable, ETS, stream_id)
-    assert {:ok, [projected_event]} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, [^durable_event]} = EventLogClient.read_stream(ctx.durable, ETS, stream_id)
+    assert {:ok, [projected_event]} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
     assert projected_event === durable_event
   end
 
@@ -84,7 +83,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
     assert {:error, :persist_failed} =
              Arbor.Historian.persist_durable_event(stream_id, :failed, %{secret: "payload"}, [])
 
-    assert {:ok, []} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
   end
 
   test "Signals durable_emit remains best-effort when Historian rejects the durable write" do
@@ -103,7 +102,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
                Arbor.Signals.durable_emit(:activity, :via_bus, %{value: 2}, stream_id: stream_id)
     end)
 
-    assert {:ok, []} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
   end
 
   test "malformed successful durable replies cannot reach the hot projection" do
@@ -124,7 +123,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
       end)
 
     assert length(Regex.scan(~r/reason=durable_append_malformed/, log)) == 5
-    assert {:ok, []} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
   end
 
   test "invalid, unavailable, raised, malformed, and failed durable writes normalize" do
@@ -148,7 +147,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
                Arbor.Historian.persist_durable_event(stream_id, :failed, %{}, [])
     end)
 
-    assert {:ok, []} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
   end
 
   test "projection failure cannot negate durable success" do
@@ -171,8 +170,8 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
     assert log =~ "hot_projection_failed"
     refute log =~ "secret"
     refute log =~ "payload"
-    assert {:ok, [_event]} = Persistence.read_stream(ctx.durable, ETS, stream_id)
-    assert {:ok, []} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, [_event]} = EventLogClient.read_stream(ctx.durable, ETS, stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
   end
 
   test "absent, invalid, and unsupported hot projections remain successful gaps" do
@@ -191,7 +190,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
       assert :ok = Arbor.Historian.persist_durable_event(stream_id, :committed, %{}, [])
     end)
 
-    assert {:ok, events} = Persistence.read_stream(ctx.durable, ETS, stream_id)
+    assert {:ok, events} = EventLogClient.read_stream(ctx.durable, ETS, stream_id)
     assert length(events) == 3
   end
 
@@ -216,8 +215,8 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
                }
              )
 
-    assert {:ok, [durable_event]} = Persistence.read_stream(ctx.durable, ETS, stream_id)
-    assert {:ok, [hot_event]} = Persistence.read_stream(ctx.hot, ETS, stream_id)
+    assert {:ok, [durable_event]} = EventLogClient.read_stream(ctx.durable, ETS, stream_id)
+    assert {:ok, [hot_event]} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
     assert durable_event === hot_event
     assert durable_event.correlation_id == "corr"
     assert durable_event.causation_id == "cause"
@@ -337,7 +336,7 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
   defp await_durable_event(_name, _stream_id, 0), do: {:error, :timeout}
 
   defp await_durable_event(name, stream_id, attempts) do
-    case Persistence.read_stream(name, ETS, stream_id) do
+    case EventLogClient.read_stream(name, ETS, stream_id) do
       {:ok, [_event]} = found ->
         found
 

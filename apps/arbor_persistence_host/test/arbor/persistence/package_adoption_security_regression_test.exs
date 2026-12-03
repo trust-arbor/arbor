@@ -4,7 +4,7 @@ defmodule Arbor.Persistence.PackageAdoptionSecurityRegressionTest do
   alias Arbor.Contracts.Persistence.{Filter, Record}
   alias Arbor.Persistence
   alias Arbor.Persistence.Contracts
-  alias Arbor.Persistence.Core
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.EventLog.ETS
@@ -119,8 +119,10 @@ defmodule Arbor.Persistence.PackageAdoptionSecurityRegressionTest do
                []
              )
 
-    assert {:ok, [%Event{} = committed]} = Core.append(authoritative, ETS, stream, event)
-    assert {:ok, false} = Core.event_stream_absent?(authoritative, ETS, stream)
+    assert {:ok, [%Event{} = committed]} =
+             EventLogClient.append(authoritative, ETS, stream, event)
+
+    assert {:ok, false} = EventLogClient.event_stream_absent?(authoritative, ETS, stream)
 
     assert {:ok, false} =
              Persistence.check_complete_event_stream_absent_using_backend(

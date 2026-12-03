@@ -8,13 +8,13 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
 
   use Boundary,
     top_level?: true,
-    deps: [Arbor.Historian, Arbor.Persistence.Core, Arbor.Security],
+    deps: [Arbor.Historian, Arbor.Persistence.EventLog, Arbor.Security],
     exports: []
 
   @behaviour Arbor.Security.Contracts.EventLogAdapter
 
   alias Arbor.Historian.Config
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @stream_id "security:events"
   @read_controls [:from, :limit, :direction]
@@ -66,8 +66,8 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
   end
 
   defp reject_projection_mode(target) do
-    if Persistence.supports_projection?(target.backend) do
-      case Persistence.resident_projected_stream_version(
+    if EventLogClient.supports_projection?(target.backend) do
+      case EventLogClient.resident_projected_stream_version(
              target.name,
              target.backend,
              @stream_id,
@@ -88,7 +88,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
   end
 
   defp read_authoritative(target, opts) do
-    case Persistence.read_stream(target.name, target.backend, @stream_id, opts) do
+    case EventLogClient.read_stream(target.name, target.backend, @stream_id, opts) do
       {:ok, events} when is_list(events) ->
         if Enum.all?(events, &valid_event?/1) do
           {:ok, events}

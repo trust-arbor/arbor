@@ -2,6 +2,7 @@ defmodule Arbor.Persistence.AuthorizationProviderTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Persistence.{Core, Event, EventLog, Store}
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   defmodule Provider do
     def authorize(principal, resource, operation, opts) do
@@ -64,7 +65,7 @@ defmodule Arbor.Persistence.AuthorizationProviderTest do
                )
 
       assert {:error, :not_found} = Core.get(store, Store.ETS, "key")
-      refute Core.stream_exists?(log, EventLog.ETS, "stream")
+      refute EventLogClient.stream_exists?(log, EventLog.ETS, "stream")
     end
   end
 

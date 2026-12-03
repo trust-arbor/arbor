@@ -4,7 +4,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
   @moduletag :fast
 
   alias Arbor.Historian.Adapters.SecurityEventLog
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.ETS
   alias Arbor.Security.Events
@@ -85,7 +85,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     assert is_binary(event.data["timestamp"])
     assert event.metadata["source_node"] in [node(), to_string(node())]
 
-    assert {:ok, [durable_event]} = Persistence.read_stream(ctx.durable, ETS, @stream_id)
+    assert {:ok, [durable_event]} = EventLogClient.read_stream(ctx.durable, ETS, @stream_id)
     assert durable_event == event
   end
 
@@ -128,7 +128,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
 
   test "security regression: stale conflicting hot data never replaces durable history", ctx do
     assert {:ok, [durable_event]} =
-             Persistence.append(
+             EventLogClient.append(
                ctx.durable,
                ETS,
                @stream_id,
@@ -138,7 +138,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     stale_hot = positioned_event("stale_hot", %{authority: "hot"})
 
     assert {:ok, %{projected: 1, skipped: 0}} =
-             Persistence.project_committed_events(ctx.hot, ETS, [stale_hot])
+             EventLogClient.project_committed_events(ctx.hot, ETS, [stale_hot])
 
     assert {:ok, [read_event]} = SecurityEventLog.read_security_events([])
     assert read_event == durable_event
@@ -159,7 +159,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
                principal_id: "agent_phantom"
              })
 
-    assert {:ok, []} = Persistence.read_stream(writable_hot, ETS, @stream_id)
+    assert {:ok, []} = EventLogClient.read_stream(writable_hot, ETS, @stream_id)
   end
 
   test "security regression: caller storage selectors cannot replace configured authority", ctx do
@@ -211,7 +211,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     stale_hot = positioned_event("stale_hot", %{secret: "hot payload"})
 
     assert {:ok, %{projected: 1, skipped: 0}} =
-             Persistence.project_committed_events(ctx.hot, ETS, [stale_hot])
+             EventLogClient.project_committed_events(ctx.hot, ETS, [stale_hot])
 
     targets = [
       %{invalid: true},
@@ -240,7 +240,10 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
       |> Map.put(:event_number, 1)
       |> Map.put(:global_position, 1)
 
-    %{event | operation_fingerprint: Persistence.canonical_event_fingerprint(@stream_id, event)}
+    %{
+      event
+      | operation_fingerprint: EventLogClient.canonical_event_fingerprint(@stream_id, event)
+    }
   end
 
   defp configure_target(key, name, backend) do

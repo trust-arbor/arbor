@@ -1,7 +1,8 @@
 defmodule SQLStandaloneConsumer do
-  @moduledoc "Explicit SQL installation and cross-VM public Core recovery proof."
+  @moduledoc "Explicit SQL installation and cross-VM public Core and EventLog client recovery proof."
 
   alias Arbor.Persistence.{Core, EventLog, Record}
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Contracts.Record, as: OwnedRecord
   alias Arbor.Persistence.EventLog.Ecto, as: Log
   alias Arbor.Persistence.QueryableStore.Postgres, as: Records
@@ -58,14 +59,17 @@ defmodule SQLStandaloneConsumer do
         )
 
       {:ok, ^acknowledged} = get_record()
-      submitted = Core.new_event(@stream, "cold.ready", %{"value" => 42})
+      submitted = EventLogClient.new_event(@stream, "cold.ready", %{"value" => 42})
       {:ok, operation} = EventLog.build_operation(@stream, [submitted])
 
       {:ok, [event]} =
-        Core.append(@namespace, Log, @stream, submitted, repo: Repo, expected_version: 0)
+        EventLogClient.append(@namespace, Log, @stream, submitted,
+          repo: Repo,
+          expected_version: 0
+        )
 
-      true = Core.committed_event_matches_submission?(@stream, submitted, event)
-      fingerprint = Core.canonical_event_fingerprint(@stream, event)
+      true = EventLogClient.committed_event_matches_submission?(@stream, submitted, event)
+      fingerprint = EventLogClient.canonical_event_fingerprint(@stream, event)
       true = is_binary(fingerprint) and fingerprint == event.operation_fingerprint
 
       receipt = %{
@@ -111,20 +115,26 @@ defmodule SQLStandaloneConsumer do
       )
 
     {:ok, ^record} = get_record()
-    {:ok, [^event]} = Core.read_stream(@namespace, Log, @stream, repo: Repo)
-    {:ok, ^event} = Core.read_stream_head(@namespace, Log, @stream, repo: Repo)
-    true = Core.committed_event_matches_submission?(@stream, receipt.submitted, event)
-    true = Core.canonical_event_fingerprint(@stream, event) == receipt.fingerprint
+    {:ok, [^event]} = EventLogClient.read_stream(@namespace, Log, @stream, repo: Repo)
+    {:ok, ^event} = EventLogClient.read_stream_head(@namespace, Log, @stream, repo: Repo)
+    true = EventLogClient.committed_event_matches_submission?(@stream, receipt.submitted, event)
+    true = EventLogClient.canonical_event_fingerprint(@stream, event) == receipt.fingerprint
     true = event.operation_fingerprint == receipt.fingerprint
-    {:ok, {:committed, [^event]}} = Core.reconcile_append(@namespace, Log, operation, repo: Repo)
+
+    {:ok, {:committed, [^event]}} =
+      EventLogClient.reconcile_append(@namespace, Log, operation, repo: Repo)
 
     {:error, :version_conflict} =
-      Core.append(@namespace, Log, @stream, Core.new_event(@stream, "stale.parent", %{}),
+      EventLogClient.append(
+        @namespace,
+        Log,
+        @stream,
+        EventLogClient.new_event(@stream, "stale.parent", %{}),
         repo: Repo,
         expected_version: 0
       )
 
-    {:ok, [^event]} = Core.read_stream(@namespace, Log, @stream, repo: Repo)
+    {:ok, [^event]} = EventLogClient.read_stream(@namespace, Log, @stream, repo: Repo)
     :ok
   end
 

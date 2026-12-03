@@ -43,6 +43,7 @@ defmodule Arbor.Historian.AuthorityAuditPuller do
   alias Arbor.Historian.Config
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @stuck_reasons [:audit_content_conflict, :audit_content_unavailable]
   @conflict_event [:arbor, :historian, :authority_audit, :conflict]
@@ -245,7 +246,7 @@ defmodule Arbor.Historian.AuthorityAuditPuller do
   end
 
   defp append(target, event) do
-    Persistence.append(target.name, target.backend, event.stream_id, event, target.opts)
+    EventLogClient.append(target.name, target.backend, event.stream_id, event, target.opts)
   rescue
     _ -> {:error, :outcome_unknown}
   catch
@@ -255,12 +256,12 @@ defmodule Arbor.Historian.AuthorityAuditPuller do
   defp read_exact(target, event) do
     opts = Keyword.put(target.opts, :limit, 2)
 
-    case Persistence.read_stream(target.name, target.backend, event.stream_id, opts) do
+    case EventLogClient.read_stream(target.name, target.backend, event.stream_id, opts) do
       {:ok, []} ->
         :absent
 
       {:ok, [committed]} ->
-        if Persistence.committed_event_matches_submission?(event.stream_id, event, committed),
+        if EventLogClient.committed_event_matches_submission?(event.stream_id, event, committed),
           do: :ok,
           else: {:error, :audit_content_conflict}
 

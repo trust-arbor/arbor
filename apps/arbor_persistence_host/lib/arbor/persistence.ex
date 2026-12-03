@@ -27,6 +27,7 @@ defmodule Arbor.Persistence do
 
   alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record}
   alias Arbor.Persistence.Core
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   alias Arbor.Persistence.{
     AgentTelemetry,
@@ -1277,14 +1278,14 @@ defmodule Arbor.Persistence do
   @doc "Construct an event through the public persistence boundary; does not append it."
   @spec new_event(String.t(), String.t(), map(), keyword()) :: Event.t()
   def new_event(stream_id, type, data, opts \\ []) do
-    Core.new_event(stream_id, type, data, opts)
+    EventLogClient.new_event(stream_id, type, data, opts)
   end
 
   @doc "Append events to a stream."
   @spec append(atom(), module(), String.t(), [Event.t()] | Event.t(), keyword()) ::
           EventLog.append_result()
   def append(name, backend, stream_id, events, opts \\ []) do
-    Core.append(name, backend, stream_id, events, opts)
+    EventLogClient.append(name, backend, stream_id, events, opts)
   end
 
   @doc """
@@ -1296,7 +1297,7 @@ defmodule Arbor.Persistence do
   """
   @spec canonical_event_fingerprint(String.t(), Event.t()) :: String.t() | nil
   def canonical_event_fingerprint(stream_id, event) do
-    Core.canonical_event_fingerprint(stream_id, event)
+    EventLogClient.canonical_event_fingerprint(stream_id, event)
   end
 
   @doc """
@@ -1323,18 +1324,18 @@ defmodule Arbor.Persistence do
              submitted_id == committed_id and is_integer(event_number) and event_number > 0 and
              is_integer(global_position) and global_position > 0 and
              is_binary(reported_fingerprint) do
-    Core.committed_event_matches_submission?(stream_id, submitted, committed)
+    EventLogClient.committed_event_matches_submission?(stream_id, submitted, committed)
   end
 
   def committed_event_matches_submission?(stream_id, submitted, committed) do
-    Core.committed_event_matches_submission?(stream_id, submitted, committed)
+    EventLogClient.committed_event_matches_submission?(stream_id, submitted, committed)
   end
 
   @doc "Reconcile an indeterminate append by exact event identity."
   @spec reconcile_append(atom(), module(), AppendOperation.t(), keyword()) ::
           EventLog.append_reconciliation()
   def reconcile_append(name, backend, operation, opts \\ []) do
-    Core.reconcile_append(name, backend, operation, opts)
+    EventLogClient.reconcile_append(name, backend, operation, opts)
   end
 
   @doc """
@@ -1347,7 +1348,7 @@ defmodule Arbor.Persistence do
   """
   @spec purge_stream(atom(), module(), String.t(), keyword()) :: EventLog.purge_result()
   def purge_stream(name, backend, stream_id, opts \\ []) do
-    Core.purge_stream(name, backend, stream_id, opts)
+    EventLogClient.purge_stream(name, backend, stream_id, opts)
   end
 
   @doc """
@@ -1361,33 +1362,33 @@ defmodule Arbor.Persistence do
   """
   @spec event_stream_absent?(atom(), module(), String.t(), keyword()) :: EventLog.absence_result()
   def event_stream_absent?(name, backend, stream_id, opts \\ []) do
-    Core.event_stream_absent?(name, backend, stream_id, opts)
+    EventLogClient.event_stream_absent?(name, backend, stream_id, opts)
   end
 
   @doc "Read events from a stream."
   @spec read_stream(atom(), module(), String.t(), keyword()) ::
           {:ok, [Event.t()]} | {:error, term()}
   def read_stream(name, backend, stream_id, opts \\ []) do
-    Core.read_stream(name, backend, stream_id, opts)
+    EventLogClient.read_stream(name, backend, stream_id, opts)
   end
 
   @doc "Read a bounded page from an inclusive stream event-number range."
   @spec read_stream_range(atom(), module(), String.t(), keyword()) ::
           {:ok, [Event.t()]} | {:error, term()}
   def read_stream_range(name, backend, stream_id, opts \\ []) do
-    Core.read_stream_range(name, backend, stream_id, opts)
+    EventLogClient.read_stream_range(name, backend, stream_id, opts)
   end
 
   @doc "Read one stream-scoped immutable event fingerprint by exact ID."
   @spec event_identity(atom(), module(), String.t(), String.t(), keyword()) ::
           {:ok, String.t() | nil} | {:error, term()}
   def event_identity(name, backend, stream_id, event_id, opts \\ []) do
-    Core.event_identity(name, backend, stream_id, event_id, opts)
+    EventLogClient.event_identity(name, backend, stream_id, event_id, opts)
   end
 
   @doc "Read at most five exact event records and their pinned head, without stream replay."
   def read_event_records(name, backend, stream_id, event_ids, opts \\ []) do
-    Core.read_event_records(name, backend, stream_id, event_ids, opts)
+    EventLogClient.read_event_records(name, backend, stream_id, event_ids, opts)
   end
 
   @doc "Atomically project one bounded committed journal page and its durable watermark."
@@ -1410,19 +1411,19 @@ defmodule Arbor.Persistence do
   @spec read_stream_head(atom(), module(), String.t(), keyword()) ::
           {:ok, Event.t() | nil} | {:error, term()}
   def read_stream_head(name, backend, stream_id, opts \\ []) do
-    Core.read_stream_head(name, backend, stream_id, opts)
+    EventLogClient.read_stream_head(name, backend, stream_id, opts)
   end
 
   @doc "Read all events across all streams."
   @spec read_all(atom(), module(), keyword()) :: {:ok, [Event.t()]} | {:error, term()}
   def read_all(name, backend, opts \\ []) do
-    Core.read_all(name, backend, opts)
+    EventLogClient.read_all(name, backend, opts)
   end
 
   @doc "Check if a stream exists."
   @spec stream_exists?(atom(), module(), String.t(), keyword()) :: boolean()
   def stream_exists?(name, backend, stream_id, opts \\ []) do
-    Core.stream_exists?(name, backend, stream_id, opts)
+    EventLogClient.stream_exists?(name, backend, stream_id, opts)
   end
 
   @doc """
@@ -1436,7 +1437,7 @@ defmodule Arbor.Persistence do
   @spec stream_version(atom(), module(), String.t(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, term()}
   def stream_version(name, backend, stream_id, opts \\ []) do
-    Core.stream_version(name, backend, stream_id, opts)
+    EventLogClient.stream_version(name, backend, stream_id, opts)
   end
 
   @doc """
@@ -1451,25 +1452,25 @@ defmodule Arbor.Persistence do
           {:ok, non_neg_integer()}
           | {:error, EventLog.projection_control_error()}
   def resident_projected_stream_version(name, backend, stream_id, opts \\ []) do
-    Core.resident_projected_stream_version(name, backend, stream_id, opts)
+    EventLogClient.resident_projected_stream_version(name, backend, stream_id, opts)
   end
 
   @doc "List all known stream IDs."
   @spec list_streams(atom(), module(), keyword()) :: {:ok, [String.t()]}
   def list_streams(name, backend, opts \\ []) do
-    Core.list_streams(name, backend, opts)
+    EventLogClient.list_streams(name, backend, opts)
   end
 
   @doc "Get the number of distinct streams."
   @spec stream_count(atom(), module(), keyword()) :: {:ok, non_neg_integer()}
   def stream_count(name, backend, opts \\ []) do
-    Core.stream_count(name, backend, opts)
+    EventLogClient.stream_count(name, backend, opts)
   end
 
   @doc "Get the total number of events across all streams."
   @spec event_count(atom(), module(), keyword()) :: {:ok, non_neg_integer()}
   def event_count(name, backend, opts \\ []) do
-    Core.event_count(name, backend, opts)
+    EventLogClient.event_count(name, backend, opts)
   end
 
   @doc """
@@ -1489,7 +1490,7 @@ defmodule Arbor.Persistence do
   @spec project_committed_events(atom(), module(), [Event.t()], keyword()) ::
           EventLog.projection_result() | {:error, :projection_not_supported}
   def project_committed_events(name, backend, events, opts \\ []) do
-    Core.project_committed_events(name, backend, events, opts)
+    EventLogClient.project_committed_events(name, backend, events, opts)
   end
 
   @doc """
@@ -1509,7 +1510,7 @@ defmodule Arbor.Persistence do
   @spec evict_projected_stream(atom(), module(), String.t(), keyword()) ::
           EventLog.projection_eviction_result()
   def evict_projected_stream(name, backend, stream_id, opts \\ []) do
-    Core.evict_projected_stream(name, backend, stream_id, opts)
+    EventLogClient.evict_projected_stream(name, backend, stream_id, opts)
   end
 
   @doc """
@@ -1517,11 +1518,11 @@ defmodule Arbor.Persistence do
   """
   @spec supports_projection?(module()) :: boolean()
   def supports_projection?(backend) when is_atom(backend) do
-    Core.supports_projection?(backend)
+    EventLogClient.supports_projection?(backend)
   end
 
   def supports_projection?(backend) do
-    Core.supports_projection?(backend)
+    EventLogClient.supports_projection?(backend)
   end
 
   # ============================================================================
@@ -1591,77 +1592,77 @@ defmodule Arbor.Persistence do
 
   @impl Arbor.Contracts.API.Persistence
   def append_events_to_stream_using_backend(name, backend, stream_id, events, opts) do
-    Core.append(name, backend, stream_id, events, opts)
+    EventLogClient.append(name, backend, stream_id, events, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def reconcile_event_append_using_backend(name, backend, operation, opts) do
-    Core.reconcile_append(name, backend, operation, opts)
+    EventLogClient.reconcile_append(name, backend, operation, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def purge_complete_event_stream_using_backend(name, backend, stream_id, opts) do
-    Core.purge_stream(name, backend, stream_id, opts)
+    EventLogClient.purge_stream(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def check_complete_event_stream_absent_using_backend(name, backend, stream_id, opts) do
-    Core.event_stream_absent?(name, backend, stream_id, opts)
+    EventLogClient.event_stream_absent?(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def read_events_from_stream_using_backend(name, backend, stream_id, opts) do
-    Core.read_stream(name, backend, stream_id, opts)
+    EventLogClient.read_stream(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def read_current_stream_head_using_backend(name, backend, stream_id, opts) do
-    Core.read_stream_head(name, backend, stream_id, opts)
+    EventLogClient.read_stream_head(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def read_all_events_using_backend(name, backend, opts) do
-    Core.read_all(name, backend, opts)
+    EventLogClient.read_all(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def check_stream_exists_using_backend(name, backend, stream_id, opts) do
-    Core.stream_exists?(name, backend, stream_id, opts)
+    EventLogClient.stream_exists?(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_stream_version_using_backend(name, backend, stream_id, opts) do
-    Core.stream_version(name, backend, stream_id, opts)
+    EventLogClient.stream_version(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def list_all_streams_using_backend(name, backend, opts) do
-    Core.list_streams(name, backend, opts)
+    EventLogClient.list_streams(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_stream_count_using_backend(name, backend, opts) do
-    Core.stream_count(name, backend, opts)
+    EventLogClient.stream_count(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_event_count_using_backend(name, backend, opts) do
-    Core.event_count(name, backend, opts)
+    EventLogClient.event_count(name, backend, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def project_already_committed_events_into_backend(name, backend, events, opts) do
-    Core.project_committed_events(name, backend, events, opts)
+    EventLogClient.project_committed_events(name, backend, events, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def evict_projected_event_stream_from_backend(name, backend, stream_id, opts) do
-    Core.evict_projected_stream(name, backend, stream_id, opts)
+    EventLogClient.evict_projected_stream(name, backend, stream_id, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def get_resident_projected_stream_version_using_backend(name, backend, stream_id, opts) do
-    Core.resident_projected_stream_version(name, backend, stream_id, opts)
+    EventLogClient.resident_projected_stream_version(name, backend, stream_id, opts)
   end
 
   # -- VectorStore (optional) --

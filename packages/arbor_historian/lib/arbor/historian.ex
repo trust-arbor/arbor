@@ -78,7 +78,7 @@ defmodule Arbor.Historian do
   alias Arbor.Historian.Ports.Authorizer
   alias Arbor.Historian.QueryEngine.Aggregator
   alias Arbor.Historian.Timeline.Span
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @doc "Request one bounded pull of pending Security authority audit records."
   def flush_authority_audit do
@@ -802,8 +802,8 @@ defmodule Arbor.Historian do
   or invalid durable targets log a bounded gap and still return `:ok`
   after the hot append.
 
-  The durable write is `Arbor.Persistence.Core.append/5`, which applies the
-  EventLog operation deadline (default 5s). That wait is the back-pressure
+  The durable write is `Arbor.Persistence.EventLog.Client.append/5`. It applies
+  the EventLog operation deadline (default 5s). That wait is the back-pressure
   seam. This path does not spawn a waiter or consult
   `:durable_task_starter`.
   """
@@ -817,7 +817,7 @@ defmodule Arbor.Historian do
           {:ok, [Arbor.Persistence.Event.t()]} | {:error, term()}
   def read_durable_event_stream(stream_id, opts \\ []) when is_binary(stream_id) do
     with {:ok, target} <- Config.durable_event_log_target() do
-      Persistence.read_stream(
+      EventLogClient.read_stream(
         target.name,
         target.backend,
         stream_id,

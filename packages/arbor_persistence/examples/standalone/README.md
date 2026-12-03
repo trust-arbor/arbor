@@ -1,9 +1,10 @@
 # Independent Core consumer
 
 This normal Mix application depends only on `arbor_persistence` and its locked
-public dependencies. It exercises the public `Arbor.Persistence.Core` facade:
-Agent and ETS Record put/get, CAS, delete/reinsert generation fencing, stale CAS
-rejection, compare-delete, and Agent EventLog append/read with idempotent replay.
+public dependencies. It exercises `Arbor.Persistence.Core` for Agent and ETS
+Record put/get, CAS, delete/reinsert generation fencing, stale CAS rejection and
+compare-delete, and `Arbor.Persistence.EventLog.Client` for Agent EventLog
+append/read with idempotent replay.
 The stores are owned explicitly by the caller; starting the Core application
 has no callback and creates no supervisor or stores.
 

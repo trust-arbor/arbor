@@ -3,6 +3,7 @@ defmodule Arbor.Historian.SecurityInvocationSink do
   alias Arbor.Historian.Config
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @stages ~w(attempt authorization effect_admitted outcome)
   @keys ~w(schema id invocation_id parent_invocation_id principal_id surface tool execution_id session_id task_id provider_call_id destination sequence stage timestamp decision checked_principal_id resource_digest outcome)
@@ -22,9 +23,9 @@ defmodule Arbor.Historian.SecurityInvocationSink do
           causation_id: data["parent_invocation_id"]
         )
 
-      case Persistence.append(target.name, target.backend, stream, submitted, target.opts) do
+      case EventLogClient.append(target.name, target.backend, stream, submitted, target.opts) do
         {:ok, [committed]} ->
-          if Persistence.committed_event_matches_submission?(stream, submitted, committed),
+          if EventLogClient.committed_event_matches_submission?(stream, submitted, committed),
             do: {:ok, submitted.id},
             else: {:error, :invocation_audit_unavailable}
 
@@ -48,7 +49,7 @@ defmodule Arbor.Historian.SecurityInvocationSink do
     with true <- valid_id?(id),
          {:ok, target} <- durable_target(),
          {:ok, events} <-
-           Persistence.read_stream(
+           EventLogClient.read_stream(
              target.name,
              target.backend,
              stream(id),
@@ -79,6 +80,7 @@ defmodule Arbor.Historian.SecurityInvocationSink do
         Config,
         target.backend,
         Arbor.Persistence.Core,
+        Arbor.Persistence.EventLog.Client,
         Arbor.Persistence.Event
       ]
 
@@ -119,7 +121,7 @@ defmodule Arbor.Historian.SecurityInvocationSink do
   end
 
   defp reconcile(target, stream, submitted) do
-    case Persistence.read_stream(
+    case EventLogClient.read_stream(
            target.name,
            target.backend,
            stream,
@@ -128,7 +130,7 @@ defmodule Arbor.Historian.SecurityInvocationSink do
       {:ok, events} ->
         if Enum.any?(
              events,
-             &Persistence.committed_event_matches_submission?(stream, submitted, &1)
+             &EventLogClient.committed_event_matches_submission?(stream, submitted, &1)
            ), do: {:ok, submitted.id}, else: {:error, :invocation_audit_unavailable}
 
       _ ->

@@ -8,7 +8,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
   alias Arbor.Common.SafePath
   alias Arbor.Historian
   alias Arbor.Historian.AuthorityAuditTestHelpers
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.EventLog.ETS
@@ -115,7 +115,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     assert event.data["effect"] == "applied"
     assert event.event_number == 1
 
-    assert Persistence.canonical_event_fingerprint(event.stream_id, event) ==
+    assert EventLogClient.canonical_event_fingerprint(event.stream_id, event) ==
              event.operation_fingerprint
 
     assert {:ok, %{delivered: 0, pending: 0}} = apply(Historian, :flush_authority_audit, [])
@@ -169,7 +169,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     bad = Event.new(stream, "capability_granted", %{"wrong" => "body"}, id: ctx.id)
 
     assert {:ok, [_]} =
-             Persistence.append(:historian_durable_event_log, EctoEventLog, stream, bad,
+             EventLogClient.append(:historian_durable_event_log, EctoEventLog, stream, bad,
                repo: Repo
              )
 
@@ -203,7 +203,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     assert {:error, :unauthorized_audit_consumer} =
              apply(Security, :authority_audit_delivery_batch, [])
 
-    assert {:ok, []} = Persistence.read_stream(name, ETS, stream(ctx.id))
+    assert {:ok, []} = EventLogClient.read_stream(name, ETS, stream(ctx.id))
     assert {:ok, [_]} = Security.audit_journal_pending_operations()
   end
 
@@ -252,5 +252,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
 
   defp read(id),
     do:
-      Persistence.read_stream(:historian_durable_event_log, EctoEventLog, stream(id), repo: Repo)
+      EventLogClient.read_stream(:historian_durable_event_log, EctoEventLog, stream(id),
+        repo: Repo
+      )
 end

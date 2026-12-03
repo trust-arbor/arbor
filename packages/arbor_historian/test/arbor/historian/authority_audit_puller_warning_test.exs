@@ -24,7 +24,7 @@ defmodule Arbor.Historian.AuthorityAuditPullerWarningTest do
 
   alias Arbor.Historian
   alias Arbor.Historian.AuthorityAuditPuller
-  alias Arbor.Persistence.Core, as: Persistence
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.ETS
 
@@ -125,7 +125,7 @@ defmodule Arbor.Historian.AuthorityAuditPullerWarningTest do
 
     # A conflicting row already holds the conflict operation's id.
     bad = Event.new(conflict.stream, "capability_granted", %{"wrong" => "body"}, id: conflict.id)
-    assert {:ok, [_]} = Persistence.append(name, ETS, conflict.stream, bad, [])
+    assert {:ok, [_]} = EventLogClient.append(name, ETS, conflict.stream, bad, [])
     :persistent_term.put({NodeRestartETS, :unreadable}, [unreadable.stream])
     answer(journal_conflict.id, {:error, :audit_content_conflict})
     set_batch([conflict, unreadable, journal_conflict, healthy])
