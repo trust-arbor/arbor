@@ -42,7 +42,7 @@ defmodule Arbor.Agent.Fitness do
   use GenServer
 
   alias Arbor.Memory.GoalStore
-  alias Arbor.Signals.Bus
+  alias Arbor.Signals
 
   require Logger
 
@@ -296,7 +296,7 @@ defmodule Arbor.Agent.Fitness do
   end
 
   defp get_bus_stats do
-    Bus.stats()
+    Signals.bus_stats()
   rescue
     _ -> %{}
   catch

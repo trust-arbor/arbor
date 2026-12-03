@@ -1702,7 +1702,7 @@ defmodule Arbor.Gateway.MCP.Handler do
   end
 
   defp get_signal_summary do
-    case bridge_call(Arbor.Signals.Bus, :stats, []) do
+    case bridge_call(Arbor.Signals, :bus_stats, []) do
       {:ok, stats} when is_map(stats) ->
         format_map(stats)
 

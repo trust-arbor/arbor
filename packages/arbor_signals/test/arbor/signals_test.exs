@@ -2,6 +2,7 @@ defmodule Arbor.SignalsTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Signals
+  alias Arbor.Signals.Bus
   alias Arbor.Signals.Contracts.API
   alias Arbor.Signals.Signal
 
@@ -114,6 +115,20 @@ defmodule Arbor.SignalsTest do
       assert Map.has_key?(stats, :bus)
       assert Map.has_key?(stats, :healthy)
       assert stats.healthy == true
+    end
+  end
+
+  describe "bus_stats/0" do
+    test "returns the bus snapshot without aggregate system statistics" do
+      before = Bus.stats()
+      stats = Signals.bus_stats()
+      after_stats = Bus.stats()
+
+      assert %{total_published: published, active_subscriptions: subscriptions} = stats
+      assert is_integer(subscriptions)
+      assert before.total_published <= published
+      assert published <= after_stats.total_published
+      refute Map.has_key?(stats, :bus)
     end
   end
 

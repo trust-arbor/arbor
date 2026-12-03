@@ -419,6 +419,15 @@ defmodule Arbor.Signals do
     }
   end
 
+  @doc """
+  Return the signal bus statistics without querying the store or relay.
+
+  The snapshot includes publication and delivery counters and the current
+  active subscription count.
+  """
+  @spec bus_stats() :: map()
+  def bus_stats, do: Bus.stats()
+
   # ============================================================================
   # Interrupt Protocol
   # ============================================================================
