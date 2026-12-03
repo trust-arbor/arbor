@@ -48,6 +48,45 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     :capabilities_scope_revoked
   ]
 
+  defmodule StopFailureBackend do
+    @moduledoc false
+    use GenServer
+
+    def start_link(name, exit_reason),
+      do: GenServer.start_link(__MODULE__, exit_reason, name: name)
+
+    @impl true
+    def init(exit_reason), do: {:ok, exit_reason}
+
+    @impl true
+    def terminate(:normal, exit_reason), do: exit(exit_reason)
+  end
+
+  @tag capture_log: true
+  test "fixture cleanup accepts shutdown only after the named backend exits" do
+    # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+    name = :"cas_cleanup_shutdown_#{unique_integer()}"
+    {:ok, pid} = StopFailureBackend.start_link(name, :shutdown)
+    Process.unlink(pid)
+
+    assert :ok = stop_named_process(name)
+    refute Process.alive?(pid)
+    assert Process.whereis(name) == nil
+  end
+
+  @tag capture_log: true
+  test "fixture cleanup preserves unexpected stop failures" do
+    # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+    name = :"cas_cleanup_unexpected_#{unique_integer()}"
+    {:ok, pid} = StopFailureBackend.start_link(name, :unexpected_stop)
+    Process.unlink(pid)
+
+    assert {:unexpected_stop, {GenServer, :stop, [^pid, :normal, :infinity]}} =
+             catch_exit(stop_named_process(name))
+
+    refute Process.alive?(pid)
+  end
+
   defp acknowledged_available? do
     function_exported?(Arbor.Security, :acknowledged_grant, 1) and
       function_exported?(Arbor.Security, :acknowledged_revoke, 1) and
@@ -137,8 +176,46 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
 
   defp stop_named_process(name) do
     case Process.whereis(name) do
-      nil -> :ok
-      pid -> if Process.alive?(pid), do: GenServer.stop(pid)
+      nil ->
+        :ok
+
+      pid ->
+        ref = Process.monitor(pid)
+
+        try do
+          GenServer.stop(pid)
+        catch
+          :exit, reason ->
+            if expected_stop_race?(reason, pid) and stopped_named_process?(ref, pid, name) do
+              :ok
+            else
+              :erlang.raise(:exit, reason, __STACKTRACE__)
+            end
+        after
+          Process.demonitor(ref, [:flush])
+        end
+    end
+  end
+
+  defp expected_stop_race?({reason, {GenServer, :stop, [pid, :normal, :infinity]}}, pid)
+       when reason in [:shutdown, :noproc],
+       do: true
+
+  defp expected_stop_race?(
+         {{reason, {:sys, :terminate, [pid, :normal, :infinity]}},
+          {GenServer, :stop, [pid, :normal, :infinity]}},
+         pid
+       )
+       when reason in [:shutdown, :noproc],
+       do: true
+
+  defp expected_stop_race?(_reason, _pid), do: false
+
+  defp stopped_named_process?(ref, pid, name) do
+    receive do
+      {:DOWN, ^ref, :process, ^pid, _reason} -> Process.whereis(name) == nil
+    after
+      1_000 -> false
     end
   end
 
