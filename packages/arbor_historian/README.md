@@ -19,6 +19,43 @@ and `../../bin/mix test` from `packages/arbor_historian` to use its local
 configuration, lockfile and build inputs.
 The Hex payload is restricted to `lib`, `mix.exs`, this README and the license.
 
+## Facade contract and migration
+
+`Arbor.Contracts.API.Historian` is the package-owned facade contract. Its
+required callbacks are `recent/1`, `for_agent/2`, `for_category/2`,
+`for_session/2`, `for_correlation/2`, `query/1`, `find_by_signal_id/2`,
+`start_link/1` and `healthy?/0`. Its 15 optional callbacks cover aggregation,
+timelines, stream metadata, and complete stream-content operations. The facade
+also offers default-argument arities for the query methods.
+
+The duplicate verbose callback names were removed. Callers and behavior
+implementers should use these corresponding facade names:
+
+| Former name | Facade name |
+| --- | --- |
+| `read_recent_history_entries` | `recent` |
+| `read_history_entries_for_agent` | `for_agent` |
+| `read_history_entries_for_category` | `for_category` |
+| `read_history_entries_for_session` | `for_session` |
+| `read_history_entries_for_correlation` | `for_correlation` |
+| `query_history_entries_with_filters` | `query` |
+| `find_history_entry_by_signal_id` | `find_by_signal_id` |
+| `count_history_entries_by_category` | `count_by_category` |
+| `count_error_history_entries` | `error_count` |
+| `read_category_distribution` | `category_distribution` |
+| `read_type_distribution` | `type_distribution` |
+| `read_agent_activity_summary` | `agent_activity` |
+| `reconstruct_timeline_for_span` | `reconstruct` |
+| `read_timeline_for_agent` | `timeline_for_agent` |
+| `read_causality_chain_for_signal` | `causality_chain` |
+| `read_timeline_summary_for_span` | `timeline_summary` |
+| `list_all_stream_ids` | `streams` |
+| `read_stream_info_by_id` | `stream_info` |
+| `read_all_streams_metadata` | `all_streams` |
+| `read_historian_stats` | `stats` |
+| `delete_complete_history_stream_content` | `delete_stream_content` |
+| `check_complete_history_stream_content_absent` | `stream_content_absent?` |
+
 ## Trusted composition
 
 Set `:arbor_historian, :authorizer` to an implementation of

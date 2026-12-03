@@ -41,15 +41,10 @@ defmodule Arbor.Historian.AuditStreamDeletionSecurityRegressionTest do
         assert {:ok, %{projected: 1}} =
                  EventLogClient.project_committed_events(hot, ETS, [persisted])
 
-        for delete <- [
-              &Historian.delete_stream_content/2,
-              &Historian.delete_complete_history_stream_content/2
-            ] do
-          assert {:error, :delete_not_supported} = delete.(stream, [])
-          assert {:ok, false} = Historian.stream_content_absent?(stream)
-          assert {:ok, [^persisted]} = EventLogClient.read_stream(durable, ETS, stream)
-          assert {:ok, [^persisted]} = EventLogClient.read_stream(hot, ETS, stream)
-        end
+        assert {:error, :delete_not_supported} = Historian.delete_stream_content(stream, [])
+        assert {:ok, false} = Historian.stream_content_absent?(stream)
+        assert {:ok, [^persisted]} = EventLogClient.read_stream(durable, ETS, stream)
+        assert {:ok, [^persisted]} = EventLogClient.read_stream(hot, ETS, stream)
       end
     end
   end

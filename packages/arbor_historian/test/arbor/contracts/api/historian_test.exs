@@ -61,18 +61,91 @@ defmodule Arbor.Contracts.API.HistorianTest do
     {:tuple, [:error, {:type_ref, :stream_content_absence_error}]}
   ]
 
+  @required_facade_callbacks [
+    recent: 1,
+    for_agent: 2,
+    for_category: 2,
+    for_session: 2,
+    for_correlation: 2,
+    query: 1,
+    find_by_signal_id: 2,
+    start_link: 1,
+    healthy?: 0
+  ]
+
+  @optional_facade_callbacks [
+    count_by_category: 2,
+    error_count: 1,
+    category_distribution: 1,
+    type_distribution: 1,
+    agent_activity: 2,
+    reconstruct: 2,
+    timeline_for_agent: 4,
+    causality_chain: 2,
+    timeline_summary: 2,
+    streams: 0,
+    stream_info: 1,
+    all_streams: 0,
+    stats: 0,
+    delete_stream_content: 2,
+    stream_content_absent?: 2
+  ]
+
+  @retired_facade_callbacks [
+    read_recent_history_entries: 1,
+    read_history_entries_for_agent: 2,
+    read_history_entries_for_category: 2,
+    read_history_entries_for_session: 2,
+    read_history_entries_for_correlation: 2,
+    query_history_entries_with_filters: 1,
+    find_history_entry_by_signal_id: 2,
+    count_history_entries_by_category: 2,
+    count_error_history_entries: 1,
+    read_category_distribution: 1,
+    read_type_distribution: 1,
+    read_agent_activity_summary: 2,
+    reconstruct_timeline_for_span: 2,
+    read_timeline_for_agent: 4,
+    read_causality_chain_for_signal: 2,
+    read_timeline_summary_for_span: 2,
+    list_all_stream_ids: 0,
+    read_stream_info_by_id: 1,
+    read_all_streams_metadata: 0,
+    read_historian_stats: 0,
+    delete_complete_history_stream_content: 2,
+    check_complete_history_stream_content_absent: 2
+  ]
+
   test "complete history stream content callbacks are optional arity-2 facade callbacks" do
     callbacks = Historian.behaviour_info(:callbacks)
     optional = Historian.behaviour_info(:optional_callbacks)
 
     expected = [
-      delete_complete_history_stream_content: 2,
-      check_complete_history_stream_content_absent: 2
+      delete_stream_content: 2,
+      stream_content_absent?: 2
     ]
 
     for callback <- expected do
       assert callback in callbacks
       assert callback in optional
+    end
+  end
+
+  test "contract and facade expose one name per operation" do
+    Code.ensure_loaded!(Arbor.Historian)
+
+    assert MapSet.new(Historian.behaviour_info(:callbacks)) ==
+             MapSet.new(@required_facade_callbacks ++ @optional_facade_callbacks)
+
+    assert MapSet.new(Historian.behaviour_info(:optional_callbacks)) ==
+             MapSet.new(@optional_facade_callbacks)
+
+    for {name, arity} <- @required_facade_callbacks ++ @optional_facade_callbacks do
+      assert function_exported?(Arbor.Historian, name, arity)
+    end
+
+    for {name, arity} <- @retired_facade_callbacks do
+      refute function_exported?(Arbor.Historian, name, arity)
     end
   end
 
@@ -107,8 +180,8 @@ defmodule Arbor.Contracts.API.HistorianTest do
     callbacks = Historian.behaviour_info(:callbacks)
 
     required = [
-      read_recent_history_entries: 1,
-      read_history_entries_for_agent: 2,
+      recent: 1,
+      for_agent: 2,
       start_link: 1,
       healthy?: 0
     ]

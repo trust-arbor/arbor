@@ -115,31 +115,31 @@ defmodule Arbor.Contracts.API.Historian do
   Returns entries ordered newest-last. Accepts query options such as
   `:limit` to cap the number of results.
   """
-  @callback read_recent_history_entries(query_opts()) ::
+  @callback recent(query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
   Read history entries for a specific agent.
   """
-  @callback read_history_entries_for_agent(agent_id(), query_opts()) ::
+  @callback for_agent(agent_id(), query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
   Read history entries for a specific signal category.
   """
-  @callback read_history_entries_for_category(category(), query_opts()) ::
+  @callback for_category(category(), query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
   Read history entries for a specific session.
   """
-  @callback read_history_entries_for_session(session_id(), query_opts()) ::
+  @callback for_session(session_id(), query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
   Read history entries for a specific correlation chain.
   """
-  @callback read_history_entries_for_correlation(correlation_id(), query_opts()) ::
+  @callback for_correlation(correlation_id(), query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
@@ -149,13 +149,13 @@ defmodule Arbor.Contracts.API.Historian do
   `:to`, and `:limit`. Implementations may bound complete-history scans with
   `:max_scan` and return a typed error when completeness cannot be proved.
   """
-  @callback query_history_entries_with_filters(query_opts()) ::
+  @callback query(query_opts()) ::
               {:ok, [history_entry()]} | {:error, term()}
 
   @doc """
   Find a single history entry by its original signal ID.
   """
-  @callback find_history_entry_by_signal_id(signal_id(), query_opts()) ::
+  @callback find_by_signal_id(signal_id(), query_opts()) ::
               {:ok, history_entry()} | {:error, :not_found | term()}
 
   # ===========================================================================
@@ -165,27 +165,27 @@ defmodule Arbor.Contracts.API.Historian do
   @doc """
   Count history entries for a given category.
   """
-  @callback count_history_entries_by_category(category(), query_opts()) ::
+  @callback count_by_category(category(), query_opts()) ::
               non_neg_integer()
 
   @doc """
   Count error and warning history entries.
   """
-  @callback count_error_history_entries(query_opts()) :: non_neg_integer()
+  @callback error_count(query_opts()) :: non_neg_integer()
 
   @doc """
   Get the distribution of history entries across categories.
 
   Returns a map of `%{category => count}`.
   """
-  @callback read_category_distribution(query_opts()) :: map()
+  @callback category_distribution(query_opts()) :: map()
 
   @doc """
   Get the distribution of history entries across signal types.
 
   Returns a map of `%{type => count}`.
   """
-  @callback read_type_distribution(query_opts()) :: map()
+  @callback type_distribution(query_opts()) :: map()
 
   @doc """
   Get an activity summary for a specific agent.
@@ -193,7 +193,7 @@ defmodule Arbor.Contracts.API.Historian do
   Returns a map containing entry counts, category breakdown, and
   recent activity metadata.
   """
-  @callback read_agent_activity_summary(agent_id(), query_opts()) :: map()
+  @callback agent_activity(agent_id(), query_opts()) :: map()
 
   # ===========================================================================
   # Timeline
@@ -205,13 +205,13 @@ defmodule Arbor.Contracts.API.Historian do
   Merges and deduplicates entries from multiple streams into a
   chronologically ordered list.
   """
-  @callback reconstruct_timeline_for_span(span(), query_opts()) ::
+  @callback reconstruct(span(), query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
   Get a timeline for a specific agent within a time range.
   """
-  @callback read_timeline_for_agent(
+  @callback timeline_for_agent(
               agent_id(),
               from :: DateTime.t(),
               to :: DateTime.t(),
@@ -223,7 +223,7 @@ defmodule Arbor.Contracts.API.Historian do
 
   Traces the cause/effect chain through correlated signals.
   """
-  @callback read_causality_chain_for_signal(signal_id(), query_opts()) ::
+  @callback causality_chain(signal_id(), query_opts()) ::
               {:ok, [history_entry()]}
 
   @doc """
@@ -231,7 +231,7 @@ defmodule Arbor.Contracts.API.Historian do
 
   Returns aggregate statistics for the given time window.
   """
-  @callback read_timeline_summary_for_span(span(), query_opts()) :: map()
+  @callback timeline_summary(span(), query_opts()) :: map()
 
   # ===========================================================================
   # Streams
@@ -240,12 +240,12 @@ defmodule Arbor.Contracts.API.Historian do
   @doc """
   List all known stream IDs.
   """
-  @callback list_all_stream_ids() :: [stream_id()]
+  @callback streams() :: [stream_id()]
 
   @doc """
   Get metadata for a specific stream by ID.
   """
-  @callback read_stream_info_by_id(stream_id()) ::
+  @callback stream_info(stream_id()) ::
               {:ok, map()} | {:error, :not_found}
 
   @doc """
@@ -253,7 +253,7 @@ defmodule Arbor.Contracts.API.Historian do
 
   Returns a map keyed by stream ID.
   """
-  @callback read_all_streams_metadata() :: map()
+  @callback all_streams() :: map()
 
   @doc """
   Get overall historian statistics.
@@ -261,7 +261,7 @@ defmodule Arbor.Contracts.API.Historian do
   Returns a map containing event counts, stream counts, and
   collector statistics.
   """
-  @callback read_historian_stats() :: map()
+  @callback stats() :: map()
 
   # ===========================================================================
   # Lifecycle
@@ -303,7 +303,7 @@ defmodule Arbor.Contracts.API.Historian do
   Callers supply only a validated stream id and timeout options.
   Backend/repo/process selection is not public.
   """
-  @callback delete_complete_history_stream_content(stream_id(), stream_content_opts()) ::
+  @callback delete_stream_content(stream_id(), stream_content_opts()) ::
               stream_content_delete_result()
 
   @doc """
@@ -317,7 +317,7 @@ defmodule Arbor.Contracts.API.Historian do
   `{:error, {:absence_indeterminate, stream_id}}` and must never be normalized
   to true. Does not mutate content. Backend/repo/process selection is not public.
   """
-  @callback check_complete_history_stream_content_absent(stream_id(), stream_content_opts()) ::
+  @callback stream_content_absent?(stream_id(), stream_content_opts()) ::
               stream_content_absence_result()
 
   # ===========================================================================
@@ -326,23 +326,23 @@ defmodule Arbor.Contracts.API.Historian do
 
   @optional_callbacks [
     # Aggregation
-    count_history_entries_by_category: 2,
-    count_error_history_entries: 1,
-    read_category_distribution: 1,
-    read_type_distribution: 1,
-    read_agent_activity_summary: 2,
+    count_by_category: 2,
+    error_count: 1,
+    category_distribution: 1,
+    type_distribution: 1,
+    agent_activity: 2,
     # Timeline
-    reconstruct_timeline_for_span: 2,
-    read_timeline_for_agent: 4,
-    read_causality_chain_for_signal: 2,
-    read_timeline_summary_for_span: 2,
+    reconstruct: 2,
+    timeline_for_agent: 4,
+    causality_chain: 2,
+    timeline_summary: 2,
     # Streams
-    list_all_stream_ids: 0,
-    read_stream_info_by_id: 1,
-    read_all_streams_metadata: 0,
-    read_historian_stats: 0,
+    streams: 0,
+    stream_info: 1,
+    all_streams: 0,
+    stats: 0,
     # Complete history stream content (VP-05D2C3I0C4C)
-    delete_complete_history_stream_content: 2,
-    check_complete_history_stream_content_absent: 2
+    delete_stream_content: 2,
+    stream_content_absent?: 2
   ]
 end

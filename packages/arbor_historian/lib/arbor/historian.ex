@@ -297,53 +297,65 @@ defmodule Arbor.Historian do
 
   @doc "Read the global stream (all entries, newest last)."
   @spec recent(keyword()) :: {:ok, [QueryEngine.query_opts()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate recent(opts \\ []), to: QueryEngine, as: :read_global
 
   @doc "Read entries for a specific agent."
   @spec for_agent(String.t(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate for_agent(agent_id, opts \\ []), to: QueryEngine, as: :read_agent
 
   @doc "Read entries for a specific category."
   @spec for_category(atom(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate for_category(category, opts \\ []), to: QueryEngine, as: :read_category
 
   @doc "Read entries for a specific session."
   @spec for_session(String.t(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate for_session(session_id, opts \\ []), to: QueryEngine, as: :read_session
 
   @doc "Read entries for a specific correlation chain."
   @spec for_correlation(String.t(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate for_correlation(correlation_id, opts \\ []), to: QueryEngine, as: :read_correlation
 
   @doc "Query with filters (category, type, source, from, to, limit, max_scan)."
   @spec query(keyword()) :: {:ok, [map()]} | {:error, term()}
+  @impl Arbor.Contracts.API.Historian
   defdelegate query(opts \\ []), to: QueryEngine
 
   @doc "Find a history entry by its original signal ID."
   @spec find_by_signal_id(String.t(), keyword()) ::
           {:ok, map()} | {:error, :not_found | term()}
+  @impl Arbor.Contracts.API.Historian
   defdelegate find_by_signal_id(signal_id, opts \\ []), to: QueryEngine
 
   # ── Aggregation ──
 
   @doc "Count entries for a category."
   @spec count_by_category(atom(), keyword()) :: non_neg_integer()
+  @impl Arbor.Contracts.API.Historian
   defdelegate count_by_category(category, opts \\ []), to: Aggregator
 
   @doc "Count error/warning entries."
   @spec error_count(keyword()) :: non_neg_integer()
+  @impl Arbor.Contracts.API.Historian
   defdelegate error_count(opts \\ []), to: Aggregator
 
   @doc "Get category distribution."
   @spec category_distribution(keyword()) :: map()
+  @impl Arbor.Contracts.API.Historian
   defdelegate category_distribution(opts \\ []), to: Aggregator
 
   @doc "Get type distribution."
   @spec type_distribution(keyword()) :: map()
+  @impl Arbor.Contracts.API.Historian
   defdelegate type_distribution(opts \\ []), to: Aggregator
 
   @doc "Get activity summary for an agent."
   @spec agent_activity(String.t(), keyword()) :: map()
+  @impl Arbor.Contracts.API.Historian
   defdelegate agent_activity(agent_id, opts \\ []), to: Aggregator
 
   # ── Span Construction ──
@@ -379,18 +391,22 @@ defmodule Arbor.Historian do
 
   @doc "Reconstruct a timeline from a Span."
   @spec reconstruct(Span.t(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate reconstruct(span, opts \\ []), to: Timeline
 
   @doc "Get a timeline for a specific agent within a time range."
   @spec timeline_for_agent(String.t(), DateTime.t(), DateTime.t(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate timeline_for_agent(agent_id, from, to, opts \\ []), to: Timeline, as: :for_agent
 
   @doc "Follow a causality chain from a signal ID."
   @spec causality_chain(String.t(), keyword()) :: {:ok, [map()]}
+  @impl Arbor.Contracts.API.Historian
   defdelegate causality_chain(signal_id, opts \\ []), to: Timeline, as: :for_causality_chain
 
   @doc "Get a summary of a timeline span."
   @spec timeline_summary(Span.t(), keyword()) :: map()
+  @impl Arbor.Contracts.API.Historian
   defdelegate timeline_summary(span, opts \\ []), to: Timeline, as: :summary
 
   # ── Taint Provenance ──
@@ -485,18 +501,21 @@ defmodule Arbor.Historian do
 
   @doc "List all known stream IDs."
   @spec streams() :: [String.t()]
+  @impl Arbor.Contracts.API.Historian
   def streams do
     StreamRegistry.list_streams()
   end
 
   @doc "Get metadata for a specific stream."
   @spec stream_info(String.t()) :: {:ok, map()} | {:error, :not_found}
+  @impl Arbor.Contracts.API.Historian
   def stream_info(stream_id) do
     StreamRegistry.get_stream(stream_id)
   end
 
   @doc "Get all stream metadata."
   @spec all_streams() :: map()
+  @impl Arbor.Contracts.API.Historian
   def all_streams do
     StreamRegistry.all_streams()
   end
@@ -773,6 +792,7 @@ defmodule Arbor.Historian do
 
   @doc "Get overall historian statistics."
   @spec stats() :: map()
+  @impl Arbor.Contracts.API.Historian
   def stats do
     stream_count = length(StreamRegistry.list_streams())
     total_events = StreamRegistry.total_events()
@@ -844,8 +864,8 @@ defmodule Arbor.Historian do
   Delete one exact complete-history stream's content from durable authority and
   evict its hot projection.
 
-  Short facade for `delete_complete_history_stream_content/2`. Callers pass only
-  a stream id and optional `:timeout_ms` (default 5000 ms, bound `1..60_000`).
+  Callers pass only a stream id and optional `:timeout_ms` (default 5000 ms,
+  bound `1..60_000`).
   One outer monotonic deadline is captured; durable purge, durable absence
   verification, and hot eviction each receive only remaining budget (never
   reminted). Returns `:ok` only after durable absence is proven and the hot
@@ -858,65 +878,23 @@ defmodule Arbor.Historian do
   """
   @spec delete_stream_content(String.t(), keyword()) ::
           Arbor.Contracts.API.Historian.stream_content_delete_result()
+  @impl Arbor.Contracts.API.Historian
   def delete_stream_content(stream_id, opts \\ []),
-    do: delete_complete_history_stream_content(stream_id, opts)
+    do: StreamContent.delete(stream_id, opts)
 
   @doc """
   Prove whether one exact complete-history stream's durable content is absent.
 
-  Short facade for `check_complete_history_stream_content_absent/2`. Read-only.
+  Read-only.
   Uses one outer deadline from optional `:timeout_ms` (default 5000 ms, bound
   `1..60_000`) and one remaining-budget observation of the Config-owned durable
   authority. The replaceable hot projection is never consulted.
   """
   @spec stream_content_absent?(String.t(), keyword()) ::
           Arbor.Contracts.API.Historian.stream_content_absence_result()
+  @impl Arbor.Contracts.API.Historian
   def stream_content_absent?(stream_id, opts \\ []),
-    do: check_complete_history_stream_content_absent(stream_id, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  @spec delete_complete_history_stream_content(String.t(), keyword()) ::
-          Arbor.Contracts.API.Historian.stream_content_delete_result()
-  def delete_complete_history_stream_content(stream_id, opts),
-    do: StreamContent.delete(stream_id, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  @spec check_complete_history_stream_content_absent(String.t(), keyword()) ::
-          Arbor.Contracts.API.Historian.stream_content_absence_result()
-  def check_complete_history_stream_content_absent(stream_id, opts),
     do: StreamContent.absent?(stream_id, opts)
-
-  # ============================================================================
-  # Contract Callbacks (Arbor.Contracts.API.Historian)
-  # ============================================================================
-
-  # -- Querying --
-
-  @impl Arbor.Contracts.API.Historian
-  def read_recent_history_entries(opts), do: QueryEngine.read_global(opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_history_entries_for_agent(agent_id, opts),
-    do: QueryEngine.read_agent(agent_id, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_history_entries_for_category(category, opts),
-    do: QueryEngine.read_category(category, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_history_entries_for_session(session_id, opts),
-    do: QueryEngine.read_session(session_id, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_history_entries_for_correlation(correlation_id, opts),
-    do: QueryEngine.read_correlation(correlation_id, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def query_history_entries_with_filters(opts), do: QueryEngine.query(opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def find_history_entry_by_signal_id(signal_id, opts),
-    do: QueryEngine.find_by_signal_id(signal_id, opts)
 
   # -- Lifecycle --
 
@@ -937,55 +915,6 @@ defmodule Arbor.Historian do
       _ -> false
     end
   end
-
-  # -- Aggregation (optional) --
-
-  @impl Arbor.Contracts.API.Historian
-  def count_history_entries_by_category(category, opts),
-    do: Aggregator.count_by_category(category, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def count_error_history_entries(opts), do: Aggregator.error_count(opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_category_distribution(opts), do: Aggregator.category_distribution(opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_type_distribution(opts), do: Aggregator.type_distribution(opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_agent_activity_summary(agent_id, opts),
-    do: Aggregator.agent_activity(agent_id, opts)
-
-  # -- Timeline (optional) --
-
-  @impl Arbor.Contracts.API.Historian
-  def reconstruct_timeline_for_span(span, opts), do: Timeline.reconstruct(span, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_timeline_for_agent(agent_id, from, to, opts),
-    do: Timeline.for_agent(agent_id, from, to, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_causality_chain_for_signal(signal_id, opts),
-    do: Timeline.for_causality_chain(signal_id, opts)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_timeline_summary_for_span(span, opts), do: Timeline.summary(span, opts)
-
-  # -- Streams (optional) --
-
-  @impl Arbor.Contracts.API.Historian
-  def list_all_stream_ids, do: StreamRegistry.list_streams()
-
-  @impl Arbor.Contracts.API.Historian
-  def read_stream_info_by_id(stream_id), do: StreamRegistry.get_stream(stream_id)
-
-  @impl Arbor.Contracts.API.Historian
-  def read_all_streams_metadata, do: StreamRegistry.all_streams()
-
-  @impl Arbor.Contracts.API.Historian
-  def read_historian_stats, do: stats()
 
   # ── Cross-Node Queries (Distributed Pipeline Durability) ──
 

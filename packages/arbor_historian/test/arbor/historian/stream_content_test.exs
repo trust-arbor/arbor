@@ -313,27 +313,25 @@ defmodule Arbor.Historian.StreamContentTest do
     {:ok, durable_name: durable_name, hot_name: hot_name}
   end
 
-  test "facade implements optional contract callbacks and short names" do
+  test "facade implements the optional stream content callbacks" do
     assert function_exported?(Historian, :delete_stream_content, 2)
     assert function_exported?(Historian, :stream_content_absent?, 2)
-    assert function_exported?(Historian, :delete_complete_history_stream_content, 2)
-    assert function_exported?(Historian, :check_complete_history_stream_content_absent, 2)
 
     behaviours = Historian.module_info(:attributes)[:behaviour] || []
     assert Arbor.Contracts.API.Historian in List.flatten(behaviours)
   end
 
-  test "short facade and verbose callbacks share behavior", %{
+  test "stream content callbacks accept default and explicit options", %{
     durable_name: durable_name,
     hot_name: hot_name
   } do
     seed(durable_name, hot_name, "target")
 
     assert {:ok, false} = Historian.stream_content_absent?("target")
-    assert {:ok, false} = Historian.check_complete_history_stream_content_absent("target", [])
+    assert {:ok, false} = Historian.stream_content_absent?("target", [])
 
     assert :ok = Historian.delete_stream_content("target")
-    assert :ok = Historian.delete_complete_history_stream_content("target", [])
+    assert :ok = Historian.delete_stream_content("target", [])
 
     assert {:ok, true} = Historian.stream_content_absent?("target")
     assert :ok = Historian.delete_stream_content("target")
