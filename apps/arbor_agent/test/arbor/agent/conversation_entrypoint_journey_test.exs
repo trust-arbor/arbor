@@ -1476,7 +1476,7 @@ defmodule Arbor.Agent.ConversationEntrypointJourneyTest do
     assert {:ok, puller} =
              Supervisor.start_child(
                supervisor,
-               {Arbor.Historian.AuthorityAuditPuller, [poll_interval_ms: 25]}
+               Arbor.Historian.Application.audit_puller_test_spec(poll_interval_ms: 25)
              )
 
     assert Process.whereis(Arbor.Historian.AuthorityAuditPuller) == puller

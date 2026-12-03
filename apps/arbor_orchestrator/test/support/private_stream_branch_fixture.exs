@@ -135,7 +135,8 @@ defmodule Arbor.Orchestrator.TestSupport.PrivateStreamBranchFixture do
             {Arbor.Agent.SessionManager, Arbor.Agent.SessionManager},
             {Arbor.Agent.Orchestration.TaskSupervisor,
              {Task.Supervisor, name: Arbor.Agent.Orchestration.TaskSupervisor}},
-            {Arbor.Historian.AuthorityAuditPuller, Arbor.Historian.AuthorityAuditPuller}
+            {Arbor.Historian.AuthorityAuditPuller,
+             Arbor.Historian.Application.audit_puller_test_spec([])}
           ] do
         if Process.whereis(name) == nil, do: start!(name, spec)
       end
