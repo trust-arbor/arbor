@@ -774,15 +774,17 @@ defmodule Arbor.AI.AcpTaskControlTest do
     assert_receive {:prompt_budget, ^initial_worker, "same-session", "initial", deadline,
                     initial_remaining}
 
+    initial_budget_seen_at = System.monotonic_time(:millisecond)
     assert is_integer(deadline)
     assert is_integer(initial_remaining) and initial_remaining > 0
 
     assert {:ok, :queued, :same_session_follow_up} =
              AcpSession.deliver_task_control(session, control("deadline-follow", "follow"))
 
-    # Ensure a wrongly renewed two-second deadline cannot land in the same
-    # monotonic millisecond as the original without spending much of its budget.
-    Process.sleep(max(deadline - 2_000 + 20 - System.monotonic_time(:millisecond), 0))
+    # Separate the two prompt budgets while leaving ample time for follow-up.
+    Process.sleep(max(initial_budget_seen_at + 250 - System.monotonic_time(:millisecond), 0))
+    release_at = System.monotonic_time(:millisecond)
+    assert release_at < deadline
     send(initial_worker, {:release, {:ok, %{"text" => "initial"}}})
     assert_receive {:prompt_started, follow_worker, ^client, "same-session", "follow"}, 1_000
 
@@ -790,11 +792,11 @@ defmodule Arbor.AI.AcpTaskControlTest do
                     follow_remaining}
 
     assert is_integer(follow_remaining) and follow_remaining > 0
-    assert follow_remaining <= initial_remaining
+    assert follow_remaining <= deadline - release_at
 
-    # The exact deadline and nonincreased budget distinguish a queued follow-up from
-    # a fresh request. Allow the original deadline to expire without racing a
-    # narrow observer window against scheduler load.
+    # The exact deadline and release-time bound distinguish a queued follow-up
+    # from a fresh request or restarted hard timer. The original deadline must
+    # still expire and cancel the provider prompt.
     assert {:error, :timeout} = Task.await(caller, 5_000)
     assert_receive {:cancelled, ^client, "same-session"}, 1_000
     assert Process.alive?(session)
