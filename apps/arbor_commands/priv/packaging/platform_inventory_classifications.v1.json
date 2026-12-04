@@ -1111,7 +1111,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/circuit_breaker.ex",
-    "blob_oid": "3d5473bd9d036e8ddbfd08600cf90caaea59e841",
+    "blob_oid": "285bbf8bcc4fd6873313182e007adf9d186832f7",
     "class": "optional_extension",
     "rationale": "This GenServer tracks per-agent event history and circuit states. Configured event-count and time-window checks select freeze requests to Manager; a trip calls Observation.emit and schedules a half-open transition. Reset and half-open auto-close handlers request unfreezes, periodic cleanup prunes old events, and rollback threshold crossings log warnings."
   },
@@ -1177,7 +1177,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/store.ex",
-    "blob_oid": "c93d3e99f17820bc2446121f5bf98c3c541090fb",
+    "blob_oid": "41af37d01d8b44657b43de138f6fa3d99cf8ad29",
     "class": "system_extension",
     "rationale": "This GenServer caches Trust profiles with memory mode or a configured persistence backend. It caches successful puts and updates after persistence acknowledges them. A successful delete removes the cached profile. Failed deletion caches a disabled profile, records a persistent_term marker, and still returns the persistence error. For binary agent IDs the store makes a best-effort local cast after successful puts, updates and deletes or a failed-delete disable. The configured grant owner receives the agent ID and reason. The owner uses stale scope for updates and all scope for deletes and disables. Cast failures cannot change the store write result. The store neither holds the owner's signing authority nor performs revocation."
   },
@@ -2617,7 +2617,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "57fa466f9959046bdfd4b2a707d4a88a2bcfec70",
+    "blob_oid": "633f2ad51929c9301737321912579c386c5fdb3e",
     "class": "trusted_host",
     "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
   },
@@ -2665,7 +2665,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/manager.ex",
-    "blob_oid": "547a150a0e0b129309ebf4662a3668ed9100c65f",
+    "blob_oid": "e71085b0fffb6c2d578d321bc9c18884019ef279",
     "class": "system_extension",
     "rationale": "Coordinates profile creation, freeze, unfreeze, deletion, event recording and circuit-breaker freeze through the Trust store and event interfaces. It projects lifecycle notifications while the store and grant owner handle committed capability reconciliation."
   },
