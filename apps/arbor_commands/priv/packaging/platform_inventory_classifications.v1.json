@@ -223,7 +223,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store.ex",
-    "blob_oid": "0e88b8850cdc50eb88d3dee764f282ca966e4d6c",
+    "blob_oid": "da186e3a33db2d1bd87e726b5400387601b61e17",
     "class": "system_extension",
     "rationale": "This GenServer implements a normal-profile ETS cache over a pluggable Store backend, including hydration, replication, and acknowledged write modes. Its authority-mode and authoritative-read API is mixed with replaceable cache/backend mechanics; the future minimal host store and durability admission must be split out before this remains a provider."
   },
@@ -235,19 +235,19 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/checkpoint.ex",
-    "blob_oid": "895172c4e601288a308c73d011f4b0b106cebb9b",
+    "blob_oid": "1d5c264bad4e395f4fe822e5f97739552568c202",
     "class": "system_extension",
     "rationale": "This module provides process checkpoint save, retrying load, periodic scheduling, and callback-based restore over a caller-selected Store. It supports normal agent recovery but is not the extension-platform boot recovery mechanism and is not non-bypassable host code."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/checkpoint/store/agent.ex",
-    "blob_oid": "4cbcc408d5f757ae5be1869979c63c0e0811c5bb",
+    "blob_oid": "b9f49b30bdb67be474c154822aa69a09b6bc0414",
     "class": "optional_extension",
     "rationale": "This process-lifetime Agent checkpoint backend is documented for isolated tests and small scenarios. It is an optional first-party test/development provider, not the normal checkpoint backend."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/checkpoint/store/ets.ex",
-    "blob_oid": "fe618f0db09ed1c630dd9c63b8e294af090990aa",
+    "blob_oid": "41faed39cf5cf81fecc64a6eb7131b67805bdcf2",
     "class": "system_extension",
     "rationale": "This GenServer owns the named ETS checkpoint table composed by Persistence Host and selected in the repository's agent checkpoint configuration. It is a process-lifetime provider and cannot satisfy safe-mode durable recovery."
   },
@@ -295,13 +295,13 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log.ex",
-    "blob_oid": "8ea0dfd487453ed0088146f23687d99dd90110bc",
+    "blob_oid": "a761ae86b07dae829d6a0af43696aa3b0035ddc8",
     "class": "system_extension",
     "rationale": "This file defines the EventLog callback surface and implements bounded request, deadline, fingerprint, receipt, and reconciliation rules shared by its adapters. It is the normal first-party event-provider protocol, not the mandatory security audit spool or a pre-Platform primitive."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/client.ex",
-    "blob_oid": "56e56149adc49e280dcc11754cef1ed8b187d14b",
+    "blob_oid": "a7f2bceaf534b290b307185b2c580533622381a2",
     "class": "system_extension",
     "rationale": "This public client constructs Persistence events and invokes a caller-selected EventLog backend for append, reconciliation, reads, purge, absence, projection and stream queries. It uses EventLog validation, deadlines, fingerprint and acknowledgement rules and bounded workers for selected effects, while some ordinary reads delegate directly. The host owns backend lifetime and caller authorization; this normal-profile first-party event provider client is neither mandatory safe-mode audit storage nor host admission authority."
   },
@@ -367,25 +367,25 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/queryable_store/agent.ex",
-    "blob_oid": "cef83a1bfe832c76946f04700bdbe82d773842c7",
+    "blob_oid": "98f0e7e8b2cee449654484ee72895bbb3626ccb5",
     "class": "optional_extension",
     "rationale": "This Agent-backed QueryableStore offers process-lifetime filtering and CAS for tests and small datasets. It is an optional first-party alternative, not the normal jobs or durable record provider."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/queryable_store/ets.ex",
-    "blob_oid": "90880d0efcfb60405d831336a04d60fee7ea20dd",
+    "blob_oid": "8c7bad1630dc35945f5b71d45084b49b3d15243b",
     "class": "system_extension",
     "rationale": "This GenServer owns the bounded ETS QueryableStore started as the normal-profile jobs store, including record revision and CAS semantics. It is a replaceable process-lifetime provider and is not safe-mode durable state."
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/queryable_store/postgres.ex",
-    "blob_oid": "e0689a849d2501b4af091fc709aa89f070067520",
+    "blob_oid": "c01f83276ed55328f09e4737e4e1d113e68149ac",
     "class": "system_extension",
     "rationale": "This Ecto-backed QueryableStore implements namespaced records, bounded listing, filtering, aggregation, tombstones, and linearizable CAS. It is the normal first-party durable key-value provider, not the host durability reference monitor."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/record.ex",
-    "blob_oid": "eca004596aad518f4f06eb137e1f44dce1168f26",
+    "blob_oid": "04a40ce86c106874bece3c48cd72ac88b0863465",
     "class": "system_extension",
     "rationale": "This Persistence namespace wrapper constructs and updates records through the selected persistence contract provider. It supplies a compatibility API for storage providers."
   },
@@ -451,7 +451,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/schemas/record.ex",
-    "blob_oid": "88876237752fa3300df68fe8e72128688a6d020f",
+    "blob_oid": "85dc99e3745490a0abaf66401f4f66efe36e945e",
     "class": "system_extension",
     "rationale": "This Ecto schema maps namespaced QueryableStore records and backend-owned generation, revision, and tombstone fields. It is concrete representation for the normal durable key-value provider."
   },
@@ -499,13 +499,13 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/store/agent.ex",
-    "blob_oid": "ce7780b00ed0d9b8fb5f7921ac4b99c533ca32d2",
+    "blob_oid": "a71521fda51e6655cece034d23fae79f9462f2a5",
     "class": "optional_extension",
     "rationale": "This Agent-backed Store provides process-lifetime values, revision fencing, and CAS for tests and small datasets. It is an optional in-memory provider, not normal durable or safe-mode state."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/store/ets.ex",
-    "blob_oid": "8467c15d6556c3107295f36d6615952bab873f32",
+    "blob_oid": "182b6861d68a5eb55bb45455ce5d4110c102d2e9",
     "class": "optional_extension",
     "rationale": "This supervised ETS Store supplies bounded process-lifetime key-value storage and CAS, primarily as an injected test or lightweight backend. The normal application starts QueryableStore.ETS instead, so this is an optional provider."
   },
@@ -1969,7 +1969,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contract_providers.ex",
-    "blob_oid": "8e1cfe7861169b048e9c92209e68ac4f8d0bc7e6",
+    "blob_oid": "bde5f5c975dff95c1e49578c5aedae72781ddac6",
     "class": "system_extension",
     "rationale": "Captures and validates a configured set of record, revision, filter and append-operation contracts. Store owners pin the bindings and use scoped owner and table references around callbacks. It supplies backend binding and call context within persistence."
   },
@@ -3325,13 +3325,13 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/queryable_store.ex",
-    "blob_oid": "46322395e5386678f48c2ce2f14f062861fcabd1",
+    "blob_oid": "087ef800b38af28335fee53a1be95539ed385efd",
     "class": "system_extension",
     "rationale": "Declares the named Agent and ETS queryable backends for standalone structured storage. This Boundary root does not start a backend or decide access authority."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/store.ex",
-    "blob_oid": "235a89a2921c004d634a51ac32d92b4f88e43ddd",
+    "blob_oid": "0696f2c1b03675813f08974819bf6259ae1227b6",
     "class": "system_extension",
     "rationale": "Declares the named Agent and ETS key-value backends for standalone storage. This Boundary root does not start a backend or decide access authority."
   },
