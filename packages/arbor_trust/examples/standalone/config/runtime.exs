@@ -63,6 +63,18 @@ config :arbor_trust,
   runtime_host: nil,
   runtime: [start_profile: :full],
   start_children: true,
+  # This consumer owns its finite URI catalog; Trust has no product owner table.
+  canonical_domain_owners: %{
+    "security" => :arbor_capabilities,
+    "standalone" => :trust_standalone_consumer,
+    "memory" => :trust_standalone_consumer,
+    "trust" => :arbor_trust,
+    "approval" => :arbor_capabilities,
+    "code" => :trust_standalone_consumer,
+    "agent" => :trust_standalone_consumer,
+    "consensus" => :trust_standalone_consumer,
+    "comms" => :trust_standalone_consumer
+  },
   profile_store: [mode: :memory],
   profile_sync_transport: nil,
   observation: nil,

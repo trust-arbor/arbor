@@ -183,6 +183,60 @@ defmodule Arbor.Trust.ConfigTest do
     end
   end
 
+  describe "canonical_domain_owners startup data" do
+    setup do
+      previous = Application.fetch_env(:arbor_trust, :canonical_domain_owners)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)
+          :error -> Application.delete_env(:arbor_trust, :canonical_domain_owners)
+        end
+      end)
+
+      :ok
+    end
+
+    test "both closed profiles require nonempty host data" do
+      for data <- [:missing, %{}], profile <- [:full, :activation_only] do
+        case data do
+          :missing -> Application.delete_env(:arbor_trust, :canonical_domain_owners)
+          value -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)
+        end
+
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles reject malformed canonical ownership" do
+      malformed = [
+        nil,
+        [],
+        %{shell: :arbor_shell},
+        %{"arbor://shell" => :arbor_shell},
+        %{"shell" => nil},
+        %{"shell" => true},
+        %{"shell" => "arbor_shell"},
+        Map.new(1..129, &{"domain_#{&1}", :fixture_app})
+      ]
+
+      for owners <- malformed, profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :canonical_domain_owners, owners)
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles preserve exact passive owner data" do
+      owners = %{"shell" => :arbor_shell, "fixture" => :fixture_app}
+      Application.put_env(:arbor_trust, :canonical_domain_owners, owners)
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{canonical_domain_owners: ^owners}} =
+                 Config.startup_policy_snapshot(profile)
+      end
+    end
+  end
+
   describe "base_capabilities/0 — A1 proactive notify channel" do
     test "the universal baseline grants arbor://comms/notify/session with a rate-limit constraint" do
       caps = Config.base_capabilities()

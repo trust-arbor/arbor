@@ -626,7 +626,45 @@ config :arbor_historian,
   }
 
 config :arbor_trust, action_profile_provider: Arbor.Actions
-# Feature ownership is passive host data, admitted into the policy snapshot.
+# Canonical URI ownership is passive product data, admitted into the policy
+# snapshot before either Trust startup profile claims the PolicyHost.
+config :arbor_trust,
+  canonical_domain_owners: %{
+    "egress" => :arbor_capabilities,
+    "voice" => :arbor_voice,
+    "shell" => :arbor_shell,
+    "historian" => :arbor_historian,
+    "persistence" => :arbor_persistence_host,
+    "sandbox" => :arbor_sandbox,
+    "agent" => :arbor_agent,
+    "chat" => :arbor_gateway,
+    "memory" => :arbor_memory,
+    "consensus" => :arbor_consensus,
+    "comms" => :arbor_comms,
+    "signals" => :arbor_kernel_runtime,
+    "mcp" => :arbor_gateway,
+    "mcp_server" => :arbor_gateway,
+    "tool" => :arbor_gateway,
+    "status" => :arbor_gateway,
+    "fs" => :arbor_capabilities,
+    "code" => :arbor_actions,
+    "forge" => :arbor_actions,
+    "action" => :arbor_actions,
+    "ai" => :arbor_ai,
+    "net" => :arbor_actions,
+    "eval" => :arbor_actions,
+    "identity" => :arbor_agent,
+    "monitor" => :arbor_kernel_runtime,
+    "skill" => :arbor_kernel_runtime,
+    "trust" => :arbor_trust,
+    "governance" => :arbor_trust,
+    "acp" => :arbor_gateway,
+    "orchestrator" => :arbor_orchestrator,
+    "pipeline" => :arbor_orchestrator,
+    "handler" => :arbor_orchestrator
+  }
+
+# Feature ownership remains a separate passive host mapping.
 config :arbor_trust, feature_domain_owners: %{"coding" => :arbor_orchestrator}
 config :arbor_trust, approval_evidence_provider: Arbor.Agent.ApprovalEvidence
 

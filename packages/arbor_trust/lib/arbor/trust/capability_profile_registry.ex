@@ -155,58 +155,13 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
       "prefix yet, so it remains governed by facade authorization and explicit grants"
   end
 
-  # Missing until 2026-08-06: without an owner the coverage row can be completed
-  # by neither a profile nor an owner/reason pair, so arbor://egress/* silently
-  # failed the coverage guard from the day it was registered (2026-08-03).
-  defp owner_for_parsed(%CapabilityUri{domain: "egress"}), do: :arbor_capabilities
-  defp owner_for_parsed(%CapabilityUri{domain: "voice"}), do: :arbor_voice
-  defp owner_for_parsed(%CapabilityUri{domain: "shell"}), do: :arbor_shell
-  defp owner_for_parsed(%CapabilityUri{domain: "historian"}), do: :arbor_historian
-  defp owner_for_parsed(%CapabilityUri{domain: "persistence"}), do: :arbor_persistence_host
-  defp owner_for_parsed(%CapabilityUri{domain: "sandbox"}), do: :arbor_sandbox
-  defp owner_for_parsed(%CapabilityUri{domain: "agent"}), do: :arbor_agent
-  defp owner_for_parsed(%CapabilityUri{domain: "chat"}), do: :arbor_gateway
-  defp owner_for_parsed(%CapabilityUri{domain: "memory"}), do: :arbor_memory
-  defp owner_for_parsed(%CapabilityUri{domain: "consensus"}), do: :arbor_consensus
-  defp owner_for_parsed(%CapabilityUri{domain: "comms"}), do: :arbor_comms
-  defp owner_for_parsed(%CapabilityUri{domain: "signals"}), do: :arbor_kernel_runtime
-  defp owner_for_parsed(%CapabilityUri{domain: "mcp"}), do: :arbor_gateway
-  # Exact MCP server connect approvals (Imp review D7, 2026-09-28): granted by
-  # Arbor.Agent.set_mcp_config/2, required by Gateway.connect_mcp_server/2.
-  defp owner_for_parsed(%CapabilityUri{domain: "mcp_server"}), do: :arbor_gateway
-  defp owner_for_parsed(%CapabilityUri{domain: "tool"}), do: :arbor_gateway
-  defp owner_for_parsed(%CapabilityUri{domain: "status"}), do: :arbor_gateway
-  defp owner_for_parsed(%CapabilityUri{domain: "fs"}), do: :arbor_capabilities
-  defp owner_for_parsed(%CapabilityUri{domain: "code"}), do: :arbor_actions
-  # arbor://forge/* was registered by forge packet 1a (contracts + detached
-  # signing). Without an owner its coverage row can be completed by neither a
-  # profile nor an owner/reason pair, so it failed this guard from the day it
-  # was registered — the same way arbor://egress/* did in 2026-08. The publisher
-  # that will hold the grant is a Jido action (packet 1b), so it is owned here
-  # alongside code/ and net/, not by the kernel that defines the projection.
-  defp owner_for_parsed(%CapabilityUri{domain: "forge"}), do: :arbor_actions
-  defp owner_for_parsed(%CapabilityUri{domain: "action"}), do: :arbor_actions
-  defp owner_for_parsed(%CapabilityUri{domain: "ai"}), do: :arbor_ai
-  defp owner_for_parsed(%CapabilityUri{domain: "net"}), do: :arbor_actions
-  defp owner_for_parsed(%CapabilityUri{domain: "eval"}), do: :arbor_actions
-  defp owner_for_parsed(%CapabilityUri{domain: "identity"}), do: :arbor_agent
-  defp owner_for_parsed(%CapabilityUri{domain: "monitor"}), do: :arbor_kernel_runtime
-  # arbor://skill/use/<name-hash>/<digest> was registered 2026-09-24 (exact
-  # approval for skill consumption, 69b99660b) with no owner row, so it failed
-  # this guard from that day, like egress/ and forge/ before it. The approval
-  # capability is built and verified by Arbor.Common.SkillLibrary.Versions.
-  defp owner_for_parsed(%CapabilityUri{domain: "skill"}), do: :arbor_kernel_runtime
-  defp owner_for_parsed(%CapabilityUri{domain: "trust"}), do: :arbor_trust
-  defp owner_for_parsed(%CapabilityUri{domain: "governance"}), do: :arbor_trust
-  defp owner_for_parsed(%CapabilityUri{domain: "acp"}), do: :arbor_gateway
-  defp owner_for_parsed(%CapabilityUri{domain: "orchestrator"}), do: :arbor_orchestrator
-  defp owner_for_parsed(%CapabilityUri{domain: "pipeline"}), do: :arbor_orchestrator
-  defp owner_for_parsed(%CapabilityUri{domain: "handler"}), do: :arbor_orchestrator
-
   defp owner_for_parsed(%CapabilityUri{domain: domain}) do
     case PolicyHost.snapshot() do
-      {:ok, %{feature_domain_owners: owners}} -> Map.get(owners, domain)
-      _unavailable -> nil
+      {:ok, %{canonical_domain_owners: canonical, feature_domain_owners: feature}} ->
+        Map.get(canonical, domain) || Map.get(feature, domain)
+
+      _unavailable ->
+        nil
     end
   end
 

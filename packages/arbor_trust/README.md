@@ -30,6 +30,21 @@ is authoritative: an unavailable, crashed or malformed provider denies startup
 before PolicyHost claims. Product RuntimeHost binds KernelRuntime first and
 composes the existing provider gate; it never owns a second Trust tree.
 
+Both start profiles require a nonempty `canonical_domain_owners` map from the
+host. Keys are canonical one-segment URI domains and values are owner atoms:
+
+```elixir
+config :arbor_trust, canonical_domain_owners: %{"files" => :my_app}
+```
+
+Trust validates the map before claiming PolicyHost and freezes it in the
+startup policy snapshot. Missing, empty, or malformed data refuses startup;
+changing application configuration later does not change the running owner
+catalogue. A separately configured `feature_domain_owners` map supplements
+canonical ownership but cannot override a canonical domain. The Arbor product
+supplies its 32 historical canonical owner pairs and its separate `coding`
+feature owner; an independent host supplies the domains it actually owns.
+
 Full enabled startup requires explicit `profile_store`. Missing configuration
 fails rather than selecting a product SQL backend. A standalone consumer can
 use a valid durable backend without a buffer:

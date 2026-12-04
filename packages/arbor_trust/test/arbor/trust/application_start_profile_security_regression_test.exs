@@ -85,6 +85,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       default_egress_modes: Application.get_env(:arbor_trust, :default_egress_modes),
       allow_permissive_baseline: Application.get_env(:arbor_trust, :allow_permissive_baseline),
       action_profile_provider: Application.get_env(:arbor_trust, :action_profile_provider),
+      canonical_domain_owners: Application.fetch_env(:arbor_trust, :canonical_domain_owners),
       feature_domain_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners)
     }
 
@@ -202,6 +203,23 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     assert Process.whereis(Arbor.Trust.PolicyHost) == binding
   end
 
+  test "retained claim without canonical ownership refuses a live policy swap" do
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, original} = PolicyHost.snapshot()
+
+    legacy = Map.delete(original, :canonical_domain_owners)
+    table = :arbor_trust_policy_host_claim
+    assert true = :ets.insert(table, {:claimed, legacy})
+
+    Application.put_env(:arbor_trust, :canonical_domain_owners, %{
+      "shell" => :new_shell_owner
+    })
+
+    assert {:error, :unavailable} = PolicyHost.snapshot()
+    assert CapabilityProfileRegistry.owner_for("arbor://shell/exec") == nil
+    assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
+  end
+
   test "security regression: explicit malformed feature ownership is not treated as legacy absence" do
     assert {:ok, _} = restart_trust!(:activation_only, false)
     assert {:ok, original} = PolicyHost.snapshot()
@@ -223,7 +241,9 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
   test "security regression: feature-owner app atoms are never loaded by either startup profile" do
     probe = unloaded_feature_owner_probe!()
     owners = %{"coding" => probe}
+    canonical = %{"fixture_probe" => probe}
     Application.put_env(:arbor_trust, :feature_domain_owners, owners)
+    Application.put_env(:arbor_trust, :canonical_domain_owners, canonical)
 
     for {profile, action_provider} <- [{:full, nil}, {:activation_only, probe}] do
       Application.put_env(:arbor_trust, :action_profile_provider, action_provider)
@@ -232,12 +252,15 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       assert {:ok,
               %{
                 start_profile: ^profile,
+                canonical_domain_owners: ^canonical,
                 feature_domain_owners: ^owners,
                 action_profiles_admitted: false
               }} = PolicyHost.snapshot()
 
       assert CapabilityProfileRegistry.owner_for("arbor://coding/reconciliation/read") ==
                probe
+
+      assert CapabilityProfileRegistry.owner_for("arbor://fixture_probe/review") == probe
 
       _ = CapabilityProfileRegistry.profiles()
       refute_providers()
@@ -394,6 +417,29 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
 
     assert {:error, _} = Application.ensure_all_started(:arbor_trust)
     refute Process.whereis(Arbor.Trust.ApplicationSupervisor)
+  end
+
+  test "both startup profiles refuse missing, empty, or malformed canonical owners" do
+    Application.put_env(:arbor_trust, :action_profile_provider, ActionProfileProvider)
+
+    for profile <- [:full, :activation_only], data <- [:missing, %{}, nil] do
+      Application.put_env(:arbor_trust, :start_children, false)
+      put_runtime(start_profile: profile)
+      _ = Application.stop(:arbor_trust)
+      maybe_release_claim()
+      :persistent_term.erase({ActionProfileProvider, :invoked})
+
+      case data do
+        :missing -> Application.delete_env(:arbor_trust, :canonical_domain_owners)
+        value -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)
+      end
+
+      assert {:error, _} = Application.ensure_all_started(:arbor_trust)
+      refute Process.whereis(Arbor.Trust.ApplicationSupervisor)
+      refute Process.whereis(Arbor.Trust.PolicyHost)
+      refute_providers()
+      refute :persistent_term.get({ActionProfileProvider, :invoked}, false)
+    end
   end
 
   test "security regression: startup default_egress_modes rejects keys outside Classification.egress_tiers/0" do
@@ -821,6 +867,11 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     restore_env(:default_egress_modes, originals.default_egress_modes)
     restore_env(:allow_permissive_baseline, originals.allow_permissive_baseline)
     restore_env(:action_profile_provider, originals.action_profile_provider)
+
+    case originals.canonical_domain_owners do
+      {:ok, value} -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)
+      :error -> Application.delete_env(:arbor_trust, :canonical_domain_owners)
+    end
 
     case originals.feature_domain_owners do
       {:ok, value} -> Application.put_env(:arbor_trust, :feature_domain_owners, value)

@@ -182,6 +182,12 @@ defmodule Arbor.Trust.TestSupport.GrantOwnerJSONPeer do
           runtime_host: nil,
           runtime: [start_profile: :full],
           start_children: true,
+          canonical_domain_owners: %{
+            "security" => :arbor_capabilities,
+            "memory" => :arbor_memory,
+            "trust" => :arbor_trust,
+            "approval" => :arbor_capabilities
+          },
           profile_store: [mode: :memory],
           profile_sync_transport: nil,
           observation: nil,

@@ -34,6 +34,7 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
     originals = %{
       provider: Application.get_env(:arbor_trust, :action_profile_provider),
       feature_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners),
+      canonical_owners: Application.fetch_env(:arbor_trust, :canonical_domain_owners),
       start_children: Application.get_env(:arbor_trust, :start_children),
       runtime: Application.fetch_env(:arbor_trust, :runtime),
       runtime_host: Application.fetch_env(:arbor_trust, :runtime_host)
@@ -46,6 +47,11 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
       case originals.feature_owners do
         {:ok, value} -> Application.put_env(:arbor_trust, :feature_domain_owners, value)
         :error -> Application.delete_env(:arbor_trust, :feature_domain_owners)
+      end
+
+      case originals.canonical_owners do
+        {:ok, value} -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)
+        :error -> Application.delete_env(:arbor_trust, :canonical_domain_owners)
       end
 
       for key <- [:runtime, :runtime_host] do
@@ -185,6 +191,34 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
         |> Enum.sort()
 
       assert Enum.map(rows, & &1.uri_prefix) == expected
+    end
+  end
+
+  describe "canonical-domain ownership" do
+    test "host owners are frozen and take precedence over feature owners" do
+      canonical = %{"shell" => :arbor_shell, "fixture" => :canonical_fixture_owner}
+      features = %{"shell" => :feature_shell_shadow, "fixture" => :feature_fixture_shadow}
+      Application.put_env(:arbor_trust, :canonical_domain_owners, canonical)
+      Application.put_env(:arbor_trust, :feature_domain_owners, features)
+      rebind_trust!()
+
+      assert {:ok, %{canonical_domain_owners: ^canonical, feature_domain_owners: ^features}} =
+               PolicyHost.snapshot()
+
+      assert CapabilityProfileRegistry.owner_for("arbor://shell/exec") == :arbor_shell
+
+      assert CapabilityProfileRegistry.owner_for("arbor://fixture/review") ==
+               :canonical_fixture_owner
+
+      Application.put_env(:arbor_trust, :canonical_domain_owners, %{
+        "shell" => :changed_shell_owner,
+        "fixture" => :changed_fixture_owner
+      })
+
+      assert CapabilityProfileRegistry.owner_for("arbor://shell/exec") == :arbor_shell
+
+      assert CapabilityProfileRegistry.owner_for("arbor://fixture/review") ==
+               :canonical_fixture_owner
     end
   end
 

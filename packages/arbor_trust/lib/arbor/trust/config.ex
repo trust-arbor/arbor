@@ -3,7 +3,8 @@ defmodule Arbor.Trust.Config do
   Central configuration reader for the trust system.
 
   All trust modules call this instead of using hardcoded module attributes.
-  Configuration is read from application env with sensible defaults.
+  Configuration is read from application env. Canonical domain owners must be
+  supplied by the host before either startup profile can bind a policy claim.
 
   ## Configuration
 
@@ -36,8 +37,8 @@ defmodule Arbor.Trust.Config do
   # budget); a drift guard in arbor_agent's lifecycle test asserts they match.
   # (We can't read NotifySession here — arbor_actions is L6, above arbor_trust L4.)
   @notify_session_rate_limit 30
-  @max_feature_domains 128
-  @max_feature_domain_bytes 64
+  @max_domain_owners 128
+  @max_domain_bytes 64
 
   @egress_mode_defaults Map.new(Classification.egress_tiers(), fn tier ->
                           {tier,
@@ -128,11 +129,30 @@ defmodule Arbor.Trust.Config do
   end
 
   @doc """
+  Required canonical domain ownership supplied by the host and frozen at startup.
+
+  Keys are canonical URI domain names, not URI prefixes. Values are application
+  atoms used only as data: admitting an owner never loads or invokes it.
+  """
+  @spec canonical_domain_owners() :: term()
+  def canonical_domain_owners, do: get(:canonical_domain_owners, nil)
+
+  @doc false
+  @spec admit_canonical_domain_owners(term()) ::
+          {:ok, %{String.t() => atom()}} | {:error, :malformed_policy_snapshot}
+  def admit_canonical_domain_owners(owners)
+      when is_map(owners) and map_size(owners) > 0 and map_size(owners) <= @max_domain_owners do
+    admit_domain_owners(owners)
+  end
+
+  def admit_canonical_domain_owners(_owners), do: {:error, :malformed_policy_snapshot}
+
+  @doc """
   Trusted feature-domain ownership annotations, frozen by the policy host.
 
   The library default is empty. Keys are canonical domain names (not URI
   prefixes), and values are application atoms. This is data only: admitting an
-  owner never loads or invokes it. Built-in domain owners retain precedence.
+  owner never loads or invokes it. Canonical domain owners retain precedence.
   """
   @spec feature_domain_owners() :: map()
   def feature_domain_owners, do: get(:feature_domain_owners, %{})
@@ -141,9 +161,15 @@ defmodule Arbor.Trust.Config do
   @spec admit_feature_domain_owners(term()) ::
           {:ok, %{String.t() => atom()}} | {:error, :malformed_policy_snapshot}
   def admit_feature_domain_owners(owners)
-      when is_map(owners) and map_size(owners) <= @max_feature_domains do
+      when is_map(owners) and map_size(owners) <= @max_domain_owners do
+    admit_domain_owners(owners)
+  end
+
+  def admit_feature_domain_owners(_owners), do: {:error, :malformed_policy_snapshot}
+
+  defp admit_domain_owners(owners) do
     if Enum.all?(owners, fn {domain, owner} ->
-         canonical_feature_domain?(domain) and is_atom(owner) and owner not in [nil, true, false] and
+         canonical_domain?(domain) and is_atom(owner) and owner not in [nil, true, false] and
            Atom.to_string(owner) != ""
        end) do
       {:ok, owners}
@@ -152,10 +178,8 @@ defmodule Arbor.Trust.Config do
     end
   end
 
-  def admit_feature_domain_owners(_owners), do: {:error, :malformed_policy_snapshot}
-
-  defp canonical_feature_domain?(domain)
-       when is_binary(domain) and byte_size(domain) in 1..@max_feature_domain_bytes do
+  defp canonical_domain?(domain)
+       when is_binary(domain) and byte_size(domain) in 1..@max_domain_bytes do
     String.valid?(domain) and
       match?(
         {:ok, %CapabilityUri{segments: [^domain], wildcard: :none}},
@@ -163,7 +187,7 @@ defmodule Arbor.Trust.Config do
       )
   end
 
-  defp canonical_feature_domain?(_domain), do: false
+  defp canonical_domain?(_domain), do: false
 
   @doc """
   Library default egress standing used when a profile omits a tier.
@@ -180,7 +204,9 @@ defmodule Arbor.Trust.Config do
       when start_profile in [:full, :activation_only] do
     include_action_provider? = start_profile == :full and not is_nil(action_profile_provider())
 
-    with {:ok, security_ceilings} <- merge_security_ceilings(),
+    with {:ok, canonical_domain_owners} <-
+           admit_canonical_domain_owners(canonical_domain_owners()),
+         {:ok, security_ceilings} <- merge_security_ceilings(),
          {:ok, default_egress_modes} <- merge_egress_defaults(),
          {:ok, feature_domain_owners} <- admit_feature_domain_owners(feature_domain_owners()) do
       {:ok,
@@ -189,6 +215,7 @@ defmodule Arbor.Trust.Config do
          security_ceilings: security_ceilings,
          allow_permissive_baseline: get(:allow_permissive_baseline, false) == true,
          default_egress_modes: default_egress_modes,
+         canonical_domain_owners: canonical_domain_owners,
          feature_domain_owners: feature_domain_owners,
          capability_profiles:
            Arbor.Trust.CapabilityProfileRegistry.project_profiles(
