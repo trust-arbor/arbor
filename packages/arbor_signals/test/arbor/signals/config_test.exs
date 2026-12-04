@@ -114,6 +114,7 @@ defmodule Arbor.Signals.ConfigTest do
     refute Config.admit_remote_security_mutation?(:capability_revoked)
     refute Config.admit_remote_security_signal?("security", :permission_added)
     refute Config.admit_remote_security_signal?(:security, "permission_added")
+    assert Config.admit_remote_security_signal?(:security, "challenge_observed")
   end
 
   test "missing or malformed catalogue grants no remote security admission or plaintext exemption" do

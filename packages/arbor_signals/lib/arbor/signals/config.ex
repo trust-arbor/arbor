@@ -309,12 +309,21 @@ defmodule Arbor.Signals.Config do
   valid catalogue, reducing and nonmutation events are admitted; adding events
   still require an authenticated transport. Other observations are admitted.
   """
-  @spec admit_remote_security_signal?(atom(), atom()) :: boolean()
+  @spec admit_remote_security_signal?(term(), term()) :: boolean()
   def admit_remote_security_signal?(category, type)
-      when category in [:security, :identity] and is_atom(type) and type not in [nil, true, false] do
+      when category in [:security, :identity] and
+             ((is_atom(type) and type not in [nil, true, false]) or is_binary(type)) do
     case security_event_catalogue() do
       {:ok, catalogue} ->
-        if type in catalogue.authority_adding,
+        # Older peers can send string event names. Preserve delivery of their
+        # nonmutation observations so consumers can surface decryption loss,
+        # while a string spelling cannot bypass the adding-event gate.
+        adding? =
+          type in catalogue.authority_adding or
+            (is_binary(type) and
+               Enum.any?(catalogue.authority_adding, &(Atom.to_string(&1) == type)))
+
+        if adding?,
           do: authenticated_security_sync_transport?(),
           else: true
 
@@ -323,9 +332,8 @@ defmodule Arbor.Signals.Config do
     end
   end
 
-  def admit_remote_security_signal?(category, type)
-      when is_atom(category) and category not in [nil, true, false] and is_atom(type) and
-             type not in [nil, true, false],
+  def admit_remote_security_signal?(category, _type)
+      when is_atom(category) and category not in [:security, :identity, nil, true, false],
       do: true
 
   def admit_remote_security_signal?(_category, _type), do: false
