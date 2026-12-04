@@ -64,14 +64,14 @@ that process. An optional `event_log: {provider, backend, name}` also writes
 events to a provider implementing `Arbor.Trust.Contracts.EventLog`. EventStore
 does not replay that log when it restarts. The `EventStore.start_link/1` option
 takes precedence over `:arbor_trust` application configuration, and `nil`
-selects cache-only operation. To use Persistence, choose `Arbor.Persistence.Core`
+selects cache-only operation. To use Persistence, choose `Arbor.Persistence.EventLog.Client`
 as the provider and start the backend under the configured name. The
 activation-only profile starts PolicyHost without starting EventStore.
 
 
 If a caller previously started the internal EventStore with
 `event_log: :trust_log`, replace the bare name with
-`event_log: {Arbor.Persistence.Core, Arbor.Persistence.EventLog.ETS, :trust_log}`.
+`event_log: {Arbor.Persistence.EventLog.Client, Arbor.Persistence.EventLog.ETS, :trust_log}`.
 Keep the log backend running under `:trust_log`. A bare name or another invalid
 target refuses startup with `{:error, :invalid_event_log}`.
 

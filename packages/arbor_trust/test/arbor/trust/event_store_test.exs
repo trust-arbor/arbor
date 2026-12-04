@@ -4,8 +4,8 @@ defmodule Arbor.Trust.EventStoreTest do
   @moduletag :fast
 
   alias Arbor.Contracts.Trust.Event
-  alias Arbor.Persistence.Core
   alias Arbor.Persistence.EventLog.ETS, as: EventLog
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Trust.EventStore
 
   setup context do
@@ -92,7 +92,7 @@ defmodule Arbor.Trust.EventStoreTest do
   end
 
   describe "record_event/1" do
-    @tag event_log: {Core, EventLog, :trust_test_event_log}
+    @tag event_log: {EventLogClient, EventLog, :trust_test_event_log}
     test "appends through the configured log and keeps history scoped to the cache process", %{
       event_log: target
     } do
