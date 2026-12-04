@@ -5,7 +5,7 @@ defmodule Arbor.Persistence.TestBackends do
 
   use Boundary,
     top_level?: true,
-    deps: [Arbor.Persistence.Contracts, Arbor.Persistence.EventLog],
+    deps: [Arbor.Contracts, Arbor.Persistence.EventLog],
     exports: []
 
   defmodule FailingStore do
