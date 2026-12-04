@@ -64,9 +64,17 @@ defmodule Arbor.AI.AcpTaskControlTest do
       end
     end
 
-    def prompt(client, session_id, content, _opts) do
+    def prompt(client, session_id, content, prompt_opts) do
       opts = Agent.get(client, & &1)
       send(opts[:test_pid], {:prompt_started, self(), client, session_id, content})
+
+      if opts[:report_prompt_budget?] do
+        send(
+          opts[:test_pid],
+          {:prompt_budget, self(), session_id, content, prompt_opts[:deadline_ms],
+           prompt_opts[:timeout]}
+        )
+      end
 
       receive do
         {:release, result} -> result
@@ -758,24 +766,37 @@ defmodule Arbor.AI.AcpTaskControlTest do
   end
 
   test "security regression: queued follow-ups retain the initial prompt deadline" do
-    session = start_session()
-    # Leave scheduling/admission headroom while distinguishing the original
-    # deadline from a fresh timeout incorrectly granted to the queued prompt.
-    caller = Task.async(fn -> AcpSession.send_message(session, "initial", timeout: 500) end)
+    session = start_session(report_prompt_budget?: true)
+    caller = Task.async(fn -> AcpSession.send_message(session, "initial", timeout: 2_000) end)
 
     assert_receive {:prompt_started, initial_worker, client, "same-session", "initial"}
+
+    assert_receive {:prompt_budget, ^initial_worker, "same-session", "initial", deadline,
+                    initial_remaining}
+
+    assert is_integer(deadline)
+    assert is_integer(initial_remaining) and initial_remaining > 0
 
     assert {:ok, :queued, :same_session_follow_up} =
              AcpSession.deliver_task_control(session, control("deadline-follow", "follow"))
 
-    Process.sleep(250)
+    # Ensure a wrongly renewed two-second deadline cannot land in the same
+    # monotonic millisecond as the original without spending much of its budget.
+    Process.sleep(max(deadline - 2_000 + 20 - System.monotonic_time(:millisecond), 0))
     send(initial_worker, {:release, {:ok, %{"text" => "initial"}}})
-    assert_receive {:prompt_started, _follow_worker, ^client, "same-session", "follow"}, 150
+    assert_receive {:prompt_started, follow_worker, ^client, "same-session", "follow"}, 1_000
 
-    # The original deadline expires within this window. Renewing it at the
-    # follow-up would leave the call alive beyond the window and fail here.
-    assert {:ok, {:error, :timeout}} = Task.yield(caller, 300)
-    assert_receive {:cancelled, ^client, "same-session"}
+    assert_receive {:prompt_budget, ^follow_worker, "same-session", "follow", ^deadline,
+                    follow_remaining}
+
+    assert is_integer(follow_remaining) and follow_remaining > 0
+    assert follow_remaining <= initial_remaining
+
+    # The exact deadline and nonincreased budget distinguish a queued follow-up from
+    # a fresh request. Allow the original deadline to expire without racing a
+    # narrow observer window against scheduler load.
+    assert {:error, :timeout} = Task.await(caller, 5_000)
+    assert_receive {:cancelled, ^client, "same-session"}, 1_000
     assert Process.alive?(session)
 
     assert %{status: :recovery_required, session_id: "same-session"} =
