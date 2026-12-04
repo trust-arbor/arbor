@@ -87,6 +87,11 @@ are required before the authority source can be acknowledged. Lost append ACKs,
 outages and conflicts retain the original operation identity and pending state.
 Memory-only tests do not qualify audit retirement.
 
+Trusted host adapters can use `Arbor.Historian.read_authoritative_event_stream/2`
+to read raw events. Its read options are `:from`, `:limit` and `:direction`.
+The package resolves the configured target and rejects projection reads with
+`{:error, :event_log_unavailable}`.
+
 The actual OTP callback still supervises the projection, StreamRegistry and
 the internal audit puller directly under `Arbor.Historian.Supervisor`. Trusted
 hosts can request a bounded pull with `Arbor.Historian.flush_authority_audit/0`.

@@ -54,7 +54,6 @@ defmodule Arbor.Historian do
     ],
     exports: [
       Application,
-      Config,
       Contracts.AuthoritySource,
       Contracts.Authorizer,
       Contracts.Observation
@@ -854,6 +853,17 @@ defmodule Arbor.Historian do
       )
     end
   end
+
+  @doc """
+  Read raw events from the configured authoritative stream for a trusted host.
+
+  Accepts `:from`, `:limit` and `:direction`. The library chooses the target and
+  its static options. Projection targets and unreadable streams return
+  `{:error, :event_log_unavailable}`.
+  """
+  @spec read_authoritative_event_stream(String.t(), keyword()) ::
+          {:ok, [map()]} | {:error, :event_log_unavailable}
+  defdelegate read_authoritative_event_stream(stream_id, opts), to: QueryEngine
 
   @doc "Persist a bounded source-owned invocation event; acknowledge only exact durable content."
   def persist_security_invocation(event),

@@ -65,7 +65,6 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       alias Arbor.Historian
       alias Arbor.Historian.Application, as: HistorianApplication
       alias Arbor.Historian.AuthorityAuditRetirementPeerRestartTest.PeerSinkRepo, as: Repo
-      alias Arbor.Historian.Config, as: HistorianConfig
       alias Arbor.Persistence.Core, as: Persistence
       alias Arbor.Persistence.EventLog.Client, as: EventLogClient
       alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
@@ -283,10 +282,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
         %{rows: length(streams), distinct: length(Enum.uniq(streams)), exact: exact}
       end
 
-      def target_durability do
-        {:ok, target} = HistorianConfig.durable_event_log_target()
-        Persistence.durability_class(target.name, target.backend, target.opts)
-      end
+      def target_identity, do: Historian.security_audit_identity()
     end
 
   @repo elem(repo, 1)
@@ -310,7 +306,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
 
     # -- Peer A -------------------------------------------------------------
     {peer_a, a} = start_driver_peer!("audit_sql_a", opts)
-    assert {:ok, :node_restart} = call(a, :target_durability, [])
+    assert {:ok, %{"durability" => "node_restart"}} = call(a, :target_identity, [])
     assert [] = call(a, :drive_pairs, [principal, 1..10, 10])
 
     # The real puller, observed on its own process: it checks the target's

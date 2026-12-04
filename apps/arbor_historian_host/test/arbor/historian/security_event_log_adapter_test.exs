@@ -233,6 +233,19 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     assert {:error, :event_log_unavailable} = SecurityEventLog.read_security_events(%{})
   end
 
+  test "adapter imports only the Historian facade for authoritative reads" do
+    assert {:ok, {SecurityEventLog, [imports: imports]}} =
+             SecurityEventLog
+             |> :code.which()
+             |> :beam_lib.chunks([:imports])
+
+    assert {Arbor.Historian, :read_authoritative_event_stream, 2} in imports
+
+    refute Enum.any?(imports, fn {module, _name, _arity} ->
+             module in [Arbor.Historian.Config, Arbor.Persistence.EventLog.Client]
+           end)
+  end
+
   defp positioned_event(type, data) do
     event =
       @stream_id

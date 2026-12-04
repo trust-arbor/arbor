@@ -44,6 +44,7 @@ defmodule Arbor.Historian.QueryEngine do
 
   @default_filtered_max_scan 10_000
   @default_durable_page_size 1_000
+  @authoritative_read_controls [:from, :limit, :direction]
   @type query_opts :: [
           category: atom(),
           type: atom(),
@@ -73,6 +74,29 @@ defmodule Arbor.Historian.QueryEngine do
 
     emit_error(result, :read_stream, stream_id)
   end
+
+  @doc "Read raw events with the configured durable target and trusted-host read controls."
+  @spec read_authoritative_event_stream(String.t(), keyword()) ::
+          {:ok, [map()]} | {:error, :event_log_unavailable}
+  def read_authoritative_event_stream(stream_id, opts)
+      when is_binary(stream_id) and is_list(opts) do
+    with {:ok, target} <- configured_target(),
+         :ok <- reject_projection_mode(target, stream_id),
+         read_opts <-
+           merge_target_opts(Keyword.take(opts, @authoritative_read_controls), target.opts),
+         {:ok, events} <- facade_read(target, stream_id, read_opts),
+         true <- Enum.all?(events, &valid_raw_event?/1) do
+      {:ok, events}
+    else
+      _failure -> {:error, :event_log_unavailable}
+    end
+  rescue
+    _error -> {:error, :event_log_unavailable}
+  catch
+    _kind, _reason -> {:error, :event_log_unavailable}
+  end
+
+  def read_authoritative_event_stream(_stream_id, _opts), do: {:error, :event_log_unavailable}
 
   @doc "Read entries for a specific agent."
   @spec read_agent(String.t(), keyword()) ::
@@ -261,6 +285,14 @@ defmodule Arbor.Historian.QueryEngine do
     :throw, _reason -> {:failed, :backend_throw}
     _kind, _reason -> {:failed, :backend_failure}
   end
+
+  defp valid_raw_event?(event) when is_map(event) do
+    type = Map.get(event, :type)
+    data = Map.get(event, :data)
+    (is_atom(type) or is_binary(type)) and is_map(data)
+  end
+
+  defp valid_raw_event?(_event), do: false
 
   defp merge_target_opts(query_opts, target_opts) do
     Keyword.merge(query_opts, target_opts)

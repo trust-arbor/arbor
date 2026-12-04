@@ -41,7 +41,7 @@ defmodule Arbor.Historian.QueryEngineTest do
         events =
           if is_integer(limit) and limit > 0, do: Enum.take(events, limit), else: events
 
-        captured = Keyword.take(opts, [:name, :repo, :from, :to, :limit, :max_scan])
+        captured = Keyword.take(opts, [:name, :repo, :from, :to, :limit, :direction, :max_scan])
         {{:ok, events}, %{state | reads: [{stream_id, captured} | state.reads]}}
       end)
     end
@@ -427,6 +427,66 @@ defmodule Arbor.Historian.QueryEngineTest do
       assert Keyword.get(captured, :from) == 0
       refute Keyword.has_key?(captured, :to)
       refute Keyword.has_key?(captured, :limit)
+    end
+
+    test "raw authority read admits only three caller controls and keeps configured storage", %{
+      repo: repo
+    } do
+      event = durable_historian_event(stream_id: "audit", event_number: 3)
+      Agent.update(repo, &%{&1 | streams: %{"audit" => [event]}})
+
+      assert {:ok, [^event]} =
+               Arbor.Historian.read_authoritative_event_stream("audit",
+                 from: 3,
+                 limit: 1,
+                 direction: :backward,
+                 repo: :caller_repo,
+                 name: :caller_log,
+                 backend: ErrorDurable,
+                 opts: [repo: :nested_caller_repo],
+                 to: 2,
+                 max_scan: 1
+               )
+
+      assert [{"audit", captured}] = Agent.get(repo, & &1.reads)
+      assert captured[:name] == :configured_query_authority
+      assert captured[:repo] == repo
+
+      assert Keyword.take(captured, [:from, :limit, :direction]) ==
+               [from: 3, limit: 1, direction: :backward]
+
+      refute Keyword.has_key?(captured, :to)
+      refute Keyword.has_key?(captured, :max_scan)
+    end
+
+    test "raw authority read rejects malformed success and invalid events", %{repo: repo} do
+      Application.put_env(:arbor_historian, :durable_event_log_target, %{
+        name: :configured_query_authority,
+        backend: MalformedDurable,
+        opts: []
+      })
+
+      assert {:error, :event_log_unavailable} =
+               Arbor.Historian.read_authoritative_event_stream("audit", [])
+
+      Application.put_env(:arbor_historian, :durable_event_log_target, %{
+        name: :configured_query_authority,
+        backend: ColdDurable,
+        opts: [repo: repo]
+      })
+
+      Agent.update(repo, &%{&1 | streams: %{"audit" => [%{event_number: 1, type: "invalid"}]}})
+
+      assert {:error, :event_log_unavailable} =
+               Arbor.Historian.read_authoritative_event_stream("audit", [])
+    end
+
+    test "raw authority read rejects invalid caller input" do
+      assert {:error, :event_log_unavailable} =
+               Arbor.Historian.read_authoritative_event_stream(:audit, [])
+
+      assert {:error, :event_log_unavailable} =
+               Arbor.Historian.read_authoritative_event_stream("audit", %{})
     end
 
     test "legacy durable_event_log and repo keys cannot replace Config-owned authority", %{
