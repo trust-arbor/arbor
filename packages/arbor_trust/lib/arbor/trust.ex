@@ -393,11 +393,14 @@ defmodule Arbor.Trust do
 
   - `:limit` - Maximum number of profiles to return
 
+  The retired `:tier` filter returns `{:error, :unsupported_tier_filter}`.
+
   ## Examples
 
       {:ok, profiles} = Arbor.Trust.list_profiles()
   """
-  @spec list_profiles(keyword()) :: {:ok, [Arbor.Contracts.Trust.Profile.t()]}
+  @spec list_profiles(keyword()) ::
+          {:ok, [Arbor.Contracts.Trust.Profile.t()]} | {:error, :unsupported_tier_filter}
   def list_profiles(opts \\ []) do
     Manager.list_profiles(opts)
   end

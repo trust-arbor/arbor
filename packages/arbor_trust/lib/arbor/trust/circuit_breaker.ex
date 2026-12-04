@@ -12,7 +12,7 @@ defmodule Arbor.Trust.CircuitBreaker do
   |---------|-----------|--------|--------|
   | Rapid failures | 5 failures | 60 seconds | Freeze trust |
   | Security violations | 3 violations | 1 hour | Freeze trust for 24h |
-  | Rollback spike | 3 rollbacks | 1 hour | Drop 1 tier |
+  | Rollback spike | 3 rollbacks | 1 hour | Log a warning; no state change |
   | Test failure spike | 5 failures | 5 minutes | Pause improvements |
 
   ## States
@@ -312,8 +312,7 @@ defmodule Arbor.Trust.CircuitBreaker do
   end
 
   defp handle_rollback_spike(agent_id, state) do
-    # Don't freeze, just log warning for rollback spikes
-    # The Manager handles tier demotion
+    # Rollback spikes warn but do not change the circuit or trust policy.
     Logger.warning("Rollback spike detected for agent #{agent_id}",
       agent_id: agent_id
     )

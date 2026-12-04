@@ -195,8 +195,10 @@ defmodule Arbor.Trust.Store do
 
   @doc """
   List all profiles (for admin/debugging).
+
+  The retired `:tier` filter is rejected explicitly. It cannot narrow profiles.
   """
-  @spec list_profiles(keyword()) :: {:ok, [Profile.t()]}
+  @spec list_profiles(keyword()) :: {:ok, [Profile.t()]} | {:error, :unsupported_tier_filter}
   def list_profiles(opts \\ []) do
     GenServer.call(__MODULE__, {:list_profiles, opts})
   end
@@ -329,17 +331,19 @@ defmodule Arbor.Trust.Store do
 
   @impl true
   def handle_call({:list_profiles, opts}, _from, state) do
-    limit = Keyword.get(opts, :limit, 100)
-    tier_filter = Keyword.get(opts, :tier)
+    if Keyword.has_key?(opts, :tier) do
+      {:reply, {:error, :unsupported_tier_filter}, state}
+    else
+      limit = Keyword.get(opts, :limit, 100)
 
-    profiles =
-      :ets.tab2list(state.profiles_table)
-      |> Enum.map(fn {_key, profile} -> profile end)
-      |> maybe_filter_by_tier(tier_filter)
-      |> Enum.sort_by(& &1.agent_id)
-      |> Enum.take(limit)
+      profiles =
+        :ets.tab2list(state.profiles_table)
+        |> Enum.map(fn {_key, profile} -> profile end)
+        |> Enum.sort_by(& &1.agent_id)
+        |> Enum.take(limit)
 
-    {:reply, {:ok, profiles}, state}
+      {:reply, {:ok, profiles}, state}
+    end
   end
 
   @impl true
@@ -469,12 +473,6 @@ defmodule Arbor.Trust.Store do
           Map.new(Arbor.Contracts.Security.Classification.egress_tiers(), &{&1, :block}),
         updated_at: now
     }
-  end
-
-  defp maybe_filter_by_tier(profiles, nil), do: profiles
-
-  defp maybe_filter_by_tier(profiles, tier) do
-    Enum.filter(profiles, &(&1.tier == tier))
   end
 
   defp load_persisted_profiles(%{persistence_mode: :memory}), do: 0

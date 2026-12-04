@@ -146,15 +146,14 @@ defmodule Arbor.Trust.CircuitBreakerTest do
 
   describe "record_event/2 - rollback spike" do
     test "does not trip circuit on rollback spike (only logs warning)", %{agent_id: agent_id} do
-      # Rollback spikes are handled differently - they don't freeze, just log
+      # Rollback spikes warn without freezing the circuit or changing trust policy.
       for _ <- 1..3 do
         CircuitBreaker.record_event(agent_id, :rollback_executed)
       end
 
       Process.sleep(50)
 
-      # Rollback spikes do NOT trip the circuit breaker in the CB module itself
-      # The Manager handles tier demotion separately
+      # Rollback spikes do not trip the circuit breaker.
       assert CircuitBreaker.get_state(agent_id) == :closed
       assert CircuitBreaker.check(agent_id) == :ok
     end

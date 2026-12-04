@@ -111,7 +111,7 @@ defmodule Arbor.Trust.Manager do
   @doc """
   Get all profiles (admin function).
   """
-  @spec list_profiles(keyword()) :: {:ok, [Profile.t()]}
+  @spec list_profiles(keyword()) :: {:ok, [Profile.t()]} | {:error, :unsupported_tier_filter}
   def list_profiles(opts \\ []) do
     Store.list_profiles(opts)
   end

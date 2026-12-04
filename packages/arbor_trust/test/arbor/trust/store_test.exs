@@ -359,6 +359,16 @@ defmodule Arbor.Trust.StoreTest do
       assert length(profiles) == 3
     end
 
+    test "rejects the retired tier filter without crashing the store", %{pid: pid} do
+      {:ok, profile} = Profile.new("agent_tier_filter")
+      :ok = Store.store_profile(profile)
+
+      assert {:error, :unsupported_tier_filter} = Store.list_profiles(tier: :trusted)
+      assert {:error, :unsupported_tier_filter} = Trust.list_profiles(tier: nil)
+      assert Process.alive?(pid)
+      assert {:ok, [^profile]} = Store.list_profiles()
+    end
+
     test "sorts profiles by agent_id" do
       {:ok, c} = Profile.new("agent_c")
       {:ok, a} = Profile.new("agent_a")
