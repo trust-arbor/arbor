@@ -169,6 +169,35 @@ defmodule Arbor.Trust.Config do
 
   def admit_feature_domain_owners(_owners), do: {:error, :malformed_policy_snapshot}
 
+  @doc false
+  @spec admit_not_profileable_reasons(term()) ::
+          {:ok, %{String.t() => String.t()}} | {:error, :malformed_policy_snapshot}
+  def admit_not_profileable_reasons(reasons) when is_map(reasons) do
+    if Enum.all?(reasons, fn {uri, reason} ->
+         canonical_reason_prefix?(uri) and is_binary(reason) and String.valid?(reason) and
+           String.trim(reason) != ""
+       end) do
+      {:ok, reasons}
+    else
+      {:error, :malformed_policy_snapshot}
+    end
+  end
+
+  def admit_not_profileable_reasons(_reasons), do: {:error, :malformed_policy_snapshot}
+
+  defp canonical_reason_prefix?(uri) when is_binary(uri) do
+    if String.valid?(uri) do
+      case CapabilityUri.parse(uri) do
+        {:ok, %CapabilityUri{wildcard: :none} = parsed} -> CapabilityUri.canonical(parsed) == uri
+        _ -> false
+      end
+    else
+      false
+    end
+  end
+
+  defp canonical_reason_prefix?(_uri), do: false
+
   defp admit_domain_owners(owners) do
     if Enum.all?(owners, fn {domain, owner} ->
          canonical_domain?(domain) and is_atom(owner) and owner not in [nil, true, false] and
@@ -213,7 +242,9 @@ defmodule Arbor.Trust.Config do
            ),
          {:ok, security_ceilings} <- merge_security_ceilings(passive_catalogue.profiles),
          {:ok, default_egress_modes} <- merge_egress_defaults(),
-         {:ok, feature_domain_owners} <- admit_feature_domain_owners(feature_domain_owners()) do
+         {:ok, feature_domain_owners} <- admit_feature_domain_owners(feature_domain_owners()),
+         {:ok, not_profileable_reasons} <-
+           admit_not_profileable_reasons(get(:not_profileable_reasons, %{})) do
       include_action_provider? = start_profile == :full and not is_nil(action_profile_provider())
 
       {:ok,
@@ -224,6 +255,7 @@ defmodule Arbor.Trust.Config do
          default_egress_modes: default_egress_modes,
          canonical_domain_owners: canonical_domain_owners,
          feature_domain_owners: feature_domain_owners,
+         not_profileable_reasons: not_profileable_reasons,
          passive_profile_catalogue: Map.take(passive_catalogue, [:high_risk, :low_friction]),
          capability_profiles:
            Arbor.Trust.CapabilityProfileRegistry.project_profiles(

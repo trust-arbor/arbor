@@ -3,16 +3,16 @@ defmodule Arbor.Trust.PolicyHost do
   VM-lifetime Trust policy-resolution host.
 
   Owns the immutable startup snapshot for security ceilings, permissive-baseline
-  posture, egress defaults, canonical and feature-domain ownership, and the
-  host-supplied passive capability catalogue. Public Trust policy resolution
-  reads this snapshot only after a live ready handshake.
+  posture, egress defaults, canonical and feature-domain ownership, optional
+  coverage reasons, and the host-supplied passive capability catalogue. Public
+  Trust policy resolution reads this snapshot only after a live ready handshake.
 
-  Legacy frozen claims without feature-domain ownership normalize to an empty
-  owner map on reads. Their stored slot and core policy remain unchanged; live
-  configuration is never consulted to augment an existing claim. An explicit
-  malformed owner field still makes the claim unavailable. A retained claim
-  without canonical ownership or passive profiles is unavailable until a
-  planned VM restart.
+  Legacy frozen claims without feature-domain ownership or coverage reasons
+  normalize those fields to empty maps on reads. Their stored slot and core
+  policy remain unchanged; live configuration is never consulted to augment an
+  existing claim. An explicit malformed optional field still makes the claim
+  unavailable. A retained claim without canonical ownership or passive profiles
+  is unavailable until a planned VM restart.
   """
 
   use GenServer
@@ -387,7 +387,9 @@ defmodule Arbor.Trust.PolicyHost do
          {:ok, canonical_domain_owners} <-
            Config.admit_canonical_domain_owners(snapshot.canonical_domain_owners),
          {:ok, feature_domain_owners} <-
-           Config.admit_feature_domain_owners(Map.get(snapshot, :feature_domain_owners, %{})) do
+           Config.admit_feature_domain_owners(Map.get(snapshot, :feature_domain_owners, %{})),
+         {:ok, not_profileable_reasons} <-
+           Config.admit_not_profileable_reasons(Map.get(snapshot, :not_profileable_reasons, %{})) do
       {:ok,
        %{
          start_profile: snapshot.start_profile,
@@ -396,6 +398,7 @@ defmodule Arbor.Trust.PolicyHost do
          default_egress_modes: snapshot.default_egress_modes,
          canonical_domain_owners: canonical_domain_owners,
          feature_domain_owners: feature_domain_owners,
+         not_profileable_reasons: not_profileable_reasons,
          passive_profile_catalogue: Map.take(passive_catalogue, [:high_risk, :low_friction]),
          capability_profiles: snapshot.capability_profiles,
          action_profiles_admitted: snapshot.action_profiles_admitted

@@ -134,30 +134,27 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
 
   defp not_profileable_reason(_uri_prefix, _owner, %CapabilityProfile{}), do: nil
 
-  # arbor://egress/disclose is deliberately NOT profile-governed. Per
-  # .arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md it is
-  # an exact, interactive-human-gated disclosure authority: issued only after an
-  # authenticated human entry boundary selects a canonical route, bound to agent
-  # + session + turn + human principal with short expiry and zero delegation,
-  # and revalidated immediately before every external effect. That decision
-  # states plainly that "trust standing and ordinary egress capabilities cannot
-  # perform this override".
-  #
-  # A risk profile expresses a posture trust policy applies to a prefix. Giving
-  # this one a profile would imply trust standing can reach it, which is exactly
-  # the property the design refuses. The generic reason below would also be
-  # wrong: it says no profile is declared "yet", implying one is owed.
-  defp not_profileable_reason("arbor://egress/disclose" <> _rest, _owner, nil) do
-    "owned by arbor_security; deliberately outside trust-profile governance — an " <>
-      "exact interactive-disclosure authority bound to agent/session/turn/human " <>
-      "principal and revalidated before every external effect. Trust standing " <>
-      "cannot perform this override by design; see " <>
-      ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md"
+  defp not_profileable_reason(uri_prefix, owner, nil) do
+    configured_reason(uri_prefix) || generic_owner_reason(owner)
   end
 
-  defp not_profileable_reason(_uri_prefix, nil, nil), do: nil
+  defp configured_reason(uri_prefix) do
+    case PolicyHost.snapshot() do
+      {:ok, %{not_profileable_reasons: reasons}} ->
+        reasons
+        |> Enum.sort_by(fn {prefix, _reason} -> byte_size(prefix) end, :desc)
+        |> Enum.find_value(fn {prefix, reason} ->
+          if CapabilityUri.prefix_match?(prefix, uri_prefix), do: reason
+        end)
 
-  defp not_profileable_reason(_uri_prefix, owner, nil) do
+      _unavailable ->
+        nil
+    end
+  end
+
+  defp generic_owner_reason(nil), do: nil
+
+  defp generic_owner_reason(owner) do
     "owned by #{owner}; no dedicated risk profile is declared for this registered " <>
       "prefix yet, so it remains governed by facade authorization and explicit grants"
   end

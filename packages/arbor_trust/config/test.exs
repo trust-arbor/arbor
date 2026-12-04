@@ -225,6 +225,14 @@ config :arbor_trust,
     "pipeline" => :arbor_orchestrator,
     "handler" => :arbor_orchestrator
   },
+  not_profileable_reasons: %{
+    "arbor://egress/disclose" =>
+      "owned by arbor_security; deliberately outside trust-profile governance — an " <>
+        "exact interactive-disclosure authority bound to agent/session/turn/human " <>
+        "principal and revalidated before every external effect. Trust standing " <>
+        "cannot perform this override by design; see " <>
+        ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md"
+  },
   profile_store: [mode: :memory],
   profile_sync_transport: nil,
   observation: nil,

@@ -17,6 +17,56 @@ defmodule Arbor.Trust.ConfigTest do
     ]
   }
 
+  describe "not_profileable_reasons startup data" do
+    setup do
+      previous = Application.fetch_env(:arbor_trust, :not_profileable_reasons)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:arbor_trust, :not_profileable_reasons, value)
+          :error -> Application.delete_env(:arbor_trust, :not_profileable_reasons)
+        end
+      end)
+
+      :ok
+    end
+
+    test "both closed profiles accept absence as an empty frozen map and preserve valid host data" do
+      Application.delete_env(:arbor_trust, :not_profileable_reasons)
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{not_profileable_reasons: %{}}} = Config.startup_policy_snapshot(profile)
+      end
+
+      reasons = %{"arbor://egress/disclose" => "host supplied explanation"}
+      Application.put_env(:arbor_trust, :not_profileable_reasons, reasons)
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{not_profileable_reasons: ^reasons}} =
+                 Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles reject malformed configured reason maps" do
+      malformed = [
+        nil,
+        [],
+        %{:egress => "reason"},
+        %{<<255>> => "reason"},
+        %{"arbor://egress/*" => "reason"},
+        %{"arbor://egress/disclose/" => "reason"},
+        %{"arbor://egress/disclose" => "   "},
+        %{"arbor://egress/disclose" => <<255>>},
+        %{"arbor://egress/disclose" => :reason}
+      ]
+
+      for reasons <- malformed, profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :not_profileable_reasons, reasons)
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+  end
+
   describe "passive_profile_specs startup data" do
     setup do
       keys = [

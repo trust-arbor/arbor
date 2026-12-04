@@ -74,6 +74,21 @@ The direct profile, ceiling and threshold projection helpers re-read the current
 host data and overrides on each call; a later change does not mutate the frozen
 PolicyHost claim.
 
+For a registered URI deliberately outside risk-profile governance, the host
+may supply a coverage explanation:
+
+```elixir
+config :arbor_trust,
+  not_profileable_reasons: %{
+    "arbor://files/manual_release" => "Requires the host's separate human gate."
+  }
+```
+
+This map is optional and defaults to empty. Trust rejects malformed configured
+maps, freezes valid explanations in both startup profiles, and applies the most
+specific matching URI prefix on segment boundaries. These explanations appear
+only in coverage diagnostics; they do not grant or authorize capabilities.
+
 Full enabled startup requires explicit `profile_store`. Missing configuration
 fails rather than selecting a product SQL backend. A standalone consumer can
 use a valid durable backend without a buffer:

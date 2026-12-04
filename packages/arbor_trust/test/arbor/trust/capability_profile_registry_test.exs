@@ -30,11 +30,17 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
     def capability_uri_prefixes, do: ["arbor://fixture_feature/review"]
   end
 
+  defmodule DisclosurePrefixProvider do
+    def capability_uri_prefixes,
+      do: ["arbor://egress/disclose/export", "arbor://egress/disclosed"]
+  end
+
   setup do
     originals = %{
       provider: Application.get_env(:arbor_trust, :action_profile_provider),
       feature_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners),
       canonical_owners: Application.fetch_env(:arbor_trust, :canonical_domain_owners),
+      not_profileable_reasons: Application.fetch_env(:arbor_trust, :not_profileable_reasons),
       start_children: Application.get_env(:arbor_trust, :start_children),
       runtime: Application.fetch_env(:arbor_trust, :runtime),
       runtime_host: Application.fetch_env(:arbor_trust, :runtime_host)
@@ -52,6 +58,11 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
       case originals.canonical_owners do
         {:ok, value} -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)
         :error -> Application.delete_env(:arbor_trust, :canonical_domain_owners)
+      end
+
+      case originals.not_profileable_reasons do
+        {:ok, value} -> Application.put_env(:arbor_trust, :not_profileable_reasons, value)
+        :error -> Application.delete_env(:arbor_trust, :not_profileable_reasons)
       end
 
       for key <- [:runtime, :runtime_host] do
@@ -120,6 +131,93 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
         |> Enum.map(& &1.uri_prefix)
 
       assert "arbor://action/browser/navigate" in profile_uris
+    end
+  end
+
+  describe "host-owned not-profileable coverage reasons" do
+    test "an absent optional map uses the generic owner annotation" do
+      Application.delete_env(:arbor_trust, :not_profileable_reasons)
+      rebind_trust!()
+
+      rows = Map.new(CapabilityProfileRegistry.coverage_rows(), &{&1.uri_prefix, &1})
+      row = rows["arbor://egress/disclose"]
+
+      assert row.owner == :arbor_capabilities
+      assert row.profile == nil
+      assert row.not_profileable_reason =~ "no dedicated risk profile is declared"
+      refute row.not_profileable_reason =~ "interactive-disclosure"
+    end
+
+    test "a configured reason covers its URI and children but not a sibling" do
+      reason = "host supplied disclosure coverage explanation"
+
+      Application.put_env(:arbor_trust, :not_profileable_reasons, %{
+        "arbor://egress/disclose" => reason
+      })
+
+      rebind_trust!()
+      refute Process.whereis(Arbor.Security.UriRegistry)
+
+      start_supervised!(
+        {Arbor.Security.UriRegistry,
+         start_profile: :full,
+         registration_providers: [DisclosurePrefixProvider],
+         bootstrap_providers: [DisclosurePrefixProvider]}
+      )
+
+      rows = Map.new(CapabilityProfileRegistry.coverage_rows(), &{&1.uri_prefix, &1})
+
+      assert rows["arbor://egress/disclose"].not_profileable_reason == reason
+      assert rows["arbor://egress/disclose/export"].not_profileable_reason == reason
+
+      assert rows["arbor://egress/disclosed"].not_profileable_reason =~
+               "no dedicated risk profile is declared"
+    end
+
+    test "the most specific configured prefix supplies a child's reason" do
+      Application.put_env(:arbor_trust, :not_profileable_reasons, %{
+        "arbor://egress/disclose" => "parent explanation",
+        "arbor://egress/disclose/export" => "child explanation"
+      })
+
+      rebind_trust!()
+      refute Process.whereis(Arbor.Security.UriRegistry)
+
+      start_supervised!(
+        {Arbor.Security.UriRegistry,
+         start_profile: :full,
+         registration_providers: [DisclosurePrefixProvider],
+         bootstrap_providers: [DisclosurePrefixProvider]}
+      )
+
+      rows = Map.new(CapabilityProfileRegistry.coverage_rows(), &{&1.uri_prefix, &1})
+      assert rows["arbor://egress/disclose"].not_profileable_reason == "parent explanation"
+
+      assert rows["arbor://egress/disclose/export"].not_profileable_reason ==
+               "child explanation"
+    end
+
+    test "both startup profiles freeze reasons instead of rereading live host data" do
+      original = %{"arbor://egress/disclose" => "frozen host reason"}
+
+      for profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :not_profileable_reasons, original)
+        rebind_trust!(profile, false)
+
+        assert {:ok, %{not_profileable_reasons: ^original}} = PolicyHost.snapshot()
+
+        rows = Map.new(CapabilityProfileRegistry.coverage_rows(), &{&1.uri_prefix, &1})
+        assert rows["arbor://egress/disclose"].not_profileable_reason == "frozen host reason"
+
+        Application.put_env(:arbor_trust, :not_profileable_reasons, %{
+          "arbor://egress/disclose" => "changed after startup"
+        })
+
+        assert {:ok, %{not_profileable_reasons: ^original}} = PolicyHost.snapshot()
+
+        rows = Map.new(CapabilityProfileRegistry.coverage_rows(), &{&1.uri_prefix, &1})
+        assert rows["arbor://egress/disclose"].not_profileable_reason == "frozen host reason"
+      end
     end
   end
 

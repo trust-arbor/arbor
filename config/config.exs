@@ -778,6 +778,19 @@ config :arbor_trust,
     "handler" => :arbor_orchestrator
   }
 
+# Coverage annotation only: this exact interactive disclosure authority is
+# outside Trust standing and risk profiles. Issuance and enforcement remain in
+# Capabilities; see the referenced decision for the separate human gate.
+config :arbor_trust,
+  not_profileable_reasons: %{
+    "arbor://egress/disclose" =>
+      "owned by arbor_security; deliberately outside trust-profile governance — an " <>
+        "exact interactive-disclosure authority bound to agent/session/turn/human " <>
+        "principal and revalidated before every external effect. Trust standing " <>
+        "cannot perform this override by design; see " <>
+        ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md"
+  }
+
 # Feature ownership remains a separate passive host mapping.
 config :arbor_trust, feature_domain_owners: %{"coding" => :arbor_orchestrator}
 config :arbor_trust, approval_evidence_provider: Arbor.Agent.ApprovalEvidence

@@ -98,6 +98,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       canonical_domain_owners: Application.fetch_env(:arbor_trust, :canonical_domain_owners),
       feature_domain_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners),
       passive_profile_specs: Application.fetch_env(:arbor_trust, :passive_profile_specs),
+      not_profileable_reasons: Application.fetch_env(:arbor_trust, :not_profileable_reasons),
       capability_profile_overrides:
         Application.fetch_env(:arbor_trust, :capability_profile_overrides)
     }
@@ -251,6 +252,43 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     assert {:error, :unavailable} = PolicyHost.snapshot()
     assert Policy.effective_mode("agent_old_passive_claim", "arbor://shell/exec/ls") == :block
     assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
+  end
+
+  test "retained claim without optional coverage reasons uses an empty map, not live data" do
+    reasons = %{"arbor://egress/disclose" => "original host explanation"}
+    Application.put_env(:arbor_trust, :not_profileable_reasons, reasons)
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, %{not_profileable_reasons: ^reasons} = original} = PolicyHost.snapshot()
+
+    legacy = Map.delete(original, :not_profileable_reasons)
+    table = :arbor_trust_policy_host_claim
+    assert true = :ets.insert(table, {:claimed, legacy})
+
+    Application.put_env(:arbor_trust, :not_profileable_reasons, %{
+      "arbor://egress/disclose" => "changed live explanation"
+    })
+
+    normalized = Map.put(legacy, :not_profileable_reasons, %{})
+    assert {:ok, ^normalized} = PolicyHost.snapshot()
+
+    row =
+      CapabilityProfileRegistry.coverage_rows()
+      |> Enum.find(&(&1.uri_prefix == "arbor://egress/disclose"))
+
+    assert row.not_profileable_reason =~ "no dedicated risk profile is declared"
+    assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
+  end
+
+  test "malformed present coverage reasons make a retained claim unavailable" do
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, original} = PolicyHost.snapshot()
+
+    for malformed <- [nil, %{"arbor://egress/disclose" => "  "}] do
+      corrupted = Map.put(original, :not_profileable_reasons, malformed)
+      assert true = :ets.insert(:arbor_trust_policy_host_claim, {:claimed, corrupted})
+      assert {:error, :unavailable} = PolicyHost.snapshot()
+      assert :ets.lookup(:arbor_trust_policy_host_claim, :claimed) == [{:claimed, corrupted}]
+    end
   end
 
   test "security regression: explicit malformed feature ownership is not treated as legacy absence" do
@@ -514,6 +552,22 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       refute Process.whereis(PolicyHost)
       refute_providers()
       refute :persistent_term.get({ActionProfileProvider, :invoked}, false)
+
+      case :ets.whereis(:arbor_trust_policy_host_claim) do
+        :undefined -> :ok
+        table -> assert :ets.lookup(table, :claimed) == []
+      end
+    end
+  end
+
+  test "both startup profiles reject malformed configured coverage reasons before claiming policy" do
+    malformed = [nil, [], %{"arbor://egress/*" => "wildcard reason"}]
+
+    for profile <- [:full, :activation_only], reasons <- malformed do
+      Application.put_env(:arbor_trust, :not_profileable_reasons, reasons)
+      assert {:error, _} = restart_trust!(profile, false)
+      refute Process.whereis(Arbor.Trust.ApplicationSupervisor)
+      refute Process.whereis(PolicyHost)
 
       case :ets.whereis(:arbor_trust_policy_host_claim) do
         :undefined -> :ok
@@ -989,6 +1043,11 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     case originals.passive_profile_specs do
       {:ok, value} -> Application.put_env(:arbor_trust, :passive_profile_specs, value)
       :error -> Application.delete_env(:arbor_trust, :passive_profile_specs)
+    end
+
+    case originals.not_profileable_reasons do
+      {:ok, value} -> Application.put_env(:arbor_trust, :not_profileable_reasons, value)
+      :error -> Application.delete_env(:arbor_trust, :not_profileable_reasons)
     end
 
     case originals.capability_profile_overrides do
