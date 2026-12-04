@@ -186,6 +186,43 @@ defmodule Arbor.Signals.ConfigTest do
     end
   end
 
+  test "malformed configured subscriber roles cannot be skipped by catalogue coverage" do
+    Testing.put(:security_event_catalogue, %{
+      authority_reducing: [:permission_removed],
+      authority_adding: [],
+      portable_nonmutation: []
+    })
+
+    valid_entry = %{
+      owner: __MODULE__.FakeSecuritySyncOwner,
+      supervisor: {:application, :arbor_signals},
+      child_id: __MODULE__.FakeSecuritySyncOwner,
+      events: [:permission_removed]
+    }
+
+    invalid_entries = [
+      :not_a_role,
+      Map.delete(valid_entry, :events),
+      %{valid_entry | events: "permission_removed"},
+      %{valid_entry | events: [:permission_removed | :bad_tail]},
+      %{valid_entry | events: [:permission_removed, :permission_removed]},
+      %{valid_entry | events: [:not_catalogued, "invalid"]}
+    ]
+
+    for start_children? <- [false, true], entry <- invalid_entries do
+      Testing.put(:start_children, start_children?)
+      Testing.put(:security_sync_subscribers, %{permission_store: entry})
+
+      assert {:error, :invalid_security_sync_subscribers} =
+               Arbor.Signals.Application.start(:normal, [])
+    end
+
+    Testing.put(:security_sync_subscribers, %{"permission_store" => valid_entry})
+
+    assert {:error, :invalid_security_sync_subscribers} =
+             Arbor.Signals.Application.start(:normal, [])
+  end
+
   test "configured nil is distinct from a missing start_children key" do
     Testing.put(:start_children, nil)
     assert Config.start_children?() == nil

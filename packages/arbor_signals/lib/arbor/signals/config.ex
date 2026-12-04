@@ -273,26 +273,33 @@ defmodule Arbor.Signals.Config do
 
   @doc false
   @spec validate_security_sync_configuration() ::
-          :ok | {:error, :invalid_security_event_catalogue | :incomplete_security_event_catalogue}
+          :ok
+          | {:error,
+             :invalid_security_event_catalogue
+             | :incomplete_security_event_catalogue
+             | :invalid_security_sync_subscribers}
   def validate_security_sync_configuration do
     subscribers = get(:security_sync_subscribers, @default_security_sync_subscribers)
 
     if is_map(subscribers) and map_size(subscribers) > 0 do
       case security_event_catalogue() do
         {:ok, catalogue} ->
-          events =
-            for {_role, %{events: configured_events}} <- subscribers,
-                valid_catalogue_events?(configured_events),
-                event <- configured_events,
-                do: event
-
           known_events =
             catalogue.authority_reducing ++
               catalogue.authority_adding ++ catalogue.portable_nonmutation
 
-          if Enum.all?(events, &(&1 in known_events)),
-            do: :ok,
-            else: {:error, :incomplete_security_event_catalogue}
+          cond do
+            not Enum.all?(subscribers, &valid_security_sync_subscriber?/1) ->
+              {:error, :invalid_security_sync_subscribers}
+
+            not Enum.all?(subscribers, fn {_role, %{events: events}} ->
+              Enum.all?(events, &(&1 in known_events))
+            end) ->
+              {:error, :incomplete_security_event_catalogue}
+
+            true ->
+              :ok
+          end
 
         :error ->
           {:error, :invalid_security_event_catalogue}
@@ -301,6 +308,22 @@ defmodule Arbor.Signals.Config do
       :ok
     end
   end
+
+  defp valid_security_sync_subscriber?(
+         {role,
+          %{
+            owner: owner,
+            supervisor: supervisor,
+            child_id: child_id,
+            events: events
+          }}
+       ) do
+    valid_registered_name?(role) and valid_registered_name?(owner) and
+      valid_supervisor_root?(supervisor) and valid_child_id?(child_id) and
+      valid_security_sync_events?(events)
+  end
+
+  defp valid_security_sync_subscriber?(_other), do: false
 
   @doc """
   Whether a remote security or identity signal is admitted by the host catalogue.

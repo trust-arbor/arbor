@@ -35,8 +35,8 @@ topic keys can read them. Other restricted payloads are encrypted. The
 catalogue is validated when read. If it is absent or malformed, remote
 `:security` and `:identity` signals are rejected and no restricted payload
 gets a plaintext exemption. A nonempty `:security_sync_subscribers` map
-requires a valid catalogue covering its configured events at application
-startup. Ordinary nonsecurity signals still relay.
+requires valid owner roles and a catalogue covering every configured event at
+application startup. Ordinary nonsecurity signals still relay.
 
 Hosts configure the existing `:security_module`, `:crypto_module`,
 `:identity_registry_module`, checkpoint and durable sink ports. Opaque channel
