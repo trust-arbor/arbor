@@ -3,8 +3,9 @@ defmodule Arbor.Trust.Config do
   Central configuration reader for the trust system.
 
   All trust modules call this instead of using hardcoded module attributes.
-  Configuration is read from application env. Canonical domain owners must be
-  supplied by the host before either startup profile can bind a policy claim.
+  Configuration is read from application env. Canonical domain owners and
+  passive capability profiles must be supplied by the host before either
+  startup profile can bind a policy claim.
 
   ## Configuration
 
@@ -27,6 +28,7 @@ defmodule Arbor.Trust.Config do
   """
 
   alias Arbor.Contracts.Security.{CapabilityUri, Classification}
+  alias Arbor.Trust.CapabilityRiskProfiles
 
   # Default anti-spam budget for the A1 proactive notify channel
   # (arbor://comms/notify/session), applied as a :rate_limit constraint on the
@@ -202,13 +204,18 @@ defmodule Arbor.Trust.Config do
           {:ok, map()} | {:error, :malformed_policy_snapshot}
   def startup_policy_snapshot(start_profile)
       when start_profile in [:full, :activation_only] do
-    include_action_provider? = start_profile == :full and not is_nil(action_profile_provider())
-
     with {:ok, canonical_domain_owners} <-
            admit_canonical_domain_owners(canonical_domain_owners()),
-         {:ok, security_ceilings} <- merge_security_ceilings(),
+         {:ok, passive_catalogue} <-
+           CapabilityRiskProfiles.admit_passive_profile_specs(
+             get(:passive_profile_specs, nil),
+             get(:capability_profile_overrides, %{}) || %{}
+           ),
+         {:ok, security_ceilings} <- merge_security_ceilings(passive_catalogue.profiles),
          {:ok, default_egress_modes} <- merge_egress_defaults(),
          {:ok, feature_domain_owners} <- admit_feature_domain_owners(feature_domain_owners()) do
+      include_action_provider? = start_profile == :full and not is_nil(action_profile_provider())
+
       {:ok,
        %{
          start_profile: start_profile,
@@ -217,8 +224,10 @@ defmodule Arbor.Trust.Config do
          default_egress_modes: default_egress_modes,
          canonical_domain_owners: canonical_domain_owners,
          feature_domain_owners: feature_domain_owners,
+         passive_profile_catalogue: Map.take(passive_catalogue, [:high_risk, :low_friction]),
          capability_profiles:
            Arbor.Trust.CapabilityProfileRegistry.project_profiles(
+             passive_profiles: passive_catalogue.profiles,
              include_action_provider: include_action_provider?
            ),
          action_profiles_admitted: include_action_provider?
@@ -226,11 +235,11 @@ defmodule Arbor.Trust.Config do
     end
   end
 
-  defp merge_security_ceilings do
+  defp merge_security_ceilings(passive_profiles) do
     case get(:security_ceilings, %{}) || %{} do
       overrides when is_map(overrides) ->
         admit_mode_map(
-          Map.merge(Arbor.Trust.Presets.default_security_ceilings(), overrides),
+          Map.merge(CapabilityRiskProfiles.security_ceilings(passive_profiles), overrides),
           :binary
         )
 

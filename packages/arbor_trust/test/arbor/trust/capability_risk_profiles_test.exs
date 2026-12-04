@@ -7,6 +7,12 @@ defmodule Arbor.Trust.CapabilityRiskProfilesTest do
 
   @moduletag :fast
 
+  @high_risk_spec {"arbor://shell", :arbor_shell, :critical, :irreversible, :process_spawn,
+                   :restricted, true, :require_human, false, :cheap}
+  @low_friction_spec {"arbor://fs/read", :arbor_capabilities, :low, :read_only, :read,
+                      :confidential, true, :auto, true, :cheap, %{rate_limit: 300}}
+  @passive_specs %{high_risk: [@high_risk_spec], low_friction: [@low_friction_spec]}
+
   setup do
     previous = Application.get_env(:arbor_trust, :capability_profile_overrides)
 
@@ -20,6 +26,139 @@ defmodule Arbor.Trust.CapabilityRiskProfilesTest do
 
     Application.delete_env(:arbor_trust, :capability_profile_overrides)
     :ok
+  end
+
+  describe "admit_passive_profile_specs/2" do
+    test "admits explicit high-risk and low-friction tuples as resolved profiles" do
+      assert {:ok,
+              %{
+                high_risk: [%CapabilityProfile{} = shell],
+                low_friction: [%CapabilityProfile{} = fs_read],
+                profiles: profiles
+              }} = CapabilityRiskProfiles.admit_passive_profile_specs(@passive_specs, %{})
+
+      assert shell.uri_prefix == "arbor://shell"
+      assert shell.owner == :arbor_shell
+      assert shell.default_approval == :require_human
+      assert shell.default_constraints == %{}
+      assert fs_read.uri_prefix == "arbor://fs/read"
+      assert fs_read.default_approval == :auto
+      assert fs_read.default_constraints == %{rate_limit: 300}
+      assert length(profiles) == 2
+      assert MapSet.new(profiles) == MapSet.new([shell, fs_read])
+    end
+
+    test "applies canonicalized operator overrides only to the resolved snapshot" do
+      overrides = %{"arbor://shell/" => %{default_approval: :forbid}}
+
+      assert {:ok, %{high_risk: [shell], profiles: profiles}} =
+               CapabilityRiskProfiles.admit_passive_profile_specs(@passive_specs, overrides)
+
+      assert shell.uri_prefix == "arbor://shell"
+      assert shell.default_approval == :forbid
+      assert shell in profiles
+    end
+
+    test "allows one passive category to be empty and treats nil overrides as absent" do
+      for specs <- [
+            %{@passive_specs | high_risk: []},
+            %{@passive_specs | low_friction: []}
+          ] do
+        assert {:ok, %{high_risk: high_risk, low_friction: low_friction, profiles: profiles}} =
+                 CapabilityRiskProfiles.admit_passive_profile_specs(specs, nil)
+
+        assert length(profiles) == 1
+        assert profiles == high_risk ++ low_friction
+      end
+    end
+
+    test "rejects absent, empty, and malformed catalogue containers" do
+      invalid = [
+        nil,
+        [],
+        %{},
+        %{high_risk: [], low_friction: []},
+        %{high_risk: [@high_risk_spec]},
+        %{low_friction: [@low_friction_spec]},
+        %{high_risk: @high_risk_spec, low_friction: [@low_friction_spec]},
+        %{high_risk: [@high_risk_spec], low_friction: @low_friction_spec},
+        Map.put(@passive_specs, :unexpected, [])
+      ]
+
+      for specs <- invalid do
+        assert {:error, :malformed_policy_snapshot} =
+                 CapabilityRiskProfiles.admit_passive_profile_specs(specs, %{})
+      end
+    end
+
+    test "rejects malformed tuples, invalid metadata, and boolean owners without raising" do
+      invalid = [
+        :not_a_spec,
+        %{uri_prefix: "arbor://shell"},
+        Tuple.delete_at(@high_risk_spec, 9),
+        Tuple.append(@high_risk_spec, :not_constraints),
+        put_elem(@high_risk_spec, 0, "arbor://shell/**"),
+        put_elem(@high_risk_spec, 2, :unclassified),
+        put_elem(@high_risk_spec, 6, :yes),
+        put_elem(@high_risk_spec, 1, true),
+        put_elem(@high_risk_spec, 1, false),
+        put_elem(@high_risk_spec, 1, nil)
+      ]
+
+      for spec <- invalid do
+        assert {:error, :malformed_policy_snapshot} =
+                 CapabilityRiskProfiles.admit_passive_profile_specs(
+                   %{@passive_specs | high_risk: [spec]},
+                   %{}
+                 )
+      end
+    end
+
+    test "rejects duplicate prefixes after URI canonicalization within or across categories" do
+      duplicate = put_elem(@high_risk_spec, 0, "arbor://shell/")
+      across = put_elem(@low_friction_spec, 0, "arbor://shell/")
+
+      for specs <- [
+            %{@passive_specs | high_risk: [@high_risk_spec, duplicate]},
+            %{@passive_specs | low_friction: [across]}
+          ] do
+        assert {:error, :malformed_policy_snapshot} =
+                 CapabilityRiskProfiles.admit_passive_profile_specs(specs, %{})
+      end
+    end
+
+    test "retains existing acceptance of canonical override collisions and boolean owner overrides" do
+      colliding_keys = %{
+        "arbor://shell" => %{default_approval: :forbid},
+        "arbor://shell/" => %{default_approval: :forbid}
+      }
+
+      assert {:ok, %{high_risk: [shell]}} =
+               CapabilityRiskProfiles.admit_passive_profile_specs(@passive_specs, colliding_keys)
+
+      assert shell.default_approval == :forbid
+
+      assert {:ok, %{high_risk: [shell_with_owner_override]}} =
+               CapabilityRiskProfiles.admit_passive_profile_specs(
+                 @passive_specs,
+                 %{"arbor://shell" => %{owner: true}}
+               )
+
+      assert shell_with_owner_override.owner == true
+    end
+
+    test "rejects invalid or unknown override keys without raising" do
+      invalid_overrides = [
+        [],
+        %{"arbor://other" => %{default_approval: :forbid}},
+        %{"arbor://shell/**" => %{default_approval: :forbid}}
+      ]
+
+      for overrides <- invalid_overrides do
+        assert {:error, :malformed_policy_snapshot} =
+                 CapabilityRiskProfiles.admit_passive_profile_specs(@passive_specs, overrides)
+      end
+    end
   end
 
   describe "profiles/0" do

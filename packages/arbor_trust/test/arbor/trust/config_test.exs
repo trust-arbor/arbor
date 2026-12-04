@@ -6,6 +6,102 @@ defmodule Arbor.Trust.ConfigTest do
 
   alias Arbor.Trust.Config
 
+  @passive_specs %{
+    high_risk: [
+      {"arbor://shell", :arbor_shell, :critical, :irreversible, :process_spawn, :restricted, true,
+       :require_human, false, :cheap}
+    ],
+    low_friction: [
+      {"arbor://fs/read", :arbor_capabilities, :low, :read_only, :read, :confidential, true,
+       :auto, true, :cheap, %{rate_limit: 300}}
+    ]
+  }
+
+  describe "passive_profile_specs startup data" do
+    setup do
+      keys = [
+        :passive_profile_specs,
+        :capability_profile_overrides,
+        :canonical_domain_owners,
+        :action_profile_provider,
+        :security_ceilings
+      ]
+
+      previous = Map.new(keys, &{&1, Application.fetch_env(:arbor_trust, &1)})
+
+      on_exit(fn ->
+        Enum.each(previous, fn
+          {key, {:ok, value}} -> Application.put_env(:arbor_trust, key, value)
+          {key, :error} -> Application.delete_env(:arbor_trust, key)
+        end)
+      end)
+
+      Application.put_env(:arbor_trust, :canonical_domain_owners, %{
+        "shell" => :arbor_shell,
+        "fs" => :arbor_capabilities
+      })
+
+      Application.put_env(:arbor_trust, :action_profile_provider, nil)
+      Application.put_env(:arbor_trust, :security_ceilings, %{})
+      Application.put_env(:arbor_trust, :capability_profile_overrides, %{})
+      :ok
+    end
+
+    test "both closed profiles require explicit nonempty passive data" do
+      for data <- [:missing, nil, %{}, %{high_risk: [], low_friction: []}],
+          profile <- [:full, :activation_only] do
+        case data do
+          :missing -> Application.delete_env(:arbor_trust, :passive_profile_specs)
+          value -> Application.put_env(:arbor_trust, :passive_profile_specs, value)
+        end
+
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles reject malformed passive data" do
+      malformed = [
+        %{
+          high_risk: [put_elem(hd(@passive_specs.high_risk), 1, true)],
+          low_friction: @passive_specs.low_friction
+        },
+        %{
+          high_risk: @passive_specs.high_risk,
+          low_friction: [put_elem(hd(@passive_specs.low_friction), 0, "arbor://shell/")]
+        },
+        %{high_risk: [:not_a_spec], low_friction: @passive_specs.low_friction}
+      ]
+
+      for data <- malformed, profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :passive_profile_specs, data)
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both snapshots project ceilings and registry profiles from the same admitted data" do
+      Application.put_env(:arbor_trust, :passive_profile_specs, @passive_specs)
+
+      Application.put_env(:arbor_trust, :capability_profile_overrides, %{
+        "arbor://shell/" => %{default_approval: :forbid}
+      })
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, snapshot} = Config.startup_policy_snapshot(profile)
+
+        assert %{
+                 high_risk: [shell],
+                 low_friction: [fs_read]
+               } = snapshot.passive_profile_catalogue
+
+        assert shell.uri_prefix == "arbor://shell"
+        assert shell.default_approval == :forbid
+        assert fs_read.uri_prefix == "arbor://fs/read"
+        assert snapshot.security_ceilings["arbor://shell"] == :block
+        assert snapshot.capability_profiles == Enum.sort_by([shell, fs_read], & &1.uri_prefix)
+      end
+    end
+  end
+
   describe "pubsub/0" do
     test "omits PubSub integration when no app env is configured" do
       original = Application.get_env(:arbor_trust, :pubsub)

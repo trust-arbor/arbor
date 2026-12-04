@@ -10,7 +10,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
   @moduletag :fast
 
   alias Arbor.Contracts.Security.Classification
-  alias Arbor.Trust.{CapabilityProfileRegistry, Policy, PolicyHost}
+  alias Arbor.Trust.{CapabilityProfileRegistry, CapabilityRiskProfiles, Policy, PolicyHost}
   import Arbor.Trust.TestHelpers, only: [actor_authority!: 0]
 
   @invalid_start_profiles [:unknown, "full", "activation_only", nil, 1, %{}]
@@ -42,6 +42,16 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     Arbor.Trust.CircuitBreaker,
     :arbor_trust_profiles
   ]
+  @passive_specs %{
+    high_risk: [
+      {"arbor://shell", :arbor_shell, :critical, :irreversible, :process_spawn, :restricted, true,
+       :require_human, false, :cheap}
+    ],
+    low_friction: [
+      {"arbor://fs/read", :arbor_capabilities, :low, :read_only, :read, :confidential, true,
+       :auto, true, :cheap, %{rate_limit: 300}}
+    ]
+  }
 
   defmodule MockConsensus do
     def healthy?, do: true
@@ -86,7 +96,10 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       allow_permissive_baseline: Application.get_env(:arbor_trust, :allow_permissive_baseline),
       action_profile_provider: Application.get_env(:arbor_trust, :action_profile_provider),
       canonical_domain_owners: Application.fetch_env(:arbor_trust, :canonical_domain_owners),
-      feature_domain_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners)
+      feature_domain_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners),
+      passive_profile_specs: Application.fetch_env(:arbor_trust, :passive_profile_specs),
+      capability_profile_overrides:
+        Application.fetch_env(:arbor_trust, :capability_profile_overrides)
     }
 
     Application.put_env(:arbor_trust, :runtime_host, nil)
@@ -217,6 +230,26 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
 
     assert {:error, :unavailable} = PolicyHost.snapshot()
     assert CapabilityProfileRegistry.owner_for("arbor://shell/exec") == nil
+    assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
+  end
+
+  test "retained claim without passive catalogue fails closed instead of adopting live data" do
+    Application.put_env(:arbor_trust, :passive_profile_specs, @passive_specs)
+
+    Application.put_env(:arbor_trust, :canonical_domain_owners, %{
+      "shell" => :arbor_shell,
+      "fs" => :arbor_capabilities
+    })
+
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, original} = PolicyHost.snapshot()
+
+    legacy = Map.delete(original, :passive_profile_catalogue)
+    table = :arbor_trust_policy_host_claim
+    assert true = :ets.insert(table, {:claimed, legacy})
+
+    assert {:error, :unavailable} = PolicyHost.snapshot()
+    assert Policy.effective_mode("agent_old_passive_claim", "arbor://shell/exec/ls") == :block
     assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
   end
 
@@ -440,6 +473,91 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       refute_providers()
       refute :persistent_term.get({ActionProfileProvider, :invoked}, false)
     end
+  end
+
+  test "both startup profiles reject absent or malformed passive data before claim or providers" do
+    Application.put_env(:arbor_trust, :action_profile_provider, ActionProfileProvider)
+    Application.put_env(:arbor_trust, :capability_profile_overrides, %{})
+    Application.put_env(:arbor_trust, :security_ceilings, %{})
+
+    Application.put_env(:arbor_trust, :canonical_domain_owners, %{
+      "shell" => :arbor_shell,
+      "fs" => :arbor_capabilities
+    })
+
+    invalid = [
+      :missing,
+      nil,
+      %{},
+      %{high_risk: [], low_friction: []},
+      %{@passive_specs | high_risk: [put_elem(hd(@passive_specs.high_risk), 1, true)]},
+      %{
+        @passive_specs
+        | low_friction: [put_elem(hd(@passive_specs.low_friction), 0, "arbor://shell/")]
+      }
+    ]
+
+    for profile <- [:full, :activation_only], data <- invalid do
+      Application.put_env(:arbor_trust, :start_children, true)
+      put_runtime(start_profile: profile)
+      _ = Application.stop(:arbor_trust)
+      maybe_release_claim()
+      :persistent_term.erase({ActionProfileProvider, :invoked})
+
+      case data do
+        :missing -> Application.delete_env(:arbor_trust, :passive_profile_specs)
+        value -> Application.put_env(:arbor_trust, :passive_profile_specs, value)
+      end
+
+      assert {:error, _} = Application.ensure_all_started(:arbor_trust)
+      refute Process.whereis(Arbor.Trust.ApplicationSupervisor)
+      refute Process.whereis(PolicyHost)
+      refute_providers()
+      refute :persistent_term.get({ActionProfileProvider, :invoked}, false)
+
+      case :ets.whereis(:arbor_trust_policy_host_claim) do
+        :undefined -> :ok
+        table -> assert :ets.lookup(table, :claimed) == []
+      end
+    end
+  end
+
+  test "passive profiles and ceilings stay frozen while direct helpers reread overrides" do
+    Application.put_env(:arbor_trust, :passive_profile_specs, @passive_specs)
+
+    Application.put_env(:arbor_trust, :canonical_domain_owners, %{
+      "shell" => :arbor_shell,
+      "fs" => :arbor_capabilities
+    })
+
+    Application.put_env(:arbor_trust, :action_profile_provider, nil)
+    Application.put_env(:arbor_trust, :capability_profile_overrides, %{})
+    Application.put_env(:arbor_trust, :security_ceilings, %{})
+
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, frozen} = PolicyHost.snapshot()
+    assert frozen.security_ceilings["arbor://shell"] == :ask
+
+    assert [%{default_approval: :require_human}] = frozen.passive_profile_catalogue.high_risk
+
+    assert %{default_approval: :require_human} =
+             CapabilityProfileRegistry.profile_for("arbor://shell/exec/ls")
+
+    Application.put_env(:arbor_trust, :capability_profile_overrides, %{
+      "arbor://shell/" => %{default_approval: :forbid}
+    })
+
+    assert CapabilityRiskProfiles.security_ceilings()["arbor://shell"] == :block
+
+    assert %{default_approval: :forbid} =
+             Enum.find(CapabilityRiskProfiles.profiles(), &(&1.uri_prefix == "arbor://shell"))
+
+    assert {:ok, ^frozen} = PolicyHost.snapshot()
+
+    assert %{default_approval: :require_human} =
+             CapabilityProfileRegistry.profile_for("arbor://shell/exec/ls")
+
+    assert Policy.effective_mode("agent_frozen_passive", "arbor://shell/exec/ls") == :ask
   end
 
   test "security regression: startup default_egress_modes rejects keys outside Classification.egress_tiers/0" do
@@ -867,6 +985,16 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     restore_env(:default_egress_modes, originals.default_egress_modes)
     restore_env(:allow_permissive_baseline, originals.allow_permissive_baseline)
     restore_env(:action_profile_provider, originals.action_profile_provider)
+
+    case originals.passive_profile_specs do
+      {:ok, value} -> Application.put_env(:arbor_trust, :passive_profile_specs, value)
+      :error -> Application.delete_env(:arbor_trust, :passive_profile_specs)
+    end
+
+    case originals.capability_profile_overrides do
+      {:ok, value} -> Application.put_env(:arbor_trust, :capability_profile_overrides, value)
+      :error -> Application.delete_env(:arbor_trust, :capability_profile_overrides)
+    end
 
     case originals.canonical_domain_owners do
       {:ok, value} -> Application.put_env(:arbor_trust, :canonical_domain_owners, value)

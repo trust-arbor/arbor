@@ -1105,9 +1105,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_profile_registry.ex",
-    "blob_oid": "558b0d4686740a583cbf47616039e6c931b2e585",
+    "blob_oid": "a17f5564239434c947b29ac027448c70206ba1d7",
     "class": "system_extension",
-    "rationale": "This module returns frozen PolicyHost profiles when available and otherwise projects Trust risk profiles without an action provider. Its explicit projection API may include a configured action provider. It selects profiles by URI prefix and builds registered URI coverage and owner/reason rows from the claim's host-supplied canonical and feature domain mappings. Canonical owners take precedence; owner atoms are never loaded or invoked."
+    "rationale": "This module returns frozen PolicyHost profiles when available and otherwise projects current host-supplied passive profiles without an action provider. Its explicit projection API accepts an already-admitted passive list and may include a configured action provider; passive entries take precedence on duplicate URIs. It selects profiles by URI prefix and builds registered URI coverage and owner/reason rows from the claim's canonical and feature domain mappings. Canonical owners take precedence; owner atoms are never loaded or invoked."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/circuit_breaker.ex",
@@ -1117,9 +1117,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "fe2df3c0599636a1bb4c43203b504a2edea13473",
+    "blob_oid": "16b7a11a36370ba5b09e6aa23f72e49b305d2996",
     "class": "system_extension",
-    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. Both closed startup profiles require a nonempty, validated host-supplied canonical domain owner map; optional feature owners use the same domain and atom validation. It also reads the optional event-log provider, backend and name target, which EventStore validates."
+    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. Both closed startup profiles require validated, nonempty host-supplied canonical owners and passive profile specs. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners use the same domain and atom validation. It also reads the optional event-log provider, backend and name target, which EventStore validates."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
@@ -2647,9 +2647,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_risk_profiles.ex",
-    "blob_oid": "8f7c93439e93a4f99bfad3f806972e9f90d1ce70",
+    "blob_oid": "e497f570425ed0e4854c5fafbb17b17e557f9320",
     "class": "trusted_host",
-    "rationale": "Supplies capability-risk data and merges operator overrides through the capability profile validator. Security ceilings are derived from every merged profile: forbid maps to block, require-human to ask, notify to allow and auto contributes no row. This projection does not itself reject a relaxing override. It also derives graduation, constraint and delegation inputs."
+    "rationale": "Admits explicit host-supplied high-risk and low-friction profile specs, rejecting malformed tuples, duplicate canonical URIs and boolean or nil owners in those specs. It layers existing operator overrides through the capability profile validator; direct projection helpers re-read live host data. Security ceilings derive from merged profiles: forbid maps to block, require-human to ask, notify to allow and auto contributes no row. This projection does not itself reject a relaxing override. It also derives graduation, constraint and delegation inputs."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_sync.ex",
@@ -2671,9 +2671,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_host.ex",
-    "blob_oid": "ecf60ecfba6ba484af36659e4ec3027e95936328",
+    "blob_oid": "7f10b5b6a9d7c5bb654d550c3af1c7f30f07146f",
     "class": "trusted_host",
-    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes canonical and feature domain owners alongside security ceilings, baseline posture, egress settings and capability profiles. A retained claim lacking canonical owner data is unavailable rather than adopting live configuration."
+    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes canonical and feature domain owners, the resolved passive profile catalogue, security ceilings, baseline posture, egress settings and capability profiles. Retained claims are revalidated from stored data without consulting live configuration; a claim lacking canonical owner or passive catalogue data is unavailable rather than adopting live configuration."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",

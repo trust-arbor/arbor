@@ -45,6 +45,35 @@ canonical ownership but cannot override a canonical domain. The Arbor product
 supplies its 32 historical canonical owner pairs and its separate `coding`
 feature owner; an independent host supplies the domains it actually owns.
 
+Both start profiles also require explicit, nonempty `passive_profile_specs` in
+the host configuration. The map has `:high_risk` and `:low_friction` lists of
+profile tuples. Trust validates the complete catalogue and derives the startup
+ceiling and PolicyHost profiles from one resolved read:
+
+```elixir
+config :arbor_trust,
+  passive_profile_specs: %{
+    high_risk: [
+      {"arbor://files/write", :my_app, :high, :reversible, :local_write,
+       :confidential, true, :require_human, true, :cheap}
+    ],
+    low_friction: [
+      {"arbor://files/read", :my_app, :low, :read_only, :read,
+       :confidential, true, :auto, true, :cheap, %{rate_limit: 300}}
+    ]
+  }
+```
+
+Each tuple gives URI prefix, owner, blast radius, reversibility, effect class,
+data class, argument dependence, default approval, graduation eligibility and
+cost class, with an optional final default-constraints map. The product host
+supplies its historical 25 high-risk and 11 low-friction tuples. A standalone
+consumer supplies only the profiles it needs. Existing
+`capability_profile_overrides` still layer over the validated host catalogue.
+The direct profile, ceiling and threshold projection helpers re-read the current
+host data and overrides on each call; a later change does not mutate the frozen
+PolicyHost claim.
+
 Full enabled startup requires explicit `profile_store`. Missing configuration
 fails rather than selecting a product SQL backend. A standalone consumer can
 use a valid durable backend without a buffer:

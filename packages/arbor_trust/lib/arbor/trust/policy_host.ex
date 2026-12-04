@@ -3,21 +3,22 @@ defmodule Arbor.Trust.PolicyHost do
   VM-lifetime Trust policy-resolution host.
 
   Owns the immutable startup snapshot for security ceilings, permissive-baseline
-  posture, egress defaults, canonical and feature-domain ownership, and
-  capability-profile projection. Public Trust policy resolution reads this
-  snapshot only after a live ready handshake.
+  posture, egress defaults, canonical and feature-domain ownership, and the
+  host-supplied passive capability catalogue. Public Trust policy resolution
+  reads this snapshot only after a live ready handshake.
 
   Legacy frozen claims without feature-domain ownership normalize to an empty
   owner map on reads. Their stored slot and core policy remain unchanged; live
   configuration is never consulted to augment an existing claim. An explicit
   malformed owner field still makes the claim unavailable. A retained claim
-  without canonical ownership is unavailable until a planned VM restart.
+  without canonical ownership or passive profiles is unavailable until a
+  planned VM restart.
   """
 
   use GenServer
 
   alias Arbor.Contracts.Security.{CapabilityProfile, Classification}
-  alias Arbor.Trust.Config
+  alias Arbor.Trust.{CapabilityRiskProfiles, Config}
 
   @table :arbor_trust_policy_host_claim
   @key :claimed
@@ -30,6 +31,7 @@ defmodule Arbor.Trust.PolicyHost do
     :allow_permissive_baseline,
     :default_egress_modes,
     :canonical_domain_owners,
+    :passive_profile_catalogue,
     :capability_profiles,
     :action_profiles_admitted
   ]
@@ -377,6 +379,11 @@ defmodule Arbor.Trust.PolicyHost do
          :ok <- admit_mode_map(snapshot.security_ceilings, :binary),
          :ok <- admit_mode_map(snapshot.default_egress_modes, :atom),
          :ok <- admit_profiles(snapshot.capability_profiles),
+         {:ok, passive_catalogue} <-
+           CapabilityRiskProfiles.admit_passive_profile_catalogue(
+             snapshot.passive_profile_catalogue
+           ),
+         :ok <- admit_passive_membership(passive_catalogue.profiles, snapshot.capability_profiles),
          {:ok, canonical_domain_owners} <-
            Config.admit_canonical_domain_owners(snapshot.canonical_domain_owners),
          {:ok, feature_domain_owners} <-
@@ -389,6 +396,7 @@ defmodule Arbor.Trust.PolicyHost do
          default_egress_modes: snapshot.default_egress_modes,
          canonical_domain_owners: canonical_domain_owners,
          feature_domain_owners: feature_domain_owners,
+         passive_profile_catalogue: Map.take(passive_catalogue, [:high_risk, :low_friction]),
          capability_profiles: snapshot.capability_profiles,
          action_profiles_admitted: snapshot.action_profiles_admitted
        }}
@@ -429,6 +437,10 @@ defmodule Arbor.Trust.PolicyHost do
   end
 
   defp admit_profiles(_profiles), do: :error
+
+  defp admit_passive_membership(passive_profiles, capability_profiles) do
+    if Enum.all?(passive_profiles, &Enum.member?(capability_profiles, &1)), do: :ok, else: :error
+  end
 
   defp await_ready do
     try do

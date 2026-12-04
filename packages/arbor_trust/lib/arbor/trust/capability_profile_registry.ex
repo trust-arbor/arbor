@@ -36,11 +36,18 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
   end
 
   @doc """
-  Project capability profiles from Trust-owned risk tables and, optionally,
-  an explicit action-profile provider.
+  Project passive capability profiles and, optionally, an explicit action-profile
+  provider. A supplied `:passive_profiles` list is the already-admitted startup
+  snapshot; without it this helper reads current host configuration.
   """
   @spec project_profiles(keyword()) :: [CapabilityProfile.t()]
   def project_profiles(opts \\ []) do
+    passive_profiles =
+      case Keyword.fetch(opts, :passive_profiles) do
+        {:ok, profiles} -> profiles
+        :error -> CapabilityRiskProfiles.profiles()
+      end
+
     action_profiles =
       if Keyword.get(opts, :include_action_provider, false) do
         action_namespace_profiles()
@@ -48,7 +55,7 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
         []
       end
 
-    (CapabilityRiskProfiles.profiles() ++ action_profiles)
+    (passive_profiles ++ action_profiles)
     |> Enum.uniq_by(& &1.uri_prefix)
     |> Enum.sort_by(& &1.uri_prefix)
   end

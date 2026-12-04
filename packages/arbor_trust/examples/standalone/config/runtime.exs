@@ -75,6 +75,16 @@ config :arbor_trust,
     "consensus" => :trust_standalone_consumer,
     "comms" => :trust_standalone_consumer
   },
+  passive_profile_specs: %{
+    high_risk: [
+      {"arbor://shell", :arbor_shell, :critical, :irreversible, :process_spawn, :restricted, true,
+       :require_human, false, :cheap}
+    ],
+    low_friction: [
+      {"arbor://memory/read", :arbor_memory, :low, :read_only, :read, :confidential, true, :auto,
+       true, :cheap, %{rate_limit: 300}}
+    ]
+  },
   profile_store: [mode: :memory],
   profile_sync_transport: nil,
   observation: nil,
