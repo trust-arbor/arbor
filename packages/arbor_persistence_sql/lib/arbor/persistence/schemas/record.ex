@@ -5,7 +5,7 @@ defmodule Arbor.Persistence.Schemas.Record do
   Maps to the `records` table. All domains share this single table,
   differentiated by the `namespace` column (e.g., "jobs", "mailbox", "sessions").
 
-  Provides conversion to/from `Arbor.Persistence.Contracts.Record` structs.
+  Provides conversion to/from `Arbor.Contracts.Persistence.Record` structs.
 
   ## Identity
 
@@ -60,7 +60,7 @@ defmodule Arbor.Persistence.Schemas.Record do
   end
 
   @doc """
-  Convert an `Arbor.Persistence.Contracts.Record` struct to schema attrs map,
+  Convert an `Arbor.Contracts.Persistence.Record` struct to schema attrs map,
   including the namespace for table scoping.
   """
   @spec from_record(struct(), String.t()) :: map()
@@ -82,7 +82,7 @@ defmodule Arbor.Persistence.Schemas.Record do
   end
 
   @doc """
-  Convert a schema struct back to an `Arbor.Persistence.Contracts.Record`.
+  Convert a schema struct back to an `Arbor.Contracts.Persistence.Record`.
   """
   @spec to_record(%__MODULE__{}) :: struct()
   @spec to_record(%__MODULE__{}, ContractProviders.t()) :: struct()

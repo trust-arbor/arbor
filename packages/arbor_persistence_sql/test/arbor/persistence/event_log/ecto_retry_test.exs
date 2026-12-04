@@ -16,7 +16,7 @@ defmodule Arbor.Persistence.EventLog.EctoRetryTest do
   # calls it), so insert! executes in THIS process and the attempt counter lives
   # in the process dictionary.
 
-  alias Arbor.Persistence.Contracts.AppendOperation
+  alias Arbor.Contracts.Persistence.AppendOperation
 
   # Conflicts once, then succeeds — models a concurrent append that lost the race
   # on the first try and picks up the winner's committed version on retry.

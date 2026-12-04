@@ -3,7 +3,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
   @moduletag :fast
 
   alias Arbor.Persistence.BufferedStore
-  alias Arbor.Persistence.Contracts.{Filter, Record}
+  alias Arbor.Contracts.Persistence.{Filter, Record}
   alias Arbor.Persistence.Core
 
   # In-memory Store backend for testing
@@ -11,7 +11,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
     @moduledoc false
     use Agent
 
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     def start_link(name) do
       Agent.start_link(fn -> %{} end, name: name)
@@ -64,7 +64,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
 
   defmodule DeleteFailingBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(_key, _value, _opts), do: :ok
@@ -453,7 +453,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
     # A Store backend that exits on every call. Simulates the Repo-not-started
     # / Sandbox-not-checked-out failure mode that crashes through `rescue`.
 
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(_key, _value, _opts), do: exit(:simulated_backend_unavailable)
@@ -594,7 +594,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
   defmodule QueryMemoryBackend do
     @moduledoc false
     use Agent
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     def start_link(name), do: Agent.start_link(fn -> %{} end, name: name)
 
@@ -650,7 +650,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
 
   defmodule InjectedFailureBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @table :buffered_store_hydration_failure_inject
 
@@ -723,7 +723,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
 
   defmodule InjectedQueryFailureBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @table :buffered_store_query_hydration_failure_inject
 

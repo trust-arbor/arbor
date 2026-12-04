@@ -96,12 +96,12 @@ The harness periodically suggests TaskCreate / TaskUpdate. **Ignore them unless 
 
 Levels follow the **longest declared dependency path**, including optional and
 runtime-false dependencies: 1 + the maximum dependency level. Libraries depend
-only on lower levels. Audited from each `mix.exs` on 2026-11-21.
+only on lower levels.
 
 ```
-L0  arbor_kernel, arbor_custody, arbor_oauth, arbor_multimedia, arbor_persistence  (zero first-party deps)
-L1  arbor_signals, arbor_support, arbor_capabilities_oidc, arbor_persistence_sql, arbor_persistence_eventstore, arbor_web, arbor_cartographer
-L2  arbor_capabilities, arbor_historian
+L0  arbor_kernel, arbor_custody, arbor_oauth, arbor_multimedia  (zero first-party deps)
+L1  arbor_signals, arbor_support, arbor_capabilities_oidc, arbor_persistence, arbor_web, arbor_cartographer
+L2  arbor_capabilities, arbor_historian, arbor_persistence_sql, arbor_persistence_eventstore
 L3  arbor_capabilities_signals, arbor_kernel_runtime, arbor_llm, arbor_trust
 L4  arbor_llm_host, arbor_security
 L5  arbor_persistence_host, arbor_shell, arbor_sandbox
@@ -117,13 +117,13 @@ L12 arbor_dashboard
 Notes (the levels are enforced by
 [dependency_hierarchy_test.exs](apps/arbor_commands/test/arbor/repo_guards/dependency_hierarchy_test.exs)):
 
-- **Kernel, Custody, OAuth, Multimedia and Persistence are L0.** Kernel
-  holds only contracts two or more libraries share; the census enforces it.
+- **Kernel, Custody, OAuth and Multimedia are L0.** Kernel
+  holds shared contracts; the census enforces it.
   Other `Arbor.Contracts.*` modules live with their owner (2026-11-21). Kernel
   Runtime (L3) composes Common, Signals and Monitor after boot admission.
   OAuth is caller-started; Common owns its pool. Support owns path, atom and
-  redaction guards. Multimedia owns device I/O. Persistence core and
-  adapters live in `packages/`; L5 Host retains product APIs and migrations.
+  redaction guards. Multimedia owns device I/O. Persistence Core uses Kernel
+  contracts at L1; SQL and EventStore are L2. L5 Host owns product APIs and migrations.
 - [Capabilities Core](packages/arbor_capabilities/mix.exs) owns the preserved
   `Arbor.Security` facade, modules and complete authority application. Its
   optional OIDC dependency makes it L2. The L3

@@ -3,7 +3,7 @@ defmodule Arbor.PersistenceTest do
   @moduletag :fast
 
   alias Arbor.Persistence.BufferedStore
-  alias Arbor.Persistence.Contracts.{AppendOperation, Filter, Record}
+  alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record}
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
@@ -13,7 +13,7 @@ defmodule Arbor.PersistenceTest do
 
   defmodule CriticalFailingBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(_key, _value, _opts), do: {:error, :forced_failure}
@@ -40,7 +40,7 @@ defmodule Arbor.PersistenceTest do
 
   defmodule InventoryResponseBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(_key, _value, _opts), do: :ok
@@ -65,7 +65,7 @@ defmodule Arbor.PersistenceTest do
 
   defmodule AuthoritativeGetResponseBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(_key, _value, _opts), do: :ok
@@ -85,7 +85,7 @@ defmodule Arbor.PersistenceTest do
 
   defmodule PutThenUnreadableBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(key, value, opts) do
@@ -111,7 +111,7 @@ defmodule Arbor.PersistenceTest do
 
   defmodule CountingNonQueryableBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     @impl true
     def put(key, value, opts) do
@@ -157,9 +157,9 @@ defmodule Arbor.PersistenceTest do
 
   defmodule CountingQueryableBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
-    alias Arbor.Persistence.Contracts.Filter
+    alias Arbor.Contracts.Persistence.Filter
 
     @impl true
     def put(key, value, opts) do
@@ -220,7 +220,7 @@ defmodule Arbor.PersistenceTest do
 
   defmodule AmbiguousMutationBackend do
     @moduledoc false
-    @behaviour Arbor.Persistence.Contracts.Store
+    @behaviour Arbor.Contracts.Persistence.Store
 
     alias Arbor.Persistence.QueryableStore.ETS
 

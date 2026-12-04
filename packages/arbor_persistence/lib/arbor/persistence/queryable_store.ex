@@ -4,8 +4,8 @@ defmodule Arbor.Persistence.QueryableStore do
   use Boundary,
     top_level?: true,
     deps: [
+      Arbor.Contracts,
       Arbor.Persistence.ContractProviders,
-      Arbor.Persistence.Contracts,
       Arbor.Persistence.Filter,
       Arbor.Persistence.Revision
     ],

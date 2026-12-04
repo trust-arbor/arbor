@@ -3,7 +3,7 @@ defmodule SQLStandaloneConsumer do
 
   alias Arbor.Persistence.{Core, EventLog, Record}
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
-  alias Arbor.Persistence.Contracts.Record, as: OwnedRecord
+  alias Arbor.Contracts.Persistence.Record, as: OwnedRecord
   alias Arbor.Persistence.EventLog.Ecto, as: Log
   alias Arbor.Persistence.QueryableStore.Postgres, as: Records
   alias Arbor.Persistence.SQL.Repo

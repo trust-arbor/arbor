@@ -17,7 +17,7 @@ defmodule Arbor.Persistence.QueryableStore.ETS do
 
   use GenServer
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   alias Arbor.Persistence.ContractProviders
 

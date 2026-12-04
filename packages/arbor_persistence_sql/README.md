@@ -1,7 +1,8 @@
 # Arbor Persistence SQL
 
 PostgreSQL and SQLite implementations of the generic Store and EventLog
-protocols in `arbor_persistence`. This adapter has no Kernel, Security, Signals,
+protocols in `arbor_persistence`. It depends directly on Kernel for the Store
+behaviour and on Core for contract selection. It has no Security, Signals,
 product-schema or native-vector dependency.
 
 The public adapter modules are `Arbor.Persistence.SQL` (repository selection)
@@ -30,8 +31,8 @@ Call `Arbor.Persistence.EventLog.Client` for event-log operations and
 `Arbor.Persistence.Core` for key-value and authorized operations. Contract providers are
 configured atomically on the core application; the SQL adapter captures the
 selected exact Record/Revision/Filter types before each operation. Host struct
-identities and generation/revision fencing remain separate from standalone
-owned defaults.
+identities and generation/revision fencing remain the same as standalone
+Kernel defaults.
 
 Database tests are excluded by default. For SQLite, set an explicit private
 `PERSISTENCE_SQLITE_PATH`, select `PERSISTENCE_SQL_ADAPTER=sqlite`, and set

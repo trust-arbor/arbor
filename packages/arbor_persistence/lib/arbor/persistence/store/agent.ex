@@ -18,7 +18,7 @@ defmodule Arbor.Persistence.Store.Agent do
   term-equality CAS only (not ABA-safe across delete/reinsert).
   """
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   alias Arbor.Persistence.ContractProviders
 

@@ -52,8 +52,8 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
   use Boundary,
     top_level?: true,
     deps: [
+      Arbor.Contracts,
       Arbor.Persistence.ContractProviders,
-      Arbor.Persistence.Contracts,
       Arbor.Persistence.SQL,
       Arbor.Persistence.Schemas,
       Ecto,
@@ -64,7 +64,7 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
     ],
     exports: []
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   import Ecto.Query
 

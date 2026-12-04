@@ -14,6 +14,7 @@ defmodule Arbor.Persistence.Core.MixProject do
       boundary: [default: [type: :strict, check: [aliases: true]]],
       deps: [
         {:boundary, "~> 0.10", runtime: false},
+        {:arbor_kernel, "~> 2.0.0-dev", path: "../arbor_kernel"},
         {:jason, "~> 1.4"},
         {:typed_struct, "~> 0.3", runtime: false},
         {:telemetry, "~> 1.0"}

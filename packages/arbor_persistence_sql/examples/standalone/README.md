@@ -1,9 +1,9 @@
 # Independent SQL consumer
 
-This ordinary application depends on the SQL package and its sibling Core
-package, with no Arbor Host, Kernel, Security, Signals or EventStore adapter.
-The qualifier copies both packages and the exact SQL lock subset into a fresh
-directory outside Arbor. Dependencies and builds belong only to that attempt.
+This ordinary application depends on the SQL package and its sibling Core and
+Kernel packages, with no Arbor Host, Security, Signals or EventStore adapter.
+The qualifier copies all three packages and the exact SQL lock subset into a
+fresh directory outside Arbor. Dependencies and builds belong only to that attempt.
 
 Run the SQLite proof from the repository root:
 
@@ -40,6 +40,6 @@ reject the old generation-one CAS and a stale expected stream version, leaving
 the acknowledged state unchanged.
 
 SHA-256 manifests protect copied source and sealed receipts across every stage.
-Compiled, loaded and started Arbor applications must be exactly Core plus SQL;
+Compiled, loaded and started Arbor applications must be exactly Kernel, Core and SQL;
 the bare Host facade and the other adapter must remain unavailable. This proves
 private database close/reopen across BEAMs, not power-loss or failover behavior.

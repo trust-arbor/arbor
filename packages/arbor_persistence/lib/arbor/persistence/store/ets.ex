@@ -29,7 +29,7 @@ defmodule Arbor.Persistence.Store.ETS do
 
   require Logger
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   alias Arbor.Persistence.ContractProviders
 

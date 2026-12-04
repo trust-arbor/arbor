@@ -17,7 +17,7 @@ defmodule Arbor.Persistence.QueryableStore.PostgresConcurrentCASTest do
 
   use ExUnit.Case, async: false
 
-  alias Arbor.Persistence.Contracts.Record
+  alias Arbor.Contracts.Persistence.Record
   alias Arbor.Persistence.QueryableStore.Postgres
   alias Arbor.Persistence.Schemas.Record, as: RecordSchema
   alias Arbor.Persistence.SQL.Repo

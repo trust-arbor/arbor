@@ -3,7 +3,7 @@ defmodule PersistenceStandaloneConsumer do
 
   alias Arbor.Persistence.{Core, Event, EventLog, Record, Store}
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
-  alias Arbor.Persistence.Contracts.Record, as: OwnedRecord
+  alias Arbor.Contracts.Persistence.Record, as: OwnedRecord
 
   @agent_store __MODULE__.AgentStore
   @ets_store __MODULE__.ETSStore
@@ -120,25 +120,20 @@ defmodule PersistenceStandaloneConsumer do
       end)
 
     for {kind, applications} <- [compiled: compiled, loaded: loaded, started: started] do
-      unexpected =
+      arbor =
         applications
-        |> Enum.filter(
-          &(String.starts_with?(Atom.to_string(&1), "arbor_") and &1 != :arbor_persistence)
-        )
+        |> Enum.filter(&String.starts_with?(Atom.to_string(&1), "arbor_"))
         |> Enum.uniq()
+        |> Enum.sort()
 
-      if unexpected != [] do
-        raise "Unexpected #{kind} Arbor applications: #{inspect(unexpected)}"
-      end
-
-      true = :arbor_persistence in applications
+      if arbor != [:arbor_kernel, :arbor_persistence],
+        do: raise("Unexpected #{kind} Arbor applications: #{inspect(arbor)}")
     end
 
     for module <- [
           Arbor.Persistence,
           Arbor.Persistence.Repo,
           Arbor.Persistence.Host.Application,
-          Arbor.Contracts,
           Arbor.Security,
           Arbor.Signals
         ] do

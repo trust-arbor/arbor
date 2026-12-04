@@ -28,6 +28,7 @@ defmodule Arbor.Persistence.SQL.MixProject do
   defp deps do
     [
       {:boundary, "~> 0.10", runtime: false},
+      {:arbor_kernel, "~> 2.0.0-dev", path: "../arbor_kernel"},
       {:arbor_persistence, "~> 0.1.0-dev", path: "../arbor_persistence", env: Mix.env()},
       {:db_connection, "~> 2.9"},
       {:ecto, "~> 3.10"},

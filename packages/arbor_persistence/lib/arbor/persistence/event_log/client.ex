@@ -6,7 +6,7 @@ defmodule Arbor.Persistence.EventLog.Client do
   authorization, and any product-specific persistence configuration.
   """
 
-  alias Arbor.Persistence.Contracts.AppendOperation
+  alias Arbor.Contracts.Persistence.AppendOperation
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.EventLog.BoundedWorker

@@ -4,8 +4,8 @@ defmodule Arbor.Persistence.Store do
   use Boundary,
     top_level?: true,
     deps: [
+      Arbor.Contracts,
       Arbor.Persistence.ContractProviders,
-      Arbor.Persistence.Contracts,
       Arbor.Persistence.Revision,
       Logger
     ],

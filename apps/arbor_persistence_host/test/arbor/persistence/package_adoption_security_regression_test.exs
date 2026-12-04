@@ -87,14 +87,18 @@ defmodule Arbor.Persistence.PackageAdoptionSecurityRegressionTest do
     end
   end
 
-  test "generic applications do not acquire host lifetimes or a second Repo" do
+  test "generic applications keep only their declared library dependencies and no second Repo" do
     refute match?({_, _}, Application.spec(:arbor_persistence, :mod))
     refute match?({_, _}, Application.spec(:arbor_persistence_sql, :mod))
     refute Process.whereis(Arbor.Persistence.SQL.Repo)
     assert Application.get_application(Arbor.Persistence.Repo) == :arbor_persistence_host
 
+    assert :arbor_kernel in Application.spec(:arbor_persistence, :applications)
+
     for dependency <- Application.spec(:arbor_persistence, :applications) do
-      refute String.starts_with?(Atom.to_string(dependency), "arbor_")
+      if String.starts_with?(Atom.to_string(dependency), "arbor_") do
+        assert dependency == :arbor_kernel
+      end
     end
 
     for adapter <- [:arbor_persistence_sql, :arbor_persistence_eventstore] do

@@ -13,7 +13,7 @@ defmodule Arbor.Persistence.QueryableStore.Agent do
   on every successful put and CAS; delete leaves a generation tombstone.
   """
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   alias Arbor.Persistence.ContractProviders
 

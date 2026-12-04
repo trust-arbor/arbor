@@ -11,7 +11,7 @@ defmodule Arbor.Persistence.Store.CASFencingTest do
   @moduletag :fast
 
   alias Arbor.Persistence.BufferedStore
-  alias Arbor.Persistence.Contracts.Record
+  alias Arbor.Contracts.Persistence.Record
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.QueryableStore
   alias Arbor.Persistence.Store

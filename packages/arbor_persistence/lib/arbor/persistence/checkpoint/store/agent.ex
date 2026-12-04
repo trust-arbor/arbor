@@ -11,7 +11,7 @@ defmodule Arbor.Persistence.Checkpoint.Store.Agent do
       Arbor.Persistence.Checkpoint.save("id", state, Arbor.Persistence.Checkpoint.Store.Agent)
   """
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   @default_name __MODULE__
 

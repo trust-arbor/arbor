@@ -6,7 +6,7 @@ defmodule Arbor.Persistence.BufferedStore.DistributedTest do
   @moduletag :fast
 
   alias Arbor.Persistence.BufferedStore
-  alias Arbor.Persistence.Contracts.Record
+  alias Arbor.Contracts.Persistence.Record
 
   @test_store :buffered_store_dist_test
 

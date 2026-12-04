@@ -1,5 +1,9 @@
 # EventStore adapter adoption
 
+This file records the original adoption. Core now brings Kernel's canonical
+Persistence contracts into this adapter's runtime closure. See
+`.arbor/decisions/2026-12-03-kernel-canonical-persistence-store-contracts.md`.
+
 This package adopts the current EventStore application from Arbor Main
 `64d3adf1cf7094b8bdcf620f3b3e1a2e2b326cf4`. No frozen sibling runtime source
 or qualification archive is restored. See the

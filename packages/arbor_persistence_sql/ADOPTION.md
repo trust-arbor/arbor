@@ -1,5 +1,10 @@
 # SQL adapter adoption
 
+This file records the original adoption. A later cutover gives this package a
+direct Kernel dependency for the canonical Store behaviour, and standalone
+Core selects Kernel's Record/Revision/Filter/AppendOperation contracts. See
+`.arbor/decisions/2026-12-03-kernel-canonical-persistence-store-contracts.md`.
+
 This package adopts the generic SQL mechanisms from current Arbor Main
 `64d3adf1cf7094b8bdcf620f3b3e1a2e2b326cf4`. The frozen sibling is a boundary
 reference only. See the [family adoption decision](../arbor_persistence/ADOPTION.md),

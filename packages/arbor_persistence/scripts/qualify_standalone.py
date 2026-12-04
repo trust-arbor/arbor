@@ -17,6 +17,7 @@ import time
 
 
 PACKAGE_INPUTS = ("lib", "mix.exs", "mix.lock", "LICENSE", "README.md")
+KERNEL_INPUTS = ("lib", "mix.exs", "LICENSE", "README.md")
 CONSUMER_INPUTS = ("lib", "config", "mix.exs", "mix.lock", "README.md")
 LOCK_NAMES = {"boundary", "jason", "telemetry", "typed_struct"}
 MARKER = "PERSISTENCE_CORE_STANDALONE_OK"
@@ -286,17 +287,25 @@ def validate_locations(args, work):
     return package_source, repository, mix, database, postgres
 
 
-def qualify(args, work, package_source, repository, mix, database_kind, postgres):
-    if args.adapter == "core":
+def source_inputs(adapter, package_source, repository):
+    kernel_source = repository / "packages/arbor_kernel"
+    if adapter == "core":
         selected_source = package_source
         package_prefix = "package"
-        sources = [(package_prefix, package_source, PACKAGE_INPUTS)]
+        sources = [(package_prefix, package_source, PACKAGE_INPUTS),
+                   ("arbor_kernel", kernel_source, KERNEL_INPUTS)]
     else:
-        selected_name = ADAPTERS[args.adapter]
+        selected_name = ADAPTERS[adapter]
         selected_source = repository / "packages" / selected_name
         package_prefix = "packages/" + selected_name
         sources = [("packages/arbor_persistence", package_source, PACKAGE_INPUTS),
-                   (package_prefix, selected_source, PACKAGE_INPUTS + ("priv",))]
+                   (package_prefix, selected_source, PACKAGE_INPUTS + ("priv",)),
+                   ("packages/arbor_kernel", kernel_source, KERNEL_INPUTS)]
+    return selected_source, package_prefix, sources
+
+
+def qualify(args, work, package_source, repository, mix, database_kind, postgres):
+    selected_source, package_prefix, sources = source_inputs(args.adapter, package_source, repository)
     sources.append(("consumer", selected_source / "examples/standalone", CONSUMER_INPUTS))
     expected = input_manifest(sources, repository / ".tool-versions")
     layout = [(prefix, names) for prefix, _source, names in sources]

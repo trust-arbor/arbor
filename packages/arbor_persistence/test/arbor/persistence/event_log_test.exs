@@ -1,7 +1,7 @@
 defmodule Arbor.Persistence.EventLogTest do
   use ExUnit.Case, async: true
 
-  alias Arbor.Persistence.Contracts.AppendOperation
+  alias Arbor.Contracts.Persistence.AppendOperation
   alias Arbor.Persistence.{Event, EventLog}
 
   test "admission rejects improper event and option lists without raising" do

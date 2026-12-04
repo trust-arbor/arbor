@@ -3,7 +3,7 @@ defmodule Arbor.Persistence.EventLogClientSurfaceTest do
   @moduletag :fast
 
   alias Arbor.Persistence.{Core, Event, EventLog, Record}
-  alias Arbor.Persistence.Contracts.Record, as: RecordContract
+  alias Arbor.Contracts.Persistence.Record, as: RecordContract
 
   @client Arbor.Persistence.EventLog.Client
 
@@ -82,7 +82,7 @@ defmodule Arbor.Persistence.EventLogClientSurfaceTest do
 
     assert %{name: Event} = Boundary.for_module(view, Event)
     assert %{name: Record} = Boundary.for_module(view, Record)
-    assert %{name: Arbor.Persistence.Contracts} = Boundary.for_module(view, RecordContract)
+    assert %{name: Arbor.Contracts} = Boundary.for_module(view, RecordContract)
 
     assert %Event{} = Event.new("stream", "type", %{})
     assert %RecordContract{} = Record.new("key")

@@ -2,18 +2,19 @@ defmodule Arbor.Persistence.ContractProviders do
   @moduledoc """
   Exact contract identities selected by the composing application.
 
-  Standalone consumers use package-owned contracts. A host may select one complete
-  trusted provider set with `:contract_modules`. Bindings are captured before
-  effects and storage owners pin them for their lifetime. No caller option can
-  replace that binding, and foreign structs are never converted automatically.
+  Standalone consumers use Kernel's canonical Persistence contracts. A host may
+  select one complete trusted provider set with `:contract_modules`. Bindings
+  are captured before effects and storage owners pin them for their lifetime.
+  No caller option can replace that binding, and foreign structs are never
+  converted automatically.
   """
 
   use Boundary,
     top_level?: true,
-    deps: [Arbor.Persistence.Contracts],
+    deps: [Arbor.Contracts],
     exports: []
 
-  alias Arbor.Persistence.Contracts
+  alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record, Revision}
 
   @binding_key {__MODULE__, :owner_binding}
   @owners_key {__MODULE__, :owner_references}
@@ -21,10 +22,10 @@ defmodule Arbor.Persistence.ContractProviders do
   @owned_table_key {__MODULE__, :owned_table}
   @deadline_key {__MODULE__, :call_deadline}
   @defaults %{
-    record: Contracts.Record,
-    revision: Contracts.Revision,
-    filter: Contracts.Filter,
-    append_operation: Contracts.AppendOperation
+    record: Record,
+    revision: Revision,
+    filter: Filter,
+    append_operation: AppendOperation
   }
   @fields %{
     record: [:id, :key, :data, :metadata, :generation, :revision, :inserted_at, :updated_at],

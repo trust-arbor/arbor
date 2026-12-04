@@ -2,7 +2,7 @@ defmodule Arbor.Persistence.Record do
   @moduledoc """
   Record constructors for the selected exact persistence contract.
 
-  Standalone values use `Arbor.Persistence.Contracts.Record`. Hosts can select
+  Standalone values use `Arbor.Contracts.Persistence.Record`. Hosts can select
   their original passive contract without changing stored struct identities.
   """
 

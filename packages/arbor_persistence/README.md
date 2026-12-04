@@ -6,8 +6,8 @@ operations and `Arbor.Persistence.EventLog.Client` for event-stream operations.
 The Arbor product retains its broader `Arbor.Persistence` facade in the host
 application.
 
-The core's runtime dependencies are Jason and Telemetry; TypedStruct and
-Boundary are compile-time dependencies.
+The core's runtime dependencies are Kernel, Jason and Telemetry; TypedStruct
+and Boundary are compile-time dependencies.
 Starting `:arbor_persistence` creates no supervisor, stores, database processes,
 or migrations. Callers start the required Agent/ETS stores, BufferedStore,
 EventLog or checkpoint resources under their own supervision trees.
@@ -45,7 +45,7 @@ Each root is implicitly exported. Their 19 named child exports are:
 | Root | Exported children | Use |
 | --- | --- | --- |
 | `Checkpoint` | `Store.Agent`, `Store.ETS` | Composed checkpoint backends |
-| `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Package-owned types, behaviours, and optional event transport |
+| `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Core-owned authorization/event transport and legacy store contract identities retained for compatibility |
 | `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `Client`, `EventRecords`, `Snapshotter` | Event-stream client, backends, composition and adapter support |
 | `QueryableStore` | `Agent`, `ETS` | Structured in-process backends |
 | `Store` | `Agent`, `ETS` | Key-value in-process backends |
@@ -71,8 +71,11 @@ intended client entry points beyond `Core` and `EventLog.Client`.
 
 ## Contracts and composition
 
-Standalone defaults are `Arbor.Persistence.Contracts.Record`, `Filter`,
-`Revision`, `Store` and `AppendOperation`. A host may select its complete original
+Standalone defaults are `Arbor.Contracts.Persistence.Record`, `Filter`,
+`Revision` and `AppendOperation` from Kernel; active backends implement Kernel's
+`Arbor.Contracts.Persistence.Store` behaviour. The older
+`Arbor.Persistence.Contracts.*` modules remain available for decoding old terms
+but are not selected by default. A host may select its complete
 Record/Revision/Filter/AppendOperation provider set with the single trusted
 `:contract_modules` map. Partial or malformed sets are rejected. Record structs
 are never broadly coerced, and Store owners pin their contract identities before

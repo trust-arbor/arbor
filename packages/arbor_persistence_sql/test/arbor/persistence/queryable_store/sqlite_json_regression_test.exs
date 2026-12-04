@@ -6,7 +6,7 @@ defmodule Arbor.Persistence.QueryableStore.SQLiteJSONRegressionTest do
 
   use Arbor.Persistence.SQL.TestSupport.DatabaseCase, async: false
 
-  alias Arbor.Persistence.Contracts.Record
+  alias Arbor.Contracts.Persistence.Record
   alias Arbor.Persistence.Filter
   alias Arbor.Persistence.QueryableStore.Postgres
   alias Arbor.Persistence.Schemas.Record, as: RecordSchema

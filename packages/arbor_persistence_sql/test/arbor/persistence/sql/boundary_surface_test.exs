@@ -49,8 +49,8 @@ defmodule Arbor.Persistence.SQL.BoundarySurfaceTest do
       Mix
     ],
     Arbor.Persistence.QueryableStore.Postgres => [
+      Arbor.Contracts,
       Arbor.Persistence.ContractProviders,
-      Arbor.Persistence.Contracts,
       Arbor.Persistence.SQL,
       Arbor.Persistence.Schemas,
       Ecto,

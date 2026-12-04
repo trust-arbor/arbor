@@ -1,8 +1,9 @@
 # Arbor Persistence EventStore
 
 An optional PostgreSQL EventStore adapter for the core EventLog protocol. It
-depends on `arbor_persistence` and public libraries, with no dependency on the
-Arbor host, Kernel, Security, Signals or SQL adapter.
+depends on `arbor_persistence` and public libraries, with no direct dependency
+on the Arbor host, Security, Signals or SQL adapter. Core brings Kernel's
+canonical Persistence contracts into its runtime closure.
 
 Module names remain `Arbor.Persistence.Ecto.*`. Configuration is owned by
 `:arbor_persistence_eventstore`:

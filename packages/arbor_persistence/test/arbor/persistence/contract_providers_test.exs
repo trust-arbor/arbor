@@ -10,7 +10,8 @@ defmodule Arbor.Persistence.ContractProvidersTest do
     Store
   }
 
-  alias Arbor.Persistence.Contracts.{AppendOperation, Filter, Record}
+  alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record, Revision}
+  alias Arbor.Persistence.Contracts, as: LegacyContracts
 
   defmodule Lookalike do
     defstruct [:id, :key, :data, :metadata, :generation, :revision, :inserted_at, :updated_at]
@@ -64,12 +65,27 @@ defmodule Arbor.Persistence.ContractProvidersTest do
     :ok
   end
 
-  test "complete owned defaults and exact struct identities" do
+  test "Kernel owns all standalone defaults and old Core structs are foreign" do
     assert {:ok, contracts} = ContractProviders.capture()
     assert contracts.record == Record
+    assert contracts.revision == Revision
     assert contracts.filter == Filter
+    assert contracts.append_operation == AppendOperation
     assert ContractProviders.record?(Record.new("key"), contracts)
     assert ContractProviders.filter?(Filter.new(), contracts)
+    refute ContractProviders.record?(LegacyContracts.Record.new("key"), contracts)
+    refute ContractProviders.filter?(LegacyContracts.Filter.new(), contracts)
+
+    attrs = [
+      operation_id: "legacy_operation",
+      stream_id: "legacy_stream",
+      event_ids: ["legacy_event"],
+      fingerprints: %{"legacy_event" => String.duplicate("a", 64)}
+    ]
+
+    assert {:ok, legacy_operation} = LegacyContracts.AppendOperation.new(attrs)
+    refute ContractProviders.append_operation?(legacy_operation, contracts)
+    assert {:error, :invalid_append_operation} = EventLog.validate_operation(legacy_operation)
     refute ContractProviders.record?(%Lookalike{key: "key"}, contracts)
     refute ContractProviders.record?(%{key: "key", generation: 1, revision: 1}, contracts)
     refute ContractProviders.filter?(%{conditions: [], limit: 1}, contracts)

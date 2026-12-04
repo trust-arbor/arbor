@@ -2,13 +2,15 @@ defmodule Arbor.Persistence.SQL.IndependenceSourceGuardTest do
   use ExUnit.Case, async: true
   @moduletag :fast
 
-  test "compiled adapter references only its declared Core/adapter Arbor modules" do
+  test "compiled adapter references only its declared Core/adapter and Kernel contract modules" do
     own_modules = Application.spec(:arbor_persistence_sql, :modules)
     core_modules = Application.spec(:arbor_persistence, :modules)
+    kernel_contract_modules = [Arbor.Contracts, Arbor.Contracts.Persistence.Store]
     assert is_list(own_modules) and own_modules != []
     assert is_list(core_modules) and core_modules != []
+    assert Enum.all?(kernel_contract_modules, &(&1 in Application.spec(:arbor_kernel, :modules)))
     assert Arbor.Persistence.QueryableStore.Postgres in own_modules
-    allowed = MapSet.new(own_modules ++ core_modules)
+    allowed = MapSet.new(own_modules ++ core_modules ++ kernel_contract_modules)
 
     for module <- own_modules do
       {:ok, {^module, [abstract_code: {:raw_abstract_v1, forms}]}} =

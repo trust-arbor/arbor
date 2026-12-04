@@ -1,6 +1,7 @@
 """Containment regressions for the standalone qualification driver."""
 
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -75,6 +76,70 @@ class QualificationLocationTest(unittest.TestCase):
         self.assertEqual(locations[:2], (self.package, self.repository))
         self.assertEqual(locations[2], self.args.mix)
         self.assertFalse(work.exists())
+
+
+class KernelSourceLayoutTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="arbor-qualification-sources-")
+        self.addCleanup(temporary.cleanup)
+        self.repository = Path(temporary.name)
+        self.core = self.repository / "packages/arbor_persistence"
+
+    def test_each_adapter_copies_kernel_as_a_sibling_dependency(self):
+        kernel = self.repository / "packages/arbor_kernel"
+
+        for adapter in ("core", "sql", "eventstore"):
+            with self.subTest(adapter=adapter):
+                selected, package_prefix, sources = qualifier.source_inputs(
+                    adapter, self.core, self.repository
+                )
+                prefix = (
+                    "arbor_kernel" if adapter == "core" else "packages/arbor_kernel"
+                )
+                self.assertIn(
+                    (prefix, kernel, ("lib", "mix.exs", "LICENSE", "README.md")),
+                    sources,
+                )
+                self.assertEqual(
+                    os.path.normpath(str(Path(package_prefix) / "../arbor_kernel")),
+                    prefix,
+                )
+                expected_selected = (
+                    self.core
+                    if adapter == "core"
+                    else self.repository / "packages" / qualifier.ADAPTERS[adapter]
+                )
+                self.assertEqual(selected, expected_selected)
+
+    def test_kernel_inputs_are_attested_and_tampering_is_detected(self):
+        kernel = self.repository / "packages/arbor_kernel"
+        (kernel / "lib").mkdir(parents=True)
+        for name in ("mix.exs", "LICENSE", "README.md"):
+            (kernel / name).write_text(name)
+        record = kernel / "lib/record.ex"
+        record.write_text("canonical record")
+        (self.repository / ".tool-versions").write_text("elixir 1.18\n")
+
+        _selected, _prefix, sources = qualifier.source_inputs(
+            "core", self.core, self.repository
+        )
+        kernel_source = [item for item in sources if item[1] == kernel]
+        expected = qualifier.input_manifest(kernel_source, self.repository / ".tool-versions")
+        self.assertIn("arbor_kernel/lib/record.ex", expected)
+        self.assertIn("arbor_kernel/mix.exs", expected)
+
+        work = self.repository / "copied"
+        (work / "arbor_kernel").mkdir(parents=True)
+        for prefix, source, names in kernel_source:
+            for name in names:
+                qualifier.copy_regular(source / name, work / prefix / name)
+        qualifier.copy_regular(self.repository / ".tool-versions", work / ".tool-versions")
+        qualifier.write_json(work / "source-manifest.json", expected)
+        qualifier.verify_manifest(work, expected, [("arbor_kernel", qualifier.KERNEL_INPUTS)])
+
+        (work / "arbor_kernel/mix.exs").write_text("tampered")
+        with self.assertRaisesRegex(RuntimeError, "Copied source SHA-256 manifest changed"):
+            qualifier.verify_manifest(work, expected, [("arbor_kernel", qualifier.KERNEL_INPUTS)])
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@ defmodule Arbor.Persistence.SQL.ContractBindingSecurityRegressionTest do
   @moduletag :fast
 
   alias Arbor.Persistence.ContractProviders
-  alias Arbor.Persistence.Contracts.Record
+  alias Arbor.Contracts.Persistence.Record
+  alias Arbor.Persistence.Contracts.Record, as: LegacyRecord
   alias Arbor.Persistence.QueryableStore.Postgres
   alias Arbor.Persistence.Schemas.Record, as: RecordSchema
 
@@ -72,6 +73,21 @@ defmodule Arbor.Persistence.SQL.ContractBindingSecurityRegressionTest do
 
     assert {:error, :invalid_filter} =
              Postgres.query(%ForeignFilter{}, name: :binding, repo: RepoProbe)
+
+    refute_received :sql_effect_dispatched
+  end
+
+  test "legacy Core Record is rejected before SQL dispatch" do
+    legacy = LegacyRecord.new("binding", %{}, id: "rec_legacy")
+
+    assert {:error, :invalid_record} =
+             Postgres.put("binding", legacy, name: :binding, repo: RepoProbe)
+
+    assert {:error, :invalid_record} =
+             Postgres.compare_and_swap("binding", :not_found, legacy,
+               name: :binding,
+               repo: RepoProbe
+             )
 
     refute_received :sql_effect_dispatched
   end

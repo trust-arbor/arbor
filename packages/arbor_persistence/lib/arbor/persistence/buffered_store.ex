@@ -4,7 +4,7 @@ defmodule Arbor.Persistence.BufferedStore do
 
   A GenServer that keeps a public ETS table as a compatibility read projection,
   with writes flowing through to a configurable backend implementing
-  `Arbor.Persistence.Contracts.Store`.
+  `Arbor.Contracts.Persistence.Store`.
 
   ## Design
 
@@ -38,6 +38,7 @@ defmodule Arbor.Persistence.BufferedStore do
   use Boundary,
     top_level?: true,
     deps: [
+      Arbor.Contracts,
       Arbor.Persistence.ContractProviders,
       Arbor.Persistence.Contracts,
       Arbor.Persistence.Filter,
@@ -55,7 +56,7 @@ defmodule Arbor.Persistence.BufferedStore do
 
   alias Arbor.Persistence.{Filter, Revision}
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   @max_authoritative_keys 10_000
   @max_prefix_bytes 1_024

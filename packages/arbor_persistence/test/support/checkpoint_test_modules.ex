@@ -49,7 +49,7 @@ defmodule Arbor.Persistence.Checkpoint.Test.DelayedStorage do
   A storage backend that simulates eventual consistency by
   returning :not_found for the first N attempts.
   """
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   use Agent
 
@@ -125,7 +125,7 @@ defmodule Arbor.Persistence.Checkpoint.Test.FailingStorage do
   @moduledoc """
   A storage backend that always fails.
   """
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   @impl true
   def put(_id, _checkpoint, _opts \\ []), do: {:error, :storage_unavailable}

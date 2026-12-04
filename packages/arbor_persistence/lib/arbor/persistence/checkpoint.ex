@@ -39,7 +39,7 @@ defmodule Arbor.Persistence.Checkpoint do
   ## Storage Backends
 
   Checkpoints are stored using pluggable storage backends that implement
-  `Arbor.Persistence.Contracts.Store`. Any persistence backend can be
+  `Arbor.Contracts.Persistence.Store`. Any persistence backend can be
   injected as a checkpoint store.
 
   ## Usage
@@ -68,7 +68,7 @@ defmodule Arbor.Persistence.Checkpoint do
 
   use Boundary,
     top_level?: true,
-    deps: [Arbor.Persistence.Contracts, Logger],
+    deps: [Arbor.Contracts, Arbor.Persistence.Contracts, Logger],
     exports: [Store.Agent, Store.ETS]
 
   alias Arbor.Persistence.Contracts.EventBus
@@ -128,7 +128,7 @@ defmodule Arbor.Persistence.Checkpoint do
   ## Parameters
   - `id` - Unique identifier for the checkpoint
   - `state` - The state data to checkpoint (or a module implementing the behaviour)
-  - `store` - Module implementing `Arbor.Persistence.Contracts.Store`
+  - `store` - Module implementing `Arbor.Contracts.Persistence.Store`
   - `opts` - Options (also passed through to the store backend)
 
   ## Options
@@ -188,7 +188,7 @@ defmodule Arbor.Persistence.Checkpoint do
 
   ## Parameters
   - `id` - The checkpoint identifier to load
-  - `store` - Module implementing `Arbor.Persistence.Contracts.Store`
+  - `store` - Module implementing `Arbor.Contracts.Persistence.Store`
   - `opts` - Retry and loading options (also passed through to the store backend)
 
   ## Options
@@ -307,7 +307,7 @@ defmodule Arbor.Persistence.Checkpoint do
   - `module` - Module implementing `Arbor.Persistence.Checkpoint` behaviour
   - `id` - The checkpoint identifier
   - `initial_args` - Arguments to construct initial state for recovery
-  - `store` - Module implementing `Arbor.Persistence.Contracts.Store`
+  - `store` - Module implementing `Arbor.Contracts.Persistence.Store`
   - `opts` - Options for loading (same as `load/3`)
 
   ## Returns

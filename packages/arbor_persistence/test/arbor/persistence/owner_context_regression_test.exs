@@ -2,7 +2,7 @@ defmodule Arbor.Persistence.OwnerContextRegressionTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Persistence.{BufferedStore, ContractProviders, Store}
-  alias Arbor.Persistence.Contracts.Filter
+  alias Arbor.Contracts.Persistence.Filter
 
   defmodule ContextOwner do
     use GenServer

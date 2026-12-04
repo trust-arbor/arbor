@@ -24,8 +24,8 @@ defmodule PersistenceAdapterQualification do
 
   def read_receipt! do
     for module <- [
-          Arbor.Persistence.Contracts.Record,
-          Arbor.Persistence.Contracts.AppendOperation,
+          Arbor.Contracts.Persistence.Record,
+          Arbor.Contracts.Persistence.AppendOperation,
           Arbor.Persistence.Event,
           DateTime,
           Calendar.ISO
@@ -38,7 +38,7 @@ defmodule PersistenceAdapterQualification do
   end
 
   def assert_closure!(adapter) do
-    expected = Enum.sort([:arbor_persistence, adapter])
+    expected = Enum.sort([:arbor_kernel, :arbor_persistence, adapter])
     loaded = for {app, _, _} <- Application.loaded_applications(), do: app
     started = for {app, _, _} <- Application.started_applications(), do: app
 
@@ -70,7 +70,6 @@ defmodule PersistenceAdapterQualification do
           Arbor.Persistence,
           Arbor.Persistence.Repo,
           Arbor.Persistence.Host.Application,
-          Arbor.Contracts,
           Arbor.Security,
           Arbor.Signals,
           other_adapter

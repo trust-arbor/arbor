@@ -1,5 +1,11 @@
 # Persistence adoption into the monorepo
 
+This file records the original adoption. The later Kernel-canonical contract
+cutover is documented in `.arbor/decisions/2026-12-03-kernel-canonical-persistence-store-contracts.md`.
+Core now depends normally on Kernel and selects its four Persistence contracts
+by default; SQL also declares a direct Kernel dependency for its Store behaviour.
+The older Core contract modules remain available for compatibility.
+
 This family adopts current Arbor Main at
 `64d3adf1cf7094b8bdcf620f3b3e1a2e2b326cf4` into three packages. Main supplies
 behavior; the frozen `arbor_persistence` sibling at

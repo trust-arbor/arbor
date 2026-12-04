@@ -3,7 +3,17 @@ defmodule Arbor.Persistence.IndependenceSourceGuardTest do
 
   @root Path.expand("../../..", __DIR__)
 
-  test "core has no host facade, SQL, Kernel, security or Signals source dependency" do
+  @kernel_contracts [
+    "Arbor.Contracts",
+    "Arbor.Contracts.Persistence",
+    "Arbor.Contracts.Persistence.Record",
+    "Arbor.Contracts.Persistence.Revision",
+    "Arbor.Contracts.Persistence.Filter",
+    "Arbor.Contracts.Persistence.AppendOperation",
+    "Arbor.Contracts.Persistence.Store"
+  ]
+
+  test "core references only its own modules and Kernel Persistence contracts" do
     files = Path.wildcard(Path.join(@root, "lib/**/*.ex"))
     assert length(files) >= 25
 
@@ -18,20 +28,20 @@ defmodule Arbor.Persistence.IndependenceSourceGuardTest do
     for file <- files, reference <- references(file), String.starts_with?(reference, "Arbor.") do
       assert reference != "Arbor.Persistence", "host facade reference in #{file}"
 
-      assert reference in modules or
+      assert reference in @kernel_contracts or reference in modules or
                Enum.any?(modules, &String.starts_with?(&1, reference <> ".")),
              "external Arbor reference #{reference} in #{file}"
     end
   end
 
-  test "ordinary library metadata has no implicit process callback or Arbor dependency" do
+  test "ordinary library metadata has Kernel as its only first-party dependency" do
     assert Application.spec(:arbor_persistence, :mod) in [nil, []]
     dependencies = Application.spec(:arbor_persistence, :applications)
     assert is_list(dependencies)
 
-    refute Enum.any?(dependencies, fn app ->
+    assert Enum.filter(dependencies, fn app ->
              app |> Atom.to_string() |> String.starts_with?("arbor_")
-           end)
+           end) == [:arbor_kernel]
 
     assert :crypto in dependencies
     assert :telemetry in dependencies

@@ -19,7 +19,7 @@ defmodule Arbor.Persistence.Checkpoint.Store.ETS do
 
   use GenServer
 
-  @behaviour Arbor.Persistence.Contracts.Store
+  @behaviour Arbor.Contracts.Persistence.Store
 
   @default_table :arbor_checkpoints
   @default_name __MODULE__

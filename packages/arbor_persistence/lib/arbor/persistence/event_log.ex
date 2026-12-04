@@ -24,8 +24,8 @@ defmodule Arbor.Persistence.EventLog do
   use Boundary,
     top_level?: true,
     deps: [
+      Arbor.Contracts,
       Arbor.Persistence.ContractProviders,
-      Arbor.Persistence.Contracts,
       Arbor.Persistence.Event,
       Arbor.Persistence.Record,
       Jason,
@@ -35,8 +35,7 @@ defmodule Arbor.Persistence.EventLog do
 
   alias Arbor.Persistence.ContractProviders
 
-  alias Arbor.Persistence.Contracts.AppendOperation
-  alias Arbor.Persistence.Contracts.Store
+  alias Arbor.Contracts.Persistence.{AppendOperation, Store}
   alias Arbor.Persistence.Event
 
   @max_string_bytes 255

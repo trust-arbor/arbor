@@ -233,7 +233,7 @@ defmodule Arbor.Persistence.EventLog.SnapshotterTest do
 
       # Use a module that doesn't exist / isn't started
       defmodule FakeStore do
-        @behaviour Arbor.Persistence.Contracts.Store
+        @behaviour Arbor.Contracts.Persistence.Store
         def get(_key, _opts), do: {:error, :not_found}
         def put(_key, _val, _opts), do: :ok
         def delete(_key, _opts), do: :ok
