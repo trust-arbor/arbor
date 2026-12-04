@@ -15,8 +15,8 @@ The package owns `Arbor.Persistence.QueryableStore.Postgres` (also used for
 SQLite), `Arbor.Persistence.EventLog.Ecto`, protocol repair, the three generic
 schemas, `MigrationHelper`, `SQLiteBusyTimeout`, SQL configuration and the repair
 Mix task. The busy handler keeps its exact module identity and original bytes.
-Its only Arbor dependency is the Core package through an ordinary runtime path
-dependency. The package starts no Repo and runs no migrations automatically.
+Its Arbor dependencies are Core and Kernel through ordinary runtime path
+dependencies. The package starts no Repo and runs no migrations automatically.
 
 `Arbor.Persistence.SQL.Repo` is an independent optional Repo selected through
 `:arbor_persistence_sql`. The product retains `Arbor.Persistence.Repo` under
@@ -28,10 +28,10 @@ and applying either history is an explicit consumer operation.
 
 Operations capture one trusted Record/Revision/Filter provider binding and
 inherit an enclosing Core storage-owner scope. Host calls retain the original
-Kernel contract structs; standalone calls use Core's owned defaults. SQL rows,
-logical IDs, timestamps, generation/revision fences, namespace/key identity and
-committed-event fingerprints retain their current Main behavior. Foreign
-lookalike structs are rejected rather than broadly converted.
+Kernel contract structs; standalone calls use Core's canonical Kernel defaults.
+SQL rows, logical IDs, timestamps, generation/revision fences, namespace/key
+identity and committed-event fingerprints retain their current Main behavior.
+Foreign lookalike structs are rejected rather than broadly converted.
 
 [Qualification metadata](qualification.json) records default and explicit
 SQLite/PostgreSQL lanes separately. Reported checks passed: default 67 tests

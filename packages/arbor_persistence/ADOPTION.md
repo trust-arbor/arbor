@@ -56,19 +56,20 @@ contract map yields the exact original Kernel Record/Filter implementations;
 record transforms preserve logical ID, generation/revision, insertion time and
 unchanged data as specified. A focused Host regression covers the complete
 legacy exports and constructor/update/filter behavior. Standalone composition
-uses the distinct package-owned contract identities. No duplicate Host
-forwarder definition is introduced.
+now uses the canonical Kernel contract identities by default. The older
+package-owned contract modules remain available for compatibility. No duplicate
+Host forwarder definition is introduced.
 
 ## Application and repository composition
 
 Core is an ordinary library application with Logger, Crypto and Telemetry,
 without an application callback or implicit supervisor/stores. Its direct
-third-party dependencies are Jason, TypedStruct and Telemetry. SQL depends on
-Core and public Ecto/database libraries and also starts no Repo or migrations.
-EventStore depends on Core and public EventStore/database libraries; its
-application callback starts only its existing empty supervisor. Both adapters
-use normal runtime dependencies on Core, preserving ordinary release closure.
-Neither adapter requires the other, Kernel, Security, Signals or the host.
+third-party dependencies are Jason, TypedStruct and Telemetry. Core also depends
+normally on Kernel. SQL depends normally on Core and Kernel, plus public
+Ecto/database libraries, and starts no Repo or migrations. EventStore depends
+normally on Core and public EventStore/database libraries; its application
+callback starts only its existing empty supervisor. EventStore reaches Kernel
+through Core. Neither adapter requires the other, Security, Signals or the host.
 
 The host callback is `Arbor.Persistence.Host.Application`. It keeps the
 registered `Arbor.Persistence.Supervisor` and original child order: checkpoint,
@@ -102,9 +103,10 @@ with its original four modules:
 
 Before building children or causing storage effects, the host startup gate
 requires this exact map and validates the required callbacks/struct shapes.
-Missing, partial, malformed or standalone-default bindings refuse host startup.
-There is no Kernel dependency back into Core. Standalone consumers use the
-separately named `Arbor.Persistence.Contracts.*` defaults.
+Missing, partial, malformed or noncanonical bindings refuse host startup.
+The host still requires the explicit map even though Core's standalone default
+now selects the same canonical Kernel contract modules. Kernel does not depend
+on Core.
 
 Storage owners pin their trusted contracts before allocation. Client helpers
 select that owner's PID and actual owned ETS table; nested operations retain

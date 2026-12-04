@@ -13,8 +13,9 @@ or qualification archive is restored. See the
 
 The OTP/configuration owner changes from `:arbor_persistence_ecto` to
 `:arbor_persistence_eventstore`; public modules remain `Arbor.Persistence.Ecto.*`.
-Core is its only Arbor dependency, through a normal runtime path dependency.
-The SQL adapter, Kernel, Security, Signals and host are outside this closure.
+Core is its only direct Arbor dependency, through a normal runtime path
+dependency; Kernel is in the closure through Core. The SQL adapter, Security,
+Signals and host are outside this closure.
 The existing application callback starts only an empty supervisor. The consumer
 explicitly provisions its database, initializes EventStore, applies protocol
 migrations and supervises `Arbor.Persistence.Ecto.EventStore`.
@@ -26,7 +27,7 @@ and bounded operation behavior are retained. The serializer remains
 byte-identical to Main, ignores arbitrary type hints and does not construct
 caller-selected structs. Event types remain strings. Trusted host
 AppendOperations retain their exact original identity through the Core contract
-provider boundary; standalone callers use Core's separately named default.
+provider boundary; standalone callers use Core's canonical Kernel default.
 
 [Qualification metadata](qualification.json) records eight default tests
 (34 excluded) and 42 explicit PostgreSQL tests with zero failures, strict
