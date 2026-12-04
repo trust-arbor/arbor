@@ -767,7 +767,7 @@ defmodule Arbor.AI.AcpTaskControlTest do
 
   test "security regression: queued follow-ups retain the initial prompt deadline" do
     session = start_session(report_prompt_budget?: true)
-    caller = Task.async(fn -> AcpSession.send_message(session, "initial", timeout: 2_000) end)
+    caller = Task.async(fn -> AcpSession.send_message(session, "initial", timeout: 4_000) end)
 
     assert_receive {:prompt_started, initial_worker, client, "same-session", "initial"}
 
@@ -782,7 +782,7 @@ defmodule Arbor.AI.AcpTaskControlTest do
              AcpSession.deliver_task_control(session, control("deadline-follow", "follow"))
 
     # Separate the two prompt budgets while leaving ample time for follow-up.
-    Process.sleep(max(initial_budget_seen_at + 250 - System.monotonic_time(:millisecond), 0))
+    Process.sleep(max(initial_budget_seen_at + 2_000 - System.monotonic_time(:millisecond), 0))
     release_at = System.monotonic_time(:millisecond)
     assert release_at < deadline
     send(initial_worker, {:release, {:ok, %{"text" => "initial"}}})
@@ -794,10 +794,11 @@ defmodule Arbor.AI.AcpTaskControlTest do
     assert is_integer(follow_remaining) and follow_remaining > 0
     assert follow_remaining <= deadline - release_at
 
-    # The exact deadline and release-time bound distinguish a queued follow-up
-    # from a fresh request or restarted hard timer. The original deadline must
-    # still expire and cancel the provider prompt.
-    assert {:error, :timeout} = Task.await(caller, 5_000)
+    # The exact deadline and release-time bound check the provider budget. The
+    # caller must also finish before a restarted hard timer could fire.
+    timeout_result = Task.yield(caller, 3_000)
+    if is_nil(timeout_result), do: Task.shutdown(caller, :brutal_kill)
+    assert {:ok, {:error, :timeout}} = timeout_result
     assert_receive {:cancelled, ^client, "same-session"}, 1_000
     assert Process.alive?(session)
 
