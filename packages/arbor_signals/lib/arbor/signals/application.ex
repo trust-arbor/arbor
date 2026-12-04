@@ -7,6 +7,12 @@ defmodule Arbor.Signals.Application do
 
   @impl true
   def start(_type, _args) do
+    with :ok <- Config.validate_security_sync_configuration() do
+      start_supervisor()
+    end
+  end
+
+  defp start_supervisor do
     children =
       if Config.start_children?() do
         [

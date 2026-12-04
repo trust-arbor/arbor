@@ -77,8 +77,23 @@ defmodule Arbor.Signals.SecuritySyncSubscriptionTest do
     }
   ]
 
+  @security_event_catalogue %{
+    authority_reducing: [
+      :capability_revoked,
+      :capabilities_revoked_all,
+      :capabilities_cascade_revoked,
+      :capabilities_scope_revoked,
+      :identity_deregistered,
+      :identity_suspended,
+      :identity_revoked
+    ],
+    authority_adding: [:capability_granted, :identity_registered, :identity_resumed],
+    portable_nonmutation: [:nonce_seen]
+  }
+
   setup do
     Arbor.Signals.Config.Testing.isolate_namespace()
+    Arbor.Signals.Config.Testing.put(:security_event_catalogue, @security_event_catalogue)
     Arbor.Signals.Config.Testing.put(:authorizer, __MODULE__.DenyAuthorizer)
     Arbor.Signals.Config.Testing.delete(:allow_open_authorizer)
 

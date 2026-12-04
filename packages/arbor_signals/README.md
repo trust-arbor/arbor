@@ -26,6 +26,18 @@ former `:arbor_kernel, signals:` configuration is not read. Restricted topics
 default to the capability authorizer; missing authorization, cryptography or
 identity providers deny the corresponding operations.
 
+The host supplies `:security_event_catalogue` under `:arbor_signals` with
+three disjoint lists of event atoms: `:authority_reducing`,
+`:authority_adding`, and `:portable_nonmutation`. Reducing events may cross
+the cluster without authenticated sync; adding events require it. Reducing
+and portable nonmutation payloads remain plaintext so peers with independent
+topic keys can read them. Other restricted payloads are encrypted. The
+catalogue is validated when read. If it is absent or malformed, remote
+`:security` and `:identity` signals are rejected and no restricted payload
+gets a plaintext exemption. A nonempty `:security_sync_subscribers` map
+requires a valid catalogue covering its configured events at application
+startup. Ordinary nonsecurity signals still relay.
+
 Hosts configure the existing `:security_module`, `:crypto_module`,
 `:identity_registry_module`, checkpoint and durable sink ports. Opaque channel
 credentials pass through `:auth_context_module`, implementing

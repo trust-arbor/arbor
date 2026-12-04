@@ -16,6 +16,12 @@ defmodule Arbor.Signals.BusTest do
   describe "subscribe/3 and publish/1" do
     @tag :security_regression
     test "security regression: arbitrary publishers cannot inject security-sync mutations" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:capability_revoked],
+        authority_adding: [],
+        portable_nonmutation: []
+      })
+
       test_pid = self()
 
       {:ok, sub_id} =

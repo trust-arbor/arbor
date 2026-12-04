@@ -1678,8 +1678,7 @@ defmodule Arbor.Signals.Bus do
   end
 
   defp portable_security_sync_signal?(%Signal{category: category, type: type}) do
-    category in [:security, :identity] and
-      (type == :nonce_seen or type in Config.authority_reducing_security_mutations())
+    Config.portable_security_sync_event?(category, type)
   end
 
   # Decrypt signal data for authorized subscribers

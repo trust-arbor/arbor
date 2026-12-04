@@ -12,12 +12,17 @@ defmodule Arbor.Signals.Config do
       config :arbor_signals,
           authorizer: Arbor.Signals.Adapters.CapabilityAuthorizer,
           restricted_topics: [:security, :identity],
+          security_event_catalogue: %{
+            authority_reducing: [:permission_removed],
+            authority_adding: [:permission_added],
+            portable_nonmutation: [:challenge_observed]
+          },
           security_sync_subscribers: %{
             role: %{
               owner: RegisteredOwner,
               supervisor: {:application, :owner_application},
               child_id: RegisteredOwner,
-              events: [:event]
+              events: [:permission_removed]
             }
           },
           durable_sink_module: nil,
@@ -221,52 +226,152 @@ defmodule Arbor.Signals.Config do
   @spec authenticated_security_sync_transport?() :: boolean()
   def authenticated_security_sync_transport?, do: false
 
-  # Remote security mutations split by the DIRECTION they move authority.
-  #
-  # Blocking unauthenticated remote apply symmetrically is not fail-closed —
-  # it is fail-closed for grants and fail-OPEN for revocations. Dropping a
-  # remote `:capability_revoked` means this node keeps honoring a capability
-  # another node already revoked, which is the exact hole the gate was meant
-  # to prevent (found 2026-08-19; four security regression tests had been red
-  # on main since 4bda3a047 for this reason).
-  #
-  # Authority-reducing mutations are monotonic and safe to accept from any
-  # peer: the worst a hostile origin achieves is denying service, which any
-  # mesh member can already do directly — Erlang distribution has no
-  # intra-cluster authorization. Authority-granting mutations stay gated,
-  # because those are the ones a forged signal could use to widen access.
-  @authority_reducing_security_mutations [
-    :capability_revoked,
-    :capabilities_revoked_all,
-    :capabilities_cascade_revoked,
-    :capabilities_scope_revoked,
-    :identity_deregistered,
-    :identity_suspended,
-    :identity_revoked
-  ]
+  @typedoc "Host-owned security and identity event classifications"
+  @type security_event_catalogue :: %{
+          authority_reducing: [atom()],
+          authority_adding: [atom()],
+          portable_nonmutation: [atom()]
+        }
+
+  @doc """
+  Return a validated host event catalogue, or `:error` when it is absent or malformed.
+
+  The three event lists must be disjoint and contain unique, named atoms. At
+  least one event is required. A missing catalogue grants no remote security
+  admission or portable plaintext exception.
+  """
+  @spec security_event_catalogue() :: {:ok, security_event_catalogue()} | :error
+  def security_event_catalogue do
+    case get(:security_event_catalogue, nil) do
+      %{
+        authority_reducing: reducing,
+        authority_adding: adding,
+        portable_nonmutation: portable
+      } = catalogue ->
+        if map_size(catalogue) == 3 and
+             Enum.all?([reducing, adding, portable], &valid_catalogue_events?/1) and
+             valid_catalogue_union?(reducing ++ adding ++ portable) do
+          {:ok, catalogue}
+        else
+          :error
+        end
+
+      _other ->
+        :error
+    end
+  end
+
+  defp valid_catalogue_events?([]), do: true
+
+  defp valid_catalogue_events?([event | rest]),
+    do: valid_security_sync_event?(event) and valid_catalogue_events?(rest)
+
+  defp valid_catalogue_events?(_other), do: false
+
+  defp valid_catalogue_union?(events),
+    do: events != [] and length(events) == length(Enum.uniq(events))
+
+  @doc false
+  @spec validate_security_sync_configuration() ::
+          :ok | {:error, :invalid_security_event_catalogue | :incomplete_security_event_catalogue}
+  def validate_security_sync_configuration do
+    subscribers = get(:security_sync_subscribers, @default_security_sync_subscribers)
+
+    if is_map(subscribers) and map_size(subscribers) > 0 do
+      case security_event_catalogue() do
+        {:ok, catalogue} ->
+          events =
+            for {_role, %{events: configured_events}} <- subscribers,
+                valid_catalogue_events?(configured_events),
+                event <- configured_events,
+                do: event
+
+          known_events =
+            catalogue.authority_reducing ++
+              catalogue.authority_adding ++ catalogue.portable_nonmutation
+
+          if Enum.all?(events, &(&1 in known_events)),
+            do: :ok,
+            else: {:error, :incomplete_security_event_catalogue}
+
+        :error ->
+          {:error, :invalid_security_event_catalogue}
+      end
+    else
+      :ok
+    end
+  end
+
+  @doc """
+  Whether a remote security or identity signal is admitted by the host catalogue.
+
+  A missing or malformed catalogue rejects the entire remote category. With a
+  valid catalogue, reducing and nonmutation events are admitted; adding events
+  still require an authenticated transport. Other observations are admitted.
+  """
+  @spec admit_remote_security_signal?(atom(), atom()) :: boolean()
+  def admit_remote_security_signal?(category, type)
+      when category in [:security, :identity] and is_atom(type) and type not in [nil, true, false] do
+    case security_event_catalogue() do
+      {:ok, catalogue} ->
+        if type in catalogue.authority_adding,
+          do: authenticated_security_sync_transport?(),
+          else: true
+
+      :error ->
+        false
+    end
+  end
+
+  def admit_remote_security_signal?(category, type)
+      when is_atom(category) and category not in [nil, true, false] and is_atom(type) and
+             type not in [nil, true, false],
+      do: true
+
+  def admit_remote_security_signal?(_category, _type), do: false
+
+  @doc false
+  @spec portable_security_sync_event?(atom(), atom()) :: boolean()
+  def portable_security_sync_event?(category, type) when category in [:security, :identity] do
+    case security_event_catalogue() do
+      {:ok, catalogue} ->
+        type in catalogue.authority_reducing or type in catalogue.portable_nonmutation
+
+      :error ->
+        false
+    end
+  end
+
+  def portable_security_sync_event?(_category, _type), do: false
 
   @doc """
   Whether a remote-origin security mutation of `type` may be applied.
 
-  Authority-reducing types are always admitted. Everything else requires an
-  authenticated sync transport, which does not yet exist — so
-  `:capability_granted`, `:identity_registered`, and `:identity_resumed`
-  stay blocked.
-
-  Note `:identity_resumed` is authority-*restoring* and therefore gated,
-  even though it travels with suspend/revoke in the apply path.
+  Host-classified reducing types are admitted. Host-classified adding types
+  require an authenticated sync transport, which does not yet exist.
   """
   @spec admit_remote_security_mutation?(atom()) :: boolean()
   def admit_remote_security_mutation?(type) when is_atom(type) do
-    type in @authority_reducing_security_mutations or
-      authenticated_security_sync_transport?()
+    case security_event_catalogue() do
+      {:ok, catalogue} ->
+        type in catalogue.authority_reducing or
+          (type in catalogue.authority_adding and authenticated_security_sync_transport?())
+
+      :error ->
+        false
+    end
   end
 
   def admit_remote_security_mutation?(_type), do: false
 
   @doc false
   @spec authority_reducing_security_mutations() :: [atom()]
-  def authority_reducing_security_mutations, do: @authority_reducing_security_mutations
+  def authority_reducing_security_mutations do
+    case security_event_catalogue() do
+      {:ok, catalogue} -> catalogue.authority_reducing
+      :error -> []
+    end
+  end
 
   @doc false
   @spec security_sync_role_configured?(atom()) :: boolean()
@@ -287,7 +392,7 @@ defmodule Arbor.Signals.Config do
   def security_sync_role_configured?(_role), do: false
 
   defp valid_security_sync_events?(events) do
-    is_list(events) and events != [] and Enum.all?(events, &valid_security_sync_event?/1) and
+    valid_catalogue_events?(events) and events != [] and
       length(events) == length(Enum.uniq(events))
   end
 

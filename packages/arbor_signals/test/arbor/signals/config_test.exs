@@ -94,6 +94,97 @@ defmodule Arbor.Signals.ConfigTest do
     refute Arbor.Signals.authenticated_security_sync_transport?()
   end
 
+  test "a host event catalogue classifies fictitious security events" do
+    catalogue = %{
+      authority_reducing: [:permission_removed],
+      authority_adding: [:permission_added],
+      portable_nonmutation: [:challenge_observed]
+    }
+
+    Testing.put(:security_event_catalogue, catalogue)
+
+    assert Config.security_event_catalogue() == {:ok, catalogue}
+    assert Config.authority_reducing_security_mutations() == [:permission_removed]
+    assert Config.portable_security_sync_event?(:security, :permission_removed)
+    assert Config.portable_security_sync_event?(:identity, :challenge_observed)
+    refute Config.portable_security_sync_event?(:agent, :permission_removed)
+    refute Config.portable_security_sync_event?(:security, :permission_added)
+    assert Config.admit_remote_security_mutation?(:permission_removed)
+    refute Config.admit_remote_security_mutation?(:permission_added)
+    refute Config.admit_remote_security_mutation?(:capability_revoked)
+    refute Config.admit_remote_security_signal?("security", :permission_added)
+    refute Config.admit_remote_security_signal?(:security, "permission_added")
+  end
+
+  test "missing or malformed catalogue grants no remote security admission or plaintext exemption" do
+    for catalogue <- [
+          :missing,
+          %{},
+          %{authority_reducing: [:permission_removed]},
+          %{
+            authority_reducing: [:permission_removed],
+            authority_adding: [:permission_removed],
+            portable_nonmutation: []
+          },
+          %{
+            authority_reducing: ["permission_removed"],
+            authority_adding: [],
+            portable_nonmutation: []
+          },
+          %{
+            authority_reducing: [:permission_removed | :bad_tail],
+            authority_adding: [],
+            portable_nonmutation: []
+          }
+        ] do
+      if catalogue == :missing,
+        do: Testing.delete(:security_event_catalogue),
+        else: Testing.put(:security_event_catalogue, catalogue)
+
+      assert Config.security_event_catalogue() == :error
+      refute Config.admit_remote_security_mutation?(:permission_removed)
+      refute Config.portable_security_sync_event?(:security, :permission_removed)
+      refute Config.portable_security_sync_event?(:security, :nonce_seen)
+    end
+  end
+
+  test "configured security-sync subscribers require a complete valid catalogue at startup" do
+    Testing.put(:security_sync_subscribers, %{
+      permission_store: %{
+        owner: __MODULE__.FakeSecuritySyncOwner,
+        supervisor: {:application, :arbor_signals},
+        child_id: __MODULE__.FakeSecuritySyncOwner,
+        events: [:permission_removed]
+      }
+    })
+
+    for start_children? <- [false, true] do
+      Testing.put(:start_children, start_children?)
+      Testing.delete(:security_event_catalogue)
+
+      assert {:error, :invalid_security_event_catalogue} =
+               Arbor.Signals.Application.start(:normal, [])
+
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: ["permission_removed"],
+        authority_adding: [],
+        portable_nonmutation: []
+      })
+
+      assert {:error, :invalid_security_event_catalogue} =
+               Arbor.Signals.Application.start(:normal, [])
+
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:other_removed],
+        authority_adding: [],
+        portable_nonmutation: []
+      })
+
+      assert {:error, :incomplete_security_event_catalogue} =
+               Arbor.Signals.Application.start(:normal, [])
+    end
+  end
+
   test "configured nil is distinct from a missing start_children key" do
     Testing.put(:start_children, nil)
     assert Config.start_children?() == nil

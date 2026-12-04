@@ -237,6 +237,12 @@ defmodule Arbor.Signals.RelayTest do
 
   describe "receive_batch/3" do
     test "receives signals from a peer node" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:permission_removed],
+        authority_adding: [:permission_added],
+        portable_nonmutation: [:challenge_observed]
+      })
+
       signals = [
         Signal.new(:agent, :started, %{agent_id: "remote_1"}),
         Signal.new(:security, :auth_ok, %{})
@@ -253,6 +259,179 @@ defmodule Arbor.Signals.RelayTest do
       # observability events are injected; only closed mutation types drop.
       assert stats.relayed_in == 2
       assert stats.signals_rejected == 0
+    end
+
+    test "missing catalogue rejects all remote security and identity but preserves ordinary relay" do
+      Testing.delete(:security_event_catalogue)
+      Testing.put(:relay_category_rate_limit, 1000)
+      test_pid = self()
+
+      {:ok, sub_id} =
+        Bus.subscribe(
+          "*",
+          fn signal ->
+            send(test_pid, {:catalogue_remote, signal})
+            :ok
+          end,
+          principal_id: "agent_missing_catalogue",
+          async: false
+        )
+
+      signals = [
+        Signal.new(:security, :capability_revoked, %{marker: :known}),
+        Signal.new(:security, :unknown_observation, %{marker: :unknown}),
+        Signal.new(:identity, :identity_revoked, %{marker: :identity}),
+        Signal.new(:agent, :capability_revoked, %{marker: :ordinary})
+      ]
+
+      assert :ok = Relay.receive_batch_fixture(signals, :peer@host)
+
+      assert_receive {:catalogue_remote, %Signal{category: :agent, type: :capability_revoked}},
+                     1000
+
+      refute_receive {:catalogue_remote, %Signal{category: :security}}, 100
+      refute_receive {:catalogue_remote, %Signal{category: :identity}}, 100
+      assert Relay.stats().relayed_in == 1
+      assert Relay.stats().signals_rejected >= 3
+      Bus.unsubscribe(sub_id)
+    end
+
+    test "malformed catalogue also blocks remote security and identity" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: ["permission_removed"],
+        authority_adding: [],
+        portable_nonmutation: []
+      })
+
+      Testing.put(:relay_category_rate_limit, 1000)
+      test_pid = self()
+
+      {:ok, sub_id} =
+        Bus.subscribe(
+          "*",
+          fn signal ->
+            send(test_pid, {:malformed_catalogue_remote, signal})
+            :ok
+          end,
+          principal_id: "agent_malformed_catalogue",
+          async: false
+        )
+
+      assert :ok =
+               Relay.receive_batch_fixture(
+                 [
+                   Signal.new(:security, :permission_removed, %{marker: :security}),
+                   Signal.new(:identity, :unknown_observation, %{marker: :identity}),
+                   Signal.new(:agent, :started, %{marker: :ordinary})
+                 ],
+                 :peer@host
+               )
+
+      assert_receive {:malformed_catalogue_remote, %Signal{category: :agent}}, 1000
+      refute_receive {:malformed_catalogue_remote, %Signal{category: :security}}, 100
+      refute_receive {:malformed_catalogue_remote, %Signal{category: :identity}}, 100
+      assert Relay.stats().relayed_in == 1
+      Bus.unsubscribe(sub_id)
+    end
+
+    test "malformed remote category and type cannot bypass the security gate" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:permission_removed],
+        authority_adding: [:permission_added],
+        portable_nonmutation: [:challenge_observed]
+      })
+
+      Testing.put(:relay_category_rate_limit, 1000)
+      test_pid = self()
+
+      {:ok, sub_id} =
+        Bus.subscribe(
+          "*",
+          fn signal ->
+            send(test_pid, {:malformed_remote_signal, signal})
+            :ok
+          end,
+          principal_id: "agent_malformed_remote_signal",
+          async: false
+        )
+
+      assert :ok =
+               Relay.receive_batch_fixture(
+                 [
+                   Signal.new("security", :permission_added, %{marker: :string_category}),
+                   Signal.new(:security, "permission_added", %{marker: :string_type}),
+                   Signal.new(:agent, :started, %{marker: :ordinary})
+                 ],
+                 :peer@host
+               )
+
+      assert_receive {:malformed_remote_signal, %Signal{category: :agent}}, 1000
+      refute_receive {:malformed_remote_signal, %Signal{category: "security"}}, 100
+      refute_receive {:malformed_remote_signal, %Signal{type: "permission_added"}}, 100
+      assert Relay.stats().relayed_in == 1
+      assert Relay.stats().signals_rejected >= 2
+      Bus.unsubscribe(sub_id)
+    end
+
+    test "fictitious host catalogue controls remote reducing, adding and portable events" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:permission_removed],
+        authority_adding: [:permission_added],
+        portable_nonmutation: [:challenge_observed]
+      })
+
+      Testing.put(:relay_category_rate_limit, 1000)
+      test_pid = self()
+
+      {:ok, sub_id} =
+        Bus.subscribe(
+          "*",
+          fn signal ->
+            send(test_pid, {:catalogue_remote, signal})
+            :ok
+          end,
+          principal_id: "agent_fictitious_catalogue",
+          async: false
+        )
+
+      signals = [
+        Signal.new(:security, :permission_removed, %{marker: :reducing}),
+        Signal.new(:identity, :permission_added, %{marker: :adding}),
+        Signal.new(:security, :challenge_observed, %{marker: :portable}),
+        Signal.new(:security, :audit_observed, %{marker: :observability}),
+        Signal.new(:agent, :permission_added, %{marker: :ordinary})
+      ]
+
+      assert :ok = Relay.receive_batch_fixture(signals, :peer@host)
+
+      assert_receive {:catalogue_remote,
+                      %Signal{
+                        category: :security,
+                        type: :permission_removed,
+                        data: %{marker: :reducing}
+                      }},
+                     1000
+
+      assert_receive {:catalogue_remote,
+                      %Signal{
+                        category: :security,
+                        type: :challenge_observed,
+                        data: %{marker: :portable}
+                      }},
+                     1000
+
+      assert_receive {:catalogue_remote, %Signal{category: :security, type: :audit_observed}},
+                     1000
+
+      assert_receive {:catalogue_remote, %Signal{category: :agent, type: :permission_added}},
+                     1000
+
+      refute_receive {:catalogue_remote, %Signal{category: :identity, type: :permission_added}},
+                     100
+
+      assert Relay.stats().relayed_in == 4
+      assert Relay.stats().signals_rejected >= 1
+      Bus.unsubscribe(sub_id)
     end
 
     test "security regression: remote event identity and attribution are restamped" do
@@ -302,6 +481,20 @@ defmodule Arbor.Signals.RelayTest do
     end
 
     test "security regression: authority-granting mutations drop; revocations, observability and nonce_seen inject" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [
+          :capability_revoked,
+          :capabilities_revoked_all,
+          :capabilities_cascade_revoked,
+          :capabilities_scope_revoked,
+          :identity_deregistered,
+          :identity_suspended,
+          :identity_revoked
+        ],
+        authority_adding: [:capability_granted, :identity_registered, :identity_resumed],
+        portable_nonmutation: [:nonce_seen]
+      })
+
       Testing.put(:authorizer, Arbor.Signals.Adapters.OpenAuthorizer)
       Testing.put(:allow_open_authorizer, true)
 

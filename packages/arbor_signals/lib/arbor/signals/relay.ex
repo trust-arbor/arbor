@@ -86,23 +86,6 @@ defmodule Arbor.Signals.Relay do
   # Metadata keys that are safe to atomize from remote signals
   @safe_metadata_keys ~w(agent_id node pipeline_id run_id channel_id source)
 
-  # Closed security-sync mutation types. Without authenticated transport,
-  # only these remote types are dropped. Observability events and
-  # nonce_seen stay injectable; CapabilityStore / Identity.Registry remain
-  # fail-closed for remote mutations on apply.
-  @restricted_security_sync_mutations [
-    :capability_granted,
-    :capability_revoked,
-    :capabilities_revoked_all,
-    :capabilities_cascade_revoked,
-    :capabilities_scope_revoked,
-    :identity_registered,
-    :identity_deregistered,
-    :identity_suspended,
-    :identity_resumed,
-    :identity_revoked
-  ]
-
   # ── Client API ──────────────────────────────────────────────────────
 
   @doc "Start the relay process."
@@ -640,24 +623,13 @@ defmodule Arbor.Signals.Relay do
   # ── Phase 6: Security Hardening ─────────────────────────────────────
 
   defp admit_remote_security_sync_signals(signals) do
-    if Config.authenticated_security_sync_transport?() do
-      {signals, 0}
-    else
-      {admitted, blocked} =
-        Enum.split_with(signals, &admitted_unauthenticated_remote_signal?/1)
+    {admitted, blocked} =
+      Enum.split_with(signals, fn %Signal{category: category, type: type} ->
+        Config.admit_remote_security_signal?(category, type)
+      end)
 
-      {admitted, length(blocked)}
-    end
+    {admitted, length(blocked)}
   end
-
-  # Authority-REDUCING mutations must reach their consumers even without an
-  # authenticated transport. Dropping them here is what silently kept revoked
-  # capabilities live on peer nodes — the relay never delivered the eviction.
-  defp admitted_unauthenticated_remote_signal?(%Signal{type: type})
-       when type in @restricted_security_sync_mutations,
-       do: Config.admit_remote_security_mutation?(type)
-
-  defp admitted_unauthenticated_remote_signal?(%Signal{}), do: true
 
   defp admit_batch(signals, from_node, state) do
     {allowed_count, state} = check_node_rate(from_node, length(signals), state)

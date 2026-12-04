@@ -307,6 +307,22 @@ config :arbor_signals,
   # Test env overrides to OpenAuthorizer for isolated testing.
   authorizer: Arbor.Signals.Adapters.CapabilityAuthorizer,
   restricted_topics: [:security, :identity],
+  # Host-owned event classifications for remote security sync. Reducing
+  # mutations and nonce observations remain portable across node-local keys;
+  # adding mutations require authenticated transport and stay blocked.
+  security_event_catalogue: %{
+    authority_reducing: [
+      :capability_revoked,
+      :capabilities_revoked_all,
+      :capabilities_cascade_revoked,
+      :capabilities_scope_revoked,
+      :identity_deregistered,
+      :identity_suspended,
+      :identity_revoked
+    ],
+    authority_adding: [:capability_granted, :identity_registered, :identity_resumed],
+    portable_nonmutation: [:nonce_seen]
+  },
   # Bootstrap-only subscriptions for load-bearing distributed security state.
   # Signals verifies the caller is the configured registered process and only
   # admits the fixed events listed for that role.

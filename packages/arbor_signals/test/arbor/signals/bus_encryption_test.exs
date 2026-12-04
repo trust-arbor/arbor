@@ -67,6 +67,87 @@ defmodule Arbor.Signals.BusEncryptionTest do
   end
 
   describe "restricted topic encryption" do
+    test "missing catalogue does not exempt nonce payloads in the facade or Bus" do
+      Testing.delete(:security_event_catalogue)
+      Testing.delete(:security_sync_subscribers)
+      marker = "missing_catalogue_#{System.unique_integer([:positive])}"
+
+      assert :ok =
+               Arbor.Signals.emit(:security, :nonce_seen, %{marker: marker},
+                 scope: :local,
+                 async: false
+               )
+
+      assert {:ok, [stored | _]} = Store.recent(type: :nonce_seen, limit: 1)
+      assert %{__encrypted__: true} = stored.data
+
+      test_pid = self()
+
+      {:ok, sub_id} =
+        Bus.subscribe(
+          "security.nonce_seen",
+          fn signal ->
+            send(test_pid, {:catalogue_bus_delivery, signal})
+            :ok
+          end,
+          principal_id: "agent_missing_catalogue_encryption",
+          async: false
+        )
+
+      assert :ok =
+               Bus.publish(Signal.new(:security, :nonce_seen, %{marker: marker}, scope: :local))
+
+      assert_receive {:catalogue_bus_delivery, %Signal{data: %{"marker" => ^marker}}}, 1000
+      Bus.unsubscribe(sub_id)
+    end
+
+    test "fictitious portable events require a configured publisher" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:permission_removed],
+        authority_adding: [:permission_added],
+        portable_nonmutation: [:challenge_observed]
+      })
+
+      Testing.delete(:security_sync_subscribers)
+
+      assert {:error, :unauthorized} =
+               Arbor.Signals.emit(:security, :permission_removed, %{marker: :unowned},
+                 scope: :local,
+                 async: false
+               )
+
+      assert {:error, :unauthorized} =
+               Arbor.Signals.emit(:identity, :challenge_observed, %{marker: :unowned},
+                 scope: :local,
+                 async: false
+               )
+    end
+
+    test "an owned fictitious reducing event stays portable through the facade" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:permission_removed],
+        authority_adding: [:permission_added],
+        portable_nonmutation: [:challenge_observed]
+      })
+
+      publisher = start_security_sync_publisher(:permission_removed)
+      marker = "permission_removed_#{System.unique_integer([:positive])}"
+
+      assert :ok =
+               SecuritySyncPublisher.emit(
+                 publisher,
+                 :security,
+                 :permission_removed,
+                 %{permission_ids: [marker]},
+                 async: false,
+                 scope: :local
+               )
+
+      assert {:ok, [stored | _]} = Store.recent(type: :permission_removed, limit: 1)
+      assert stored.data.permission_ids == [marker]
+      refute Map.has_key?(stored.data, :__encrypted__)
+    end
+
     test "encrypts data for restricted topics at publish time" do
       test_pid = self()
 
@@ -174,6 +255,12 @@ defmodule Arbor.Signals.BusEncryptionTest do
     end
 
     test "security regression: revocation sync survives node-local topic key changes" do
+      Testing.put(:security_event_catalogue, %{
+        authority_reducing: [:capability_revoked],
+        authority_adding: [],
+        portable_nonmutation: []
+      })
+
       publisher = start_security_sync_publisher()
 
       marker = "cap_revocation_#{System.unique_integer([:positive])}"
@@ -219,7 +306,7 @@ defmodule Arbor.Signals.BusEncryptionTest do
     end
   end
 
-  defp start_security_sync_publisher do
+  defp start_security_sync_publisher(event \\ :capability_revoked) do
     child_id = {SecuritySyncPublisher, System.unique_integer([:positive])}
 
     child_spec =
@@ -238,7 +325,7 @@ defmodule Arbor.Signals.BusEncryptionTest do
         owner: SecuritySyncPublisher,
         supervisor: supervisor,
         child_id: child_id,
-        events: [:capability_revoked]
+        events: [event]
       }
     })
 
@@ -246,7 +333,7 @@ defmodule Arbor.Signals.BusEncryptionTest do
              SecuritySyncPublisher.subscribe(
                publisher,
                :capability_store,
-               :capability_revoked
+               event
              )
 
     publisher
