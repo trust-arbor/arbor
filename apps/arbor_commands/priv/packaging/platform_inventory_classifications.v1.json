@@ -79,9 +79,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "f36dfb74cd1fdb35acddf88e35f8969e4720f4f1",
+    "blob_oid": "9df52830e54a814952ee85573660645acfc6add8",
     "class": "system_extension",
-    "rationale": "This Historian facade exposes raw query delegates and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream IDs and metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and enumerates five exported child modules; the audit puller and StreamIds builder remain internal."
+    "rationale": "This Historian facade exposes raw query delegates, a configured authoritative raw-event read for a trusted host, and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream IDs and metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and exports Application plus three contract ports; Config, the audit puller and StreamIds builder remain internal."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/application.ex",
@@ -121,9 +121,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/query_engine.ex",
-    "blob_oid": "a214bed4050176c8a20f8a31123c98d4ff6096a1",
+    "blob_oid": "686c12f757500c5fa3587369215f4d2f9503e206",
     "class": "system_extension",
-    "rationale": "This Historian query module resolves Config targets and conditionally calls projection-probe, stream-read and event-conversion interfaces. It offers convenience reads, option-driven filters and paginated filtered or signal-ID scans with local page/cursor checks and error paths. It coordinates provider-specific query options and reply processing."
+    "rationale": "This Historian query module resolves Config targets and conditionally calls projection-probe, stream-read and event-conversion interfaces. It offers convenience reads, option-driven filters and paginated filtered or signal-ID scans with local page/cursor checks and error paths. Its authoritative raw-event read accepts only from, limit and direction from callers, gives configured target options precedence, rejects projection-backed reads, validates event shapes and maps failures to the event-log-unavailable envelope."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/query_engine/aggregator.ex",
@@ -1843,9 +1843,9 @@
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/adapters/security_event_log.ex",
-    "blob_oid": "80b794436f3929a3dbf6aa48d2492921517482f8",
+    "blob_oid": "a65b9e82692ff7376e09600cbb0b8cbbbce52304",
     "class": "system_extension",
-    "rationale": "Implements Security's EventLogAdapter by translating persist/read requests onto Historian and a configured Persistence target. It retains persist_failed/event_log_unavailable error mapping, rejects projection-backed reads and applies target options. This is normal history-provider integration; downstream authorization and journal authority remain outside this adapter."
+    "rationale": "Implements Security's EventLogAdapter by routing persist and read requests for the existing security:events stream through the Historian facade. Historian owns the configured Persistence target, projection rejection, read-control filtering and raw-event validation; this adapter retains persist_failed mapping and returns the facade's event_log_unavailable read envelope. This is normal history-provider integration; downstream authorization and journal authority remain outside this adapter."
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/host.ex",
