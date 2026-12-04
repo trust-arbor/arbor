@@ -1105,9 +1105,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_profile_registry.ex",
-    "blob_oid": "f918684951460299da394e04c8c1e8c6a1d65390",
+    "blob_oid": "558b0d4686740a583cbf47616039e6c931b2e585",
     "class": "system_extension",
-    "rationale": "This module returns capability profiles from a matching PolicyHost snapshot reply and projects Trust risk profiles without action provider contributions on other replies. Its explicit projection API can include a configured action provider. It selects profiles by URI prefix and builds registered URI coverage and owner/reason rows from fixed owners and a snapshot owner fallback."
+    "rationale": "This module returns frozen PolicyHost profiles when available and otherwise projects Trust risk profiles without an action provider. Its explicit projection API may include a configured action provider. It selects profiles by URI prefix and builds registered URI coverage and owner/reason rows from the claim's host-supplied canonical and feature domain mappings. Canonical owners take precedence; owner atoms are never loaded or invoked."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/circuit_breaker.ex",
@@ -1117,9 +1117,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "626a65ed2d76303c67c6481c07135f37eaa25a10",
+    "blob_oid": "fe2df3c0599636a1bb4c43203b504a2edea13473",
     "class": "system_extension",
-    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. It also reads the optional event-log provider, backend and name target. EventStore validates that target."
+    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. Both closed startup profiles require a nonempty, validated host-supplied canonical domain owner map; optional feature owners use the same domain and atom validation. It also reads the optional event-log provider, backend and name target, which EventStore validates."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
@@ -2671,9 +2671,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_host.ex",
-    "blob_oid": "fc0055b4956312ecf018717707ac5a3852e25fdf",
+    "blob_oid": "ecf60ecfba6ba484af36659e4ec3027e95936328",
     "class": "trusted_host",
-    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It supplies policy resolution with the admitted security ceilings, baseline posture, egress settings and feature-domain and capability-profile inputs."
+    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes canonical and feature domain owners alongside security ceilings, baseline posture, egress settings and capability profiles. A retained claim lacking canonical owner data is unavailable rather than adopting live configuration."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",
