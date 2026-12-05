@@ -380,7 +380,8 @@ defmodule Arbor.Trust.PolicyTest do
       agent_id: agent_id,
       actor_authority: actor_authority
     } do
-      expected_count = length(Arbor.Trust.Config.base_capabilities())
+      {:ok, templates} = Arbor.Trust.Config.base_capabilities()
+      expected_count = length(templates)
 
       {:ok, granted} =
         Policy.grant_base_capabilities(agent_id, actor_authority: actor_authority)

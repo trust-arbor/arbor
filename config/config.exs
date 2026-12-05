@@ -655,6 +655,15 @@ config :arbor_historian,
   }
 
 config :arbor_trust, action_profile_provider: Arbor.Actions
+# Product-owned universal grants, frozen by Trust in its startup policy claim.
+config :arbor_trust,
+  base_capability_templates: [
+    %{resource_uri: "arbor://code/read/self/*", constraints: %{}},
+    %{resource_uri: "arbor://consensus/propose/self", constraints: %{rate_limit: 10}},
+    %{resource_uri: "arbor://agent/profile/self/*", constraints: %{}},
+    %{resource_uri: "arbor://comms/notify/session", constraints: %{rate_limit: 30}}
+  ]
+
 # Passive capability profile policy is host-owned and frozen by Trust at startup.
 config :arbor_trust,
   passive_profile_specs: %{

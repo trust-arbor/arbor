@@ -342,9 +342,8 @@ defmodule Arbor.Trust.Policy do
   @spec grant_base_capabilities(String.t(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, term()}
   def grant_base_capabilities(agent_id, opts \\ []) do
-    templates = Config.base_capabilities()
-
-    with :ok <- ensure_security_available(),
+    with {:ok, templates} <- Config.base_capabilities(),
+         :ok <- ensure_security_available(),
          {:ok, actor_authority} <- fetch_actor_authority(opts) do
       results =
         Enum.map(templates, fn template ->

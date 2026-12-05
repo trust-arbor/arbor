@@ -4,8 +4,8 @@ defmodule Arbor.Trust.Config do
 
   All trust modules call this instead of using hardcoded module attributes.
   Configuration is read from application env. Canonical domain owners and
-  passive capability profiles must be supplied by the host before either
-  startup profile can bind a policy claim.
+  passive capability profiles and baseline capability templates must be
+  supplied by the host before either startup profile can bind a policy claim.
 
   ## Configuration
 
@@ -27,39 +27,23 @@ defmodule Arbor.Trust.Config do
         }
   """
 
-  alias Arbor.Contracts.Security.{CapabilityUri, Classification}
-  alias Arbor.Trust.CapabilityRiskProfiles
+  alias Arbor.Contracts.Security.{Capability, CapabilityUri, Classification}
+  alias Arbor.Trust.{CapabilityRiskProfiles, PolicyHost}
 
-  # Default anti-spam budget for the A1 proactive notify channel
-  # (arbor://comms/notify/session), applied as a :rate_limit constraint on the
-  # grant — tokens per rate_limit_refill_period_seconds (1h default). Notify is
-  # allow-by-default (Phase 2 trust posture), so every agent gets the capability
-  # with this budget. Keep in sync with
-  # `Arbor.Actions.Comms.NotifySession.default_rate_limit/0` (the action's declared
-  # budget); a drift guard in arbor_agent's lifecycle test asserts they match.
-  # (We can't read NotifySession here — arbor_actions is L6, above arbor_trust L4.)
-  @notify_session_rate_limit 30
   @max_domain_owners 128
   @max_domain_bytes 64
+  @known_constraint_keys [
+    :time_window,
+    :allowed_paths,
+    :rate_limit,
+    :requires_approval,
+    :taint_policy
+  ]
 
   @egress_mode_defaults Map.new(Classification.egress_tiers(), fn tier ->
                           {tier,
                            if(Classification.external_egress?(tier), do: :ask, else: :allow)}
                         end)
-
-  # The universal baseline capabilities every agent gets at profile creation.
-  # Self-scoped (`/self/`) URIs are expanded to the agent's id at grant time.
-  # This is the read-only floor preserved across a trust freeze and re-granted on
-  # unfreeze — see Arbor.Trust.CapabilitySync.
-  @base_capabilities [
-    %{resource_uri: "arbor://code/read/self/*", constraints: %{}},
-    %{resource_uri: "arbor://consensus/propose/self", constraints: %{rate_limit: 10}},
-    %{resource_uri: "arbor://agent/profile/self/*", constraints: %{}},
-    %{
-      resource_uri: "arbor://comms/notify/session",
-      constraints: %{rate_limit: @notify_session_rate_limit}
-    }
-  ]
 
   @default_capability_templates %{}
 
@@ -235,6 +219,8 @@ defmodule Arbor.Trust.Config do
       when start_profile in [:full, :activation_only] do
     with {:ok, canonical_domain_owners} <-
            admit_canonical_domain_owners(canonical_domain_owners()),
+         {:ok, base_capability_templates} <-
+           admit_base_capability_templates(get(:base_capability_templates, nil)),
          {:ok, passive_catalogue} <-
            CapabilityRiskProfiles.admit_passive_profile_specs(
              get(:passive_profile_specs, nil),
@@ -254,6 +240,7 @@ defmodule Arbor.Trust.Config do
          allow_permissive_baseline: get(:allow_permissive_baseline, false) == true,
          default_egress_modes: default_egress_modes,
          canonical_domain_owners: canonical_domain_owners,
+         base_capability_templates: base_capability_templates,
          feature_domain_owners: feature_domain_owners,
          not_profileable_reasons: not_profileable_reasons,
          passive_profile_catalogue: Map.take(passive_catalogue, [:high_risk, :low_friction]),
@@ -333,36 +320,157 @@ defmodule Arbor.Trust.Config do
   # Capabilities
   # ===========================================================================
 
+  @doc false
+  @spec admit_base_capability_templates(term()) ::
+          {:ok, [map()]} | {:error, :malformed_policy_snapshot}
+  def admit_base_capability_templates(templates) when is_list(templates) do
+    if templates != [] and proper_list?(templates) do
+      case Enum.reduce_while(templates, {[], MapSet.new()}, fn template, {acc, seen} ->
+             case admit_base_template(template) do
+               {:ok, %{resource_uri: uri} = admitted} ->
+                 if MapSet.member?(seen, uri) do
+                   {:halt, :invalid}
+                 else
+                   {:cont, {[admitted | acc], MapSet.put(seen, uri)}}
+                 end
+
+               :error ->
+                 {:halt, :invalid}
+             end
+           end) do
+        :invalid -> {:error, :malformed_policy_snapshot}
+        {admitted, _seen} -> {:ok, Enum.reverse(admitted)}
+      end
+    else
+      {:error, :malformed_policy_snapshot}
+    end
+  end
+
+  def admit_base_capability_templates(_templates), do: {:error, :malformed_policy_snapshot}
+
+  defp admit_base_template(%{resource_uri: uri, constraints: constraints} = template)
+       when map_size(template) == 2 and is_binary(uri) and is_map(constraints) and
+              not is_struct(constraints) do
+    if String.valid?(uri) and canonical_template_uri?(uri) do
+      case admit_template_constraints(constraints) do
+        {:ok, admitted} -> {:ok, %{resource_uri: uri, constraints: admitted}}
+        :error -> :error
+      end
+    else
+      :error
+    end
+  end
+
+  defp admit_base_template(_template), do: :error
+
+  defp canonical_template_uri?(uri) do
+    case CapabilityUri.parse(uri) do
+      {:ok, parsed} -> CapabilityUri.canonical(parsed) == uri
+      _ -> false
+    end
+  end
+
+  defp admit_template_constraints(constraints) do
+    Enum.reduce_while(@known_constraint_keys, {:ok, constraints}, fn key, {:ok, acc} ->
+      string_key = Atom.to_string(key)
+
+      case {Map.fetch(acc, key), Map.fetch(acc, string_key)} do
+        {{:ok, _atom_value}, {:ok, _string_value}} ->
+          {:halt, :error}
+
+        {:error, {:ok, value}} ->
+          {:cont, {:ok, acc |> Map.delete(string_key) |> Map.put(key, value)}}
+
+        _ ->
+          {:cont, {:ok, acc}}
+      end
+    end)
+    |> case do
+      {:ok, admitted} ->
+        if valid_constraint_shapes?(admitted), do: {:ok, admitted}, else: :error
+
+      :error ->
+        :error
+    end
+  end
+
+  defp valid_constraint_shapes?(constraints) do
+    Enum.all?(@known_constraint_keys, fn key ->
+      case Map.fetch(constraints, key) do
+        :error -> true
+        {:ok, value} -> valid_constraint_value?(key, value)
+      end
+    end)
+  end
+
+  defp valid_constraint_value?(:rate_limit, value), do: is_integer(value) and value > 0
+
+  defp valid_constraint_value?(:allowed_paths, paths) when is_list(paths) do
+    proper_list?(paths) and Enum.all?(paths, &(is_binary(&1) and String.valid?(&1)))
+  end
+
+  defp valid_constraint_value?(:allowed_paths, _paths), do: false
+
+  defp valid_constraint_value?(:time_window, %{start_hour: start_hour, end_hour: end_hour}) do
+    is_integer(start_hour) and start_hour in 0..24 and is_integer(end_hour) and
+      end_hour in 0..24
+  end
+
+  defp valid_constraint_value?(:time_window, _window), do: false
+  defp valid_constraint_value?(:requires_approval, value), do: is_boolean(value)
+  defp valid_constraint_value?(:taint_policy, value), do: Capability.valid_taint_policy?(value)
+
+  defp proper_list?([]), do: true
+  defp proper_list?([_head | tail]), do: proper_list?(tail)
+  defp proper_list?(_other), do: false
+
   @doc """
-  Get the universal baseline capabilities granted to every agent at profile
-  creation. Self-scoped URIs are expanded to the agent's id by the grant path.
+  Get the validated universal baseline capability templates. An active policy
+  claim supplies the frozen list; a VM without a claim reads current host data.
+  Self-scoped URIs are expanded by the grant path.
   """
-  @spec base_capabilities() :: [map()]
-  def base_capabilities, do: @base_capabilities
+  @spec base_capabilities() :: {:ok, [map()]} | {:error, :unavailable}
+  def base_capabilities do
+    case PolicyHost.snapshot_or_unclaimed() do
+      {:ok, %{base_capability_templates: templates}} ->
+        {:ok, templates}
+
+      :unclaimed ->
+        case admit_base_capability_templates(get(:base_capability_templates, nil)) do
+          {:ok, templates} -> {:ok, templates}
+          {:error, _reason} -> {:error, :unavailable}
+        end
+
+      _ ->
+        {:error, :unavailable}
+    end
+  end
 
   @doc """
   Generate the universal baseline capability maps for an agent, expanding
   self-scoped (`/self/`) URIs to the agent's id.
   """
-  @spec generate_capabilities(String.t()) :: [map()]
+  @spec generate_capabilities(String.t()) :: {:ok, [map()]} | {:error, :unavailable}
   def generate_capabilities(agent_id) do
-    base_capabilities()
-    |> Enum.map(fn template ->
-      resource_uri =
-        template.resource_uri
-        |> String.replace("/self/", "/#{agent_id}/")
-        |> String.replace(~r"/self$", "/#{agent_id}")
+    with {:ok, templates} <- base_capabilities() do
+      {:ok,
+       Enum.map(templates, fn template ->
+         resource_uri =
+           template.resource_uri
+           |> String.replace("/self/", "/#{agent_id}/")
+           |> String.replace(~r"/self$", "/#{agent_id}")
 
-      %{
-        resource_uri: resource_uri,
-        principal_id: agent_id,
-        constraints: template.constraints,
-        metadata: %{
-          source: :trust_baseline,
-          generated_at: DateTime.utc_now()
-        }
-      }
-    end)
+         %{
+           resource_uri: resource_uri,
+           principal_id: agent_id,
+           constraints: template.constraints,
+           metadata: %{
+             source: :trust_baseline,
+             generated_at: DateTime.utc_now()
+           }
+         }
+       end)}
+    end
   end
 
   # Private helpers

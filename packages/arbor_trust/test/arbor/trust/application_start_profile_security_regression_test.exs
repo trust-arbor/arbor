@@ -52,6 +52,12 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
        :auto, true, :cheap, %{rate_limit: 300}}
     ]
   }
+  @base_templates [
+    %{resource_uri: "arbor://code/read/self/*", constraints: %{}},
+    %{resource_uri: "arbor://consensus/propose/self", constraints: %{rate_limit: 10}},
+    %{resource_uri: "arbor://agent/profile/self/*", constraints: %{}},
+    %{resource_uri: "arbor://comms/notify/session", constraints: %{rate_limit: 30}}
+  ]
 
   defmodule MockConsensus do
     def healthy?, do: true
@@ -98,6 +104,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       canonical_domain_owners: Application.fetch_env(:arbor_trust, :canonical_domain_owners),
       feature_domain_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners),
       passive_profile_specs: Application.fetch_env(:arbor_trust, :passive_profile_specs),
+      base_capability_templates: Application.fetch_env(:arbor_trust, :base_capability_templates),
       not_profileable_reasons: Application.fetch_env(:arbor_trust, :not_profileable_reasons),
       capability_profile_overrides:
         Application.fetch_env(:arbor_trust, :capability_profile_overrides)
@@ -107,6 +114,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     Application.put_env(:arbor_trust, :profile_store, mode: :memory)
     Application.put_env(:arbor_trust, :profile_sync_transport, nil)
     Application.put_env(:arbor_trust, :pubsub, nil)
+    Application.put_env(:arbor_trust, :base_capability_templates, @base_templates)
     on_exit(fn -> restore_trust_app(originals) end)
     :ok
   end
@@ -251,6 +259,24 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
 
     assert {:error, :unavailable} = PolicyHost.snapshot()
     assert Policy.effective_mode("agent_old_passive_claim", "arbor://shell/exec/ls") == :block
+    assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
+  end
+
+  test "retained claim without baseline templates fails closed instead of adopting live data" do
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, original} = PolicyHost.snapshot()
+
+    legacy = Map.delete(original, :base_capability_templates)
+    table = :arbor_trust_policy_host_claim
+    assert true = :ets.insert(table, {:claimed, legacy})
+
+    Application.put_env(:arbor_trust, :base_capability_templates, [
+      %{resource_uri: "arbor://fixture/changed", constraints: %{}}
+    ])
+
+    assert {:error, :unavailable} = PolicyHost.snapshot()
+    assert {:error, :unavailable} = Arbor.Trust.Config.base_capabilities()
+    assert {:error, :unavailable} = Arbor.Trust.Config.generate_capabilities("agent_old_claim")
     assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
   end
 
@@ -558,6 +584,69 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
         table -> assert :ets.lookup(table, :claimed) == []
       end
     end
+  end
+
+  test "both startup profiles reject absent or malformed baseline templates before claim or providers" do
+    Application.put_env(:arbor_trust, :action_profile_provider, ActionProfileProvider)
+    first = hd(@base_templates)
+
+    invalid = [
+      :missing,
+      nil,
+      [],
+      [first | :improper_tail],
+      [first, first],
+      [%{resource_uri: "not-a-capability-uri", constraints: %{}}],
+      [%{resource_uri: "arbor://code/read/self/*", constraints: []}],
+      [%{resource_uri: "arbor://code/read/self/*", constraints: %{rate_limit: 0}}]
+    ]
+
+    for profile <- [:full, :activation_only], data <- invalid do
+      Application.put_env(:arbor_trust, :start_children, true)
+      put_runtime(start_profile: profile)
+      _ = Application.stop(:arbor_trust)
+      maybe_release_claim()
+      :persistent_term.erase({ActionProfileProvider, :invoked})
+
+      case data do
+        :missing -> Application.delete_env(:arbor_trust, :base_capability_templates)
+        value -> Application.put_env(:arbor_trust, :base_capability_templates, value)
+      end
+
+      assert {:error, _} = Application.ensure_all_started(:arbor_trust)
+      refute Process.whereis(Arbor.Trust.ApplicationSupervisor)
+      refute Process.whereis(PolicyHost)
+      refute_providers()
+      refute :persistent_term.get({ActionProfileProvider, :invoked}, false)
+
+      case :ets.whereis(:arbor_trust_policy_host_claim) do
+        :undefined -> :ok
+        table -> assert :ets.lookup(table, :claimed) == []
+      end
+    end
+  end
+
+  test "baseline grant templates stay frozen while the direct host data changes" do
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, %{base_capability_templates: @base_templates} = frozen} = PolicyHost.snapshot()
+
+    Application.put_env(:arbor_trust, :base_capability_templates, [
+      %{resource_uri: "arbor://fixture/changed", constraints: %{rate_limit: 1}}
+    ])
+
+    assert {:ok, ^frozen} = PolicyHost.snapshot()
+    assert {:ok, @base_templates} = Arbor.Trust.Config.base_capabilities()
+    assert {:ok, expanded} = Arbor.Trust.Config.generate_capabilities("agent_frozen")
+
+    assert Enum.map(expanded, & &1.resource_uri) == [
+             "arbor://code/read/agent_frozen/*",
+             "arbor://consensus/propose/agent_frozen",
+             "arbor://agent/profile/agent_frozen/*",
+             "arbor://comms/notify/session"
+           ]
+
+    assert Enum.map(expanded, & &1.constraints) == Enum.map(@base_templates, & &1.constraints)
+    assert Enum.all?(expanded, &(&1.metadata.source == :trust_baseline))
   end
 
   test "both startup profiles reject malformed configured coverage reasons before claiming policy" do
@@ -1043,6 +1132,11 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     case originals.passive_profile_specs do
       {:ok, value} -> Application.put_env(:arbor_trust, :passive_profile_specs, value)
       :error -> Application.delete_env(:arbor_trust, :passive_profile_specs)
+    end
+
+    case originals.base_capability_templates do
+      {:ok, value} -> Application.put_env(:arbor_trust, :base_capability_templates, value)
+      :error -> Application.delete_env(:arbor_trust, :base_capability_templates)
     end
 
     case originals.not_profileable_reasons do

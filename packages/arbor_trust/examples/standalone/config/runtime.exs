@@ -63,6 +63,12 @@ config :arbor_trust,
   runtime_host: nil,
   runtime: [start_profile: :full],
   start_children: true,
+  base_capability_templates: [
+    %{resource_uri: "arbor://code/read/self/*", constraints: %{}},
+    %{resource_uri: "arbor://consensus/propose/self", constraints: %{rate_limit: 10}},
+    %{resource_uri: "arbor://agent/profile/self/*", constraints: %{}},
+    %{resource_uri: "arbor://comms/notify/session", constraints: %{rate_limit: 30}}
+  ],
   # This consumer owns its finite URI catalog; Trust has no product owner table.
   canonical_domain_owners: %{
     "security" => :arbor_capabilities,

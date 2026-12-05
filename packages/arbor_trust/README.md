@@ -74,6 +74,26 @@ The direct profile, ceiling and threshold projection helpers re-read the current
 host data and overrides on each call; a later change does not mutate the frozen
 PolicyHost claim.
 
+Both start profiles require a nonempty `base_capability_templates` list from
+the host. Each entry has a canonical capability `resource_uri` and a
+`constraints` map. Trust rejects malformed or duplicate entries before
+starting children and freezes valid templates in the PolicyHost claim:
+
+```elixir
+config :arbor_trust,
+  base_capability_templates: [
+    %{resource_uri: "arbor://files/read/self/*", constraints: %{}},
+    %{resource_uri: "arbor://files/share/self", constraints: %{rate_limit: 30}}
+  ]
+```
+
+Self-scoped URIs expand to the agent ID when granted. The product supplies its
+historical four templates and budgets; independent hosts supply their own
+grant set. A running host grants and regrants from the frozen claim, so a later
+configuration change cannot alter its grants. A retained claim without this
+required field is unavailable until a planned VM restart. Direct projection
+helpers can read validated current host data when no claim exists.
+
 For a registered URI deliberately outside risk-profile governance, the host
 may supply a coverage explanation:
 

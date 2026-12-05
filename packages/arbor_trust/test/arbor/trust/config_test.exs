@@ -6,6 +6,13 @@ defmodule Arbor.Trust.ConfigTest do
 
   alias Arbor.Trust.Config
 
+  @base_templates [
+    %{resource_uri: "arbor://code/read/self/*", constraints: %{}},
+    %{resource_uri: "arbor://consensus/propose/self", constraints: %{rate_limit: 10}},
+    %{resource_uri: "arbor://agent/profile/self/*", constraints: %{}},
+    %{resource_uri: "arbor://comms/notify/session", constraints: %{rate_limit: 30}}
+  ]
+
   @passive_specs %{
     high_risk: [
       {"arbor://shell", :arbor_shell, :critical, :irreversible, :process_spawn, :restricted, true,
@@ -16,6 +23,120 @@ defmodule Arbor.Trust.ConfigTest do
        :auto, true, :cheap, %{rate_limit: 300}}
     ]
   }
+
+  setup do
+    previous = Application.fetch_env(:arbor_trust, :base_capability_templates)
+    Application.put_env(:arbor_trust, :base_capability_templates, @base_templates)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:arbor_trust, :base_capability_templates, value)
+        :error -> Application.delete_env(:arbor_trust, :base_capability_templates)
+      end
+    end)
+
+    :ok
+  end
+
+  describe "base_capability_templates startup data" do
+    test "both closed profiles require an explicit nonempty list" do
+      for data <- [:missing, nil, []], profile <- [:full, :activation_only] do
+        case data do
+          :missing -> Application.delete_env(:arbor_trust, :base_capability_templates)
+          value -> Application.put_env(:arbor_trust, :base_capability_templates, value)
+        end
+
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles reject malformed, duplicate, and improper templates" do
+      first = hd(@base_templates)
+
+      invalid = [
+        %{},
+        [first | :improper_tail],
+        [first, first],
+        [%{resource_uri: "not-a-capability-uri", constraints: %{}}],
+        [%{resource_uri: "arbor://code/read/self/*"}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: []}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %URI{path: "/bad"}}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{rate_limit: 0}}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{rate_limit: "10"}}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{"rate_limit" => 0}}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{allowed_paths: :bad}}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{allowed_paths: [42]}}],
+        [
+          %{
+            resource_uri: "arbor://code/read/self/*",
+            constraints: %{allowed_paths: ["ok" | :bad]}
+          }
+        ],
+        [
+          %{
+            resource_uri: "arbor://code/read/self/*",
+            constraints: %{time_window: %{start_hour: "0", end_hour: 1}}
+          }
+        ],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{requires_approval: :maybe}}],
+        [%{resource_uri: "arbor://code/read/self/*", constraints: %{taint_policy: "strict"}}],
+        [
+          %{
+            resource_uri: "arbor://code/read/self/*",
+            constraints: %{"rate_limit" => 0, rate_limit: 10}
+          }
+        ],
+        [
+          %{
+            resource_uri: "arbor://code/read/self/*",
+            constraints: %{"rate_limit" => 20, rate_limit: 10}
+          }
+        ]
+      ]
+
+      for data <- invalid, profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :base_capability_templates, data)
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles snapshot the exact admitted host templates" do
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{base_capability_templates: @base_templates}} =
+                 Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "known string constraint keys are normalized before the frozen projection" do
+      templates = [
+        %{
+          resource_uri: "arbor://fixture/read/self",
+          constraints: %{
+            "rate_limit" => 10,
+            "allowed_paths" => ["arbor://fixture/read"],
+            "time_window" => %{start_hour: 0, end_hour: 24},
+            "requires_approval" => true,
+            "taint_policy" => :strict
+          }
+        }
+      ]
+
+      Application.put_env(:arbor_trust, :base_capability_templates, templates)
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{base_capability_templates: [normalized]}} =
+                 Config.startup_policy_snapshot(profile)
+
+        assert normalized.constraints == %{
+                 rate_limit: 10,
+                 allowed_paths: ["arbor://fixture/read"],
+                 time_window: %{start_hour: 0, end_hour: 24},
+                 requires_approval: true,
+                 taint_policy: :strict
+               }
+      end
+    end
+  end
 
   describe "not_profileable_reasons startup data" do
     setup do
@@ -385,7 +506,7 @@ defmodule Arbor.Trust.ConfigTest do
 
   describe "base_capabilities/0 — A1 proactive notify channel" do
     test "the universal baseline grants arbor://comms/notify/session with a rate-limit constraint" do
-      caps = Config.base_capabilities()
+      assert {:ok, caps} = Config.base_capabilities()
       notify = Enum.find(caps, &(&1.resource_uri == "arbor://comms/notify/session"))
 
       assert notify, "baseline is missing the notify capability"
@@ -396,7 +517,7 @@ defmodule Arbor.Trust.ConfigTest do
 
   describe "generate_capabilities/1" do
     test "expands self-scoped URIs to the agent id" do
-      caps = Config.generate_capabilities("agent_abc")
+      assert {:ok, caps} = Config.generate_capabilities("agent_abc")
       uris = Enum.map(caps, & &1.resource_uri)
 
       assert "arbor://code/read/agent_abc/*" in uris

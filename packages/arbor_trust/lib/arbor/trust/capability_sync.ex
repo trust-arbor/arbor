@@ -68,8 +68,7 @@ defmodule Arbor.Trust.CapabilitySync do
   def expected_capabilities(agent_id) do
     case Manager.get_trust_profile(agent_id) do
       {:ok, _profile} ->
-        caps = Config.generate_capabilities(agent_id)
-        {:ok, caps}
+        Config.generate_capabilities(agent_id)
 
       {:error, reason} ->
         {:error, reason}
@@ -171,28 +170,29 @@ defmodule Arbor.Trust.CapabilitySync do
   end
 
   defp do_sync_capabilities(agent_id, actor_authority) do
-    case Manager.get_trust_profile(agent_id) do
-      {:ok, _profile} ->
-        grant_base_capabilities(agent_id, actor_authority)
+    with {:ok, templates} <- Config.base_capabilities() do
+      case Manager.get_trust_profile(agent_id) do
+        {:ok, _profile} ->
+          grant_base_capabilities(agent_id, actor_authority, templates)
 
-      {:error, :not_found} ->
-        # Create profile first
-        case Manager.create_trust_profile(agent_id) do
-          {:ok, _profile} ->
-            grant_base_capabilities(agent_id, actor_authority)
+        {:error, :not_found} ->
+          # Validate the templates before creating a profile or granting rights.
+          case Manager.create_trust_profile(agent_id) do
+            {:ok, _profile} ->
+              grant_base_capabilities(agent_id, actor_authority, templates)
 
-          {:error, reason} ->
-            {:error, reason}
-        end
+            {:error, reason} ->
+              {:error, reason}
+          end
 
-      {:error, reason} ->
-        {:error, reason}
+        {:error, reason} ->
+          {:error, reason}
+      end
     end
   end
 
-  defp grant_base_capabilities(agent_id, actor_authority) do
+  defp grant_base_capabilities(agent_id, actor_authority, templates) do
     principal_id = ensure_agent_prefix(agent_id)
-    templates = Config.base_capabilities()
 
     results =
       Enum.map(templates, fn template ->
