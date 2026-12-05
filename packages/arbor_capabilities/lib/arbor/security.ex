@@ -6730,11 +6730,6 @@ defmodule Arbor.Security do
 
   if Mix.env() == :test do
     @doc false
-    @spec derive_oidc_principal_id_fixture(map()) :: String.t()
-    def derive_oidc_principal_id_fixture(claims),
-      do: IdentityStore.derive_agent_id(claims)
-
-    @doc false
     @spec restore_runtime_fixture() :: :ok | :skipped
     def restore_runtime_fixture, do: Arbor.Security.TestBootstrap.start!()
 
@@ -6764,12 +6759,6 @@ defmodule Arbor.Security do
         ]
       }
     end
-
-    @doc false
-    @spec load_or_create_oidc_identity_fixture(map()) ::
-            {:ok, Identity.t(), :existing | :created} | {:error, term()}
-    def load_or_create_oidc_identity_fixture(claims),
-      do: IdentityStore.load_or_create_fixture(claims)
   end
 
   @doc """

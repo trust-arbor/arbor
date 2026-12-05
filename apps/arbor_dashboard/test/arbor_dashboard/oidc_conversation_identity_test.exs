@@ -5,6 +5,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
 
   alias Arbor.Dashboard.OidcAuth
   alias Arbor.Security
+  alias Arbor.Security.OIDC.IdentityStore
 
   @moduletag :fast
 
@@ -90,7 +91,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
       )
 
     Application.put_env(:arbor_capabilities, :oidc, providers: [provider])
-    subject = Security.derive_oidc_principal_id_fixture(claims)
+    subject = IdentityStore.derive_agent_id(claims)
 
     on_exit(fn ->
       _ = Security.deregister_identity_fixture(subject)
@@ -145,7 +146,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
        %{subject: subject, claims: claims, id_token: id_token, provider: provider} do
     # Establish the prior registered login independently of callback registration,
     # so the predecessor fails at the inactive-login gate itself.
-    assert {:ok, identity, _} = Security.load_or_create_oidc_identity_fixture(claims)
+    assert {:ok, identity, _} = IdentityStore.load_or_create_fixture(claims)
     assert :ok = Security.register_oidc_identity(identity, id_token, provider)
     assert callback().status == 302
     assert :ok = Security.suspend_identity_fixture(subject)
