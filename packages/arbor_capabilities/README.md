@@ -66,5 +66,8 @@ inputs. Run `../../bin/mix deps.get` and `../../bin/mix test` from this director
 
 The Hex archive contains only `lib`, `mix.exs`, this README and the license.
 Tests, qualification fixtures and adoption evidence are repository tooling.
+Umbrella tests use `Arbor.Security.TestBootstrap.start!/0` to start the owned
+stores and `Arbor.Security.TestOIDC.put_jwks/2` and `delete_jwks/1` to seed
+and clear verifier keys. These helpers compile only in test builds.
 See `ADOPTION.md` and `ADOPTION_SOURCE_MAP.json` in the repository for the bounded
 source relocation record.

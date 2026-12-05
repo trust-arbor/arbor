@@ -28,6 +28,7 @@ defmodule Arbor.Orchestrator.SessionTurnEgressP5SecurityRegressionTest do
   alias Arbor.Orchestrator.Session
   alias Arbor.Orchestrator.Session.TurnEgress
   alias Arbor.Security
+  alias Arbor.Security.TestOIDC
 
   @session_credential_anchor {Arbor.Orchestrator.Session, :credentials}
   @session_credential_schema :session_credentials_v1
@@ -362,7 +363,7 @@ defmodule Arbor.Orchestrator.SessionTurnEgressP5SecurityRegressionTest do
     {:ok, id_token} = Joken.Signer.sign(claims, signer)
     provider = %{issuer: issuer, client_id: client_id}
 
-    :ok = Security.put_oidc_jwks_fixture(provider, %{"keys" => [public_map]})
+    :ok = TestOIDC.put_jwks(provider, %{"keys" => [public_map]})
 
     {:ok, identity} = Identity.generate(name: claims["name"])
 
@@ -387,7 +388,7 @@ defmodule Arbor.Orchestrator.SessionTurnEgressP5SecurityRegressionTest do
     assert :ok = Security.register_oidc_identity(human_identity, id_token, provider)
 
     on_exit(fn ->
-      :ok = Security.delete_oidc_jwks_fixture(provider)
+      :ok = TestOIDC.delete_jwks(provider)
       _ = Security.deregister_identity_fixture(human_id)
     end)
 

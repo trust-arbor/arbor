@@ -89,6 +89,7 @@ defmodule Arbor.Security do
         SupervisedOwner,
         SystemAuthority,
         TestAuditConsumer,
+        TestOIDC,
         UriRegistry
       ]
   else
@@ -6712,16 +6713,6 @@ defmodule Arbor.Security do
     do: Arbor.Security.OIDC.TokenVerifier.verify(id_token, provider)
 
   if Mix.env() == :test do
-    @doc false
-    @spec put_oidc_jwks_fixture(map(), map(), pos_integer()) :: :ok | {:error, atom()}
-    def put_oidc_jwks_fixture(provider, jwks, ttl_ms \\ 60_000),
-      do: Arbor.Security.OIDC.JwksCache.put_fixture(provider, jwks, ttl_ms)
-
-    @doc false
-    @spec delete_oidc_jwks_fixture(map()) :: :ok
-    def delete_oidc_jwks_fixture(provider),
-      do: Arbor.Security.OIDC.JwksCache.delete_fixture(provider)
-
     @doc false
     @spec identity_security_sync_subscriber_fixture() :: map()
     def identity_security_sync_subscriber_fixture do

@@ -69,6 +69,24 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "OIDC JWKS fixtures are exposed only through package test support" do
+    module = Arbor.Security.TestOIDC
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_oidc.ex"
+
+    assert function_exported?(module, :put_jwks, 2)
+    assert function_exported?(module, :put_jwks, 3)
+    assert function_exported?(module, :delete_jwks, 1)
+
+    refute function_exported?(Arbor.Security, :put_oidc_jwks_fixture, 2)
+    refute function_exported?(Arbor.Security, :put_oidc_jwks_fixture, 3)
+    refute function_exported?(Arbor.Security, :delete_oidc_jwks_fixture, 1)
+  end
+
   defp security_lib_files do
     @root
     |> Path.join("lib/**/*.ex")

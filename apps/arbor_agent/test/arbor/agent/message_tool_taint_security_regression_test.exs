@@ -18,6 +18,7 @@ defmodule Arbor.Agent.MessageToolTaintSecurityRegressionTest do
   alias Arbor.Contracts.Session.UserMessage
   alias Arbor.LLM.{Client, ContentPart, Request, Response}
   alias Arbor.Security
+  alias Arbor.Security.TestOIDC
   alias Arbor.Security.SessionToken
 
   @moduletag :security_regression
@@ -420,7 +421,7 @@ defmodule Arbor.Agent.MessageToolTaintSecurityRegressionTest do
     assert {:ok, id_token} = Joken.Signer.sign(claims, signer)
     provider = %{issuer: issuer, client_id: client_id}
 
-    :ok = Security.put_oidc_jwks_fixture(provider, %{"keys" => [public_map]})
+    :ok = TestOIDC.put_jwks(provider, %{"keys" => [public_map]})
 
     assert {:ok, identity} = Identity.generate(name: claims["name"])
 
@@ -445,7 +446,7 @@ defmodule Arbor.Agent.MessageToolTaintSecurityRegressionTest do
     assert :ok = Security.register_oidc_identity(human_identity, id_token, provider)
 
     on_exit(fn ->
-      :ok = Security.delete_oidc_jwks_fixture(provider)
+      :ok = TestOIDC.delete_jwks(provider)
       _ = Security.deregister_identity_fixture(human_id)
     end)
 

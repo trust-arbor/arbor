@@ -5,6 +5,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
 
   alias Arbor.Dashboard.OidcAuth
   alias Arbor.Security
+  alias Arbor.Security.TestOIDC
   alias Arbor.Security.OIDC.IdentityStore
 
   @moduletag :fast
@@ -85,7 +86,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
     }
 
     :ok =
-      Security.put_oidc_jwks_fixture(
+      TestOIDC.put_jwks(
         provider,
         %{"keys" => [Map.merge(public, %{"alg" => "ES256", "kid" => kid})]}
       )
@@ -102,7 +103,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
       if Process.whereis(:arbor_user_config),
         do: Arbor.Persistence.BufferedStore.delete("alias:" <> subject, name: :arbor_user_config)
 
-      :ok = Security.delete_oidc_jwks_fixture(provider)
+      :ok = TestOIDC.delete_jwks(provider)
 
       Enum.each(env, fn
         {key, {:ok, value}} -> Application.put_env(:arbor_capabilities, key, value)
