@@ -90,6 +90,7 @@ defmodule Arbor.Security do
         SystemAuthority,
         TestAuditConsumer,
         TestOIDC,
+        TestSecuritySync,
         UriRegistry
       ]
   else
@@ -6681,25 +6682,6 @@ defmodule Arbor.Security do
   @doc "Revoke an opaque terminal credential. Idempotent while the broker is available."
   @spec revoke_terminal_session(String.t()) :: :ok | {:error, :unauthorized}
   defdelegate revoke_terminal_session(credential), to: Arbor.Security.TerminalLogin, as: :revoke
-
-  if Mix.env() == :test do
-    @doc false
-    @spec identity_security_sync_subscriber_fixture() :: map()
-    def identity_security_sync_subscriber_fixture do
-      %{
-        owner: Registry,
-        supervisor: {:application, :arbor_capabilities},
-        child_id: Registry,
-        events: [
-          :identity_registered,
-          :identity_deregistered,
-          :identity_suspended,
-          :identity_resumed,
-          :identity_revoked
-        ]
-      }
-    end
-  end
 
   @doc """
   Authenticate a human operator via OIDC device flow.

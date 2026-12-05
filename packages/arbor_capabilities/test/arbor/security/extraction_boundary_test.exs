@@ -87,6 +87,33 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :delete_oidc_jwks_fixture, 1)
   end
 
+  test "distributed security-sync descriptor is exposed only through package test support" do
+    module = Arbor.Security.TestSecuritySync
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_security_sync.ex"
+
+    assert function_exported?(module, :identity_registry_subscriber, 0)
+
+    assert apply(module, :identity_registry_subscriber, []) == %{
+             owner: Arbor.Security.Identity.Registry,
+             supervisor: {:application, :arbor_capabilities},
+             child_id: Arbor.Security.Identity.Registry,
+             events: [
+               :identity_registered,
+               :identity_deregistered,
+               :identity_suspended,
+               :identity_resumed,
+               :identity_revoked
+             ]
+           }
+
+    refute function_exported?(Arbor.Security, :identity_security_sync_subscriber_fixture, 0)
+  end
+
   test "OIDC browser operations belong to the OIDC facade" do
     assert Code.ensure_loaded?(Arbor.Security.OIDC)
     assert Code.ensure_loaded?(Arbor.Security)

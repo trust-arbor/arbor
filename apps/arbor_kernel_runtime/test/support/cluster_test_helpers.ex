@@ -90,7 +90,7 @@ defmodule Arbor.Signals.ClusterTestHelpers do
   @doc "Configure the supervised identity registry as a security-sync owner."
   def configure_identity_security_sync do
     put_signals(:security_sync_subscribers, %{
-      identity_registry: apply(Arbor.Security, :identity_security_sync_subscriber_fixture, [])
+      identity_registry: apply(Arbor.Security.TestSecuritySync, :identity_registry_subscriber, [])
     })
 
     Application.put_env(:arbor_capabilities, :distributed_signals, true)
