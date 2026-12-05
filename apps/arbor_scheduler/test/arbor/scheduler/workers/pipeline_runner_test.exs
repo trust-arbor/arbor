@@ -7,7 +7,6 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
   alias Arbor.Scheduler.{CapsFile, PipelinePaths}
   alias Arbor.Scheduler.Test.WorkdirReplacingOrchestrator
   alias Arbor.Scheduler.Workers.PipelineRunner
-  alias Arbor.Security
   alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
 
