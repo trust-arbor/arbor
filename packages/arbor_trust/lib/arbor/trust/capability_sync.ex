@@ -263,7 +263,11 @@ defmodule Arbor.Trust.CapabilitySync do
   end
 
   defp expand_resource_uri(template_uri, agent_id) do
-    String.replace(template_uri, "/self/", "/#{ensure_agent_prefix(agent_id)}/")
+    principal_id = ensure_agent_prefix(agent_id)
+
+    template_uri
+    |> String.replace("/self/", "/#{principal_id}/")
+    |> String.replace(~r"/self$", "/#{principal_id}")
   end
 
   defp capability_matches_uri?(cap_uri, target_uri) do

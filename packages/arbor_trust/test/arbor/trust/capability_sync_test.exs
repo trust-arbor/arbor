@@ -551,6 +551,16 @@ defmodule Arbor.Trust.CapabilitySyncTest do
                CapabilitySync.sync_capabilities("agent_sync_prefix",
                  actor_authority: actor_authority
                )
+
+      assert {:ok, granted} = Arbor.Security.list_capabilities("agent_sync_prefix")
+
+      assert Enum.any?(granted, fn cap ->
+               cap.resource_uri == "arbor://consensus/propose/agent_sync_prefix"
+             end)
+
+      refute Enum.any?(granted, fn cap ->
+               cap.resource_uri == "arbor://consensus/propose/self"
+             end)
     end
 
     test "sync_capabilities for existing agent without prefix", %{
