@@ -1117,9 +1117,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "283701847dd8a8ce901335038869abad47c318ee",
+    "blob_oid": "136f8be0e96e0f52c4b7b6cbbab922760835a681",
     "class": "system_extension",
-    "rationale": "This module reads Trust application settings, exposes baseline capability data, creates agent capability maps, and assembles startup profiles. Both closed startup profiles require validated, nonempty host-supplied canonical owners and passive profile specs. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners use the same domain and atom validation. An optional host coverage-reason map defaults to empty, requires canonical non-wildcard URI keys and nonblank UTF-8 text when configured, and is frozen in both startup profiles; malformed configured data refuses startup. It also reads the optional event-log provider, backend and name target, which EventStore validates."
+    "rationale": "This module reads Trust application settings, projects agent capability maps, and assembles startup profiles. Both closed profiles require validated nonempty host-supplied canonical owners, passive profile specs, and baseline capability templates. Template admission requires canonical distinct URIs and plain constraint maps, normalizes known string constraint keys, and validates their supported shapes before startup; no baseline grant list is compiled into the library. Active grants and projections use frozen PolicyHost templates, while direct projection without a claim uses validated host data and an unavailable retained claim fails closed. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners and coverage reasons are admitted and frozen, and EventStore validates the optional event-log target."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
@@ -1147,9 +1147,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy.ex",
-    "blob_oid": "9b4a5f19b64213e3b99a392eb39c8281a4344c17",
+    "blob_oid": "4b8a155c15b229c98d52cd7ff840093ddb6f46ad",
     "class": "trusted_host",
-    "rationale": "This module reads PolicyHost snapshots, builds profile or stub inputs and snapshot-based options, and calls ProfileResolver for modes and explanations. It exposes confirmation, egress and preset APIs. Its baseline-grant and bulk-revoke paths require a non-nil actor_authority option and forward it to Security."
+    "rationale": "This module reads PolicyHost snapshots, builds profile or stub inputs and snapshot-based options, and calls ProfileResolver for modes and explanations. It exposes confirmation, egress and preset APIs. Its baseline-grant path first requires available validated templates from Config, then requires a non-nil caller-owned actor_authority and forwards each grant to Security; unavailable templates fail closed before grants. Its bulk-revoke path also requires and forwards actor authority."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_enforcer.ex",
@@ -2653,9 +2653,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_sync.ex",
-    "blob_oid": "6bef2ade566e11ba56734502ad355e4bbc799b55",
+    "blob_oid": "63fa557e02aaa8ec4d5dfd86885735d84a9ffd25",
     "class": "trusted_host",
-    "rationale": "Explicit baseline synchronization uses caller-owned actor authority, reads the profile and asks Manager to create it if absent, skips exact existing capability URIs, and calls Security.grant for missing baseline templates. The separate trust-events listener observes lifecycle events without issuing or revoking grants from them."
+    "rationale": "Explicit baseline synchronization requires caller-owned actor authority and available validated baseline templates before reading or creating a profile. It skips exact existing capability URIs and calls Security.grant for missing templates; unavailable templates fail closed before profile creation or grants. Expected capability projections use the same Config template source. The separate trust-events listener observes lifecycle events without issuing or revoking grants from them."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/graduation_core.ex",
@@ -2671,9 +2671,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_host.ex",
-    "blob_oid": "1f70878700c3c9769a724fa404db627f2fb50cae",
+    "blob_oid": "bdaae56aaeffa77eeac565cafebca734423e6ff1",
     "class": "trusted_host",
-    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes canonical and feature domain owners, the resolved passive profile catalogue, optional coverage reasons, security ceilings, baseline posture, egress settings and capability profiles. Retained claims are revalidated from stored data without consulting live configuration; a missing optional reason map normalizes to empty while a malformed present map is unavailable. A claim lacking canonical owner or passive catalogue data is unavailable rather than adopting live configuration."
+    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes required baseline capability templates alongside canonical owners, the resolved passive catalogue, security ceilings, baseline posture, egress settings and capability profiles; optional feature owners and coverage reasons are also admitted. Retained claims are revalidated from stored data without consulting live configuration. A missing optional reason map normalizes to empty, while malformed present data or a claim lacking required canonical owners, passive catalogue or baseline templates is unavailable rather than adopting live configuration."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",
