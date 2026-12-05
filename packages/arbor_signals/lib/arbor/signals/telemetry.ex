@@ -10,11 +10,11 @@ defmodule Arbor.Signals.Telemetry do
 
   Two attach modes, both opt-in (telemetry events are ~free with no handler attached):
 
-    * `attach_logger/2` — log each event (durations for spans). Dev profiling without
-      a profiler. e.g. `attach_logger([[:arbor, :preprocessor, :run, :stop], [:arbor, :preprocessor, :stage]])`.
-    * `attach_bridge/2` — re-emit selected telemetry events as **signals** (via
-      `Arbor.Signals.emit/4`), so they land in the same stream Historian and the
-      dashboards already consume.
+    * `Arbor.Signals.attach_logger/2` — log each event (durations for spans).
+      Dev profiling without a profiler.
+    * `Arbor.Signals.attach_bridge/2` — re-emit selected telemetry events as
+      **signals** (via `Arbor.Signals.emit/4`), so they land in the same stream
+      Historian and the dashboards already consume.
 
   ## Bridge caution
 

@@ -103,7 +103,7 @@ defmodule Arbor.Orchestrator.Preprocessor do
     if Config.preprocessor_enabled?() do
       # Telemetry span: emits [:arbor, :preprocessor, :run, :start | :stop | :exception]
       # with :duration. Per-stage timings come from [:arbor, :preprocessor, :stage].
-      # Attach a handler (see Arbor.Signals.Telemetry) to profile turns.
+      # Attach Arbor.Signals.attach_logger/2 to profile turns.
       :telemetry.span([:arbor, :preprocessor, :run], %{}, fn ->
         result = do_run(prompt)
 

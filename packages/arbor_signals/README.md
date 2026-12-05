@@ -45,7 +45,15 @@ setting installs no automatic handler; an invalid configured map refuses
 startup. Signals supervises a configured handler even when its optional
 runtime children are disabled, and detaches it on shutdown. Hosts can also
 attach a bridge explicitly with
-`Arbor.Signals.Telemetry.attach_bridge/2`.
+`Arbor.Signals.attach_bridge/2`.
+
+For temporary profiling, attach and remove a logging handler through the
+same facade:
+
+```elixir
+{:ok, id} = Arbor.Signals.attach_logger([[:arbor, :session, :turn]], id: "turn-profile")
+:ok = Arbor.Signals.detach(id)
+```
 
 Hosts configure the existing `:security_module`, `:crypto_module`,
 `:identity_registry_module`, checkpoint and durable sink ports. Opaque channel

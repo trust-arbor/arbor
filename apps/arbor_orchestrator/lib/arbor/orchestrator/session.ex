@@ -4111,7 +4111,7 @@ defmodule Arbor.Orchestrator.Session do
   # can't use :telemetry.span/3 (dispatch and result land in different callbacks), so we
   # time it manually: start captured in do_send_message_async, duration (native units)
   # computed here. No-op when no start time was recorded. Attach a handler via
-  # Arbor.Signals.Telemetry to profile turn latency.
+  # Arbor.Signals.attach_logger/2 to profile turn latency.
   defp emit_turn_telemetry(nil, _meta), do: :ok
 
   defp emit_turn_telemetry(started_at, meta) do

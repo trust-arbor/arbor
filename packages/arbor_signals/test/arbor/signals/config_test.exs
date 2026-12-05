@@ -125,15 +125,15 @@ defmodule Arbor.Signals.ConfigTest do
 
     on_exit(fn ->
       stop_signals_application()
-      Arbor.Signals.Telemetry.detach(@host_bridge_id)
-      Arbor.Signals.Telemetry.detach(@legacy_bridge_id)
+      Arbor.Signals.detach(@host_bridge_id)
+      Arbor.Signals.detach(@legacy_bridge_id)
       Testing.restore_namespace(snapshot)
       assert {:ok, _} = Application.ensure_all_started(:arbor_signals)
       assert :ok = Arbor.Signals.TestSupport.Runtime.restore_runtime_fixture()
     end)
 
     stop_signals_application()
-    Arbor.Signals.Telemetry.detach(@legacy_bridge_id)
+    Arbor.Signals.detach(@legacy_bridge_id)
     Testing.put(:start_children, true)
     Testing.put(:telemetry_bridge, @host_bridge)
 

@@ -467,7 +467,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
     # Telemetry span around the actual LLM call: emits
     # [:arbor, :llm, :call, :start | :stop | :exception] with :duration. Stop metadata
     # carries provider/model and :result (:ok | :error). Attach a handler via
-    # Arbor.Signals.Telemetry to profile LLM latency by provider/model.
+    # Arbor.Signals.attach_logger/2 to profile LLM latency by provider/model.
     span_meta = %{
       agent_id: agent_id,
       node_id: node.id,

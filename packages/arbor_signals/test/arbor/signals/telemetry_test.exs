@@ -3,10 +3,22 @@ defmodule Arbor.Signals.TelemetryTest do
 
   alias Arbor.Signals
   alias Arbor.Signals.Signal
-  alias Arbor.Signals.Telemetry
   alias Arbor.Signals.TelemetryBridge
 
   @drop_event [:arbor, :signals, :telemetry_bridge, :dropped]
+
+  test "facade logging handler attaches and detaches" do
+    event = [:arbor, :facade_logger_test, :sample]
+    id = "arbor-signals-facade-logger-#{System.unique_integer([:positive])}"
+    on_exit(fn -> Signals.detach(id) end)
+
+    assert {:ok, ^id} = Signals.attach_logger([event], id: id)
+    assert id in Enum.map(:telemetry.list_handlers(event), & &1.id)
+    :ok = :telemetry.execute(event, %{count: 1}, %{fixture: :attached})
+    assert id in Enum.map(:telemetry.list_handlers(event), & &1.id)
+    assert :ok = Signals.detach(id)
+    refute id in Enum.map(:telemetry.list_handlers(event), & &1.id)
+  end
 
   defmodule TelemetryEmittingAuthorizer do
     @moduledoc false
@@ -56,7 +68,7 @@ defmodule Arbor.Signals.TelemetryTest do
     Arbor.Signals.Config.Testing.put(:restricted_topics, [])
 
     on_exit(fn ->
-      Telemetry.detach(bridge_id)
+      Signals.detach(bridge_id)
     end)
 
     parent = self()
@@ -74,7 +86,7 @@ defmodule Arbor.Signals.TelemetryTest do
     on_exit(fn -> Signals.unsubscribe(sub_id) end)
 
     {:ok, ^bridge_id} =
-      Telemetry.attach_bridge(
+      Signals.attach_bridge(
         [[:arbor, :security, :authorization_denied]],
         id: bridge_id,
         category: :telemetry
@@ -107,7 +119,7 @@ defmodule Arbor.Signals.TelemetryTest do
     Arbor.Signals.Config.Testing.put(:restricted_topics, [:security])
     Arbor.Signals.Config.Testing.put(:authorizer, TelemetryEmittingAuthorizer)
 
-    on_exit(fn -> Telemetry.detach(bridge_id) end)
+    on_exit(fn -> Signals.detach(bridge_id) end)
 
     parent = self()
 
@@ -120,7 +132,7 @@ defmodule Arbor.Signals.TelemetryTest do
     on_exit(fn -> Signals.unsubscribe(activity_handle) end)
 
     {:ok, ^bridge_id} =
-      Telemetry.attach_bridge(
+      Signals.attach_bridge(
         [[:arbor, :test, :bus_authorization]],
         id: bridge_id,
         category: :telemetry
@@ -181,13 +193,13 @@ defmodule Arbor.Signals.TelemetryTest do
     on_exit(fn -> Signals.unsubscribe(activity_handle) end)
 
     {:ok, ^bridge_id} =
-      Telemetry.attach_bridge(
+      Signals.attach_bridge(
         [[:arbor, :test, :bus_authorization_burst]],
         id: bridge_id,
         category: :telemetry
       )
 
-    on_exit(fn -> Telemetry.detach(bridge_id) end)
+    on_exit(fn -> Signals.detach(bridge_id) end)
 
     assert {:ok, restricted_handle} =
              Signals.subscribe("security.*", fn _signal -> :ok end,
@@ -256,13 +268,13 @@ defmodule Arbor.Signals.TelemetryTest do
     Arbor.Signals.Config.Testing.put(:authorizer, TelemetryEmittingAuthorizer)
 
     {:ok, ^bridge_id} =
-      Telemetry.attach_bridge(
+      Signals.attach_bridge(
         [[:arbor, :test, :bus_authorization]],
         id: bridge_id,
         category: :telemetry
       )
 
-    on_exit(fn -> Telemetry.detach(bridge_id) end)
+    on_exit(fn -> Signals.detach(bridge_id) end)
 
     forged_secret = :crypto.strong_rand_bytes(32)
 

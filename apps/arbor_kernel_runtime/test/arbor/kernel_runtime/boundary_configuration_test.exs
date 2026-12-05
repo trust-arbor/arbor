@@ -101,7 +101,6 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         Relay,
         Store,
         Taint,
-        Telemetry,
         TopicKeys
       ]
     },

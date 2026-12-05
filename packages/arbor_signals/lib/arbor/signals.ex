@@ -65,13 +65,22 @@ defmodule Arbor.Signals do
       Relay,
       Store,
       Taint,
-      Telemetry,
       TopicKeys
     ]
 
   @behaviour Arbor.Signals.Contracts.API
 
-  alias Arbor.Signals.{Bus, Config, DurableSink, Relay, Signal, Store, Taint, TopicKeys}
+  alias Arbor.Signals.{
+    Bus,
+    Config,
+    DurableSink,
+    Relay,
+    Signal,
+    Store,
+    Taint,
+    Telemetry,
+    TopicKeys
+  }
 
   @doc """
   Return the enforced trust model for cluster signal transport.
@@ -269,6 +278,35 @@ defmodule Arbor.Signals do
   @impl true
   @spec recent(keyword()) :: {:ok, [Signal.t()]} | {:error, term()}
   def recent(opts \\ []), do: Store.recent(opts)
+
+  @doc """
+  Attach a logging handler for selected telemetry event paths.
+
+  Each event path is a list of atoms. The handler logs each event and its
+  duration when present. Pass `:id` to name the handler; otherwise the shared
+  Signals logger id is used. Reattaching the same id replaces the old handler.
+  Call `detach/1` with the returned id to remove it.
+  """
+  @spec attach_logger([[atom()]], keyword()) :: {:ok, binary()}
+  def attach_logger(events, opts \\ []), do: Telemetry.attach_logger(events, opts)
+
+  @doc """
+  Attach a handler that re-emits selected telemetry events as signals.
+
+  Each event path is a list of atoms. Options are `:id` (handler id),
+  `:category` (signal category, default `:telemetry`), `:durable` (use durable
+  emission, default `false`), and `:sample` (fraction from 0.0 through 1.0,
+  default 1.0). Event metadata can override `:signal_category`,
+  `:signal_type`, `:signal_data`, `:signal_opts`, and `:signal_durable`.
+  Reattaching the same id replaces the old handler. Call `detach/1` with the
+  returned id to remove it.
+  """
+  @spec attach_bridge([[atom()]], keyword()) :: {:ok, binary()}
+  def attach_bridge(events, opts \\ []), do: Telemetry.attach_bridge(events, opts)
+
+  @doc "Detach a telemetry logging or signal bridge handler by id."
+  @spec detach(binary()) :: :ok
+  def detach(id), do: Telemetry.detach(id)
 
   @doc """
   Delete retained `:memory` signal content for exactly one agent id.
