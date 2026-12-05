@@ -6713,10 +6713,6 @@ defmodule Arbor.Security do
 
   if Mix.env() == :test do
     @doc false
-    @spec restore_runtime_fixture() :: :ok | :skipped
-    def restore_runtime_fixture, do: Arbor.Security.TestBootstrap.start!()
-
-    @doc false
     @spec put_oidc_jwks_fixture(map(), map(), pos_integer()) :: :ok | {:error, atom()}
     def put_oidc_jwks_fixture(provider, jwks, ttl_ms \\ 60_000),
       do: Arbor.Security.OIDC.JwksCache.put_fixture(provider, jwks, ttl_ms)

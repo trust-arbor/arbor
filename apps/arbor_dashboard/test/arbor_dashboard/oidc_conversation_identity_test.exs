@@ -22,7 +22,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
   end
 
   setup do
-    :ok = Security.restore_runtime_fixture()
+    :ok = Arbor.Security.TestBootstrap.start!()
 
     uid = System.unique_integer([:positive, :monotonic])
     root = Path.join(System.tmp_dir!(), "arbor-dashboard-oidc-#{uid}")

@@ -98,7 +98,7 @@ defmodule Arbor.Signals.ClusterTestHelpers do
 
   @doc "Start Security's canonical test tree after signal infrastructure is running."
   def start_security_sync do
-    apply(Arbor.Security, :restore_runtime_fixture, [])
+    apply(Arbor.Security.TestBootstrap, :start!, [])
   end
 
   @doc "Generate and register an identity, returning only its public representation."

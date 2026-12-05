@@ -93,7 +93,7 @@ defmodule Arbor.Scheduler.RunLeaseIdentityFixture do
   end
 
   defp ensure_security_tree! do
-    case Security.restore_runtime_fixture() do
+    case Arbor.Security.TestBootstrap.start!() do
       :ok ->
         probe = "agent_" <> String.duplicate("0", 64)
 

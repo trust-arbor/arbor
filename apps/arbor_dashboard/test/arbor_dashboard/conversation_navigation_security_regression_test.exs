@@ -185,7 +185,7 @@ defmodule Arbor.Dashboard.ConversationNavigationSecurityRegressionTest do
   defp configure_oidc! do
     # Session tokens need the security runtime (session registry). Start it
     # here rather than relying on an earlier test module to have done so.
-    :ok = Arbor.Security.restore_runtime_fixture()
+    :ok = Arbor.Security.TestBootstrap.start!()
 
     settings = [
       {:arbor_capabilities, :oidc,
