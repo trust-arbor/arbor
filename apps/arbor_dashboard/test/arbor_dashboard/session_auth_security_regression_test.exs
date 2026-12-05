@@ -63,6 +63,7 @@ defmodule Arbor.Dashboard.SessionAuthSecurityRegressionTest do
       end)
     end)
 
+    :ok = Arbor.Security.TestBootstrap.start!()
     :ok
   end
 
