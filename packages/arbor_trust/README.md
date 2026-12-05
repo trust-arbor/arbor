@@ -77,7 +77,10 @@ PolicyHost claim.
 Both start profiles require a nonempty `base_capability_templates` list from
 the host. Each entry has a canonical capability `resource_uri` and a
 `constraints` map. Trust rejects malformed or duplicate entries before
-starting children and freezes valid templates in the PolicyHost claim:
+starting children and freezes valid templates in the PolicyHost claim. A
+baseline template accepts only the supported constraint keys `time_window`,
+`allowed_paths`, `rate_limit`, `requires_approval`, and `taint_policy`; unknown
+keys are rejected so a misspelled budget cannot silently disappear:
 
 ```elixir
 config :arbor_trust,

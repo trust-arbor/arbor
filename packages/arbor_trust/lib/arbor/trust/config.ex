@@ -395,12 +395,13 @@ defmodule Arbor.Trust.Config do
   end
 
   defp valid_constraint_shapes?(constraints) do
-    Enum.all?(@known_constraint_keys, fn key ->
-      case Map.fetch(constraints, key) do
-        :error -> true
-        {:ok, value} -> valid_constraint_value?(key, value)
-      end
-    end)
+    Enum.all?(Map.keys(constraints), &(&1 in @known_constraint_keys)) and
+      Enum.all?(@known_constraint_keys, fn key ->
+        case Map.fetch(constraints, key) do
+          :error -> true
+          {:ok, value} -> valid_constraint_value?(key, value)
+        end
+      end)
   end
 
   defp valid_constraint_value?(:rate_limit, value), do: is_integer(value) and value > 0
@@ -411,7 +412,11 @@ defmodule Arbor.Trust.Config do
 
   defp valid_constraint_value?(:allowed_paths, _paths), do: false
 
-  defp valid_constraint_value?(:time_window, %{start_hour: start_hour, end_hour: end_hour}) do
+  defp valid_constraint_value?(
+         :time_window,
+         %{start_hour: start_hour, end_hour: end_hour} = window
+       )
+       when map_size(window) == 2 and not is_struct(window) do
     is_integer(start_hour) and start_hour in 0..24 and is_integer(end_hour) and
       end_hour in 0..24
   end

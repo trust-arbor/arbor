@@ -136,6 +136,21 @@ defmodule Arbor.Trust.ConfigTest do
                }
       end
     end
+
+    test "both closed profiles reject unsupported constraint keys before freezing grants" do
+      for constraints <- [
+            %{rate_limt: 30},
+            %{"rate_limt" => 30},
+            %{time_window: %{start_hour: 0, end_hour: 24, start_horu: 0}}
+          ],
+          profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :base_capability_templates, [
+          %{resource_uri: "arbor://comms/notify/session", constraints: constraints}
+        ])
+
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
   end
 
   describe "not_profileable_reasons startup data" do
