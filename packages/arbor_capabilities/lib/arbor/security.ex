@@ -74,7 +74,6 @@ defmodule Arbor.Security do
         Contracts.SignalTransport,
         Contracts.UriPrefixProvider,
         Crypto,
-        EgressGate,
         Escalation,
         Events,
         FileGuard,
@@ -86,7 +85,6 @@ defmodule Arbor.Security do
         OIDC.IdentityStore,
         SigningAuthorityBroker,
         Store.JSONFile,
-        SupervisedOwner,
         SystemAuthority,
         TestAuditConsumer,
         TestOIDC,
@@ -123,8 +121,6 @@ defmodule Arbor.Security do
         Contracts.RuntimeHost,
         Contracts.SignalTransport,
         Contracts.UriPrefixProvider,
-        Crypto,
-        EgressGate,
         Escalation,
         Events,
         FileGuard,
@@ -135,7 +131,6 @@ defmodule Arbor.Security do
         OIDC,
         SigningAuthorityBroker,
         Store.JSONFile,
-        SupervisedOwner,
         SystemAuthority,
         UriRegistry
       ]

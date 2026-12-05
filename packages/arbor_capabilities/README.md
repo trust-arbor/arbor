@@ -57,6 +57,8 @@ explicit trusted configuration. Their concrete adapters belong to the caller.
 The public root has a strict independent Boundary and exports the historical
 authority module identities. OIDC browser operations use the exported
 `Arbor.Security.OIDC` facade.
+`Arbor.Security.Crypto`, `EgressGate`, and `SupervisedOwner` are package
+implementation modules rather than production Boundary exports.
 
 ## OIDC browser API migration
 

@@ -159,6 +159,24 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
              Arbor.Security.OIDC.derive_agent_id(claims)
   end
 
+  test "package-owned security children are private at the production boundary" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    for child <- ~w(Crypto EgressGate SupervisedOwner) do
+      refute child in production_exports
+    end
+
+    assert "Events" in production_exports
+
+    for child <- ~w(Crypto Events) do
+      assert child in test_exports
+    end
+
+    for child <- ~w(EgressGate SupervisedOwner) do
+      refute child in test_exports
+    end
+  end
+
   defp security_boundary_exports do
     ast =
       @root
