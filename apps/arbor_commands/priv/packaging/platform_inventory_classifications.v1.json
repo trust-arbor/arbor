@@ -2653,9 +2653,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_sync.ex",
-    "blob_oid": "63fa557e02aaa8ec4d5dfd86885735d84a9ffd25",
+    "blob_oid": "becb8647648bfe48c36af1bdeae579d3a5831ede",
     "class": "trusted_host",
-    "rationale": "Explicit baseline synchronization requires caller-owned actor authority and available validated baseline templates before reading or creating a profile. It skips exact existing capability URIs and calls Security.grant for missing templates; unavailable templates fail closed before profile creation or grants. Expected capability projections use the same Config template source. The separate trust-events listener observes lifecycle events without issuing or revoking grants from them."
+    "rationale": "Explicit baseline synchronization requires caller-owned actor authority and available validated baseline templates before reading or creating a profile. It expands both interior and terminal self scopes to the principal ID, skips exact existing capability URIs, and calls Security.grant for missing templates; unavailable templates fail closed before profile creation or grants. Expected capability projections use the same Config template source. The separate trust-events listener observes lifecycle events without issuing or revoking grants from them."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/graduation_core.ex",
