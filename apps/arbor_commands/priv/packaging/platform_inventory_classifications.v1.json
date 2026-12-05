@@ -2707,7 +2707,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/identity.ex",
-    "blob_oid": "5ba247ca4e43a3925c8135edddbd452e642ab9de",
+    "blob_oid": "78a8111e6aac726d3c7c4fbac465cb1873409b01",
     "class": "trusted_host",
     "rationale": "Generates Ed25519 signing and X25519 encryption keypairs and derives an agent ID from the SHA-256 hash of its signing public key. It provides public-only and JSON representations that omit private keys."
   },
@@ -3049,7 +3049,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "c52d0dd046dd7d4f45b054fb574face3f8a6e8df",
+    "blob_oid": "c545c722683df528b0f5b832ae971e225b5f118e",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3187,7 +3187,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc.ex",
-    "blob_oid": "b49452a60bf5800c272850d4ee8cb663b10bd73d",
+    "blob_oid": "8b3962275c11c75559d15582e52eebc595444736",
     "class": "trusted_host",
     "rationale": "Coordinates configured OIDC authentication and operator-authority admission. It verifies the ID token on the token-based path and also supports caller-held key proof. The retired token-cache calls return refusal."
   },

@@ -3,7 +3,7 @@ defmodule TrustStandaloneConsumer.CoreContext do
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
   alias Arbor.Security.Identity.Registry
-  alias Arbor.Security.OIDC.IdentityStore
+  alias Arbor.Security.OIDC
 
   def context! do
     ensure(
@@ -84,7 +84,7 @@ defmodule TrustStandaloneConsumer.CoreContext do
 
     operator = %{
       generated
-      | agent_id: IdentityStore.derive_agent_id(claims),
+      | agent_id: OIDC.derive_agent_id(claims),
         metadata: %{
           "oidc_issuer" => claims.iss,
           "oidc_sub" => claims.sub,

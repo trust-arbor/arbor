@@ -6,7 +6,7 @@ defmodule PairedStandaloneConsumer.CoreProof do
   alias Arbor.Security.Config
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.IssuerRegistry
-  alias Arbor.Security.OIDC.IdentityStore
+  alias Arbor.Security.OIDC
   alias Arbor.Security.SystemAuthority
   alias PairedStandaloneConsumer.Provisioner
 
@@ -335,7 +335,7 @@ defmodule PairedStandaloneConsumer.CoreProof do
 
     operator = %{
       generated
-      | agent_id: IdentityStore.derive_agent_id(claims),
+      | agent_id: OIDC.derive_agent_id(claims),
         metadata: %{
           "oidc_issuer" => claims.iss,
           "oidc_sub" => claims.sub,

@@ -143,6 +143,42 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "OIDC identity derivation is public while its store is private in production" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "OIDC.IdentityStore" in test_exports
+    refute "OIDC.IdentityStore" in production_exports
+    assert "OIDC" in production_exports
+
+    claims = %{iss: "https://issuer.example", sub: "subject-1"}
+
+    assert Arbor.Security.OIDC.derive_agent_id(claims) ==
+             Arbor.Security.OIDC.IdentityStore.derive_agent_id(claims)
+
+    assert Arbor.Security.OIDC.derive_agent_id(%{"iss" => claims.iss, "sub" => claims.sub}) ==
+             Arbor.Security.OIDC.derive_agent_id(claims)
+  end
+
+  defp security_boundary_exports do
+    ast =
+      @root
+      |> Path.join("lib/arbor/security.ex")
+      |> File.read!()
+      |> Code.string_to_quoted!()
+
+    {_ast, exports} =
+      Macro.prewalk(ast, [], fn
+        {:use, _, [{:__aliases__, _, [:Boundary]}, opts]} = node, acc ->
+          names = opts |> Keyword.fetch!(:exports) |> Enum.map(&Macro.to_string/1)
+          {node, [names | acc]}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    Enum.reverse(exports)
+  end
+
   defp security_lib_files do
     @root
     |> Path.join("lib/**/*.ex")

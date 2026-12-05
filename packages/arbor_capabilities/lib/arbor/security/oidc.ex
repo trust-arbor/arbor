@@ -58,6 +58,10 @@ defmodule Arbor.Security.OIDC do
   @spec verify_token(String.t(), map()) :: {:ok, map()} | {:error, term()}
   def verify_token(id_token, provider), do: TokenVerifier.verify(id_token, provider)
 
+  @doc "Derive the stable human agent ID from issuer and subject claims."
+  @spec derive_agent_id(map()) :: String.t()
+  def derive_agent_id(claims), do: IdentityStore.derive_agent_id(claims)
+
   @doc """
   Run the full device authorization flow (interactive CLI).
 

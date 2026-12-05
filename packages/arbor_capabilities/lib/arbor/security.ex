@@ -133,7 +133,6 @@ defmodule Arbor.Security do
         IdentityAlias,
         IssuerRegistry,
         OIDC,
-        OIDC.IdentityStore,
         SigningAuthorityBroker,
         Store.JSONFile,
         SupervisedOwner,

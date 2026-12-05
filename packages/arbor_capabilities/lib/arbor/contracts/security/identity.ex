@@ -178,7 +178,7 @@ defmodule Arbor.Contracts.Security.Identity do
   OIDC provider is configured.
 
   Real OIDC logins derive their own `human_<hash>` from `iss:sub`
-  (`Arbor.Security.OIDC.IdentityStore.derive_agent_id/1`) and are folded onto a
+  (`Arbor.Security.OIDC.derive_agent_id/1`) and are folded onto a
   primary account with `mix arbor.user.link`, so this id can serve as the
   primary a first-time operator accumulates grants under.
 

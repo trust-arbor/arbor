@@ -75,6 +75,12 @@ The former root methods are removed. The OIDC facade delegates to the same
 configured provider policy, authorization-code flow, and token verifier; the
 runtime configuration and admission rules are unchanged.
 
+Callers deriving a stable human ID from OIDC `iss` and `sub` claims use
+`Arbor.Security.OIDC.derive_agent_id/1`. The former direct
+`Arbor.Security.OIDC.IdentityStore.derive_agent_id/1` entry point is now
+internal to Capabilities. The facade delegates to the same derivation for
+atom-keyed and string-keyed claim maps.
+
 ## Development
 
 Build from `packages/arbor_capabilities` in the Arbor checkout. The manifest

@@ -1,7 +1,7 @@
 {
   "adaptations": "Only provisioner module identity and surrounding consumer context/state management; all production Security/Kernel/Trust module identities preserved. Explicit first-install local host mode, not OIDC production qualification. Acceptance requires per-attempt source/build/runtime receipts.",
   "destination": "packages/arbor_trust/examples/standalone/lib/core_context.ex",
-  "destination_sha256": "b1fd35137dfc64e3ef963d91b32803b584961b02043cd7446b9a8fa45f2a6d52",
+  "destination_sha256": "f5902ae8d319f0f39793de7d291a09fb0e8163bab43d0ef81aaf0cf331b83c31",
   "reused_private_helper_bodies": [
     "prepare_operator_genesis!/0",
     "operator/0",
@@ -9,5 +9,5 @@
     "authority!/1"
   ],
   "source": "packages/arbor_capabilities/examples/standalone/lib/proof.ex",
-  "source_sha256": "a4ef3d3e2180134dde95590aa3236c049a12df5b7088fefa334f959863709097"
+  "source_sha256": "b450a30555e076919d244c4e305e32c9ec2792d1eefc6f76a9a04a7c2d266e07"
 }
