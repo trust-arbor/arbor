@@ -6,6 +6,16 @@ defmodule Arbor.Signals.ConfigTest do
   alias Arbor.Signals.Config
   alias Arbor.Signals.Config.Testing
 
+  @legacy_bridge_id "arbor-signals-security-telemetry-bridge"
+  @host_bridge_id "signals-host-bridge-config-test"
+  @host_bridge %{
+    events: [[:example, :first], [:example, :second]],
+    id: @host_bridge_id,
+    category: :activity,
+    durable: false,
+    sample: 0.5
+  }
+
   setup do
     Testing.isolate_namespace()
     :ok
@@ -65,6 +75,109 @@ defmodule Arbor.Signals.ConfigTest do
 
     Testing.put(:start_children, false)
     assert Config.start_children?() == false
+  end
+
+  test "absent and nil telemetry bridge mean no automatic handler" do
+    Testing.delete(:telemetry_bridge)
+    assert Config.telemetry_bridge() == {:ok, nil}
+
+    Testing.put(:telemetry_bridge, nil)
+    assert Config.telemetry_bridge() == {:ok, nil}
+  end
+
+  test "configured telemetry bridge validates the full host specification" do
+    Testing.put(:telemetry_bridge, @host_bridge)
+    assert Config.telemetry_bridge() == {:ok, @host_bridge}
+
+    malformed = [
+      true,
+      [],
+      %{},
+      Map.delete(@host_bridge, :events),
+      %{@host_bridge | events: []},
+      %{@host_bridge | events: [[:example, :first] | :bad_tail]},
+      %{@host_bridge | events: [[:example, "first"]]},
+      %{@host_bridge | events: [[:example, :first], [:example, :first]]},
+      %{@host_bridge | id: ""},
+      %{@host_bridge | id: :not_a_string},
+      %{@host_bridge | category: nil},
+      %{@host_bridge | durable: :maybe},
+      %{@host_bridge | sample: -0.1},
+      %{@host_bridge | sample: 1.1},
+      Map.put(@host_bridge, :unknown_option, true)
+    ]
+
+    for start_children? <- [false, true], spec <- malformed do
+      Testing.put(:start_children, start_children?)
+      Testing.put(:telemetry_bridge, spec)
+      assert Config.telemetry_bridge() == {:error, :invalid_telemetry_bridge}
+      supervisor = Process.whereis(Arbor.Signals.Supervisor)
+
+      assert {:error, :invalid_telemetry_bridge} =
+               Arbor.Signals.Application.start(:normal, [])
+
+      assert Process.whereis(Arbor.Signals.Supervisor) == supervisor
+    end
+  end
+
+  test "a host bridge is attached with its options and detached on application stop" do
+    snapshot = Testing.snapshot_namespace()
+
+    on_exit(fn ->
+      stop_signals_application()
+      Arbor.Signals.Telemetry.detach(@host_bridge_id)
+      Arbor.Signals.Telemetry.detach(@legacy_bridge_id)
+      Testing.restore_namespace(snapshot)
+      assert {:ok, _} = Application.ensure_all_started(:arbor_signals)
+      assert :ok = Arbor.Signals.TestSupport.Runtime.restore_runtime_fixture()
+    end)
+
+    stop_signals_application()
+    Arbor.Signals.Telemetry.detach(@legacy_bridge_id)
+    Testing.put(:start_children, true)
+    Testing.put(:telemetry_bridge, @host_bridge)
+
+    assert {:ok, _} = Application.ensure_all_started(:arbor_signals)
+
+    for event <- @host_bridge.events do
+      assert [handler] =
+               Enum.filter(:telemetry.list_handlers(event), &(&1.id == @host_bridge_id))
+
+      assert handler.config == %{category: :activity, durable: false, sample: 0.5}
+    end
+
+    stop_signals_application()
+    refute @host_bridge_id in telemetry_handler_ids()
+
+    Testing.put(:start_children, false)
+    assert {:ok, _} = Application.ensure_all_started(:arbor_signals)
+    assert @host_bridge_id in telemetry_handler_ids()
+    refute Process.whereis(Arbor.Signals.Bus)
+
+    stop_signals_application()
+    refute @host_bridge_id in telemetry_handler_ids()
+
+    Testing.delete(:telemetry_bridge)
+    assert {:ok, _} = Application.ensure_all_started(:arbor_signals)
+    refute @host_bridge_id in telemetry_handler_ids()
+    refute @legacy_bridge_id in telemetry_handler_ids()
+
+    stop_signals_application()
+    Testing.put(:telemetry_bridge, nil)
+    assert {:ok, _} = Application.ensure_all_started(:arbor_signals)
+    refute @host_bridge_id in telemetry_handler_ids()
+    refute @legacy_bridge_id in telemetry_handler_ids()
+  end
+
+  defp stop_signals_application do
+    case Application.stop(:arbor_signals) do
+      :ok -> :ok
+      {:error, {:not_started, :arbor_signals}} -> :ok
+    end
+  end
+
+  defp telemetry_handler_ids do
+    for handler <- :telemetry.list_handlers([]), do: handler.id
   end
 
   test "authenticated security-sync transport is false by default and ignores subscriber maps" do

@@ -88,9 +88,12 @@ defmodule Arbor.Commands.StartupFootprint.PeerProbe do
 
     Application.put_env(:arbor_signals, :start_children, start_children, persistent: true)
 
-    Application.put_env(:arbor_signals, :security_telemetry_bridge, start_children,
-      persistent: true
-    )
+    bridge =
+      if start_children,
+        do: Application.fetch_env!(:arbor_signals, :telemetry_bridge),
+        else: nil
+
+    Application.put_env(:arbor_signals, :telemetry_bridge, bridge, persistent: true)
 
     Application.put_env(:arbor_kernel, :monitor, [start_children: start_children],
       persistent: true

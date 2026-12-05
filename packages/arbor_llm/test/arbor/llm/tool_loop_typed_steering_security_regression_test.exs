@@ -742,7 +742,7 @@ defmodule Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest do
   end
 
   defp start_owned_signals(previous_signal_module, apps_before) do
-    keys = [:start_children, :supervision_root, :supervision_path, :security_telemetry_bridge]
+    keys = [:start_children, :supervision_root, :supervision_path, :telemetry_bridge]
     previous = Map.new(keys, &{&1, Application.fetch_env(:arbor_signals, &1)})
     {:ok, observer} = Agent.start(fn -> %{apps: [], supervisor: nil} end)
 
@@ -767,7 +767,7 @@ defmodule Arbor.LLM.ToolLoopTypedSteeringSecurityRegressionTest do
     Application.put_env(:arbor_signals, :start_children, true)
     Application.put_env(:arbor_signals, :supervision_root, {:application, :arbor_signals})
     Application.put_env(:arbor_signals, :supervision_path, [])
-    Application.put_env(:arbor_signals, :security_telemetry_bridge, false)
+    Application.put_env(:arbor_signals, :telemetry_bridge, nil)
     Application.put_env(:arbor_llm, :signal_module, Arbor.Signals)
 
     {:ok, apps} = Application.ensure_all_started(:arbor_signals)

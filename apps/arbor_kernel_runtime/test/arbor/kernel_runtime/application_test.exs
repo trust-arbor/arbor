@@ -242,14 +242,14 @@ defmodule Arbor.KernelRuntime.ApplicationTest do
 
   test "nested applications honor disabled and enabled child gates" do
     config_before = Map.new(@config_sections, &snapshot_section/1)
+    product_bridge = Application.fetch_env!(:arbor_signals, :telemetry_bridge)
 
     on_exit(fn -> restore_test_runtime(config_before) end)
 
     stop_runtime()
     put_section(:common, start_children: false)
-    put_section(:signals, start_children: false, security_telemetry_bridge: false)
+    put_section(:signals, start_children: false, telemetry_bridge: nil)
     put_section(:monitor, start_children: false)
-    Arbor.Signals.Telemetry.detach(@security_bridge_handler_id)
     remove_redaction_filter()
 
     assert {:ok, _} = Application.ensure_all_started(:arbor_kernel_runtime)
@@ -280,7 +280,7 @@ defmodule Arbor.KernelRuntime.ApplicationTest do
 
     put_section(:signals,
       start_children: true,
-      security_telemetry_bridge: true,
+      telemetry_bridge: product_bridge,
       checkpoint_module: nil,
       checkpoint_store: nil,
       authorizer: Arbor.Signals.Adapters.OpenAuthorizer,

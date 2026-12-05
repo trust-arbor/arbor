@@ -17,6 +17,13 @@ defmodule Arbor.Signals.Config do
             authority_adding: [:permission_added],
             portable_nonmutation: [:challenge_observed]
           },
+          telemetry_bridge: %{
+            events: [[:my_host, :security, :decision]],
+            id: "my-host-security-bridge",
+            category: :security,
+            durable: false,
+            sample: 1.0
+          },
           security_sync_subscribers: %{
             role: %{
               owner: RegisteredOwner,
@@ -500,13 +507,65 @@ defmodule Arbor.Signals.Config do
   @spec identity_registry_module() :: module() | nil | term()
   def identity_registry_module, do: get(:identity_registry_module, nil)
 
-  @doc "Whether Signals starts its optional supervised children (default true)."
+  @doc "Whether Signals starts Store, Bus, Relay, and other runtime children (default true)."
   @spec start_children?() :: boolean() | nil
   def start_children?, do: get(:start_children, true)
 
-  @doc "Whether the security telemetry-to-signal bridge attaches (default true)."
-  @spec security_telemetry_bridge?() :: boolean() | nil
-  def security_telemetry_bridge?, do: get(:security_telemetry_bridge, true)
+  @doc """
+  Return the optional host telemetry bridge specification.
+
+  Missing or explicit `nil` means no automatic handler. A configured map must
+  supply unique, nonempty atom event paths, a nonblank handler ID, a named atom
+  category, a Boolean durability choice, and a sample rate from 0.0 through
+  1.0. Invalid configuration refuses Signals startup before children start.
+  """
+  @spec telemetry_bridge() :: {:ok, nil | map()} | {:error, :invalid_telemetry_bridge}
+  def telemetry_bridge do
+    case get(:telemetry_bridge, nil) do
+      nil ->
+        {:ok, nil}
+
+      %{events: events, id: id, category: category, durable: durable, sample: sample} = spec ->
+        if map_size(spec) == 5 and valid_telemetry_events?(events) and
+             is_binary(id) and String.valid?(id) and String.trim(id) != "" and
+             is_atom(category) and category not in [nil, true, false] and
+             is_boolean(durable) and is_number(sample) and sample >= 0.0 and
+             sample <= 1.0 do
+          {:ok, spec}
+        else
+          {:error, :invalid_telemetry_bridge}
+        end
+
+      _other ->
+        {:error, :invalid_telemetry_bridge}
+    end
+  end
+
+  defp valid_telemetry_events?(events) do
+    valid_telemetry_event_list?(events) and events != [] and
+      length(events) == length(Enum.uniq(events))
+  end
+
+  defp valid_telemetry_event_list?([]), do: true
+
+  defp valid_telemetry_event_list?([event | rest]),
+    do: valid_telemetry_event?(event) and valid_telemetry_event_list?(rest)
+
+  defp valid_telemetry_event_list?(_other), do: false
+
+  defp valid_telemetry_event?([segment | rest])
+       when is_atom(segment) and segment not in [nil, true, false],
+       do: valid_telemetry_event_tail?(rest)
+
+  defp valid_telemetry_event?(_other), do: false
+
+  defp valid_telemetry_event_tail?([]), do: true
+
+  defp valid_telemetry_event_tail?([segment | rest])
+       when is_atom(segment) and segment not in [nil, true, false],
+       do: valid_telemetry_event_tail?(rest)
+
+  defp valid_telemetry_event_tail?(_other), do: false
 
   @doc "Whether the cross-node relay is enabled (default true)."
   @spec relay_enabled?() :: boolean() | nil

@@ -38,6 +38,15 @@ gets a plaintext exemption. A nonempty `:security_sync_subscribers` map
 requires valid owner roles and a catalogue covering every configured event at
 application startup. Ordinary nonsecurity signals still relay.
 
+The optional `:telemetry_bridge` setting is a host map with `:events` (unique,
+nonempty atom paths), a nonblank string `:id`, atom `:category`, Boolean
+`:durable`, and numeric `:sample` from 0.0 through 1.0. An absent or `nil`
+setting installs no automatic handler; an invalid configured map refuses
+startup. Signals supervises a configured handler even when its optional
+runtime children are disabled, and detaches it on shutdown. Hosts can also
+attach a bridge explicitly with
+`Arbor.Signals.Telemetry.attach_bridge/2`.
+
 Hosts configure the existing `:security_module`, `:crypto_module`,
 `:identity_registry_module`, checkpoint and durable sink ports. Opaque channel
 credentials pass through `:auth_context_module`, implementing

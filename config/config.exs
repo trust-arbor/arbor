@@ -323,6 +323,35 @@ config :arbor_signals,
     authority_adding: [:capability_granted, :identity_registered, :identity_resumed],
     portable_nonmutation: [:nonce_seen]
   },
+  # Host-owned selection of Security telemetry events bridged into Signals.
+  telemetry_bridge: %{
+    events: [
+      [:arbor, :security, :authorization_granted],
+      [:arbor, :security, :authorization_denied],
+      [:arbor, :security, :authorization_pending],
+      [:arbor, :security, :capability_granted],
+      [:arbor, :security, :capability_revoked],
+      [:arbor, :security, :invocation_receipt],
+      [:arbor, :security, :identity_registered],
+      [:arbor, :security, :identity_verification_succeeded],
+      [:arbor, :security, :identity_verification_failed],
+      [:arbor, :security, :identity_suspended],
+      [:arbor, :security, :identity_resumed],
+      [:arbor, :security, :identity_revoked],
+      [:arbor, :security, :reflex_triggered],
+      [:arbor, :security, :reflex_warning],
+      [:arbor, :security, :reflex_registered],
+      [:arbor, :security, :reflex_unregistered],
+      [:arbor, :security, :reflex_logged],
+      [:arbor, :security, :delegation_created],
+      [:arbor, :security, :cascade_revocation],
+      [:arbor, :security, :egress_observed]
+    ],
+    id: "arbor-signals-security-telemetry-bridge",
+    category: :security,
+    durable: false,
+    sample: 1.0
+  },
   # Bootstrap-only subscriptions for load-bearing distributed security state.
   # Signals verifies the caller is the configured registered process and only
   # admits the fixed events listed for that role.

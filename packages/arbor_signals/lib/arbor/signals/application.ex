@@ -7,44 +7,34 @@ defmodule Arbor.Signals.Application do
 
   @impl true
   def start(_type, _args) do
-    with :ok <- Config.validate_security_sync_configuration() do
-      start_supervisor()
+    with :ok <- Config.validate_security_sync_configuration(),
+         {:ok, telemetry_bridge} <- Config.telemetry_bridge() do
+      start_supervisor(telemetry_bridge)
     end
   end
 
-  defp start_supervisor do
-    children =
-      if Config.start_children?() do
-        [
-          {Arbor.Signals.Store, []},
-          {Arbor.Signals.TopicKeys, []},
-          {Arbor.Signals.Channels, []},
-          {Arbor.Signals.SubscriptionRegistry, []},
-          {Arbor.Signals.TelemetryBridge, []},
-          {Arbor.Signals.Bus, []},
-          {Arbor.Signals.Relay, []}
-        ]
-      else
-        []
-      end
+  defp start_supervisor(telemetry_bridge) do
+    runtime_children = if Config.start_children?(), do: runtime_children(), else: []
+    children = runtime_children ++ telemetry_bridge_children(telemetry_bridge)
 
     opts = [strategy: :one_for_one, name: Arbor.Signals.Supervisor]
-
-    case Supervisor.start_link(children, opts) do
-      {:ok, _pid} = ok ->
-        attach_telemetry_bridges()
-        ok
-
-      other ->
-        other
-    end
+    Supervisor.start_link(children, opts)
   end
 
-  defp attach_telemetry_bridges do
-    if Config.security_telemetry_bridge?() do
-      Arbor.Signals.Telemetry.attach_security_bridge()
-    end
-
-    :ok
+  defp runtime_children do
+    [
+      {Arbor.Signals.Store, []},
+      {Arbor.Signals.TopicKeys, []},
+      {Arbor.Signals.Channels, []},
+      {Arbor.Signals.SubscriptionRegistry, []},
+      {Arbor.Signals.TelemetryBridge, []},
+      {Arbor.Signals.Bus, []},
+      {Arbor.Signals.Relay, []}
+    ]
   end
+
+  defp telemetry_bridge_children(nil), do: []
+
+  defp telemetry_bridge_children(spec),
+    do: [{Arbor.Signals.Telemetry.BridgeOwner, spec}]
 end

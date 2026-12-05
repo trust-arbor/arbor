@@ -15,7 +15,6 @@ config :arbor_kernel,
 
 config :arbor_signals,
   start_children: false,
-  security_telemetry_bridge: false,
   durable_sink_module: nil,
   relay_enabled: false,
   supervision_root: {:application, :arbor_kernel_runtime},

@@ -34,29 +34,6 @@ defmodule Arbor.Signals.Telemetry do
 
   @logger_id "arbor-signals-telemetry-logger"
   @bridge_id "arbor-signals-telemetry-bridge"
-  @security_bridge_id "arbor-signals-security-telemetry-bridge"
-  @security_events [
-    [:arbor, :security, :authorization_granted],
-    [:arbor, :security, :authorization_denied],
-    [:arbor, :security, :authorization_pending],
-    [:arbor, :security, :capability_granted],
-    [:arbor, :security, :capability_revoked],
-    [:arbor, :security, :invocation_receipt],
-    [:arbor, :security, :identity_registered],
-    [:arbor, :security, :identity_verification_succeeded],
-    [:arbor, :security, :identity_verification_failed],
-    [:arbor, :security, :identity_suspended],
-    [:arbor, :security, :identity_resumed],
-    [:arbor, :security, :identity_revoked],
-    [:arbor, :security, :reflex_triggered],
-    [:arbor, :security, :reflex_warning],
-    [:arbor, :security, :reflex_registered],
-    [:arbor, :security, :reflex_unregistered],
-    [:arbor, :security, :reflex_logged],
-    [:arbor, :security, :delegation_created],
-    [:arbor, :security, :cascade_revocation],
-    [:arbor, :security, :egress_observed]
-  ]
 
   @doc """
   Attach a logging handler to `events`. Span `:stop`/`:exception` and any event
@@ -98,28 +75,6 @@ defmodule Arbor.Signals.Telemetry do
 
     :ok = :telemetry.attach_many(id, events, &__MODULE__.handle_bridge/4, config)
     {:ok, id}
-  end
-
-  @doc """
-  Attach the standard security telemetry-to-signals bridge.
-
-  Security emits telemetry directly so it does not need to call
-  `Arbor.Signals`. This bridge restores the real-time signal stream in
-  the umbrella runtime.
-  """
-  @spec attach_security_bridge(keyword()) :: {:ok, binary()}
-  def attach_security_bridge(opts \\ []) do
-    opts =
-      Keyword.merge(
-        [
-          id: @security_bridge_id,
-          category: :security,
-          durable: false
-        ],
-        opts
-      )
-
-    attach_bridge(@security_events, opts)
   end
 
   @doc "Detach a handler by id."
