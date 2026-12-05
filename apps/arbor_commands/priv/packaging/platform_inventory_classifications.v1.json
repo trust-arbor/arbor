@@ -1117,9 +1117,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "136f8be0e96e0f52c4b7b6cbbab922760835a681",
+    "blob_oid": "0fe67ccb0f2a4287198a4a499ea65521116ec546",
     "class": "system_extension",
-    "rationale": "This module reads Trust application settings, projects agent capability maps, and assembles startup profiles. Both closed profiles require validated nonempty host-supplied canonical owners, passive profile specs, and baseline capability templates. Template admission requires canonical distinct URIs and plain constraint maps, normalizes known string constraint keys, and validates their supported shapes before startup; no baseline grant list is compiled into the library. Active grants and projections use frozen PolicyHost templates, while direct projection without a claim uses validated host data and an unavailable retained claim fails closed. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners and coverage reasons are admitted and frozen, and EventStore validates the optional event-log target."
+    "rationale": "This module reads Trust application settings, projects agent capability maps, and assembles startup profiles. Both closed profiles require validated nonempty host-supplied canonical owners, passive profile specs, and baseline capability templates. Template admission requires canonical distinct URIs and plain constraint maps, normalizes known string constraint keys, and rejects unknown keys or malformed supported shapes before startup; no baseline grant list is compiled into the library. Active grants and projections use frozen PolicyHost templates, while direct projection without a claim uses validated host data and an unavailable retained claim fails closed. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners and coverage reasons are admitted and frozen, and EventStore validates the optional event-log target."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
