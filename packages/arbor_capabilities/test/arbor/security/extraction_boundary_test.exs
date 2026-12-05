@@ -87,6 +87,35 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :delete_oidc_jwks_fixture, 1)
   end
 
+  test "OIDC browser operations belong to the OIDC facade" do
+    assert Code.ensure_loaded?(Arbor.Security.OIDC)
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {name, arity} <- [
+          {:providers, 0},
+          {:generate_state, 0},
+          {:generate_nonce, 0},
+          {:build_authorize_url, 3},
+          {:build_authorize_url, 4},
+          {:exchange_code, 4},
+          {:verify_token, 2}
+        ] do
+      assert function_exported?(Arbor.Security.OIDC, name, arity)
+    end
+
+    for {name, arity} <- [
+          {:oidc_providers, 0},
+          {:generate_oidc_state, 0},
+          {:generate_oidc_nonce, 0},
+          {:build_oidc_authorize_url, 3},
+          {:build_oidc_authorize_url, 4},
+          {:exchange_oidc_code, 4},
+          {:verify_oidc_token, 2}
+        ] do
+      refute function_exported?(Arbor.Security, name, arity)
+    end
+  end
+
   defp security_lib_files do
     @root
     |> Path.join("lib/**/*.ex")

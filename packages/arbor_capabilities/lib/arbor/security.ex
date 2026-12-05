@@ -6682,36 +6682,6 @@ defmodule Arbor.Security do
   @spec revoke_terminal_session(String.t()) :: :ok | {:error, :unauthorized}
   defdelegate revoke_terminal_session(credential), to: Arbor.Security.TerminalLogin, as: :revoke
 
-  @doc "Return the configured OIDC providers through the Security facade."
-  @spec oidc_providers() :: [map()]
-  def oidc_providers, do: Arbor.Security.OIDC.Config.providers()
-
-  @doc "Generate a cryptographically random OIDC state value."
-  @spec generate_oidc_state() :: String.t()
-  def generate_oidc_state, do: Arbor.Security.OIDC.AuthCodeFlow.generate_state()
-
-  @doc "Generate a cryptographically random OIDC nonce."
-  @spec generate_oidc_nonce() :: String.t()
-  def generate_oidc_nonce, do: Arbor.Security.OIDC.AuthCodeFlow.generate_nonce()
-
-  @doc "Build a validated OIDC authorization URL with PKCE."
-  @spec build_oidc_authorize_url(term(), String.t(), String.t(), term()) ::
-          {:ok, String.t(), String.t()} | {:error, term()}
-  def build_oidc_authorize_url(provider, redirect_uri, state, opts \\ []),
-    do: Arbor.Security.OIDC.AuthCodeFlow.build_authorize_url(provider, redirect_uri, state, opts)
-
-  @doc "Exchange a validated OIDC authorization code for tokens."
-  @spec exchange_oidc_code(term(), String.t(), String.t(), String.t()) ::
-          {:ok, map()} | {:error, term()}
-  def exchange_oidc_code(provider, code, redirect_uri, code_verifier),
-    do:
-      Arbor.Security.OIDC.AuthCodeFlow.exchange_code(provider, code, redirect_uri, code_verifier)
-
-  @doc "Verify an OIDC ID token and return its admitted claims."
-  @spec verify_oidc_token(String.t(), map()) :: {:ok, map()} | {:error, term()}
-  def verify_oidc_token(id_token, provider),
-    do: Arbor.Security.OIDC.TokenVerifier.verify(id_token, provider)
-
   if Mix.env() == :test do
     @doc false
     @spec identity_security_sync_subscriber_fixture() :: map()

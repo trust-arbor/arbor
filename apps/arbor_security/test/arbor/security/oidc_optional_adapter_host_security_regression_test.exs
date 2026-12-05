@@ -16,6 +16,7 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
       alias Arbor.Contracts.Security.SignedRequest
       alias Arbor.Security
       alias Arbor.Security.Identity.Registry
+      alias Arbor.Security.OIDC
 
       @provider %{issuer: "https://unavailable.idp.invalid", client_id: "arbor"}
       @unavailable {:error, :oidc_adapter_unavailable}
@@ -45,21 +46,21 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
         for selector <- [:unset, nil, false, "invalid", :missing_oidc_protocol_adapter] do
           put_selector(selector)
           true = Security.oidc_enabled?() == false
-          [] = Security.oidc_providers()
-          true = is_binary(Security.generate_oidc_state())
-          true = is_binary(Security.generate_oidc_nonce())
+          [] = OIDC.providers()
+          true = is_binary(OIDC.generate_state())
+          true = is_binary(OIDC.generate_nonce())
 
-          @unavailable = Security.verify_oidc_token("original.signed.token", @provider)
+          @unavailable = OIDC.verify_token("original.signed.token", @provider)
 
           @unavailable =
-            Security.build_oidc_authorize_url(
+            OIDC.build_authorize_url(
               @provider,
               "http://127.0.0.1/callback",
-              Security.generate_oidc_state()
+              OIDC.generate_state()
             )
 
           @unavailable =
-            Security.exchange_oidc_code(
+            OIDC.exchange_code(
               @provider,
               "unavailable-code",
               "http://127.0.0.1/callback",
@@ -74,7 +75,7 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
 
         Application.put_env(:arbor_capabilities, :oidc, providers: [@provider])
         true = Security.oidc_enabled?()
-        [configured] = Security.oidc_providers()
+        [configured] = OIDC.providers()
         true = configured.issuer == @provider.issuer
 
         {:error, :oidc_configured} =
@@ -83,7 +84,7 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
         # This proof has a real registered key and an otherwise open genesis.
         # The same proof must succeed below once configured policy is removed.
         {:error, :oidc_configured} = Security.complete_local_genesis(proof)
-        @unavailable = Security.verify_oidc_token("original.signed.token", @provider)
+        @unavailable = OIDC.verify_token("original.signed.token", @provider)
 
         Application.put_env(:arbor_capabilities, :oidc, [])
         {:ok, capability_id} = Security.complete_local_genesis(proof)

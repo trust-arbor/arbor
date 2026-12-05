@@ -20,6 +20,7 @@ defmodule Arbor.Security.OIDC do
 
   alias Arbor.Contracts.Security.Identity, as: IdentityContract
   alias Arbor.Contracts.Security.SigningAuthority
+  alias Arbor.Security.OIDC.AuthCodeFlow
   alias Arbor.Security.OIDC.Config
   alias Arbor.Security.OIDC.DeviceFlow
   alias Arbor.Security.OIDC.IdentityStore
@@ -28,6 +29,34 @@ defmodule Arbor.Security.OIDC do
   alias Arbor.Security.SigningKeyStore
 
   require Logger
+
+  @doc "Return the configured OIDC providers."
+  @spec providers() :: [map()]
+  def providers, do: Config.providers()
+
+  @doc "Generate a cryptographically random OIDC state value."
+  @spec generate_state() :: String.t()
+  def generate_state, do: AuthCodeFlow.generate_state()
+
+  @doc "Generate a cryptographically random OIDC nonce."
+  @spec generate_nonce() :: String.t()
+  def generate_nonce, do: AuthCodeFlow.generate_nonce()
+
+  @doc "Build a validated OIDC authorization URL with PKCE."
+  @spec build_authorize_url(term(), String.t(), String.t(), term()) ::
+          {:ok, String.t(), String.t()} | {:error, term()}
+  def build_authorize_url(provider, redirect_uri, state, opts \\ []),
+    do: AuthCodeFlow.build_authorize_url(provider, redirect_uri, state, opts)
+
+  @doc "Exchange a validated OIDC authorization code for tokens."
+  @spec exchange_code(term(), String.t(), String.t(), String.t()) ::
+          {:ok, map()} | {:error, term()}
+  def exchange_code(provider, code, redirect_uri, code_verifier),
+    do: AuthCodeFlow.exchange_code(provider, code, redirect_uri, code_verifier)
+
+  @doc "Verify an OIDC ID token and return its admitted claims."
+  @spec verify_token(String.t(), map()) :: {:ok, map()} | {:error, term()}
+  def verify_token(id_token, provider), do: TokenVerifier.verify(id_token, provider)
 
   @doc """
   Run the full device authorization flow (interactive CLI).

@@ -22,6 +22,7 @@ defmodule Arbor.Dashboard.OidcAuth do
   import Plug.Conn
 
   alias Arbor.Dashboard.SessionAuth
+  alias Arbor.Security.OIDC
 
   require Logger
 
@@ -119,11 +120,11 @@ defmodule Arbor.Dashboard.OidcAuth do
         |> halt()
 
       provider ->
-        state = Arbor.Security.generate_oidc_state()
-        nonce = Arbor.Security.generate_oidc_nonce()
+        state = OIDC.generate_state()
+        nonce = OIDC.generate_nonce()
         redirect_uri = callback_uri(conn)
 
-        case Arbor.Security.build_oidc_authorize_url(provider, redirect_uri, state, nonce: nonce) do
+        case OIDC.build_authorize_url(provider, redirect_uri, state, nonce: nonce) do
           {:ok, authorize_url, code_verifier} ->
             conn
             |> fetch_session()
@@ -173,14 +174,14 @@ defmodule Arbor.Dashboard.OidcAuth do
         with :ok <- verify_state(params["state"], stored_state),
              :ok <- verify_nonce_session(stored_nonce),
              {:ok, token_response} <-
-               Arbor.Security.exchange_oidc_code(
+               OIDC.exchange_code(
                  provider,
                  params["code"],
                  callback_uri(conn),
                  code_verifier
                ),
              {:ok, claims} <-
-               Arbor.Security.verify_oidc_token(
+               OIDC.verify_token(
                  token_response["id_token"],
                  verifying_provider
                ),
@@ -314,7 +315,7 @@ defmodule Arbor.Dashboard.OidcAuth do
   def configured?, do: oidc_provider() != nil
 
   defp oidc_provider do
-    case Arbor.Security.oidc_providers() do
+    case OIDC.providers() do
       [provider | _] -> provider
       _ -> nil
     end

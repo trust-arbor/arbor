@@ -3049,7 +3049,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "2d65340b45c25bd6bd4a5a9d153b615ba244aaf2",
+    "blob_oid": "b51ab514fd746db1baeee27788c1413f31870cb8",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3187,7 +3187,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc.ex",
-    "blob_oid": "a2f7048f9afa1dd456fcad099950d913723b30a1",
+    "blob_oid": "b49452a60bf5800c272850d4ee8cb663b10bd73d",
     "class": "trusted_host",
     "rationale": "Coordinates configured OIDC authentication and operator-authority admission. It verifies the ID token on the token-based path and also supports caller-held key proof. The retired token-cache calls return refusal."
   },

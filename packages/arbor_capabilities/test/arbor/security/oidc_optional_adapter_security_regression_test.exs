@@ -1,6 +1,8 @@
 defmodule Arbor.Security.OIDCOptionalAdapterSecurityRegressionTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Security.OIDC
+
   @unavailable {:error, :oidc_adapter_unavailable}
 
   defmodule CrashedAdapter do
@@ -20,7 +22,7 @@ defmodule Arbor.Security.OIDCOptionalAdapterSecurityRegressionTest do
           %{token: "original.signed.token", provider: provider, jwks: %{"keys" => []}}
         ] do
       assert {:error, :invalid_provider_config} =
-               Arbor.Security.verify_oidc_token(supplied, provider)
+               OIDC.verify_token(supplied, provider)
     end
   end
 
@@ -32,10 +34,10 @@ defmodule Arbor.Security.OIDCOptionalAdapterSecurityRegressionTest do
       Application.put_env(:arbor_capabilities, :oidc_adapter, CrashedAdapter)
       provider = %{issuer: "https://unavailable.idp.invalid", client_id: "arbor"}
 
-      assert @unavailable == Arbor.Security.verify_oidc_token("original.signed.token", provider)
+      assert @unavailable == OIDC.verify_token("original.signed.token", provider)
 
       assert @unavailable ==
-               Arbor.Security.build_oidc_authorize_url(
+               OIDC.build_authorize_url(
                  provider,
                  "https://owned.invalid/cb",
                  "state"

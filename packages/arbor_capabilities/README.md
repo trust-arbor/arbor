@@ -55,7 +55,25 @@ return `{:error, :not_bound}`.
 Optional audit, consensus, interaction routing, signal and other ports require
 explicit trusted configuration. Their concrete adapters belong to the caller.
 The public root has a strict independent Boundary and exports the historical
-Security module surface to preserve compatibility.
+authority module identities. OIDC browser operations use the exported
+`Arbor.Security.OIDC` facade.
+
+## OIDC browser API migration
+
+Callers of the former root convenience methods must use the OIDC facade:
+
+| Former `Arbor.Security` method | `Arbor.Security.OIDC` method |
+| --- | --- |
+| `oidc_providers/0` | `providers/0` |
+| `generate_oidc_state/0` | `generate_state/0` |
+| `generate_oidc_nonce/0` | `generate_nonce/0` |
+| `build_oidc_authorize_url/3,4` | `build_authorize_url/3,4` |
+| `exchange_oidc_code/4` | `exchange_code/4` |
+| `verify_oidc_token/2` | `verify_token/2` |
+
+The former root methods are removed. The OIDC facade delegates to the same
+configured provider policy, authorization-code flow, and token verifier; the
+runtime configuration and admission rules are unchanged.
 
 ## Development
 

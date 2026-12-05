@@ -2,7 +2,7 @@ defmodule Arbor.Security.OIDCProtocolCacheSecurityRegressionTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Common.OAuth.HttpClient.{Request, Response}
-  alias Arbor.Security
+  alias Arbor.Security.OIDC
   alias Arbor.Security.OIDC.JwksCache
 
   @moduletag :fast
@@ -132,19 +132,19 @@ defmodule Arbor.Security.OIDCProtocolCacheSecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :oidc, providers: [provider])
     Application.put_env(:arbor_capabilities, :oidc_adapter, ProtocolA)
 
-    assert {:ok, ^claims_a} = Security.verify_oidc_token(token_a, provider)
+    assert {:ok, ^claims_a} = OIDC.verify_token(token_a, provider)
     assert fetches(counter) == %{a: 1, b: 0}
-    assert {:ok, ^claims_a} = Security.verify_oidc_token(token_a, provider)
+    assert {:ok, ^claims_a} = OIDC.verify_token(token_a, provider)
     assert fetches(counter) == %{a: 1, b: 0}
 
     Application.put_env(:arbor_capabilities, :oidc_adapter, ProtocolB)
 
     # The kid deliberately stays the same: a stale key produces a signature
     # failure instead of the separate kid-miss refresh path masking this bug.
-    assert {:ok, ^claims_b} = Security.verify_oidc_token(token_b, provider)
+    assert {:ok, ^claims_b} = OIDC.verify_token(token_b, provider)
     assert fetches(counter) == %{a: 1, b: 1}
-    assert {:error, _reason} = Security.verify_oidc_token(token_a, provider)
-    assert {:ok, ^claims_b} = Security.verify_oidc_token(token_b, provider)
+    assert {:error, _reason} = OIDC.verify_token(token_a, provider)
+    assert {:ok, ^claims_b} = OIDC.verify_token(token_b, provider)
     assert fetches(counter) == %{a: 1, b: 1}
 
     untrusted_overrides =
@@ -155,8 +155,8 @@ defmodule Arbor.Security.OIDCProtocolCacheSecurityRegressionTest do
         protocol_adapter: ProtocolA
       })
 
-    assert {:error, _reason} = Security.verify_oidc_token(token_a, untrusted_overrides)
-    assert {:ok, ^claims_b} = Security.verify_oidc_token(token_b, untrusted_overrides)
+    assert {:error, _reason} = OIDC.verify_token(token_a, untrusted_overrides)
+    assert {:ok, ^claims_b} = OIDC.verify_token(token_b, untrusted_overrides)
     assert fetches(counter) == %{a: 1, b: 1}
   end
 
