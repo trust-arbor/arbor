@@ -4038,12 +4038,6 @@ defmodule Arbor.Security do
   def unseal(sealed, recipient_private, sender_sign_public),
     do: Crypto.unseal(sealed, recipient_private, sender_sign_public)
 
-  if Mix.env() == :test do
-    @doc false
-    @spec sign_ed25519_fixture(binary(), binary()) :: binary()
-    def sign_ed25519_fixture(message, private_key), do: Crypto.sign(message, private_key)
-  end
-
   @doc """
   Look up principal IDs by identity display name for discovery only.
 

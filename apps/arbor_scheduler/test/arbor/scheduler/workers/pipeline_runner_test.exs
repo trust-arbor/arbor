@@ -8,6 +8,7 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
   alias Arbor.Scheduler.Test.WorkdirReplacingOrchestrator
   alias Arbor.Scheduler.Workers.PipelineRunner
   alias Arbor.Security
+  alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
 
   defmodule OrchestratorStub do
@@ -374,7 +375,7 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
       )
 
     signature =
-      Security.sign_ed25519_fixture(CapsFile.signing_payload(payload), issuer.private_key)
+      Crypto.sign(CapsFile.signing_payload(payload), issuer.private_key)
 
     File.write!(caps_path, payload |> CapsFile.manifest_map(signature) |> Jason.encode!())
   end

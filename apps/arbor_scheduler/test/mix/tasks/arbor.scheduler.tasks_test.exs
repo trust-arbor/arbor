@@ -16,6 +16,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
   alias Arbor.Contracts.Security.{Capability, Identity}
   alias Arbor.Scheduler.{CapsFile, PipelinePaths}
   alias Arbor.Security
+  alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
   alias Mix.Tasks.Arbor.Scheduler.SignCaps
 
@@ -474,7 +475,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       )
 
     signature =
-      Security.sign_ed25519_fixture(CapsFile.signing_payload(payload), identity.private_key)
+      Crypto.sign(CapsFile.signing_payload(payload), identity.private_key)
 
     File.write!(path, payload |> CapsFile.manifest_map(signature) |> Jason.encode!())
   end

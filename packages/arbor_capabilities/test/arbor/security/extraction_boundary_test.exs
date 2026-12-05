@@ -122,6 +122,19 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :build_identity_registration_proof_fixture, 1)
   end
 
+  test "test signing uses Crypto without a root facade fixture alias" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "Crypto" in test_exports
+    refute "Crypto" in production_exports
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    assert Code.ensure_loaded?(Arbor.Security.Crypto)
+    assert function_exported?(Arbor.Security.Crypto, :sign, 2)
+
+    refute function_exported?(Arbor.Security, :sign_ed25519_fixture, 2)
+  end
+
   test "OIDC browser operations belong to the OIDC facade" do
     assert Code.ensure_loaded?(Arbor.Security.OIDC)
     assert Code.ensure_loaded?(Arbor.Security)

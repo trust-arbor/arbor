@@ -10,6 +10,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   alias Arbor.Scheduler.{CapsFile, RoutineCatalog}
   alias Arbor.Scheduler.RunLeaseIdentityFixture
   alias Arbor.Security
+  alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Trust
   alias Arbor.Trust.PolicyHost
@@ -319,7 +320,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
       )
 
     signature =
-      Security.sign_ed25519_fixture(CapsFile.signing_payload(payload), issuer.private_key)
+      Crypto.sign(CapsFile.signing_payload(payload), issuer.private_key)
 
     caps_path = Path.rootname(dot) <> ".caps.json"
     File.write!(caps_path, Jason.encode!(CapsFile.manifest_map(payload, signature)))
@@ -424,7 +425,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
         %{
           proof
           | signature:
-              Security.sign_ed25519_fixture(
+              Crypto.sign(
                 SignedRequest.signing_payload(proof),
                 owner.identity.private_key
               )

@@ -7,6 +7,7 @@ defmodule Arbor.Scheduler.CapsFileTest do
   alias Arbor.Scheduler.CapsFile
   alias Arbor.Scheduler.CapsFile.Attestation
   alias Arbor.Security
+  alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
 
   @envelope_uri "arbor://fs/write/reports/**"
@@ -267,7 +268,7 @@ defmodule Arbor.Scheduler.CapsFileTest do
     {:ok, payload} = CapsFile.build(identity.agent_id, capabilities, attrs(tmp_dir, initial_args))
 
     signature =
-      Security.sign_ed25519_fixture(CapsFile.signing_payload(payload), identity.private_key)
+      Crypto.sign(CapsFile.signing_payload(payload), identity.private_key)
 
     CapsFile.manifest_map(payload, signature)
   end

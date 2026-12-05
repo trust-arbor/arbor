@@ -7,6 +7,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
   alias Arbor.Scheduler.{CapsFile, RunIdentity, RunIdentityReaper, RunLease}
   alias Arbor.Scheduler.RunLeaseIdentityFixture
   alias Arbor.Security
+  alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.SigningKeyStore
   alias Arbor.Trust
@@ -1178,7 +1179,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
       )
 
     signature =
-      Security.sign_ed25519_fixture(CapsFile.signing_payload(payload), issuer.private_key)
+      Crypto.sign(CapsFile.signing_payload(payload), issuer.private_key)
 
     File.write!(path, payload |> CapsFile.manifest_map(signature) |> Jason.encode!())
 
