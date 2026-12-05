@@ -10,6 +10,7 @@ defmodule Arbor.Scheduler.IdentityTest do
   alias Arbor.Scheduler.Identity
   alias Arbor.Contracts.Security.SigningAuthority
   alias Arbor.Security
+  alias Arbor.Security.Identity.Registry
   alias Arbor.Trust
 
   defmodule SecurityFacadeStub do
@@ -266,7 +267,7 @@ defmodule Arbor.Scheduler.IdentityTest do
 
   test "security regression: arbitrary caller cannot use the scheduler bootstrap API" do
     {:ok, identity} = Arbor.Contracts.Security.Identity.generate(name: "forged scheduler")
-    {:ok, proof} = Security.build_identity_registration_proof_fixture(identity)
+    {:ok, proof} = Registry.registration_proof(identity)
 
     assert {:error, :identity_registration_unauthorized} =
              Security.register_scheduler_identity(identity, proof)

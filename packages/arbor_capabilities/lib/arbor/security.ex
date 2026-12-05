@@ -4607,11 +4607,6 @@ defmodule Arbor.Security do
 
   if Mix.env() == :test do
     @doc false
-    defdelegate build_identity_registration_proof_fixture(identity),
-      to: Registry,
-      as: :registration_proof
-
-    @doc false
     defdelegate issue_approval_receipt_fixture(
                   principal_id,
                   resource_uri,

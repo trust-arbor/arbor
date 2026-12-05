@@ -114,6 +114,14 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :identity_security_sync_subscriber_fixture, 0)
   end
 
+  test "identity registration proof uses the exported registry without a root test alias" do
+    assert Code.ensure_loaded?(Arbor.Security)
+    assert Code.ensure_loaded?(Arbor.Security.Identity.Registry)
+    assert function_exported?(Arbor.Security.Identity.Registry, :registration_proof, 1)
+
+    refute function_exported?(Arbor.Security, :build_identity_registration_proof_fixture, 1)
+  end
+
   test "OIDC browser operations belong to the OIDC facade" do
     assert Code.ensure_loaded?(Arbor.Security.OIDC)
     assert Code.ensure_loaded?(Arbor.Security)
