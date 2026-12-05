@@ -8,6 +8,7 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
   alias Arbor.Scheduler.Test.WorkdirReplacingOrchestrator
   alias Arbor.Scheduler.Workers.PipelineRunner
   alias Arbor.Security
+  alias Arbor.Security.IssuerRegistry
 
   defmodule OrchestratorStub do
     def run_file_as(path, agent_id, authority, opts) do
@@ -54,7 +55,7 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
       )
 
     :ok =
-      Security.register_issuer_fixture(issuer.agent_id, envelope, reason: "pipeline_runner_test")
+      IssuerRegistry.register_fixture(issuer.agent_id, envelope, reason: "pipeline_runner_test")
 
     restore_env(:pipeline_roots)
     restore_env(:orchestrator_module)
@@ -67,7 +68,7 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
     Application.put_env(:arbor_scheduler, :pipeline_runner_test_pid, self())
 
     on_exit(fn ->
-      Security.revoke_issuer_fixture(issuer.agent_id, "test cleanup")
+      IssuerRegistry.revoke_fixture(issuer.agent_id, "test cleanup")
       Arbor.Security.deregister_identity_fixture(issuer.agent_id)
       File.rm_rf!(base)
     end)

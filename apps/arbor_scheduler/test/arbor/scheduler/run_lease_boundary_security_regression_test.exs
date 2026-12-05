@@ -8,6 +8,7 @@ defmodule Arbor.Scheduler.RunLeaseBoundarySecurityRegressionTest do
   alias Arbor.Scheduler.{CapsFile, RunLease}
   alias Arbor.Scheduler.RunLeaseIdentityFixture
   alias Arbor.Security
+  alias Arbor.Security.IssuerRegistry
   alias Arbor.Trust
 
   @envelope_uri "arbor://fs/write/reports/**"
@@ -22,12 +23,12 @@ defmodule Arbor.Scheduler.RunLeaseBoundarySecurityRegressionTest do
       Capability.new(resource_uri: @envelope_uri, principal_id: issuer.agent_id)
 
     :ok =
-      Security.register_issuer_fixture(issuer.agent_id, [envelope], reason: "run_lease_boundary")
+      IssuerRegistry.register_fixture(issuer.agent_id, [envelope], reason: "run_lease_boundary")
 
     tmp_dir = scratch_dir!("run-lease-boundary")
 
     on_exit(fn ->
-      Security.revoke_issuer_fixture(issuer.agent_id, "test cleanup")
+      IssuerRegistry.revoke_fixture(issuer.agent_id, "test cleanup")
       File.rm_rf!(tmp_dir)
     end)
 

@@ -7,6 +7,7 @@ defmodule Arbor.Scheduler.CapsFileTest do
   alias Arbor.Scheduler.CapsFile
   alias Arbor.Scheduler.CapsFile.Attestation
   alias Arbor.Security
+  alias Arbor.Security.IssuerRegistry
 
   @envelope_uri "arbor://fs/write/reports/**"
   @dot_source "digraph Signed { start [shape=Mdiamond] }"
@@ -18,7 +19,7 @@ defmodule Arbor.Scheduler.CapsFileTest do
     {:ok, envelope} =
       Capability.new(resource_uri: @envelope_uri, principal_id: identity.agent_id)
 
-    :ok = Security.register_issuer_fixture(identity.agent_id, envelope, reason: "caps_file_test")
+    :ok = IssuerRegistry.register_fixture(identity.agent_id, envelope, reason: "caps_file_test")
 
     tmp_dir =
       System.tmp_dir!() |> Path.join("caps_file_test_#{System.unique_integer([:positive])}")
@@ -26,7 +27,7 @@ defmodule Arbor.Scheduler.CapsFileTest do
     File.mkdir_p!(tmp_dir)
 
     on_exit(fn ->
-      Security.revoke_issuer_fixture(identity.agent_id, "test cleanup")
+      IssuerRegistry.revoke_fixture(identity.agent_id, "test cleanup")
       File.rm_rf!(tmp_dir)
     end)
 
@@ -241,7 +242,7 @@ defmodule Arbor.Scheduler.CapsFileTest do
     test "revoked and unenrolled issuers fail closed", %{identity: identity, tmp_dir: tmp_dir} do
       revoked_path = Path.join(tmp_dir, "revoked.caps.json")
       write_signed(revoked_path, identity, tmp_dir)
-      :ok = Security.revoke_issuer_fixture(identity.agent_id, "compromised")
+      :ok = IssuerRegistry.revoke_fixture(identity.agent_id, "compromised")
       assert {:error, :issuer_revoked} = CapsFile.load(revoked_path)
 
       {:ok, other} = Identity.generate()

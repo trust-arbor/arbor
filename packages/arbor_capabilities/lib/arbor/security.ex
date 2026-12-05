@@ -5442,23 +5442,6 @@ defmodule Arbor.Security do
     end
   end
 
-  if Mix.env() == :test do
-    @doc false
-    @spec list_issuers_fixture() :: [map()] | {:error, term()}
-    def list_issuers_fixture, do: IssuerRegistry.list()
-
-    @doc false
-    @spec register_issuer_fixture(String.t(), Capability.t() | [Capability.t()], keyword()) ::
-            :ok | {:error, term()}
-    def register_issuer_fixture(issuer_id, envelopes, opts \\ []),
-      do: IssuerRegistry.register_fixture(issuer_id, envelopes, opts)
-
-    @doc false
-    @spec revoke_issuer_fixture(String.t(), String.t() | nil) :: :ok | {:error, term()}
-    def revoke_issuer_fixture(issuer_id, reason \\ nil),
-      do: IssuerRegistry.revoke_fixture(issuer_id, reason)
-  end
-
   @doc "Return the canonical full issuer-mutation digest used by actor proofs."
   @spec issuer_mutation_payload_digest(atom(), String.t(), term(), keyword()) ::
           {:ok, String.t()} | {:error, term()}

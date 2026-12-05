@@ -16,6 +16,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
   alias Arbor.Contracts.Security.{Capability, Identity}
   alias Arbor.Scheduler.{CapsFile, PipelinePaths}
   alias Arbor.Security
+  alias Arbor.Security.IssuerRegistry
   alias Mix.Tasks.Arbor.Scheduler.SignCaps
 
   @envelope_uri "arbor://fs/write/reports/**"
@@ -44,7 +45,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
     Application.put_env(:arbor_scheduler, :pipeline_roots, %{"test" => tmp})
 
     on_exit(fn ->
-      Security.revoke_issuer_fixture(identity.agent_id, "test cleanup")
+      IssuerRegistry.revoke_fixture(identity.agent_id, "test cleanup")
       Arbor.Security.revoke_all_fixture(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
       File.rm_rf!(tmp)
@@ -72,7 +73,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       assert_received {:mix_shell, :info, [msg]}
       assert msg == "Enrolled issuer:"
 
-      entries = Security.list_issuers_fixture()
+      entries = IssuerRegistry.list()
       entry = Enum.find(entries, &(&1.issuer_id == identity.agent_id))
       assert [env] = entry.max_envelope_caps
       assert env.resource_uri == @envelope_uri
@@ -109,7 +110,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
         "arbor://fs/write/reports/upstream-deps-summary/**"
       ])
 
-      entries = Security.list_issuers_fixture()
+      entries = IssuerRegistry.list()
       entry = Enum.find(entries, &(&1.issuer_id == identity.agent_id))
       assert length(entry.max_envelope_caps) == 2
 
@@ -144,7 +145,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
         "adding code review support"
       ])
 
-      entries = Security.list_issuers_fixture()
+      entries = IssuerRegistry.list()
       entry = Enum.find(entries, &(&1.issuer_id == identity.agent_id))
       uris = Enum.map(entry.max_envelope_caps, & &1.resource_uri)
       assert length(uris) == 2
@@ -292,7 +293,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
         Capability.new(resource_uri: @envelope_uri, principal_id: identity.agent_id)
 
       :ok =
-        Security.register_issuer_fixture(identity.agent_id, envelope, reason: "sign_caps test")
+        IssuerRegistry.register_fixture(identity.agent_id, envelope, reason: "sign_caps test")
 
       SignCaps.run([
         "--key-file",
@@ -403,7 +404,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       {:ok, envelope} =
         Capability.new(resource_uri: @envelope_uri, principal_id: identity.agent_id)
 
-      :ok = Security.register_issuer_fixture(identity.agent_id, envelope, reason: "audit test")
+      :ok = IssuerRegistry.register_fixture(identity.agent_id, envelope, reason: "audit test")
 
       write_signed_caps(
         Path.join(pipelines_dir, "ok.caps.json"),

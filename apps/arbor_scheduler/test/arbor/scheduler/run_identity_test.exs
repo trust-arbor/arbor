@@ -7,6 +7,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
   alias Arbor.Scheduler.{CapsFile, RunIdentity, RunIdentityReaper, RunLease}
   alias Arbor.Scheduler.RunLeaseIdentityFixture
   alias Arbor.Security
+  alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.SigningKeyStore
   alias Arbor.Trust
 
@@ -235,7 +236,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
       )
 
     :ok =
-      Security.register_issuer_fixture(issuer.agent_id, envelopes, reason: "run_identity_test")
+      IssuerRegistry.register_fixture(issuer.agent_id, envelopes, reason: "run_identity_test")
 
     tmp_dir =
       System.tmp_dir!() |> Path.join("run_identity_test_#{System.unique_integer([:positive])}")
@@ -248,7 +249,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
       Application.delete_env(:arbor_scheduler, :run_identity_reaper_responses)
       Application.delete_env(:arbor_scheduler, :run_identity_runtime_id)
       Application.delete_env(:arbor_scheduler, :run_identity_race_stage)
-      Security.revoke_issuer_fixture(issuer.agent_id, "test cleanup")
+      IssuerRegistry.revoke_fixture(issuer.agent_id, "test cleanup")
       File.rm_rf!(tmp_dir)
     end)
 

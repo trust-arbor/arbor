@@ -10,6 +10,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   alias Arbor.Scheduler.{CapsFile, RoutineCatalog}
   alias Arbor.Scheduler.RunLeaseIdentityFixture
   alias Arbor.Security
+  alias Arbor.Security.IssuerRegistry
   alias Arbor.Trust
   alias Arbor.Trust.PolicyHost
   alias Ecto.Adapters.Postgres
@@ -299,7 +300,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
       end
 
     :ok =
-      Security.register_issuer_fixture(issuer.agent_id, envelopes,
+      IssuerRegistry.register_fixture(issuer.agent_id, envelopes,
         reason: "test-owned routine manifest"
       )
 
@@ -345,7 +346,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
     File.write!(report(fixture, "morning-digest"), "previous digest")
 
     on_exit(fn ->
-      Security.revoke_issuer_fixture(issuer.agent_id, "test cleanup")
+      IssuerRegistry.revoke_fixture(issuer.agent_id, "test cleanup")
       if Process.alive?(oban), do: Supervisor.stop(oban)
     end)
 
