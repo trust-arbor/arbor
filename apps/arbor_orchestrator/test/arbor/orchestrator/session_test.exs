@@ -1439,6 +1439,13 @@ defmodule Arbor.Orchestrator.SessionTest do
       assert Process.alive?(pid)
       {:links, links} = Process.info(self(), :links)
       refute pid in links
+      assert {:ok, supervisor} = ExUnit.fetch_test_supervisor()
+
+      assert {Arbor.Orchestrator.Session, ^pid, :worker, _modules} =
+               List.keyfind(Supervisor.which_children(supervisor), Arbor.Orchestrator.Session, 0)
+
+      assert :ok = stop_supervised(Arbor.Orchestrator.Session)
+      refute Process.alive?(pid)
     end
 
     # Heartbeat scheduling test removed — heartbeats are now managed by

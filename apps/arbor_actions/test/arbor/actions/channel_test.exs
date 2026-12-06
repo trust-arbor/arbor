@@ -42,21 +42,24 @@ defmodule Arbor.Actions.ChannelTest do
     end
 
     test "returns active channels", %{channel_id: channel_id} do
-      limit = length(Arbor.Comms.list_channels()) + 1
-      assert {:ok, result} = Channel.List.run(%{limit: limit}, %{})
+      assert {:ok, result} = Channel.List.run(%{limit: 10_000}, %{})
       assert is_list(result.channels)
       assert Enum.any?(result.channels, &(&1.channel_id == channel_id))
     end
 
     test "uses the default limit for unfiltered channels" do
+      Enum.each(1..51, fn index ->
+        {:ok, id} = Arbor.Comms.create_channel("default_limit_#{index}", type: :public)
+        on_exit(fn -> Arbor.Comms.delete_channel(id) end)
+      end)
+
+      assert length(Arbor.Comms.list_channels()) > 50
       assert {:ok, result} = Channel.List.run(%{}, %{})
-      refute result.channels == []
-      assert length(result.channels) <= 50
+      assert length(result.channels) == 50
     end
 
     test "includes channel info fields", %{channel_id: channel_id} do
-      limit = length(Arbor.Comms.list_channels()) + 1
-      {:ok, result} = Channel.List.run(%{limit: limit}, %{})
+      {:ok, result} = Channel.List.run(%{limit: 10_000}, %{})
       chan = Enum.find(result.channels, &(&1.channel_id == channel_id))
       assert chan.name == "test_channel"
       assert chan.type == :group
@@ -67,13 +70,11 @@ defmodule Arbor.Actions.ChannelTest do
       # Create a public channel for filtering
       {:ok, pub_id} = Arbor.Comms.create_channel("pub_chan", type: :public, rate_limit_ms: 0)
 
-      limit = length(Arbor.Comms.list_channels()) + 1
-      {:ok, result} = Channel.List.run(%{type: "public", limit: limit}, %{})
+      {:ok, result} = Channel.List.run(%{type: "public", limit: 10_000}, %{})
       ids = Enum.map(result.channels, & &1.channel_id)
       assert pub_id in ids
 
-      limit = length(Arbor.Comms.list_channels()) + 1
-      {:ok, group_result} = Channel.List.run(%{type: "group", limit: limit}, %{})
+      {:ok, group_result} = Channel.List.run(%{type: "group", limit: 10_000}, %{})
       pub_ids = Enum.map(group_result.channels, & &1.channel_id)
       refute pub_id in pub_ids
     end

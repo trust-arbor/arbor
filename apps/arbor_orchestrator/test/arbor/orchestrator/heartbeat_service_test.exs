@@ -95,13 +95,13 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
   end
 
   describe "heartbeat timer" do
-    test "first heartbeat fires and schedules the configured interval after completion" do
+    test "first heartbeat fires and arms a successor after completion" do
       test_pid = self()
 
       {:ok, pid} =
         start_test_service(
           identity_checker: fn _ -> true end,
-          heartbeat_config: %{enabled: true, interval: 5_000},
+          heartbeat_config: %{enabled: true, interval: 30_000},
           engine_runner: fn _graph, _opts ->
             send(test_pid, :heartbeat_ran)
             {:ok, %{final_outcome: %{status: :success}, context: %{}}}
@@ -122,7 +122,10 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
                300
              )
 
-      assert HeartbeatService.get_state(pid).heartbeat_interval == 5_000
+      state = HeartbeatService.get_state(pid)
+      assert state.heartbeat_interval == 30_000
+      remaining = Process.read_timer(state.heartbeat_ref)
+      assert is_integer(remaining) and remaining > 0
 
       GenServer.stop(pid)
     end
