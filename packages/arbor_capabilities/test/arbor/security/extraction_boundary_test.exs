@@ -209,6 +209,58 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(Arbor.Security, :maybe_escalate, 4)
   end
 
+  test "production boundary exposes only the supported security surface" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert production_exports ==
+             ~w(
+               AuthDecision
+               ChannelAuthorityBroker
+               Config
+               Contracts.EventLogAdapter
+               Contracts.NativeNoticeSourceAuthorizer
+               Contracts.OperatorResolver
+               Contracts.RuntimeHost
+               Contracts.SignalTransport
+               Contracts.UriPrefixProvider
+               Events
+               FileGuard
+               Identity.Registry
+               Identity.ReplayPeers
+               IdentityAlias
+               IssuerRegistry
+               OIDC
+               SigningAuthorityBroker
+               Store.JSONFile
+               SystemAuthority
+             )
+
+    for child <- ~w(SigningAuthorityBroker ChannelAuthorityBroker Store.JSONFile UriRegistry) do
+      assert child in test_exports
+    end
+
+    for module <- [
+          Arbor.Security.SigningAuthorityBroker,
+          Arbor.Security.ChannelAuthorityBroker,
+          Arbor.Security.Store.JSONFile,
+          Arbor.Security.UriRegistry
+        ] do
+      assert Code.ensure_loaded?(module)
+      assert Application.get_application(module) == :arbor_capabilities
+    end
+
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {name, arity} <- [
+          {:canonical_uri_prefixes, 0},
+          {:registered_uri_prefixes, 0},
+          {:uri_registered?, 1},
+          {:register_uri_provider, 1}
+        ] do
+      assert function_exported?(Arbor.Security, name, arity)
+    end
+  end
+
   defp security_boundary_exports do
     ast =
       @root

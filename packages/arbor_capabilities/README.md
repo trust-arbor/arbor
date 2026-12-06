@@ -54,9 +54,12 @@ return `{:error, :not_bound}`.
 
 Optional audit, consensus, interaction routing, signal and other ports require
 explicit trusted configuration. Their concrete adapters belong to the caller.
-The public root has a strict independent Boundary and exports the historical
-authority module identities. OIDC browser operations use the exported
-`Arbor.Security.OIDC` facade.
+The public root has a strict independent Boundary and preserves historical
+authority module identities. `SigningAuthorityBroker`, `ChannelAuthorityBroker`
+and `Store.JSONFile` remain exported configuration interfaces. The URI registry
+implementation is private; callers use `Arbor.Security.canonical_uri_prefixes/0`,
+`registered_uri_prefixes/0`, `uri_registered?/1` and `register_uri_provider/1`.
+OIDC browser operations use the exported `Arbor.Security.OIDC` facade.
 `Arbor.Security.maybe_escalate/3,4` routes a previously admitted capability
 through the configured approval provider without doing capability lookup or
 authorization. `Arbor.Security.Escalation`, `Crypto`, `EgressGate`, and

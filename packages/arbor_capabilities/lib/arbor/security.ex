@@ -130,8 +130,7 @@ defmodule Arbor.Security do
         OIDC,
         SigningAuthorityBroker,
         Store.JSONFile,
-        SystemAuthority,
-        UriRegistry
+        SystemAuthority
       ]
   end
 
