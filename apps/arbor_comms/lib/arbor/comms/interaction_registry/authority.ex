@@ -813,7 +813,7 @@ defmodule Arbor.Comms.InteractionRegistry.Authority do
       %{durability: :node_restart} = entry ->
         durable_finalize_timeout(state, request_id, entry, operation_id, authority_epoch)
 
-      %{durability: :volatile, interaction: interaction} ->
+      %{status: :pending, durability: :volatile, interaction: interaction} ->
         if is_nil(operation_id) and is_nil(authority_epoch) do
           {terminal, next_state} =
             terminalize_volatile(state, request_id, interaction, :abandoned, :await_timeout)

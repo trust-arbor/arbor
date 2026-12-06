@@ -246,6 +246,24 @@ defmodule Arbor.Comms.InteractionRegistryTest do
       end
     end
 
+    test "captured timeout preserves a response that already won" do
+      {:ok, interaction} = put_for("alice", "response before timeout")
+
+      assert {:ok, capture, :armed} =
+               InteractionRegistry.capture_timeout_authority(interaction.request_id, 60_000)
+
+      assert {:ok, ^interaction} =
+               InteractionRegistry.resolve(interaction.request_id,
+                 response: :approved,
+                 metadata: %{decision: :approve}
+               )
+
+      assert {:ok, %{status: :responded, response: :approved} = terminal} =
+               InteractionRegistry.finalize_timeout(capture, interaction.request_id)
+
+      assert {:ok, ^terminal} = InteractionRegistry.get_terminal(interaction.request_id)
+    end
+
     test "timeout finalization uses the captured authority after Tracker discovery disappears" do
       {:ok, interaction} = put_for("alice", "captured authority")
 
