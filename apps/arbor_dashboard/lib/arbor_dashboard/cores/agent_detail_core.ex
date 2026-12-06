@@ -15,13 +15,13 @@ defmodule Arbor.Dashboard.Cores.AgentDetailCore do
   - `show_goals/1` — list of goals → list of display maps
   - `show_thinking/1` — list of thinking blocks → list of display maps (limited)
   - `show_drilldown/1` — convenience: shape all four sections from a detail map
+  - `show_trust_summary/1` — trust profile → dashboard status fields
 
-  Status fields (`summary`, `profile`, `model_summary`, `trust_summary`)
-  already have their own Convert functions in `Arbor.Agent`,
-  `Arbor.Trust.Authority`, and `Arbor.Agent.ConfigCore`. This module covers
-  the four sections that didn't have one.
+  Other status fields (`summary`, `profile`, `model_summary`) already have
+  Convert functions in `Arbor.Agent` and `Arbor.Agent.ConfigCore`.
   """
 
+  alias Arbor.Contracts.Trust.Profile
   alias Arbor.Web.Helpers
 
   @thinking_display_limit 5
@@ -30,6 +30,17 @@ defmodule Arbor.Dashboard.Cores.AgentDetailCore do
   # ===========================================================================
   # Convert
   # ===========================================================================
+
+  @doc "Format the trust profile fields shown in the agent detail panel."
+  @spec show_trust_summary(Profile.t()) :: map()
+  def show_trust_summary(%Profile{} = profile) do
+    %{
+      agent_id: profile.agent_id,
+      frozen: profile.frozen,
+      baseline: profile.baseline,
+      rule_count: map_size(profile.rules)
+    }
+  end
 
   @doc """
   Format executor state for display.

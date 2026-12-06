@@ -9,7 +9,7 @@ defmodule Arbor.Trust.Authority do
 
   - **Construct**: `new_profile/1` — create a trust profile with preset rules
   - **Reduce**: `freeze/2`, `unfreeze/1`, `set_rule/3` — pure state transitions
-  - **Convert**: `effective_mode/3`, `explain/3`, `show_summary/1` — formatted output
+  - **Convert**: `effective_mode/3`, `explain/3` — decision output
 
   All functions are pure — no ETS, no GenServer calls, no side effects.
   """
@@ -208,21 +208,6 @@ defmodule Arbor.Trust.Authority do
   end
 
   defp infrastructure_auto?(_), do: false
-
-  # ===========================================================================
-  # Convert — Display
-  # ===========================================================================
-
-  @doc "Format a trust summary for dashboard display."
-  @spec show_summary(Profile.t()) :: map()
-  def show_summary(%Profile{} = profile) do
-    %{
-      agent_id: profile.agent_id,
-      frozen: profile.frozen,
-      baseline: profile.baseline,
-      rule_count: map_size(profile.rules)
-    }
-  end
 
   @doc """
   Serialize a Profile to a JSON-safe map for persistence.

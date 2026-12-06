@@ -2623,7 +2623,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/authority.ex",
-    "blob_oid": "950a348a15224c567b62b36169cd43b1b32b1fe8",
+    "blob_oid": "b55258514380dd709f9c079b84a63e1c0b66f424",
     "class": "trusted_host",
     "rationale": "Resolves Trust standing through the longest explicit prefix rule. With no matching rule, the arbor://agent/discover_tools string-prefix branch selects the auto user layer for any baseline without reading the permissive-baseline flag. For other unmatched URIs, an auto baseline becomes block, and allow remains allow only with the flag exactly true. Ceilings, model constraints and the taint conjunct still combine with the user layer by choosing the most restrictive mode. The module also provides pure profile mutations and decision explanations."
   },

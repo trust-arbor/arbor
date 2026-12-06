@@ -2,8 +2,35 @@ defmodule Arbor.Dashboard.Cores.AgentDetailCoreTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Dashboard.Cores.AgentDetailCore
+  alias Arbor.Contracts.Trust.Profile
 
   @moduletag :fast
+
+  describe "show_trust_summary/1" do
+    test "formats exactly the profile fields shown in the agent detail panel" do
+      {:ok, profile} = Profile.new("agent_123")
+
+      profile = %{
+        profile
+        | frozen: true,
+          baseline: :block,
+          rules: %{"arbor://files/read" => :allow, "arbor://shell/exec" => :ask}
+      }
+
+      assert AgentDetailCore.show_trust_summary(profile) == %{
+               agent_id: "agent_123",
+               frozen: true,
+               baseline: :block,
+               rule_count: 2
+             }
+    end
+
+    test "requires a trust profile, as the former Trust formatter did" do
+      assert_raise FunctionClauseError, fn ->
+        apply(AgentDetailCore, :show_trust_summary, [%{agent_id: "agent_123", rules: %{}}])
+      end
+    end
+  end
 
   # ── show_executor/1 ──────────────────────────────────────────────────
 

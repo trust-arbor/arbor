@@ -510,7 +510,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
             </div>
           </div>
 
-          <%!-- Trust summary (from Authority.show_summary CRC convert) --%>
+          <%!-- Trust summary (from AgentDetailCore.show_trust_summary CRC convert) --%>
           <div :if={detail.trust_summary} style="margin-bottom: 1.5rem;">
             <h4 style="margin-bottom: 0.75rem;">Trust</h4>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem;">
@@ -816,7 +816,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
 
   defp safe_trust_summary(agent_id) do
     case Arbor.Trust.get_trust_profile(agent_id) do
-      {:ok, profile} -> Arbor.Trust.Authority.show_summary(profile)
+      {:ok, profile} -> Arbor.Dashboard.Cores.AgentDetailCore.show_trust_summary(profile)
       _ -> nil
     end
   rescue

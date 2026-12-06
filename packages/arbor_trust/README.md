@@ -6,6 +6,11 @@ policy, URI, profile encoding, grant-owner custody and supervision identities.
 The product integration is the separate passive `arbor_trust_host` application.
 No frozen sibling implementation or contract/helper copies are used.
 
+Dashboard presentation now lives in
+`Arbor.Dashboard.Cores.AgentDetailCore.show_trust_summary/1`. Callers that used
+`Arbor.Trust.Authority.show_summary/1` should move that display conversion to
+their own host; Trust no longer provides a dashboard-specific summary map.
+
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601
 string rather than a `DateTime` struct. The formal `Capability.granted_at`

@@ -215,17 +215,6 @@ defmodule Arbor.Trust.AuthorityTest do
     end
   end
 
-  describe "show_summary/1" do
-    test "formats profile for display" do
-      profile = Authority.apply_preset(Authority.new_profile("agent_123"), :hands_off)
-      summary = Authority.show_summary(profile)
-
-      assert summary.baseline == :ask
-      assert summary.agent_id == "agent_123"
-      refute Map.has_key?(summary, :stats)
-    end
-  end
-
   describe "for_persistence/1 + from_persistence/1 round-trip" do
     test "round-trips a fresh profile preserving all material fields" do
       original = Authority.new_profile("agent_round_trip")
