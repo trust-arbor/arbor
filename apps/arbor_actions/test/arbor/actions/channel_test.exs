@@ -42,13 +42,21 @@ defmodule Arbor.Actions.ChannelTest do
     end
 
     test "returns active channels", %{channel_id: channel_id} do
-      assert {:ok, result} = Channel.List.run(%{}, %{})
+      limit = length(Arbor.Comms.list_channels()) + 1
+      assert {:ok, result} = Channel.List.run(%{limit: limit}, %{})
       assert is_list(result.channels)
       assert Enum.any?(result.channels, &(&1.channel_id == channel_id))
     end
 
+    test "uses the default limit for unfiltered channels" do
+      assert {:ok, result} = Channel.List.run(%{}, %{})
+      refute result.channels == []
+      assert length(result.channels) <= 50
+    end
+
     test "includes channel info fields", %{channel_id: channel_id} do
-      {:ok, result} = Channel.List.run(%{}, %{})
+      limit = length(Arbor.Comms.list_channels()) + 1
+      {:ok, result} = Channel.List.run(%{limit: limit}, %{})
       chan = Enum.find(result.channels, &(&1.channel_id == channel_id))
       assert chan.name == "test_channel"
       assert chan.type == :group
@@ -59,11 +67,13 @@ defmodule Arbor.Actions.ChannelTest do
       # Create a public channel for filtering
       {:ok, pub_id} = Arbor.Comms.create_channel("pub_chan", type: :public, rate_limit_ms: 0)
 
-      {:ok, result} = Channel.List.run(%{type: "public"}, %{})
+      limit = length(Arbor.Comms.list_channels()) + 1
+      {:ok, result} = Channel.List.run(%{type: "public", limit: limit}, %{})
       ids = Enum.map(result.channels, & &1.channel_id)
       assert pub_id in ids
 
-      {:ok, group_result} = Channel.List.run(%{type: "group"}, %{})
+      limit = length(Arbor.Comms.list_channels()) + 1
+      {:ok, group_result} = Channel.List.run(%{type: "group", limit: limit}, %{})
       pub_ids = Enum.map(group_result.channels, & &1.channel_id)
       refute pub_id in pub_ids
     end

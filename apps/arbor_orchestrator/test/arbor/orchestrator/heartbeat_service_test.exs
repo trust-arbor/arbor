@@ -95,19 +95,34 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
   end
 
   describe "heartbeat timer" do
-    test "heartbeat fires after the configured interval" do
-      # Use a very short interval so the test doesn't wait long
+    test "first heartbeat fires and schedules the configured interval after completion" do
+      test_pid = self()
+
       {:ok, pid} =
-        start_test_service(heartbeat_config: %{enabled: true, interval: 100})
+        start_test_service(
+          identity_checker: fn _ -> true end,
+          heartbeat_config: %{enabled: true, interval: 5_000},
+          engine_runner: fn _graph, _opts ->
+            send(test_pid, :heartbeat_ran)
+            {:ok, %{final_outcome: %{status: :success}, context: %{}}}
+          end
+        )
 
-      # Wait for at least one heartbeat to fire
-      Process.sleep(250)
+      # The first beat has its own jitter; observe execution, then completion.
+      assert_receive :heartbeat_ran, 5_000
 
-      state = HeartbeatService.get_state(pid)
-      # The heartbeat should have fired and either completed or be in-flight.
-      # We can't easily assert on the result without a running Engine,
-      # but we can verify the timer was rescheduled.
-      assert is_reference(state.heartbeat_ref)
+      assert eventually(
+               fn ->
+                 state = HeartbeatService.get_state(pid)
+
+                 state.heartbeat_in_flight == false and is_reference(state.heartbeat_ref) and
+                   state.heartbeat_last_completed_at != nil and state.heartbeat_failures == 0 and
+                   state.heartbeat_disabled == false
+               end,
+               300
+             )
+
+      assert HeartbeatService.get_state(pid).heartbeat_interval == 5_000
 
       GenServer.stop(pid)
     end
