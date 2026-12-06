@@ -1415,17 +1415,30 @@ defmodule Arbor.Orchestrator.SessionTest do
       adapters =
         Map.merge(succeeding_persist_adapters(), Keyword.get(opts, :adapters, %{}))
 
-      {:ok, pid} =
-        Arbor.Orchestrator.Session.start_link(
-          session_id: "async-test-#{:erlang.unique_integer([:positive])}",
-          agent_id: @async_agent_id,
-          trust_tier: :established,
-          turn_dot: turn_path,
-          heartbeat_dot: heartbeat_path,
-          adapters: adapters
+      pid =
+        start_supervised!(
+          {Arbor.Orchestrator.Session,
+           [
+             session_id: "async-test-#{:erlang.unique_integer([:positive])}",
+             agent_id: @async_agent_id,
+             trust_tier: :established,
+             turn_dot: turn_path,
+             heartbeat_dot: heartbeat_path,
+             adapters: adapters
+           ]},
+          restart: :temporary
         )
 
       {pid, tmp_dir}
+    end
+
+    test "shared Session fixture is owned by the test supervisor" do
+      {pid, tmp_dir} = start_session([])
+      on_exit(fn -> File.rm_rf(tmp_dir) end)
+
+      assert Process.alive?(pid)
+      {:links, links} = Process.info(self(), :links)
+      refute pid in links
     end
 
     # Heartbeat scheduling test removed — heartbeats are now managed by
