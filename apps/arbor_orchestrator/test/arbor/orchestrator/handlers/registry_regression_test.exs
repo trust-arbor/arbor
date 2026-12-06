@@ -6,7 +6,7 @@ defmodule Arbor.Orchestrator.Handlers.RegistryRegressionTest do
   core handler via the Aliases layer. The core handler then delegates to the
   appropriate specialized handler based on injected attributes.
   """
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   @moduletag :fast
 
   alias Arbor.Orchestrator.Graph.Node
