@@ -39,7 +39,7 @@ defmodule CapabilitiesStandaloneConsumer.PeerProof do
           {:ok, signed} = request_factory.()
 
           ensure(
-            match?({:ok, _}, Security.verify_signed_request_authenticity(signed)),
+            match?({:ok, _}, Security.verify_request(signed)),
             "foreign peer blocked valid signed request"
           )
         end
@@ -87,7 +87,7 @@ defmodule CapabilitiesStandaloneConsumer.PeerProof do
     {:ok, signed} = request_factory.()
 
     ensure(
-      Security.verify_signed_request_authenticity(signed) ==
+      Security.verify_request(signed) ==
         {:error, :cluster_replay_protection_unavailable},
       "authority peer did not refuse a public signed request"
     )

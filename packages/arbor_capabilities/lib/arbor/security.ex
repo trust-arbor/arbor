@@ -213,6 +213,7 @@ defmodule Arbor.Security do
       Arbor.Security.authorize("agent_001", "arbor://fs/read/docs")
       Arbor.Security.authorize(human_id, resource, :chat, session_token: token)
   """
+  @impl Arbor.Contracts.API.Security
   @spec authorize(String.t(), String.t(), atom(), keyword()) ::
           {:ok, :authorized}
           | {:ok, :pending_approval, String.t()}
@@ -852,9 +853,12 @@ defmodule Arbor.Security do
              principal_id,
              resource_uri,
              action,
-             verify_identity: false,
-             exact_capability_id: capability_id,
-             source_owned_selected_ordinary_digest: expected_digest
+             [
+               verify_identity: false,
+               exact_capability_id: capability_id,
+               source_owned_selected_ordinary_digest: expected_digest
+             ],
+             :none
            ) do
       {:ok, :authorized}
     else
@@ -942,7 +946,8 @@ defmodule Arbor.Security do
                task_id: task_id,
                principal_scope: principal_scope
              ]
-             |> Keyword.put(@source_owned_egress_opt, expectations.expected_egress)
+             |> Keyword.put(@source_owned_egress_opt, expectations.expected_egress),
+             :none
            ) do
       {:ok, :authorized}
     else
@@ -2323,10 +2328,12 @@ defmodule Arbor.Security do
 
   - `:principal` - Agent ID (required)
   - `:resource` - Resource URI (required)
+  - `:actor_authority` - Caller-owned signing authority (required)
   - `:constraints` - Additional constraints map
   - `:expires_at` - Expiration DateTime
   - `:delegation_depth` - How many times this can be delegated (default: 3)
   """
+  @impl Arbor.Contracts.API.Security
   @spec grant(keyword()) :: {:ok, Capability.t()} | {:error, term()}
   def grant(opts) when is_list(opts), do: grant_capability_to_principal_for_resource(opts)
 
@@ -2366,6 +2373,7 @@ defmodule Arbor.Security do
   one-use receipt is bound to the exact current capability payload before the
   store deletes it.
   """
+  @impl Arbor.Contracts.API.Security
   @spec revoke(String.t(), keyword()) :: :ok | {:error, :not_found | term()}
   def revoke(capability_id, opts \\ []), do: revoke_capability_by_id(capability_id, opts)
 
@@ -3059,6 +3067,7 @@ defmodule Arbor.Security do
   - `:expires_at` - Override expiration (cannot exceed parent)
   - `:actor_authority` - Caller-owned signing authority for the current parent
   """
+  @impl Arbor.Contracts.API.Security
   @spec delegate(String.t(), String.t(), keyword()) :: {:ok, Capability.t()} | {:error, term()}
   def delegate(capability_id, new_principal_id, opts \\ []),
     do: delegate_capability_from_principal_to_principal(capability_id, new_principal_id, opts)
@@ -3333,6 +3342,7 @@ defmodule Arbor.Security do
   end
 
   @doc "List capabilities for an agent."
+  @impl Arbor.Contracts.API.Security
   @spec list_capabilities(String.t(), keyword()) :: {:ok, [Capability.t()]} | {:error, term()}
   def list_capabilities(principal_id, opts \\ []),
     do: list_capabilities_for_principal(principal_id, opts)
@@ -3408,6 +3418,7 @@ defmodule Arbor.Security do
       identity.agent_id
       #=> "agent_a1b2c3..."
   """
+  @impl Arbor.Contracts.API.Identity
   @spec generate_identity(keyword()) :: {:ok, Identity.t()} | {:error, term()}
   def generate_identity(opts \\ []),
     do: generate_cryptographic_identity_keypair(opts)
@@ -3475,6 +3486,7 @@ defmodule Arbor.Security do
   Register an agent identity using both target-key possession and an
   authenticated, currently authorized actor authority.
   """
+  @impl Arbor.Contracts.API.Identity
   @spec register_identity(Identity.t(), term()) :: :ok | {:error, term()}
   def register_identity(%Identity{} = identity, actor_authority) do
     public_identity = Identity.public_only(identity)
@@ -3984,6 +3996,7 @@ defmodule Arbor.Security do
   @doc """
   Look up the public key for an agent.
   """
+  @impl Arbor.Contracts.API.Identity
   @spec lookup_public_key(String.t()) :: {:ok, binary()} | {:error, :not_found}
   def lookup_public_key(agent_id),
     do: lookup_public_key_for_agent(agent_id)
@@ -4056,6 +4069,7 @@ defmodule Arbor.Security do
   name or the ordering of returned IDs for authentication or authorization;
   continue with an exact principal ID selected by the caller.
   """
+  @impl Arbor.Contracts.API.Identity
   @spec lookup_identity_ids_by_display_name(String.t()) ::
           {:ok, [String.t()]} | {:error, :invalid_name | :not_found | :registry_unavailable}
   def lookup_identity_ids_by_display_name(name) do
@@ -4065,6 +4079,7 @@ defmodule Arbor.Security do
   @doc """
   Verify a signed request's authenticity.
   """
+  @impl Arbor.Contracts.API.Identity
   @spec verify_request(term()) :: {:ok, String.t()} | {:error, atom()}
   def verify_request(signed_request),
     do: verify_signed_request_authenticity(signed_request)
@@ -4273,28 +4288,12 @@ defmodule Arbor.Security do
   end
 
   # ===========================================================================
-  # Contract implementations — verbose, AI-readable names
+  # Internal implementations of the short authorization facade
   # ===========================================================================
 
-  @impl Arbor.Contracts.API.Security
   # Private absence sentinel for session_token extraction — never nil.
   @session_token_absent :__session_token_absent__
   @max_session_token_bytes 4096
-
-  def check_if_principal_has_capability_for_resource_action(
-        principal_id,
-        resource_uri,
-        action,
-        opts
-      ) do
-    check_if_principal_has_capability_for_resource_action(
-      principal_id,
-      resource_uri,
-      action,
-      opts,
-      :none
-    )
-  end
 
   defp check_if_principal_has_capability_for_resource_action(
          principal_id,
@@ -5003,8 +5002,7 @@ defmodule Arbor.Security do
   defp populate_store_capabilities(ctx), do: ctx
 
   # Look up capability for side-effect operations (max_uses, receipt).
-  @impl Arbor.Contracts.API.Security
-  def grant_capability_to_principal_for_resource(opts) do
+  defp grant_capability_to_principal_for_resource(opts) do
     with {:ok, actor_authority, actor_id} <- mutation_actor(opts),
          {:ok, cap} <- build_grant_capability(opts, actor_id),
          {:ok, authorized_cap, receipt} <-
@@ -5044,8 +5042,7 @@ defmodule Arbor.Security do
 
   defp build_grant_capability(_opts, _actor_id), do: {:error, :invalid_request}
 
-  @impl Arbor.Contracts.API.Security
-  def revoke_capability_by_id(capability_id, opts) do
+  defp revoke_capability_by_id(capability_id, opts) do
     with {:ok, actor_authority, _actor_id} <- mutation_actor(opts),
          {:ok, fence} <- current_capability_revocation_fence(capability_id),
          {:ok, receipt} <-
@@ -5065,13 +5062,11 @@ defmodule Arbor.Security do
     end
   end
 
-  @impl Arbor.Contracts.API.Security
-  def list_capabilities_for_principal(principal_id, opts) do
+  defp list_capabilities_for_principal(principal_id, opts) do
     CapabilityStore.list_for_principal(principal_id, opts)
   end
 
-  @impl Arbor.Contracts.API.Security
-  def delegate_capability_from_principal_to_principal(capability_id, new_principal_id, opts) do
+  defp delegate_capability_from_principal_to_principal(capability_id, new_principal_id, opts) do
     with {:ok, parent_cap} <- CapabilityStore.get(capability_id),
          {:ok, actor_authority, actor_id} <- mutation_actor(opts),
          true <- actor_id == parent_cap.principal_id,
@@ -5170,23 +5165,16 @@ defmodule Arbor.Security do
   # Identity contract implementations
   # ===========================================================================
 
-  @impl Arbor.Contracts.API.Identity
-  def generate_cryptographic_identity_keypair(opts) do
+  defp generate_cryptographic_identity_keypair(opts) do
     Identity.generate(opts)
   end
 
-  @impl Arbor.Contracts.API.Identity
-  def register_agent_identity_with_public_key(%Identity{}),
-    do: {:error, :identity_registration_unauthorized}
-
-  @impl Arbor.Contracts.API.Identity
-  def lookup_public_key_for_agent(agent_id) do
+  defp lookup_public_key_for_agent(agent_id) do
     Registry.lookup(agent_id)
   end
 
-  @impl Arbor.Contracts.API.Identity
-  def lookup_non_authoritative_principal_ids_by_identity_display_name(name)
-      when is_binary(name) do
+  defp lookup_non_authoritative_principal_ids_by_identity_display_name(name)
+       when is_binary(name) do
     if String.trim(name) == "" do
       {:error, :invalid_name}
     else
@@ -5196,11 +5184,10 @@ defmodule Arbor.Security do
     :exit, _ -> {:error, :registry_unavailable}
   end
 
-  def lookup_non_authoritative_principal_ids_by_identity_display_name(_name),
+  defp lookup_non_authoritative_principal_ids_by_identity_display_name(_name),
     do: {:error, :invalid_name}
 
-  @impl Arbor.Contracts.API.Identity
-  def verify_signed_request_authenticity(request) do
+  defp verify_signed_request_authenticity(request) do
     # The cluster replay gate is NOT consulted here: Verifier.verify/1 already
     # gates as its first step. Gating twice doubled the ReplayPeers reads per
     # verification, and the early bail skipped record_verification_failure, so
@@ -6096,6 +6083,7 @@ defmodule Arbor.Security do
   Unknown, duplicate, string-keyed, or mixed-key options fail closed before
   the possession proof is verified, so they do not consume its nonce.
   """
+  @impl Arbor.Contracts.API.Security
   @spec issue_signing_authority_bootstrap(SignedRequest.t(), keyword() | map()) ::
           {:ok, SigningAuthorityBootstrap.t()}
           | {:error, SecurityContract.signing_authority_bootstrap_error()}
@@ -6103,23 +6091,22 @@ defmodule Arbor.Security do
     issue_signing_authority_bootstrap_from_owner_bound_possession_proof(proof, opts)
   end
 
-  @impl Arbor.Contracts.API.Security
-  def issue_signing_authority_bootstrap_from_owner_bound_possession_proof(
-        %SignedRequest{} = proof,
-        opts
-      )
-      when is_list(opts) or is_map(opts) do
+  defp issue_signing_authority_bootstrap_from_owner_bound_possession_proof(
+         %SignedRequest{} = proof,
+         opts
+       )
+       when is_list(opts) or is_map(opts) do
     SigningAuthorityBroker.issue_bootstrap(proof, opts)
   end
 
-  def issue_signing_authority_bootstrap_from_owner_bound_possession_proof(
-        %SignedRequest{},
-        _opts
-      ) do
+  defp issue_signing_authority_bootstrap_from_owner_bound_possession_proof(
+         %SignedRequest{},
+         _opts
+       ) do
     {:error, :invalid_options}
   end
 
-  def issue_signing_authority_bootstrap_from_owner_bound_possession_proof(_proof, _opts) do
+  defp issue_signing_authority_bootstrap_from_owner_bound_possession_proof(_proof, _opts) do
     {:error, :possession_proof_required}
   end
 
@@ -6131,6 +6118,7 @@ defmodule Arbor.Security do
   be reclaimed during its configured grace period, producing a new authority
   bearer token.
   """
+  @impl Arbor.Contracts.API.Security
   @spec claim_signing_authority(SigningAuthorityBootstrap.t()) ::
           {:ok, SigningAuthority.t()}
           | {:error, SecurityContract.signing_authority_bootstrap_error()}
@@ -6138,8 +6126,7 @@ defmodule Arbor.Security do
     claim_signing_authority_from_bootstrap_for_calling_process(bootstrap)
   end
 
-  @impl Arbor.Contracts.API.Security
-  def claim_signing_authority_from_bootstrap_for_calling_process(bootstrap) do
+  defp claim_signing_authority_from_bootstrap_for_calling_process(bootstrap) do
     case SigningAuthorityBootstrap.canonicalize(bootstrap) do
       {:ok, canonical} -> SigningAuthorityBroker.claim_bootstrap(canonical)
       {:error, reason} -> {:error, reason}
@@ -6149,14 +6136,14 @@ defmodule Arbor.Security do
   @doc """
   Close a bootstrap slot and any live authority claimed from it.
   """
+  @impl Arbor.Contracts.API.Security
   @spec close_signing_authority_bootstrap(SigningAuthorityBootstrap.t()) ::
           :ok | {:error, SecurityContract.signing_authority_bootstrap_error()}
   def close_signing_authority_bootstrap(bootstrap) do
     close_signing_authority_bootstrap_and_active_authority(bootstrap)
   end
 
-  @impl Arbor.Contracts.API.Security
-  def close_signing_authority_bootstrap_and_active_authority(bootstrap) do
+  defp close_signing_authority_bootstrap_and_active_authority(bootstrap) do
     case SigningAuthorityBootstrap.canonicalize(bootstrap) do
       {:ok, canonical} -> SigningAuthorityBroker.close_bootstrap(canonical)
       {:error, reason} -> {:error, reason}
@@ -6174,6 +6161,7 @@ defmodule Arbor.Security do
   Decryption is scoped to individual sign/derive calls; BEAM zeroization is
   not claimed.
   """
+  @impl Arbor.Contracts.API.Security
   @spec open_ephemeral_signing_authority(SignedRequest.t(), binary()) ::
           {:ok, SigningAuthority.t()}
           | {:error, SecurityContract.signing_authority_acquisition_error()}
@@ -6184,18 +6172,17 @@ defmodule Arbor.Security do
     )
   end
 
-  @impl Arbor.Contracts.API.Security
-  def open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key(
-        %SignedRequest{} = proof,
-        private_key
-      ) do
+  defp open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key(
+         %SignedRequest{} = proof,
+         private_key
+       ) do
     SigningAuthorityBroker.open_ephemeral(proof, private_key)
   end
 
-  def open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key(
-        _proof,
-        _private_key
-      ) do
+  defp open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key(
+         _proof,
+         _private_key
+       ) do
     {:error, :possession_proof_required}
   end
 
@@ -6541,6 +6528,7 @@ defmodule Arbor.Security do
   wrapping `arbor.extension.activation_authorization.v1` after detached
   Ed25519 verification against the boot-bound Platform public key.
   """
+  @impl Arbor.Contracts.API.Security
   @spec issue_platform_activation_authorization(term(), term(), term()) ::
           {:ok, map()} | {:error, SecurityContract.platform_activation_authorization_error()}
   def issue_platform_activation_authorization(authority, transaction, context) do
@@ -6551,12 +6539,11 @@ defmodule Arbor.Security do
     )
   end
 
-  @impl Arbor.Contracts.API.Security
-  def issue_signed_platform_activation_authorization_from_live_authority_and_transaction(
-        authority,
-        transaction,
-        context
-      ) do
+  defp issue_signed_platform_activation_authorization_from_live_authority_and_transaction(
+         authority,
+         transaction,
+         context
+       ) do
     PlatformActivationAuthorization.issue(authority, transaction, context)
   end
 

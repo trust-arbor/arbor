@@ -50,22 +50,24 @@ defmodule Arbor.Contracts.API.Identity do
 
   Creates an Ed25519 keypair and derives the agent ID from the public key hash.
   """
-  @callback generate_cryptographic_identity_keypair(opts :: keyword()) ::
+  @callback generate_identity(opts :: keyword()) ::
               {:ok, Arbor.Contracts.Security.Identity.t()} | {:error, term()}
 
   @doc """
-  Register an agent identity with its public key.
+  Register an agent identity with an authenticated actor authority.
 
-  Stores the public key in the identity registry for later lookup and verification.
-  The private key is stripped before storage.
+  The caller supplies the target identity, including its private key for a
+  possession proof, and its own live actor authority. The private key is
+  stripped before the public identity is stored. The one-argument facade
+  deliberately refuses registration.
   """
-  @callback register_agent_identity_with_public_key(Arbor.Contracts.Security.Identity.t()) ::
+  @callback register_identity(Arbor.Contracts.Security.Identity.t(), term()) ::
               :ok | {:error, term()}
 
   @doc """
   Look up the public key for a registered agent.
   """
-  @callback lookup_public_key_for_agent(Types.agent_id()) ::
+  @callback lookup_public_key(Types.agent_id()) ::
               {:ok, Types.public_key()} | {:error, :not_found}
 
   @doc """
@@ -76,7 +78,7 @@ defmodule Arbor.Contracts.API.Identity do
   selection; callers must continue security decisions with an exact returned
   principal ID.
   """
-  @callback lookup_non_authoritative_principal_ids_by_identity_display_name(String.t()) ::
+  @callback lookup_identity_ids_by_display_name(String.t()) ::
               {:ok, [String.t()]} | {:error, display_name_lookup_error()}
 
   @doc """
@@ -87,8 +89,8 @@ defmodule Arbor.Contracts.API.Identity do
   authenticated security-sync transport fail closed because unauthenticated
   nonce sync is not an authoritative cluster replay defense.
   """
-  @callback verify_signed_request_authenticity(Arbor.Contracts.Security.SignedRequest.t()) ::
+  @callback verify_request(Arbor.Contracts.Security.SignedRequest.t()) ::
               {:ok, String.t()} | {:error, verification_error()}
 
-  @optional_callbacks lookup_non_authoritative_principal_ids_by_identity_display_name: 1
+  @optional_callbacks lookup_identity_ids_by_display_name: 1
 end

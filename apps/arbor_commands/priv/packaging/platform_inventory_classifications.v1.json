@@ -2473,13 +2473,13 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/api/identity.ex",
-    "blob_oid": "84afe1c8cbab96103b5a287e10947d296b5ee7f8",
+    "blob_oid": "6ffd2e9221e5feff13477043ac4d7522e8b61169",
     "class": "system_extension",
     "rationale": "Declares cryptographic identity lifecycle callbacks for keypair generation, registration, lookup and verification of signed requests. It specifies the interface and result types without generating keys, registering principals or verifying a request itself."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/api/security.ex",
-    "blob_oid": "146bedcc69fd3cc427b359573643a37ef0f4aff7",
+    "blob_oid": "b1634187ab43943332f20ab2b77d965fe05a08d3",
     "class": "system_extension",
     "rationale": "Declares the Security facade interface for capability checks, grant, delegation, revocation, queries, signing-authority lifecycle and platform activation authorization. This is callback vocabulary and result typing; implementations enforce the operations."
   },
@@ -3049,7 +3049,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "f256802ee47e7fdecc9bcd43dbc9dc83794bfa90",
+    "blob_oid": "33afa63b6b1abfdebbff1bd8305b28c34556b721",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },

@@ -156,6 +156,7 @@ defmodule Arbor.Contracts.API.Security do
   @type grant_opts :: [
           principal: principal_id(),
           resource: resource(),
+          actor_authority: SigningAuthority.t(),
           constraints: map(),
           expires_at: DateTime.t() | nil,
           delegation_depth: non_neg_integer(),
@@ -170,9 +171,11 @@ defmodule Arbor.Contracts.API.Security do
   @doc """
   Check if a principal has a valid capability for a resource action.
 
-  Verifies both capability existence and trust status.
+  Verifies both capability existence and trust status. In an active invocation
+  audit, the facade records the decision and fails closed if the audit sink is
+  unavailable.
   """
-  @callback check_if_principal_has_capability_for_resource_action(
+  @callback authorize(
               principal_id(),
               resource(),
               action(),
@@ -185,8 +188,10 @@ defmodule Arbor.Contracts.API.Security do
 
   @doc """
   Grant a capability to a principal for a specific resource.
+
+  Requires the caller's live `:actor_authority` for an authorized mutation.
   """
-  @callback grant_capability_to_principal_for_resource(grant_opts()) ::
+  @callback grant(grant_opts()) ::
               {:ok, capability()} | {:error, term()}
 
   @doc """
@@ -194,7 +199,7 @@ defmodule Arbor.Contracts.API.Security do
 
   Creates a new capability derived from an existing one, with a signed delegation chain.
   """
-  @callback delegate_capability_from_principal_to_principal(
+  @callback delegate(
               capability_id :: String.t(),
               new_principal_id :: String.t(),
               opts :: keyword()
@@ -203,13 +208,13 @@ defmodule Arbor.Contracts.API.Security do
   @doc """
   Revoke a previously granted capability by its ID.
   """
-  @callback revoke_capability_by_id(capability_id :: String.t(), opts :: keyword()) ::
+  @callback revoke(capability_id :: String.t(), opts :: keyword()) ::
               :ok | {:error, :not_found | term()}
 
   @doc """
   List all capabilities granted to a principal.
   """
-  @callback list_capabilities_for_principal(principal_id(), opts :: keyword()) ::
+  @callback list_capabilities(principal_id(), opts :: keyword()) ::
               {:ok, [capability()]} | {:error, term()}
 
   # ===========================================================================
@@ -223,7 +228,7 @@ defmodule Arbor.Contracts.API.Security do
   within the implementation's timer-safe bound. Unknown, duplicate, string, or
   mixed keys must fail closed before proof verification.
   """
-  @callback issue_signing_authority_bootstrap_from_owner_bound_possession_proof(
+  @callback issue_signing_authority_bootstrap(
               SignedRequest.t(),
               keyword() | map()
             ) ::
@@ -233,21 +238,19 @@ defmodule Arbor.Contracts.API.Security do
   @doc """
   Claim a bootstrap slot for the calling process as the recorded owner.
   """
-  @callback claim_signing_authority_from_bootstrap_for_calling_process(
-              SigningAuthorityBootstrap.t()
-            ) ::
+  @callback claim_signing_authority(SigningAuthorityBootstrap.t()) ::
               {:ok, SigningAuthority.t()} | {:error, signing_authority_bootstrap_error()}
 
   @doc """
   Close a bootstrap slot and any active authority claimed from it.
   """
-  @callback close_signing_authority_bootstrap_and_active_authority(SigningAuthorityBootstrap.t()) ::
+  @callback close_signing_authority_bootstrap(SigningAuthorityBootstrap.t()) ::
               :ok | {:error, signing_authority_bootstrap_error()}
 
   @doc """
   Open a caller-owned ephemeral authority from proof and supplied private key.
   """
-  @callback open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key(
+  @callback open_ephemeral_signing_authority(
               SignedRequest.t(),
               binary()
             ) ::
@@ -260,7 +263,7 @@ defmodule Arbor.Contracts.API.Security do
   purpose must be exactly `:platform_activation`. Boot, key, and issuer fields
   are taken only from `Arbor.KernelRuntime.boot_profile/0`.
   """
-  @callback issue_signed_platform_activation_authorization_from_live_authority_and_transaction(
+  @callback issue_platform_activation_authorization(
               SigningAuthority.t(),
               map(),
               keyword() | map()
@@ -282,11 +285,11 @@ defmodule Arbor.Contracts.API.Security do
   @callback healthy?() :: boolean()
 
   @optional_callbacks [
-    delegate_capability_from_principal_to_principal: 3,
-    issue_signing_authority_bootstrap_from_owner_bound_possession_proof: 2,
-    claim_signing_authority_from_bootstrap_for_calling_process: 1,
-    close_signing_authority_bootstrap_and_active_authority: 1,
-    open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key: 2,
-    issue_signed_platform_activation_authorization_from_live_authority_and_transaction: 3
+    delegate: 3,
+    issue_signing_authority_bootstrap: 2,
+    claim_signing_authority: 1,
+    close_signing_authority_bootstrap: 1,
+    open_ephemeral_signing_authority: 2,
+    issue_platform_activation_authorization: 3
   ]
 end

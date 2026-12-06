@@ -50,7 +50,7 @@ defmodule Arbor.Security.CapabilitiesPackageReplayPeerSecurityRegressionTest do
     # This is the RED oracle on the unchanged legacy Main: its peer probe sees
     # only :arbor_security, calls this peer foreign and accepts the real proof.
     assert {:error, :cluster_replay_protection_unavailable} =
-             Security.verify_signed_request_authenticity(request)
+             Security.verify_request(request)
 
     assert ReplayPeers.classification(peer_node) == :replay_peer
 

@@ -351,7 +351,7 @@ defmodule Arbor.Security.DistributedTest do
       {:ok, single_node_signed} =
         SignedRequest.sign("single-node", identity.agent_id, identity.private_key)
 
-      assert {:ok, agent_id} = Security.verify_signed_request_authenticity(single_node_signed)
+      assert {:ok, agent_id} = Security.verify_request(single_node_signed)
       assert agent_id == identity.agent_id
 
       Arbor.Security.Config.inject_test_cluster_peers_present(true)
@@ -361,7 +361,7 @@ defmodule Arbor.Security.DistributedTest do
           SignedRequest.sign("clustered", identity.agent_id, identity.private_key)
 
         assert {:error, :cluster_replay_protection_unavailable} =
-                 Security.verify_signed_request_authenticity(clustered_signed)
+                 Security.verify_request(clustered_signed)
 
         # The refusal must reach the security events journal. The facade used
         # to consult the gate itself before Verifier.verify/1 and bail early,

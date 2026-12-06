@@ -168,12 +168,12 @@ defmodule PairedStandaloneConsumer.CoreProof do
     }
 
     ensure(
-      Security.verify_signed_request_authenticity(forged_request) == {:error, :invalid_signature},
+      Security.verify_request(forged_request) == {:error, :invalid_signature},
       "forged request signature was not specifically denied"
     )
 
     ensure(
-      Security.verify_signed_request_authenticity(fresh_request) == {:ok, parent.agent_id},
+      Security.verify_request(fresh_request) == {:ok, parent.agent_id},
       "forgery refusal consumed the genuine proof or hid an unavailable verifier"
     )
 

@@ -89,6 +89,43 @@ Callers deriving a stable human ID from OIDC `iss` and `sub` claims use
 internal to Capabilities. The facade delegates to the same derivation for
 atom-keyed and string-keyed claim maps.
 
+## Security and Identity behavior migration
+
+The package-owned `Arbor.Contracts.API.Security` and `.Identity` behaviors now
+name the same short operations as the `Arbor.Security` facade. The former verbose
+facade aliases are removed. Callers should use these direct replacements:
+
+| Former method | Current method |
+| --- | --- |
+| `check_if_principal_has_capability_for_resource_action/4` | `authorize/4` |
+| `grant_capability_to_principal_for_resource/1` | `grant/1` |
+| `delegate_capability_from_principal_to_principal/3` | `delegate/3` |
+| `revoke_capability_by_id/2` | `revoke/2` |
+| `list_capabilities_for_principal/2` | `list_capabilities/2` |
+| `issue_signing_authority_bootstrap_from_owner_bound_possession_proof/2` | `issue_signing_authority_bootstrap/2` |
+| `claim_signing_authority_from_bootstrap_for_calling_process/1` | `claim_signing_authority/1` |
+| `close_signing_authority_bootstrap_and_active_authority/1` | `close_signing_authority_bootstrap/1` |
+| `open_ephemeral_signing_authority_from_owner_bound_proof_and_private_key/2` | `open_ephemeral_signing_authority/2` |
+| `issue_signed_platform_activation_authorization_from_live_authority_and_transaction/3` | `issue_platform_activation_authorization/3` |
+| `generate_cryptographic_identity_keypair/1` | `generate_identity/1` |
+| `register_agent_identity_with_public_key/1` | `register_identity/2` with the caller's actor authority |
+| `lookup_public_key_for_agent/1` | `lookup_public_key/1` |
+| `lookup_non_authoritative_principal_ids_by_identity_display_name/1` | `lookup_identity_ids_by_display_name/1` |
+| `verify_signed_request_authenticity/1` | `verify_request/1` |
+
+The old one-argument registration callback always denied registration.
+`register_identity/1` continues to deny without an actor authority; callers
+must use `register_identity/2` for authorized registration. The current short
+methods retain their existing results, audit effects and fail-closed checks.
+In particular, `authorize/4` records the decision when an invocation audit is
+active and returns `{:error, :invocation_audit_unavailable}` if that record
+cannot be written. The former verbose authorization callback did not perform
+this observation; callers migrating from it must account for the stricter
+audit result. For non-list input, `grant/1` returns `{:error, :invalid_request}`;
+the former verbose grant method returned
+`{:error, :capability_mutation_unauthorized}`. No current in-repository
+consumer calls either former method.
+
 ## Development
 
 Build from `packages/arbor_capabilities` in the Arbor checkout. The manifest

@@ -607,7 +607,7 @@ read-only workloads on exact read/list/search child capabilities.
   simply never appear — no "server failed" banner in some hosts. The real reason is
   only in the gateway log at `[debug]`:
   `[SignedRequestAuth] Verification failed: :cluster_replay_protection_unavailable`.
-  The agent identity is fine — `lookup_public_key_for_agent/1` and `identity_active?/1`
+  The agent identity is fine — `Arbor.Security.lookup_public_key/1` and `identity_active?/1`
   both succeed, which is what makes this look like a config or key problem.
 - **Action:** ask *which* peer is responsible, not whether any peer exists.
   `Arbor.Security.Identity.ReplayPeers` classifies each connected node: a peer running
@@ -909,8 +909,8 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   replay_peer_ttl_ms: …, probe_timeout_ms: …` (see
   `Config.replay_peers_start_opts/0`); raise `foreign_ttl_ms` /
   `probe_timeout_ms` for high-RTT topologies. The duplicate gate read in
-  `Security.verify_signed_request_authenticity` was dropped (Verifier
-  gates; refusals now reach the events journal).
+  the signed-request verification path was dropped (`Arbor.Security.verify_request/1`
+  is the public entry point; Verifier gates and refusals now reach the events journal).
 - **Action:** (1) still don't leave the phone dist-connected to a factory
   node — the brax3 comms adapter should `Node.connect → erpc → disconnect`
   in a short window, or live on a non-factory node; (2) the designed
