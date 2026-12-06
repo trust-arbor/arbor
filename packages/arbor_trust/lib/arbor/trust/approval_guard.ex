@@ -7,7 +7,7 @@ defmodule Arbor.Trust.ApprovalGuard do
   by the current trust profile.
   """
 
-  alias Arbor.Security.Escalation
+  alias Arbor.Security
   alias Arbor.Trust.ApprovalContext
   alias Arbor.Trust.Config
   alias Arbor.Trust.Observation
@@ -37,7 +37,7 @@ defmodule Arbor.Trust.ApprovalGuard do
     if enabled?() do
       check_with_policy(capability, principal_id, resource_uri, opts)
     else
-      Escalation.maybe_escalate(capability, principal_id, resource_uri, opts)
+      Security.maybe_escalate(capability, principal_id, resource_uri, opts)
     end
   end
 
@@ -85,7 +85,7 @@ defmodule Arbor.Trust.ApprovalGuard do
             :ok
 
           approval_required?(capability) ->
-            Escalation.maybe_escalate(
+            Security.maybe_escalate(
               capability,
               principal_id,
               resource_uri,
@@ -118,7 +118,7 @@ defmodule Arbor.Trust.ApprovalGuard do
             :ok
 
           approval_required?(capability) ->
-            Escalation.maybe_escalate(
+            Security.maybe_escalate(
               capability,
               principal_id,
               resource_uri,
@@ -137,7 +137,7 @@ defmodule Arbor.Trust.ApprovalGuard do
           true ->
             capability
             |> require_approval()
-            |> Escalation.maybe_escalate(
+            |> Security.maybe_escalate(
               principal_id,
               resource_uri,
               escalation_opts(opts, :trust_policy, :policy_gated, principal_id, resource_uri)

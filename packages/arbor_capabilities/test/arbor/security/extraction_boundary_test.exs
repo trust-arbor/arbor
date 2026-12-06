@@ -198,6 +198,17 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "approval escalation is reached through the Security facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "Escalation" in test_exports
+    refute "Escalation" in production_exports
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    assert function_exported?(Arbor.Security, :maybe_escalate, 3)
+    assert function_exported?(Arbor.Security, :maybe_escalate, 4)
+  end
+
   defp security_boundary_exports do
     ast =
       @root

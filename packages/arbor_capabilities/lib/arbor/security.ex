@@ -121,7 +121,6 @@ defmodule Arbor.Security do
         Contracts.RuntimeHost,
         Contracts.SignalTransport,
         Contracts.UriPrefixProvider,
-        Escalation,
         Events,
         FileGuard,
         Identity.Registry,
@@ -235,6 +234,19 @@ defmodule Arbor.Security do
 
     Arbor.Security.InvocationAudit.observe_authorization(result, principal_id, resource_uri)
   end
+
+  @doc """
+  Route an already-held capability through configured approval escalation.
+
+  This checks whether the capability requires approval and either returns `:ok`,
+  a pending approval, or an error. It does not look up or authorize the
+  capability; callers must establish that separately. The options passed to
+  the escalation provider, including request context and reason, are preserved.
+  """
+  @spec maybe_escalate(map(), String.t(), String.t(), keyword() | map()) ::
+          :ok | {:ok, :pending_approval, String.t()} | {:error, term()}
+  def maybe_escalate(capability, principal_id, resource_uri, opts \\ []),
+    do: Arbor.Security.Escalation.maybe_escalate(capability, principal_id, resource_uri, opts)
 
   @doc """
   Authorize and read a regular file through a descriptor bound to the selected

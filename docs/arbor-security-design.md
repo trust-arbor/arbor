@@ -42,9 +42,12 @@ This document compares that intent with current code.
 3. Optional signed-request verification (`maybe_verify_identity`)  
 4. Capability lookup (`find_capability`)  
 5. Constraint enforcement (`maybe_enforce_constraints`)  
-6. Escalation (`Escalation.maybe_escalate`)
+6. Escalation (internal `Arbor.Security.Escalation.maybe_escalate/4`;
+   external callers use `Arbor.Security.maybe_escalate/3,4`)
 
-Evidence: `apps/arbor_security/lib/arbor/security.ex:303`, `apps/arbor_security/lib/arbor/security.ex:311`
+Evidence: `packages/arbor_capabilities/lib/arbor/security.ex` (`authorize/4`,
+`handle_requires_approval/7`, and `maybe_escalate/3,4`) and
+`packages/arbor_capabilities/lib/arbor/security/escalation.ex` (`maybe_escalate/3,4`).
 
 Important caveats in current implementation:
 - Unknown identity currently allowed to proceed: `apps/arbor_security/lib/arbor/security.ex:566`.

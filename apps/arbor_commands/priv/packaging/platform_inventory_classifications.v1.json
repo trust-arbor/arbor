@@ -2617,7 +2617,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
-    "blob_oid": "a536d2dca478aa05ff30833a601aea8cc3bd6ae4",
+    "blob_oid": "b3d8ef7bb892260687bf407a5dca90c5b9d50336",
     "class": "trusted_host",
     "rationale": "Decides whether use of an already-held capability is automatic, gated or denied. For guarded invocation through check/4, the five always-locked URI classes floor auto to gated before receipt, provenance and escalation checks. A valid consumed receipt can pass. The gated provenance exemption requires provenance metadata, a parameter-bounded capability resource and a requested URI outside the locked classes. A disabled invocation guard delegates to Security escalation. The separate notice path denies denied modes and requires-approval capabilities, accepts auto without that floor, and accepts gated only with the provenance exemption. It proposes no approval."
   },
@@ -3049,7 +3049,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "08f76828191794b7385de2b8776fa86e059af288",
+    "blob_oid": "cf9be2abdb440408210761fef08f44b6260e2de6",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
