@@ -1099,7 +1099,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_profile_registry.ex",
-    "blob_oid": "abfb0aae78cff4870d4ddd8df5e686e13ea9fa27",
+    "blob_oid": "c7b5d688fc17e82b53890f53789beb3e0e28a4b7",
     "class": "system_extension",
     "rationale": "This module returns frozen PolicyHost profiles when available and otherwise projects current host-supplied passive profiles without an action provider. Its explicit projection API accepts an already-admitted passive list and may include a configured action provider; passive entries take precedence on duplicate URIs. It selects profiles by URI prefix and builds registered URI coverage rows from the claim's canonical and feature owners. A matched profile suppresses a reason; otherwise a frozen host reason uses most-specific segment-aware prefix matching, then falls back to a generic owner annotation. These reasons are diagnostic only and do not grant authority. Canonical owners retain precedence; owner atoms are never loaded or invoked."
   },
@@ -1165,7 +1165,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_resolver.ex",
-    "blob_oid": "d9a319fff504f1e25740f956da5efcf88804f88c",
+    "blob_oid": "b98758a6cd0ddc60306830dac4ed16b523096a9b",
     "class": "trusted_host",
     "rationale": "This resolver performs segment-aware longest-prefix evaluation and takes the most restrictive result across user policy, system ceilings, model constraints, and taint. That deterministic conjunction is the host mechanism, though mutable ceiling overrides must be restricted to tightening boot-bound policy."
   },

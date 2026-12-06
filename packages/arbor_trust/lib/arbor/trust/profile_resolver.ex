@@ -163,7 +163,7 @@ defmodule Arbor.Trust.ProfileResolver do
     baseline = Map.get(profile, :baseline, :ask)
     model_constraints = Map.get(profile, :model_constraints, %{})
 
-    ceilings = Keyword.get(opts, :security_ceilings, security_ceilings())
+    ceilings = Keyword.get_lazy(opts, :security_ceilings, &security_ceilings/0)
     model_class = Keyword.get(opts, :model_class)
 
     user_mode = resolve_prefix(rules, resource_uri, baseline)

@@ -63,8 +63,16 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
   @doc "Find the most-specific profile covering a resource URI or registered prefix."
   @spec profile_for(String.t()) :: CapabilityProfile.t() | nil
   def profile_for(uri) when is_binary(uri) do
+    domain = domain_segment(uri)
+
     profiles()
-    |> Enum.filter(&CapabilityUri.prefix_match?(&1.uri_prefix, uri))
+    |> Enum.filter(fn %{uri_prefix: prefix} ->
+      prefix_domain = domain_segment(prefix)
+
+      # A root wildcard can match any domain. The URI matcher validates all candidates.
+      (prefix_domain == domain or prefix_domain == "**") and
+        CapabilityUri.prefix_match?(prefix, uri)
+    end)
     |> Enum.sort_by(
       fn profile -> profile.uri_prefix |> CapabilityUri.parse!() |> length_segments() end,
       :desc
@@ -174,6 +182,13 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
     |> CapabilityUri.parse!()
     |> CapabilityUri.canonical()
   end
+
+  defp domain_segment("arbor://" <> path) do
+    [domain | _] = :binary.split(path, "/")
+    domain
+  end
+
+  defp domain_segment(_uri), do: nil
 
   defp length_segments(%CapabilityUri{segments: segments}), do: length(segments)
 

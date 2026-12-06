@@ -28,4 +28,13 @@ defmodule Arbor.Trust.ProfileResolverSecurityCeilingsConfigTest do
     assert ceilings["arbor://governance"] == :ask
     assert ceilings["arbor://trust/write"] == :ask
   end
+
+  test "explain uses supplied ceilings without constructing the fallback" do
+    Application.put_env(:arbor_trust, :security_ceilings, :invalid)
+
+    assert %{security_ceiling: :block, effective_mode: :block} =
+             ProfileResolver.explain(%{baseline: :auto}, "arbor://shell/exec/git",
+               security_ceilings: %{"arbor://shell" => :block}
+             )
+  end
 end

@@ -134,6 +134,54 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
     end
   end
 
+  describe "profile_for/1" do
+    test "preserves canonical selection while skipping cross-domain matcher calls" do
+      profiles = CapabilityProfileRegistry.profiles()
+      assert length(profiles) > 20
+
+      uris =
+        profiles
+        |> Enum.flat_map(fn %{uri_prefix: prefix} ->
+          [
+            prefix,
+            prefix <> "/",
+            prefix <> "/resource",
+            prefix <> "/resource/child",
+            prefix <> "er",
+            prefix <> "/**",
+            prefix <> "/*",
+            prefix <> "//resource"
+          ]
+        end)
+        |> Enum.concat([
+          "arbor://**",
+          "arbor://**/",
+          "arbor://*",
+          "arbor://fs",
+          "arbor://fs/read/**",
+          "arbor://fs/reader",
+          "arbor://f*/read",
+          "arbor://filesystem/read",
+          "arbor:///fs/read",
+          "arbor://",
+          "arbor://invalid/READ",
+          "other://fs/read",
+          "arbor://external/path",
+          ""
+        ])
+        |> Enum.uniq()
+        |> Enum.sort()
+
+      reference = Enum.map(uris, &full_scan_profile_for(&1, profiles))
+
+      {selected, matcher_calls} =
+        observe_matcher_calls(fn -> Enum.map(uris, &CapabilityProfileRegistry.profile_for/1) end)
+
+      assert selected == reference
+      assert matcher_calls < div(length(profiles) * length(uris), 2)
+    end
+  end
+
   describe "host-owned not-profileable coverage reasons" do
     test "an absent optional map uses the generic owner annotation" do
       Application.delete_env(:arbor_trust, :not_profileable_reasons)
@@ -337,6 +385,55 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
     end
 
     {:ok, _} = Application.ensure_all_started(:arbor_trust)
+  end
+
+  defp full_scan_profile_for(uri, profiles) do
+    profiles
+    |> Enum.filter(&CapabilityUri.prefix_match?(&1.uri_prefix, uri))
+    |> Enum.sort_by(
+      fn profile ->
+        profile.uri_prefix |> CapabilityUri.parse!() |> Map.fetch!(:segments) |> length()
+      end,
+      :desc
+    )
+    |> List.first()
+  end
+
+  defp observe_matcher_calls(fun) do
+    Code.ensure_loaded!(CapabilityUri)
+    session = :trace.session_create(__MODULE__, self(), [])
+    run_ref = make_ref()
+
+    task =
+      Task.async(fn ->
+        receive do
+          {:run, ^run_ref} -> fun.()
+        end
+      end)
+
+    try do
+      assert 1 = :trace.function(session, {CapabilityUri, :prefix_match?, 2}, true, [:local])
+      assert 1 = :trace.process(session, task.pid, true, [:call])
+      send(task.pid, {:run, run_ref})
+
+      result = Task.await(task, 30_000)
+      delivered = :trace.delivered(session, :all)
+      assert_receive {:trace_delivered, :all, ^delivered}, 5_000
+
+      {result, count_matcher_calls(task.pid, 0)}
+    after
+      if Process.alive?(task.pid), do: Task.shutdown(task, :brutal_kill)
+      :trace.session_destroy(session)
+    end
+  end
+
+  defp count_matcher_calls(pid, count) do
+    receive do
+      {:trace, ^pid, :call, {CapabilityUri, :prefix_match?, _args}} ->
+        count_matcher_calls(pid, count + 1)
+    after
+      0 -> count
+    end
   end
 
   defp restore_env(key, nil), do: Application.delete_env(:arbor_trust, key)
