@@ -86,17 +86,14 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
 
     oidc = OIDCTestHelper.issue_identity()
     identity = oidc.identity
+    on_exit(fn -> oidc.cleanup.() end)
     assert :ok = Security.register_oidc_identity(identity, oidc.id_token, oidc.provider)
+    on_exit(fn -> assert :ok = Security.deregister_identity_fixture(identity.agent_id) end)
 
     # Create opens this stored key from the supervised lifecycle owner.
     # Registration alone does not deposit the private key.
     assert :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
-
-    on_exit(fn ->
-      assert :ok = Security.delete_signing_key_fixture(identity.agent_id)
-      assert :ok = Security.deregister_identity_fixture(identity.agent_id)
-      oidc.cleanup.()
-    end)
+    on_exit(fn -> assert :ok = Security.delete_signing_key_fixture(identity.agent_id) end)
 
     template = "signed-private-#{System.unique_integer([:positive])}"
     Arbor.Agent.TemplateStore.set_templates_dir(Path.join(root, "templates"))
