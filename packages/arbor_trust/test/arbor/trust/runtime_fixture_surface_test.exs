@@ -16,6 +16,7 @@ defmodule Arbor.Trust.RuntimeFixtureSurfaceTest do
              "test/support/arbor/trust/test_support/runtime.ex"
 
     assert function_exported?(module, :restore_runtime_fixture, 0)
+    assert Code.ensure_loaded?(Arbor.Trust)
     refute function_exported?(Arbor.Trust, :restore_runtime_fixture, 0)
   end
 end
