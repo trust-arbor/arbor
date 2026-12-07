@@ -17,7 +17,7 @@ defmodule Arbor.Dashboard.Live.AgentsManagementSecurityRegressionTest do
   for {event, operation} <- [{"stop-agent", :stop}, {"delete-agent", :destroy}] do
     test "mounted browser exact-target proof permits #{operation} exactly once", ctx do
       operation = unquote(operation)
-      require_browser_auth!()
+      ctx = require_browser_auth!(ctx)
       target = Fixture.target!()
       Fixture.grant!(ctx.human_id, operation, target.target)
       {:ok, view, _} = live(session(ctx), "/agents")
@@ -31,7 +31,7 @@ defmodule Arbor.Dashboard.Live.AgentsManagementSecurityRegressionTest do
     test "security regression: mounted #{operation} cannot select target outside current capability",
          ctx do
       operation = unquote(operation)
-      require_browser_auth!()
+      ctx = require_browser_auth!(ctx)
       permitted = Fixture.target!()
       target = Fixture.target!()
       Fixture.grant!(ctx.human_id, operation, permitted.target)
@@ -129,13 +129,18 @@ defmodule Arbor.Dashboard.Live.AgentsManagementSecurityRegressionTest do
     Fixture.preserved!(target)
   end
 
-  defp require_browser_auth! do
+  defp require_browser_auth!(ctx) do
     Fixture.set_env(:arbor_capabilities, :oidc,
       providers: [%{issuer: "https://management-session.fixture", client_id: "dashboard"}]
     )
 
     Fixture.set_env(:arbor_dashboard, :require_auth, true)
     Fixture.set_env(:arbor_dashboard, :session_auth_api, Arbor.Security)
+    Fixture.set_env(:arbor_dashboard, :auth_user, "fixture-operator")
+    Fixture.set_env(:arbor_dashboard, :auth_pass, "fixture-password")
+
+    header = "Basic " <> Base.encode64("fixture-operator:fixture-password")
+    %{ctx | conn: put_req_header(ctx.conn, "authorization", header)}
   end
 
   defp click(view, event, target),

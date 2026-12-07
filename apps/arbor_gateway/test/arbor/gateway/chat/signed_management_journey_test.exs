@@ -5,18 +5,28 @@
 defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest.PrivateStart do
   def list_agents, do: Arbor.Agent.Lifecycle.list_agents()
 
-  def start(id, opts) do
-    Arbor.Agent.Lifecycle.start(
-      id,
-      opts ++
-        [
-          start_session: false,
-          start_heartbeat: false,
-          recover_session: false,
-          task_store: Application.fetch_env!(:arbor_gateway, :signed_management_fixture_store)
-        ]
-    )
+  def start(id, opts), do: Arbor.Agent.Lifecycle.start(id, opts ++ test_opts())
+
+  def test_opts do
+    [
+      start_session: false,
+      start_heartbeat: false,
+      recover_session: false,
+      task_store: Application.fetch_env!(:arbor_gateway, :signed_management_fixture_store)
+    ]
   end
+end
+
+defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest.PrivateAgents do
+  alias Arbor.Gateway.Chat.SignedManagementJourneyTest.PrivateStart
+
+  def authorize_create(principal, name, opts),
+    do: Arbor.Agent.authorize_create(principal, name, opts)
+
+  def authorize_start(principal, id, opts),
+    do: Arbor.Agent.authorize_start(principal, id, opts ++ PrivateStart.test_opts())
+
+  def authorize_stop(principal, id, opts), do: Arbor.Agent.authorize_stop(principal, id, opts)
 end
 
 defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
@@ -27,8 +37,10 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
   alias Arbor.Agent.Test.{ManagementSessionFixture, RuntimeAdmissionTopology, TrustTopology}
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Gateway.Chat.LifecycleAuthority
+  alias Arbor.Gateway.Chat.SignedManagementJourneyTest.PrivateAgents
   alias Arbor.Gateway.Router
   alias Arbor.Security
+  alias Arbor.Security.OIDCTestHelper
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Grants
   @moduletag :integration
   @moduletag :database
@@ -62,7 +74,7 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
 
     for {key, value} <- [
           api_key: "private-fixture-no-bearer-auth",
-          chat_agent_facade: Agents,
+          chat_agent_facade: PrivateAgents,
           chat_security: Security,
           chat_agent_manager: Arbor.Agent.Manager,
           chat_lifecycle: __MODULE__.PrivateStart,
@@ -72,8 +84,9 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
         ],
         do: ManagementSessionFixture.set_env(:arbor_gateway, key, value)
 
-    {:ok, identity} = Security.generate_identity()
-    assert :ok = Security.register_identity_fixture(identity)
+    oidc = OIDCTestHelper.issue_identity()
+    identity = oidc.identity
+    assert :ok = Security.register_oidc_identity(identity, oidc.id_token, oidc.provider)
 
     # Create opens this stored key from the supervised lifecycle owner.
     # Registration alone does not deposit the private key.
@@ -82,6 +95,7 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
     on_exit(fn ->
       assert :ok = Security.delete_signing_key_fixture(identity.agent_id)
       assert :ok = Security.deregister_identity_fixture(identity.agent_id)
+      oidc.cleanup.()
     end)
 
     template = "signed-private-#{System.unique_integer([:positive])}"
@@ -249,7 +263,7 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
     path = "/api/chat/agents/" <> id <> "/start"
     assert request(ctx.identity, "POST", path, %{}).status == 403
     assert {:error, :not_found} = Arbor.Agent.Registry.whereis(id)
-    Grants.grant!(ctx.identity.agent_id, "arbor://agent/lifecycle/restore")
+    Grants.grant!(ctx.identity.agent_id, "arbor://agent/lifecycle/start/" <> id)
     started = request(ctx.identity, "POST", path, %{})
     assert started.status == 200, started.resp_body
     assert Jason.decode!(started.resp_body) == %{"agent_id" => id, "running" => true}
