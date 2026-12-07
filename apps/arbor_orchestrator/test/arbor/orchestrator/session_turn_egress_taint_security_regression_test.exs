@@ -13,11 +13,40 @@ defmodule Arbor.Orchestrator.SessionTurnEgressTaintSecurityRegressionTest do
     test_pid = self()
     tracer = spawn(fn -> trust_trace_owner(test_pid) end)
 
-    assert_receive {:trust_trace_ready, ^tracer}
-
     on_exit(fn ->
+      monitor_ref = Process.monitor(tracer)
       send(tracer, :stop)
+
+      exit_reason =
+        receive do
+          {:DOWN, ^monitor_ref, :process, ^tracer, reason} -> reason
+        after
+          5_000 -> :timeout
+        end
+
+      case exit_reason do
+        :normal ->
+          :ok
+
+        :timeout ->
+          Process.exit(tracer, :kill)
+
+          receive do
+            {:DOWN, ^monitor_ref, :process, ^tracer, _reason} -> :ok
+          after
+            5_000 -> :ok
+          end
+
+          :erlang.trace_pattern({Arbor.Trust, :authorize_egress, 3}, false, [])
+          flunk("Trust trace owner did not stop within 5 seconds")
+
+        reason ->
+          :erlang.trace_pattern({Arbor.Trust, :authorize_egress, 3}, false, [])
+          flunk("Trust trace owner exited abnormally: #{inspect(reason)}")
+      end
     end)
+
+    assert_receive {:trust_trace_ready, ^tracer}, 5_000
 
     :ok
   end
