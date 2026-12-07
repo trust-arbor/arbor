@@ -1,5 +1,5 @@
 defmodule Mix.Tasks.Arbor.Coding.RunTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Arbor.Contracts.Coding.WorkPacket
   alias Mix.Tasks.Arbor.Coding.Run

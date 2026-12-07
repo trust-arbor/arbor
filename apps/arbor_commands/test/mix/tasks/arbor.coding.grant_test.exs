@@ -1,5 +1,5 @@
 defmodule Mix.Tasks.Arbor.Coding.GrantTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Arbor.Commands.CodingGrantCore
   alias Arbor.Commands.CodingGrantTrustCore
