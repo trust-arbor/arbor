@@ -4,6 +4,7 @@ defmodule Arbor.Dashboard.SessionAuthSecurityRegressionTest do
   alias Arbor.Dashboard.{Nav, OidcAuth, SessionAuth}
   alias Arbor.Security
   alias Arbor.Security.SessionToken
+  alias Arbor.Security.TestConversationSession
 
   @moduletag :fast
   @subject "human_dashboard_session_subject"
@@ -196,7 +197,7 @@ defmodule Arbor.Dashboard.SessionAuthSecurityRegressionTest do
           "not-a-session-proof"
 
         :scoped ->
-          elem(Security.issue_conversation_session_fixture(@subject, "agent_target"), 1)
+          elem(TestConversationSession.issue(@subject, "agent_target"), 1)
       end
 
     %{

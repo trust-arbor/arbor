@@ -2,6 +2,7 @@ defmodule Arbor.Dashboard.Live.AgentsManagementSecurityRegressionTest do
   use Arbor.Dashboard.ConnCase, async: false
   alias Arbor.Agent.Test.ManagementSessionFixture, as: Fixture
   alias Arbor.Security
+  alias Arbor.Security.TestConversationSession
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Humans
   @moduletag :integration
   @moduletag :database
@@ -76,7 +77,7 @@ defmodule Arbor.Dashboard.Live.AgentsManagementSecurityRegressionTest do
       other = Humans.human!()
       {:ok, mismatch} = Security.SessionToken.generate(other)
       {:ok, expired} = Security.SessionToken.generate_expired_fixture(ctx.human_id)
-      {:ok, terminal} = Security.issue_conversation_session_fixture(ctx.human_id, target.target)
+      {:ok, terminal} = TestConversationSession.issue(ctx.human_id, target.target)
 
       for token <- [nil, "forged", mismatch, expired, terminal] do
         {:ok, view, _} = live(session(%{ctx | token: token}), "/agents")

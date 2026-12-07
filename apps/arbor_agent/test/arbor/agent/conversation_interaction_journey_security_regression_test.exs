@@ -17,6 +17,7 @@ defmodule Arbor.Agent.ConversationInteractionJourneySecurityRegressionTest do
   alias Arbor.Orchestrator.Session
   alias Arbor.Persistence.Repo
   alias Arbor.Security
+  alias Arbor.Security.TestConversationSession
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Humans
   @moduletag :integration
   @moduletag :database
@@ -470,7 +471,7 @@ defmodule Arbor.Agent.ConversationInteractionJourneySecurityRegressionTest do
     Humans.grant!(c.human.human_id, "arbor://approval/answer/" <> c.target)
 
     {:ok, chat_token} =
-      Arbor.Security.issue_conversation_session_fixture(c.human.human_id, c.target)
+      TestConversationSession.issue(c.human.human_id, c.target)
 
     assert {:error, :approval_answer_required} =
              Arbor.Agent.answer_conversation_approval(

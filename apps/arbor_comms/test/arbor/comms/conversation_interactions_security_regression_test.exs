@@ -12,6 +12,7 @@ defmodule Arbor.Comms.ConversationInteractionsSecurityRegressionTest do
   alias Arbor.Comms.{InteractionRegistry, ConversationJournal, TestConversationSQLite}
   alias Arbor.Comms.InteractionRegistry.{Authority, DurableStore}
   alias Arbor.Comms.TestConversationSQLite.Repo
+  alias Arbor.Security.TestConversationSession
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Humans
   @moduletag :integration
   @moduletag :sqlite
@@ -524,7 +525,7 @@ defmodule Arbor.Comms.ConversationInteractionsSecurityRegressionTest do
     Humans.grant!(ctx.human.human_id, "arbor://approval/answer/" <> ctx.scope.agent_id)
 
     {:ok, chat_token} =
-      Arbor.Security.issue_conversation_session_fixture(ctx.human.human_id, ctx.scope.agent_id)
+      TestConversationSession.issue(ctx.human.human_id, ctx.scope.agent_id)
 
     chat_ctx = %{ctx | human: %{ctx.human | token: chat_token}}
 

@@ -87,6 +87,27 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :delete_oidc_jwks_fixture, 1)
   end
 
+  test "conversation proof fixture is owned and exported only by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestConversationSession
+
+    assert "TestConversationSession" in test_exports
+    refute "TestConversationSession" in production_exports
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_conversation_session.ex"
+
+    assert {:ok, modules} = :application.get_key(:arbor_capabilities, :modules)
+    assert module in modules
+    assert function_exported?(module, :issue, 2)
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :issue_conversation_session_fixture, 2)
+  end
+
   test "distributed security-sync descriptor is exposed only through package test support" do
     module = Arbor.Security.TestSecuritySync
 

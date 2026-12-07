@@ -138,5 +138,7 @@ Tests, qualification fixtures and adoption evidence are repository tooling.
 Umbrella tests use `Arbor.Security.TestBootstrap.start!/0` to start the owned
 stores and `Arbor.Security.TestOIDC.put_jwks/2` and `delete_jwks/1` to seed
 and clear verifier keys. These helpers compile only in test builds.
+`Arbor.Security.TestConversationSession.issue/2` supplies an exact-target chat
+proof for negative authorization tests and also compiles only in test builds.
 See `ADOPTION.md` and `ADOPTION_SOURCE_MAP.json` in the repository for the bounded
 source relocation record.

@@ -41,6 +41,7 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
   alias Arbor.Gateway.Router
   alias Arbor.Security
   alias Arbor.Security.OIDCTestHelper
+  alias Arbor.Security.TestConversationSession
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Grants
   @moduletag :integration
   @moduletag :database
@@ -193,7 +194,7 @@ defmodule Arbor.Gateway.Chat.SignedManagementJourneyTest do
     end
 
     Grants.grant!(ctx.human_id, "arbor://agent/stop/" <> a.target)
-    {:ok, chat_token} = Security.issue_conversation_session_fixture(ctx.human_id, a.target)
+    {:ok, chat_token} = TestConversationSession.issue(ctx.human_id, a.target)
     assert raw_request("POST", path, "{}", "Conversation " <> chat_token).status == 401
     assert :ok = Security.revoke_fixture(stop.id)
     {revoked, effects} = observe(fn -> request(ctx.identity, "POST", path, %{}) end)

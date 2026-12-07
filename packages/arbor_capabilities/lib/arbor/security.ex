@@ -87,6 +87,7 @@ defmodule Arbor.Security do
         Store.JSONFile,
         SystemAuthority,
         TestAuditConsumer,
+        TestConversationSession,
         TestOIDC,
         TestSecuritySync,
         UriRegistry
@@ -1075,13 +1076,6 @@ defmodule Arbor.Security do
   defdelegate issue_signed_conversation_session(principal, target, signed_request),
     to: Arbor.Security.ConversationSession,
     as: :issue
-
-  if Mix.env() == :test do
-    @doc false
-    def issue_conversation_session_fixture(principal, target) do
-      Arbor.Security.SessionToken.generate_conversation_fixture(principal, target)
-    end
-  end
 
   @doc "Exchange an exact authenticated chat receipt for a pending, caller-owned memory admission."
   defdelegate exchange_private_memory_receipt(receipt, agent_id, sender_id, context),

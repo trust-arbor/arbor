@@ -3,6 +3,7 @@ defmodule Arbor.Security.VerifyHumanSessionTest do
 
   alias Arbor.Security
   alias Arbor.Security.SessionToken
+  alias Arbor.Security.TestConversationSession
 
   @moduletag :fast
 
@@ -45,8 +46,13 @@ defmodule Arbor.Security.VerifyHumanSessionTest do
   end
 
   test "security regression: scoped conversation proof cannot become general dashboard login" do
-    {:ok, token} =
-      SessionToken.generate_conversation_fixture("human_session_owner", "agent_target")
+    {:ok, token} = TestConversationSession.issue("human_session_owner", "agent_target")
+
+    assert {:ok, "human_session_owner"} =
+             SessionToken.verify_for(token, "arbor://chat/agent/agent_target", :chat)
+
+    assert {:error, :invalid_token_scope} =
+             SessionToken.verify_for(token, "arbor://chat/agent/agent_other", :chat)
 
     assert {:error, :unauthorized} = Security.verify_human_session("human_session_owner", token)
   end
