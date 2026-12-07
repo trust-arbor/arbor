@@ -185,7 +185,10 @@ defmodule Arbor.Contracts.AI.RuntimeContractTest do
         Plug.Cowboy.http(ProbeEndpoint, [observer: self()], ref: ref, port: 0, ip: {127, 0, 0, 1})
 
       on_exit(fn -> Plug.Cowboy.shutdown(ref) end)
-      url = "http://127.0.0.1:#{:ranch.get_port(ref)}/ready"
+      fixture_root = "http://127.0.0.1:#{:ranch.get_port(ref)}"
+      assert :ok = await_http_fixture_ready(fixture_root <> "/fixture-ready", 10_000)
+      assert_receive {:runtime_probe, "GET", "/fixture-ready"}
+      url = fixture_root <> "/ready"
 
       {:ok, contract} =
         RuntimeContract.new(
@@ -229,6 +232,29 @@ defmodule Arbor.Contracts.AI.RuntimeContractTest do
         )
 
       refute RuntimeContract.available?(contract)
+    end
+  end
+
+  defp await_http_fixture_ready(url, timeout_ms) do
+    {:ok, _} = Application.ensure_all_started(:inets)
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    await_http_fixture_ready_until(url, deadline)
+  end
+
+  defp await_http_fixture_ready_until(url, deadline) do
+    remaining = deadline - System.monotonic_time(:millisecond)
+
+    if remaining <= 0 do
+      flunk("HTTP fixture did not become ready at #{url}")
+    else
+      case :httpc.request(:get, {String.to_charlist(url), []}, [timeout: min(remaining, 500)], []) do
+        {:ok, {{_, 200, _}, _, _}} ->
+          :ok
+
+        _ ->
+          Process.sleep(25)
+          await_http_fixture_ready_until(url, deadline)
+      end
     end
   end
 end

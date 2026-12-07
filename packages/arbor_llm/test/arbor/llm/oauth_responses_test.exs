@@ -1564,12 +1564,15 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
     source_path =
       configure_source_owned_openai!(root, store_dir, "shared-old", "shared-old-refresh")
 
+    startup_deadline = System.monotonic_time(:millisecond) + 20_000
+
     {url, server} =
       start_concurrent_changed_401_server(
         source_path,
         caller_count,
         "shared-new",
-        "shared-new-refresh"
+        "shared-new-refresh",
+        startup_deadline
       )
 
     configure_responses_endpoint!(url)
@@ -1578,19 +1581,37 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
       TransportContract.route("openai", "gpt-5.6-sol", :public, url)
     ])
 
-    results =
-      1..caller_count
-      |> Enum.map(fn _index ->
+    test_pid = self()
+
+    callers =
+      Enum.map(1..caller_count, fn _index ->
         Task.async(fn ->
-          Responses.complete(:openai, empty_request(), receive_timeout: 3_000)
+          send(test_pid, {:changed_source_caller_ready, self()})
+
+          receive do
+            :run_changed_source_request ->
+              Responses.complete(:openai, empty_request(), receive_timeout: 3_000)
+          after
+            max(startup_deadline - System.monotonic_time(:millisecond), 0) ->
+              flunk("concurrent caller was not released")
+          end
         end)
       end)
-      |> Task.await_many(4_000)
+
+    Enum.each(callers, fn %{pid: caller_pid} ->
+      remaining = max(startup_deadline - System.monotonic_time(:millisecond), 0)
+      assert_receive {:changed_source_caller_ready, ^caller_pid}, remaining
+    end)
+
+    Enum.each(callers, fn %{pid: caller_pid} -> send(caller_pid, :run_changed_source_request) end)
+    send(server.pid, :run_changed_source_request)
+
+    results = Task.await_many(callers, 4_000)
 
     assert Enum.all?(results, &match?({:ok, %{text: "retried"}}, &1))
 
     assert %{initial: initial, retries: retries, extra_request?: false} =
-             Task.await(server, 4_000)
+             Task.await(server, 10_000)
 
     assert length(initial) == caller_count
     assert length(retries) == caller_count
@@ -2034,12 +2055,26 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
     {url, server}
   end
 
-  defp start_concurrent_changed_401_server(source_path, count, access_token, refresh_token) do
+  defp start_concurrent_changed_401_server(
+         source_path,
+         count,
+         access_token,
+         refresh_token,
+         startup_deadline
+       ) do
     {listener, url} = listen()
 
     server =
       Task.async(fn ->
+        receive do
+          :run_changed_source_request -> :ok
+        after
+          max(startup_deadline - System.monotonic_time(:millisecond), 0) ->
+            flunk("concurrent server was not released")
+        end
+
         initial = Enum.map(1..count, fn _index -> accept_request!(listener) end)
+
         write_codex_source!(source_path, access_token, refresh_token)
 
         Enum.each(initial, fn {socket, _request} ->
