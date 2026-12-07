@@ -2611,7 +2611,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "8970656ea70fbbf675cff69420c8bc39c324511d",
+    "blob_oid": "15e16b889f48ed028e4effeddf942b0b710d2b94",
     "class": "trusted_host",
     "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. It delegates effective, confirmation and egress mode to Policy. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule and revoke-graduation write through Store. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
   },

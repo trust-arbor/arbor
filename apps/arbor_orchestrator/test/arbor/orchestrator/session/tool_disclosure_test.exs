@@ -287,7 +287,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosureTest do
           {:ok, _cap} =
             Arbor.Security.grant_fixture(principal: status.principal_id, resource: uri)
 
-          Arbor.Trust.restart_capability_grant_owner_fixture()
+          Arbor.Trust.TestSupport.Runtime.restart_capability_grant_owner_fixture()
 
         true ->
           status

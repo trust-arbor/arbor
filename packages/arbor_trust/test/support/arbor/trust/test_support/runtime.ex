@@ -7,6 +7,8 @@ defmodule Arbor.Trust.TestSupport.Runtime do
     check: [in: false, out: false],
     exports: []
 
+  alias Arbor.Trust.CapabilityGrantOwner
+
   @type runtime_fixture_error ::
           {:application_start_failed, term()}
           | :application_supervisor_unavailable
@@ -43,6 +45,22 @@ defmodule Arbor.Trust.TestSupport.Runtime do
              Arbor.Trust.CapabilityGrantOwner
            ) do
       :ok
+    end
+  end
+
+  @doc false
+  @spec restart_capability_grant_owner_fixture() ::
+          CapabilityGrantOwner.status() | {:error, term()}
+  def restart_capability_grant_owner_fixture do
+    case Process.whereis(Arbor.Trust.Supervisor) do
+      supervisor when is_pid(supervisor) ->
+        with :ok <- Supervisor.terminate_child(supervisor, CapabilityGrantOwner),
+             {:ok, _pid} <- Supervisor.restart_child(supervisor, CapabilityGrantOwner) do
+          Arbor.Trust.capability_grant_owner_status()
+        end
+
+      _ ->
+        {:error, :trust_supervisor_unavailable}
     end
   end
 

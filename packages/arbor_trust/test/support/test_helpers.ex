@@ -142,7 +142,7 @@ defmodule Arbor.Trust.TestHelpers do
             Arbor.Security.grant_fixture(principal: status.principal_id, resource: uri)
         end
 
-        Arbor.Trust.restart_capability_grant_owner_fixture()
+        Arbor.Trust.TestSupport.Runtime.restart_capability_grant_owner_fixture()
 
       true ->
         status

@@ -443,7 +443,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorSigningAuthoritySecurityRegressionTe
   end
 
   defp restart_grant_owner! do
-    Arbor.Trust.restart_capability_grant_owner_fixture()
+    Arbor.Trust.TestSupport.Runtime.restart_capability_grant_owner_fixture()
   end
 
   defp restore_env(app, key, nil), do: Application.delete_env(app, key)
