@@ -21,6 +21,7 @@ defmodule Arbor.Security.EventsTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
+  alias Arbor.Security.Audit
   alias Arbor.Security.Events
   alias Arbor.Security.EventsAtomKeyAdapterFixture
   alias Arbor.Security.EventsRaisingAdapter
@@ -255,6 +256,27 @@ defmodule Arbor.Security.EventsTest do
   end
 
   describe "query helpers" do
+    test "public audit facade preserves filtering, options, and recent ordering" do
+      assert :ok = Events.record_authorization_granted("agent_A", "arbor://a")
+      assert :ok = Events.record_authorization_denied("agent_B", "arbor://b", :no_capability)
+      assert :ok = Events.record_identity_registered("agent_A")
+
+      assert {:ok, [first, second, third]} = Audit.get_history()
+      assert first.type == "authorization_granted"
+      assert second.type == "authorization_denied"
+      assert third.type == "identity_registered"
+
+      assert {:ok, [^first]} = Audit.get_history(limit: 1)
+      assert {:ok, [^first]} = Audit.get_by_type(:authorization_granted)
+      assert {:ok, [^first, ^third]} = Audit.get_for_principal("agent_A")
+      assert {:ok, [^second, ^third]} = Audit.get_recent(2)
+    end
+
+    test "public audit facade preserves unavailable adapter errors" do
+      Application.delete_env(:arbor_capabilities, :event_log_adapter)
+      assert {:error, :event_log_unavailable} = Audit.get_history()
+    end
+
     test "get_for_principal filters by principal_id" do
       assert :ok = Events.record_authorization_granted("agent_A", "arbor://fs/read")
 

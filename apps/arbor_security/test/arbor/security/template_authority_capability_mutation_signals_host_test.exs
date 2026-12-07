@@ -27,8 +27,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.CapabilityStore.Serializer
-  alias Arbor.Security.Config
-  alias Arbor.Security.Events
+  alias Arbor.Security.Audit
   alias Arbor.Security.SystemAuthority
   alias Arbor.Security.TestBootstrap
   alias Arbor.Security.TestSupport.RecordingEventLogAdapter
@@ -333,7 +332,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
   end
 
   defp count_audit(event_type, capability_id) do
-    case Events.get_by_type(event_type) do
+    case Audit.get_by_type(event_type) do
       {:ok, events} when is_list(events) ->
         Enum.count(events, fn e ->
           data = Map.get(e, :data, %{})

@@ -208,7 +208,9 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
       refute child in production_exports
     end
 
-    assert "Events" in production_exports
+    assert "Audit" in production_exports
+    assert "Audit" in test_exports
+    refute "Events" in production_exports
 
     for child <- ~w(Crypto Events) do
       assert child in test_exports
@@ -216,6 +218,23 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
 
     for child <- ~w(EgressGate SupervisedOwner) do
       refute child in test_exports
+    end
+  end
+
+  test "audit reads are exposed through a four-operation facade" do
+    assert Code.ensure_loaded?(Arbor.Security.Audit)
+
+    for {name, arity} <- [
+          {:get_history, 0},
+          {:get_history, 1},
+          {:get_by_type, 1},
+          {:get_by_type, 2},
+          {:get_for_principal, 1},
+          {:get_for_principal, 2},
+          {:get_recent, 0},
+          {:get_recent, 1}
+        ] do
+      assert function_exported?(Arbor.Security.Audit, name, arity)
     end
   end
 
@@ -235,6 +254,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
 
     assert production_exports ==
              ~w(
+               Audit
                AuthDecision
                ChannelAuthorityBroker
                Config
@@ -244,7 +264,6 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                Contracts.RuntimeHost
                Contracts.SignalTransport
                Contracts.UriPrefixProvider
-               Events
                FileGuard
                Identity.Registry
                Identity.ReplayPeers

@@ -28,10 +28,10 @@ defmodule Arbor.Security.Events do
   ## Examples
 
       # Query security event history
-      {:ok, events} = Arbor.Security.Events.get_history(limit: 50)
+      {:ok, events} = Arbor.Security.Audit.get_history(limit: 50)
 
       # Get denied authorization events
-      {:ok, denied} = Arbor.Security.Events.get_by_type(:authorization_denied)
+      {:ok, denied} = Arbor.Security.Audit.get_by_type(:authorization_denied)
   """
 
   @stream_id "security:events"
@@ -307,7 +307,7 @@ defmodule Arbor.Security.Events do
 
   ## Examples
 
-      {:ok, denied} = Arbor.Security.Events.get_by_type(:authorization_denied)
+      {:ok, denied} = Arbor.Security.Audit.get_by_type(:authorization_denied)
   """
   @spec get_by_type(atom(), keyword()) :: {:ok, list()} | {:error, term()}
   def get_by_type(event_type, opts \\ []) do

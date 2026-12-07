@@ -64,6 +64,7 @@ defmodule Arbor.Security do
         ExUnit
       ],
       exports: [
+        Audit,
         AuthDecision,
         ChannelAuthorityBroker,
         Config,
@@ -113,6 +114,7 @@ defmodule Arbor.Security do
         {TypedStruct, :compile}
       ],
       exports: [
+        Audit,
         AuthDecision,
         ChannelAuthorityBroker,
         Config,
@@ -122,7 +124,6 @@ defmodule Arbor.Security do
         Contracts.RuntimeHost,
         Contracts.SignalTransport,
         Contracts.UriPrefixProvider,
-        Events,
         FileGuard,
         Identity.Registry,
         Identity.ReplayPeers,

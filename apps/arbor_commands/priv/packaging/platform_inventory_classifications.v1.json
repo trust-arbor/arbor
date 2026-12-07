@@ -2790,8 +2790,14 @@
     "rationale": "Carries invocation provenance in the executing process, records attempts, authorization and effect admission through the configured audit sink, and reports missing required evidence. The sink owns durability. Nested effect flags are carried back to the parent for outcome classification."
   },
   {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit.ex",
+    "blob_oid": "8d7b95615aadcc3c61cecfca4677755fe44ce00e",
+    "class": "system_extension",
+    "rationale": "Exposes read-only security event-history queries through the configured event-log adapter. It delegates type and principal filtering and recent-event ordering to the package-owned Events implementation, preserves unavailable/error results, and cannot record events or grant authority."
+  },
+  {
     "path": "packages/arbor_capabilities/lib/arbor/security/events.ex",
-    "blob_oid": "2136469ef12e056bd7853f92d5c5203ea5f8c28e",
+    "blob_oid": "a0ca6517f44e19d050affa4462f3b41d3976177c",
     "class": "system_extension",
     "rationale": "Records security operation events through the configured persistence port and emits telemetry. Persistence is best-effort for record calls. History reads use the configured adapter."
   },
@@ -3049,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "bf54ff32a551027a2d9c90701c377055ebf4f840",
+    "blob_oid": "06c53dcb71eed46094ae481859764935ab360094",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },

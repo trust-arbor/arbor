@@ -7,7 +7,8 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.ETS
-  alias Arbor.Security.Events
+  alias Arbor.Security
+  alias Arbor.Security.Audit
 
   @stream_id "security:events"
 
@@ -89,9 +90,9 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     assert durable_event == event
   end
 
-  test "security regression: Events round trip reads durable authority", ctx do
+  test "security regression: Audit round trip reads durable authority", ctx do
     assert :ok =
-             Events.record_orchestration_task_dispatched(
+             Security.record_orchestration_task_dispatched(
                "human_1",
                "task_123",
                "agent_1",
@@ -102,7 +103,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
 
     assert :ok = stop_supervised(ctx.hot)
 
-    assert {:ok, [event]} = Events.get_by_type(:orchestration_task_dispatched)
+    assert {:ok, [event]} = Audit.get_by_type(:orchestration_task_dispatched)
     assert event.stream_id == "security:events"
     assert event.data["actor_id"] == "human_1"
     assert event.data["task_id"] == "task_123"

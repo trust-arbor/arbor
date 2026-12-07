@@ -66,6 +66,14 @@ authorization. `Arbor.Security.Escalation`, `Crypto`, `EgressGate`, and
 `SupervisedOwner` are package implementation modules rather than production
 Boundary exports.
 
+Read persisted security event history through `Arbor.Security.Audit`:
+`get_history/0,1`, `get_by_type/1,2`, `get_for_principal/1,2`, and
+`get_recent/0,1`. These methods preserve the event-log adapter's results,
+filtering, and order. The former direct `Arbor.Security.Events` query calls
+move to `Arbor.Security.Audit`; `Events` is an internal event recorder and is
+not a production Boundary export. The event-history queries are distinct from
+the capability mutation audit journal and its delivery controls.
+
 ## OIDC browser API migration
 
 Callers of the former root convenience methods must use the OIDC facade:
