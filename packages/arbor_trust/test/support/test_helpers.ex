@@ -65,7 +65,7 @@ defmodule Arbor.Trust.TestHelpers do
   # observe an absent tree.
   def ensure_provisioned_grant_owner! do
     supervisor_absent? = Process.whereis(Arbor.Trust.Supervisor) == nil
-    :ok = Arbor.Trust.restore_runtime_fixture()
+    :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
     status = provision_grant_owner!()
 
     unless match?(%{state: :ready}, status) do

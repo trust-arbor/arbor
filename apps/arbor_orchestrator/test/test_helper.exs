@@ -30,7 +30,7 @@ end
 
 :ok = Arbor.Security.TestBootstrap.start!()
 :ok = Arbor.Signals.TestSupport.Runtime.restore_runtime_fixture()
-:ok = Arbor.Trust.restore_runtime_fixture()
+:ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
 
 case Supervisor.start_child(Arbor.Trust.Supervisor, {Arbor.Trust.ConfirmationTracker, []}) do
   {:ok, _pid} -> :ok

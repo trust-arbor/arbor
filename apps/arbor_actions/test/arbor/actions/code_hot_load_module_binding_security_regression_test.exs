@@ -49,7 +49,7 @@ defmodule Arbor.Actions.Code.HotLoadModuleBindingSecurityRegressionTest do
 
   setup do
     {:ok, _} = Application.ensure_all_started(:arbor_capabilities)
-    assert :ok = Arbor.Trust.restore_runtime_fixture()
+    assert :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
 
     previous = %{
       reflex: Application.get_env(:arbor_capabilities, :reflex_checking_enabled),

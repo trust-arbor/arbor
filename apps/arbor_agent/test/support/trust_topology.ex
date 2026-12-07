@@ -15,7 +15,7 @@ defmodule Arbor.Agent.Test.TrustTopology do
     # starts. An earlier test may have left the Signals runtime fixture torn
     # down, which makes that subscription :unauthorized and the store fail.
     :ok = SignalsRuntime.restore_runtime_fixture()
-    :ok = Arbor.Trust.restore_runtime_fixture()
+    :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
 
     supervisor =
       Process.whereis(@supervisor) ||

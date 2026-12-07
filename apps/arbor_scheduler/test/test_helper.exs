@@ -17,7 +17,7 @@
 # The Store and Manager belong under Arbor.Trust.Supervisor. Starting them
 # directly under ApplicationSupervisor leaves registered processes with the
 # wrong owner for later umbrella apps and their canonical Trust fixture.
-:ok = Arbor.Trust.restore_runtime_fixture()
+:ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
 
 scheduler_mutation_token = make_ref()
 

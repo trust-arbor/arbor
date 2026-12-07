@@ -172,7 +172,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerCallerAuthoritySecurityRegressio
   end
 
   defp ensure_grant_owner! do
-    :ok = Arbor.Trust.restore_runtime_fixture()
+    :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
     status = Arbor.Trust.CapabilityGrantOwner.status()
 
     status =

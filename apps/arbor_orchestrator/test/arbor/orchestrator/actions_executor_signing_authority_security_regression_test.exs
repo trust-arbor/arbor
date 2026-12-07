@@ -16,7 +16,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorSigningAuthoritySecurityRegressionTe
 
   setup do
     ensure_authority_stack!()
-    assert :ok = Arbor.Trust.restore_runtime_fixture()
+    assert :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
     {:ok, _} = Application.ensure_all_started(:arbor_shell)
 
     previous = %{
