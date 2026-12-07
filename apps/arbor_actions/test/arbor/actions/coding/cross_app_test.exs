@@ -400,6 +400,10 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
     assert result.test_compile["reason"] == "compile_failed"
   end
 
+  # Acquisition and three pretest Mix stages can each use 180 s; tests have
+  # a separate 360 s aggregate budget. Give those deadlines test-only headroom
+  # so ExUnit does not interrupt a valid result under load.
+  @tag timeout: 1_200_000
   test "test failure returns passed false after compile, xref, and test compile", %{
     tmp_dir: tmp_dir
   } do
