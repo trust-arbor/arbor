@@ -1,5 +1,5 @@
 defmodule Arbor.Common.Sanitizers.SSRFTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   @moduletag :fast
 
   alias Arbor.Common.Sanitizers
