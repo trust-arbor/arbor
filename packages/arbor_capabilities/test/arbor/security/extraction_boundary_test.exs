@@ -116,6 +116,19 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :issue_disclosure_capability_fixture, 1)
   end
 
+  test "local genesis reset fixture stays off the root facade" do
+    assert Code.ensure_loaded?(Arbor.Security)
+    assert Code.ensure_loaded?(Arbor.Security.CapabilityStore)
+
+    assert function_exported?(
+             Arbor.Security.CapabilityStore,
+             :revoke_local_genesis_blockers_fixture,
+             0
+           )
+
+    refute function_exported?(Arbor.Security, :reopen_local_genesis_fixture, 0)
+  end
+
   test "distributed security-sync descriptor is exposed only through package test support" do
     module = Arbor.Security.TestSecuritySync
 

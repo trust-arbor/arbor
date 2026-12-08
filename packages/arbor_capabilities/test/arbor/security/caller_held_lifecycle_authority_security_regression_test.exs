@@ -17,6 +17,7 @@ defmodule Arbor.Security.CallerHeldLifecycleAuthoritySecurityRegressionTest do
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Security
+  alias Arbor.Security.CapabilityStore
 
   @payload "arbor.test.lifecycle.v1\nstart conversationalist as river"
 
@@ -27,12 +28,12 @@ defmodule Arbor.Security.CallerHeldLifecycleAuthoritySecurityRegressionTest do
     previous_oidc = Application.get_env(:arbor_capabilities, :oidc, :__absent__)
     Application.put_env(:arbor_capabilities, :allow_local_human_identity, true)
     Application.delete_env(:arbor_capabilities, :oidc)
-    assert {:ok, _revoked} = Security.reopen_local_genesis_fixture()
+    assert {:ok, _revoked} = CapabilityStore.revoke_local_genesis_blockers_fixture()
 
     on_exit(fn ->
       restore_env(:allow_local_human_identity, previous_flag)
       restore_env(:oidc, previous_oidc)
-      _ = Security.reopen_local_genesis_fixture()
+      _ = CapabilityStore.revoke_local_genesis_blockers_fixture()
     end)
 
     :ok

@@ -3,9 +3,9 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
   First-run local genesis (decision 2026-10-08 D1): the only production path
   that grants a capability without an existing actor authority.
 
-  Every test goes through the public facade (`complete_local_genesis/1`). Each
-  starts from an open genesis by revoking wildcard grant-holders that earlier
-  test modules left in the shared CapabilityStore.
+  Each production operation goes through the public facade
+  (`complete_local_genesis/1`). Test setup opens genesis by revoking wildcard
+  grant-holders left in the shared CapabilityStore by earlier test modules.
   """
   use ExUnit.Case, async: false
 
@@ -31,13 +31,13 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :allow_local_human_identity, true)
     Application.delete_env(:arbor_capabilities, :oidc)
 
-    assert {:ok, _revoked} = Security.reopen_local_genesis_fixture()
+    assert {:ok, _revoked} = CapabilityStore.revoke_local_genesis_blockers_fixture()
 
     on_exit(fn ->
       restore_env(:allow_local_human_identity, previous_flag)
       restore_env(:oidc, previous_oidc)
       # Do not leak this module's root grants into later modules.
-      _ = Security.reopen_local_genesis_fixture()
+      _ = CapabilityStore.revoke_local_genesis_blockers_fixture()
     end)
 
     :ok
@@ -127,7 +127,7 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
           "arbor://security/grant/**",
           "arbor://security/grant/*"
         ] do
-      assert {:ok, _revoked} = Security.reopen_local_genesis_fixture()
+      assert {:ok, _revoked} = CapabilityStore.revoke_local_genesis_blockers_fixture()
       assert {:ok, _cap} = Security.grant_fixture(principal: holder.agent_id, resource: resource)
 
       assert {:error, :genesis_closed} = Security.complete_local_genesis(genesis_proof(operator)),
@@ -137,7 +137,7 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
     end
 
     # A grant authority over one named principal is not a wildcard holder.
-    assert {:ok, _revoked} = Security.reopen_local_genesis_fixture()
+    assert {:ok, _revoked} = CapabilityStore.revoke_local_genesis_blockers_fixture()
 
     assert {:ok, _cap} =
              Security.grant_fixture(
@@ -225,7 +225,7 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
     assert {:error, :genesis_closed} = Security.complete_local_genesis(proof)
 
     # Genesis reopens; the captured proof must not be usable a second time.
-    assert {:ok, _revoked} = Security.reopen_local_genesis_fixture()
+    assert {:ok, _revoked} = CapabilityStore.revoke_local_genesis_blockers_fixture()
     assert {:error, :genesis_unauthorized} = Security.complete_local_genesis(proof)
 
     stale = %{genesis_proof(operator) | timestamp: DateTime.add(DateTime.utc_now(), -3_600)}

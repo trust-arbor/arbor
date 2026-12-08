@@ -3261,13 +3261,6 @@ defmodule Arbor.Security do
     @doc false
     def revoke_all_fixture(principal_id), do: CapabilityStore.revoke_all_fixture(principal_id)
 
-    # Reopens local genesis for a test by revoking every stored capability that
-    # closes it (wildcard grant-holders left by earlier test modules).
-    @doc false
-    @spec reopen_local_genesis_fixture() :: {:ok, non_neg_integer()} | {:error, term()}
-    def reopen_local_genesis_fixture,
-      do: CapabilityStore.revoke_local_genesis_blockers_fixture()
-
     @doc false
     def revoke_by_session_fixture(session_id),
       do: CapabilityStore.revoke_by_session_fixture(session_id)

@@ -10,8 +10,8 @@ defmodule Arbor.Security.LocalHumanCallerHeldKeySecurityRegressionTest do
   itself: no local-human path may return, or require the server to hold, the
   operator's private key.
 
-  Every test goes through the public facade. Each starts from an open genesis
-  by revoking wildcard grant-holders that earlier test modules left behind.
+  Each production operation goes through the public facade. Test setup opens
+  genesis by revoking wildcard grant-holders left by earlier test modules.
   """
   use ExUnit.Case, async: false
 
@@ -20,6 +20,7 @@ defmodule Arbor.Security.LocalHumanCallerHeldKeySecurityRegressionTest do
 
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Security
+  alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Config
 
   setup do
@@ -31,7 +32,7 @@ defmodule Arbor.Security.LocalHumanCallerHeldKeySecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :allow_local_human_identity, true)
     Application.delete_env(:arbor_capabilities, :oidc)
 
-    assert {:ok, _revoked} = Security.reopen_local_genesis_fixture()
+    assert {:ok, _revoked} = CapabilityStore.revoke_local_genesis_blockers_fixture()
 
     dir = private_dir!()
 
@@ -40,7 +41,7 @@ defmodule Arbor.Security.LocalHumanCallerHeldKeySecurityRegressionTest do
       restore_env(:oidc, previous_oidc)
       File.rm_rf!(dir)
       # Do not leak this module's root grant into later modules.
-      _ = Security.reopen_local_genesis_fixture()
+      _ = CapabilityStore.revoke_local_genesis_blockers_fixture()
     end)
 
     {:ok, dir: dir}
