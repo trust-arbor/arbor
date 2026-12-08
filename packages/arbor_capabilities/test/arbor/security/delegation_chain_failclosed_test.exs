@@ -31,6 +31,7 @@ defmodule Arbor.Security.DelegationChainFailClosedTest do
   alias Arbor.Security.Config
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestCapabilityMutation
 
   defmodule RaisingSigner do
     @moduledoc false
@@ -91,7 +92,7 @@ defmodule Arbor.Security.DelegationChainFailClosedTest do
       Security.grant_fixture(principal: parent.agent_id, resource: uri, delegation_depth: 3)
 
     {:ok, delegated} =
-      Security.delegate_fixture(parent_cap.id, agent.agent_id,
+      TestCapabilityMutation.delegate(parent_cap.id, agent.agent_id,
         delegator_private_key: parent.private_key
       )
 

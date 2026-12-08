@@ -15,6 +15,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
   alias Arbor.Security.Capability.Signer
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Identity.Registry
+  alias Arbor.Security.TestCapabilityMutation
 
   setup do
     # Generate identities for delegation testing
@@ -96,7 +97,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
       recipient: recipient
     } do
       {:ok, child_cap} =
-        Security.delegate_fixture(parent_cap.id, recipient.agent_id,
+        TestCapabilityMutation.delegate(parent_cap.id, recipient.agent_id,
           delegator_private_key: delegator.private_key
         )
 
@@ -122,12 +123,12 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
       second_recipient: second_recipient
     } do
       {:ok, child1} =
-        Security.delegate_fixture(parent_cap.id, recipient.agent_id,
+        TestCapabilityMutation.delegate(parent_cap.id, recipient.agent_id,
           delegator_private_key: delegator.private_key
         )
 
       {:ok, child2} =
-        Security.delegate_fixture(parent_cap.id, second_recipient.agent_id,
+        TestCapabilityMutation.delegate(parent_cap.id, second_recipient.agent_id,
           delegator_private_key: delegator.private_key
         )
 
@@ -164,7 +165,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
     } do
       # Level 1: delegator -> recipient
       {:ok, level1_cap} =
-        Security.delegate_fixture(parent_cap.id, recipient.agent_id,
+        TestCapabilityMutation.delegate(parent_cap.id, recipient.agent_id,
           delegator_private_key: delegator.private_key
         )
 
@@ -174,7 +175,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
 
       # Level 2: recipient -> level2_recipient
       {:ok, level2_cap} =
-        Security.delegate_fixture(level1_cap.id, level2_recipient.agent_id,
+        TestCapabilityMutation.delegate(level1_cap.id, level2_recipient.agent_id,
           delegator_private_key: recipient.private_key
         )
 
@@ -194,7 +195,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
     } do
       # Create child
       {:ok, child_cap} =
-        Security.delegate_fixture(parent_cap.id, recipient.agent_id,
+        TestCapabilityMutation.delegate(parent_cap.id, recipient.agent_id,
           delegator_private_key: delegator.private_key
         )
 
@@ -203,7 +204,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
       :ok = Registry.register_fixture(grandchild_recipient)
 
       {:ok, grandchild_cap} =
-        Security.delegate_fixture(child_cap.id, grandchild_recipient.agent_id,
+        TestCapabilityMutation.delegate(child_cap.id, grandchild_recipient.agent_id,
           delegator_private_key: recipient.private_key
         )
 
@@ -232,7 +233,7 @@ defmodule Arbor.Security.DelegationEnrichmentTest do
       recipient: recipient
     } do
       {:ok, _child} =
-        Security.delegate_fixture(parent_cap.id, recipient.agent_id,
+        TestCapabilityMutation.delegate(parent_cap.id, recipient.agent_id,
           delegator_private_key: delegator.private_key
         )
 

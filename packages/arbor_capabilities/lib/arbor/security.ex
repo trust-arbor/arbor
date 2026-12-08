@@ -3294,32 +3294,6 @@ defmodule Arbor.Security do
         end
       end
     end
-
-    @doc false
-    def delegate_fixture(capability_id, new_principal_id, opts \\ []) do
-      with {:ok, parent_cap} <- CapabilityStore.get(capability_id),
-           private_key when is_binary(private_key) <- Keyword.get(opts, :delegator_private_key),
-           {:ok, child} <-
-             Capability.delegate(parent_cap, new_principal_id,
-               constraints: Keyword.get(opts, :constraints, %{}),
-               expires_at: Keyword.get(opts, :expires_at),
-               delegation_depth:
-                 Keyword.get(opts, :delegation_depth, max(parent_cap.delegation_depth - 1, 0)),
-               max_uses: Keyword.get(opts, :max_uses),
-               session_id: Keyword.get(opts, :session_id),
-               task_id: Keyword.get(opts, :task_id),
-               principal_scope: Keyword.get(opts, :principal_scope),
-               metadata: Keyword.get(opts, :metadata, %{})
-             ),
-           record <- Signer.sign_delegation(parent_cap, child, private_key),
-           child = %{child | delegation_chain: parent_cap.delegation_chain ++ [record]},
-           {:ok, signed_cap} <- SystemAuthority.sign_capability_for_test(child),
-           {:ok, :stored} <- CapabilityStore.put_fixture(signed_cap) do
-        {:ok, signed_cap}
-      else
-        _ -> {:error, :capability_mutation_unauthorized}
-      end
-    end
   end
 
   @doc "List capabilities for an agent."

@@ -39,6 +39,7 @@ defmodule Arbor.Security.InvocationReceiptSecurityRegressionTest do
   alias Arbor.Contracts.Security.InvocationReceipt
   alias Arbor.Security
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestCapabilityMutation
 
   setup do
     previous = Application.get_env(:arbor_capabilities, :invocation_receipts_enabled)
@@ -85,7 +86,7 @@ defmodule Arbor.Security.InvocationReceiptSecurityRegressionTest do
       Security.grant_fixture(principal: parent.agent_id, resource: uri, delegation_depth: 2)
 
     {:ok, delegated} =
-      Security.delegate_fixture(parent_cap.id, agent.agent_id,
+      TestCapabilityMutation.delegate(parent_cap.id, agent.agent_id,
         delegator_private_key: parent.private_key
       )
 
@@ -128,12 +129,12 @@ defmodule Arbor.Security.InvocationReceiptSecurityRegressionTest do
       Security.grant_fixture(principal: root.agent_id, resource: uri, delegation_depth: 3)
 
     {:ok, middle_cap} =
-      Security.delegate_fixture(root_cap.id, middle.agent_id,
+      TestCapabilityMutation.delegate(root_cap.id, middle.agent_id,
         delegator_private_key: root.private_key
       )
 
     {:ok, leaf_cap} =
-      Security.delegate_fixture(middle_cap.id, leaf.agent_id,
+      TestCapabilityMutation.delegate(middle_cap.id, leaf.agent_id,
         delegator_private_key: middle.private_key
       )
 
@@ -185,7 +186,7 @@ defmodule Arbor.Security.InvocationReceiptSecurityRegressionTest do
       Security.grant_fixture(principal: parent.agent_id, resource: uri, delegation_depth: 2)
 
     {:ok, _delegated} =
-      Security.delegate_fixture(parent_cap.id, agent.agent_id,
+      TestCapabilityMutation.delegate(parent_cap.id, agent.agent_id,
         delegator_private_key: parent.private_key
       )
 

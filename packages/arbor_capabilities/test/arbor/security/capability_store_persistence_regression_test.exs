@@ -19,6 +19,7 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
   alias Arbor.Security.Store.JSONFile
   alias Arbor.Security.SystemAuthority
   alias Arbor.Security.TestBootstrap
+  alias Arbor.Security.TestCapabilityMutation
   alias Arbor.Common.SafePath
 
   @tag :fast
@@ -204,7 +205,7 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
              )
 
     assert {:ok, delegated} =
-             Security.delegate_fixture(parent_cap.id, worker.agent_id,
+             TestCapabilityMutation.delegate(parent_cap.id, worker.agent_id,
                delegator_private_key: parent.private_key
              )
 
