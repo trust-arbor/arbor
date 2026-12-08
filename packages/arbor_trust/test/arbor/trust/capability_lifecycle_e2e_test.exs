@@ -455,7 +455,9 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         )
 
       # Cascade revoke the parent
-      assert {:ok, count} = Arbor.Security.cascade_revoke_fixture(parent_cap.id)
+      assert {:ok, count} =
+               Security.cascade_revoke(parent_cap.id, actor_authority: actor_authority)
+
       assert count >= 2
 
       # Both parent and delegatee should be unauthorized

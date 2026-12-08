@@ -3253,10 +3253,6 @@ defmodule Arbor.Security do
     def revoke_by_task_fixture(task_id), do: CapabilityStore.revoke_by_task_fixture(task_id)
 
     @doc false
-    def cascade_revoke_fixture(capability_id),
-      do: CapabilityStore.cascade_revoke_fixture(capability_id)
-
-    @doc false
     def assign_role_fixture(principal_id, role_name, opts \\ []) do
       alias Arbor.Security.Role
 
