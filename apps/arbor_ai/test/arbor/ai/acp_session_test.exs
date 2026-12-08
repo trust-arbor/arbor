@@ -754,12 +754,11 @@ defmodule Arbor.AI.AcpSessionTest do
 
   test "security regression: lifecycle aliases cannot widen the caller deadline" do
     server = start_supervised!(SlowCallServer)
-    started_at = System.monotonic_time(:millisecond)
 
+    # SlowCallServer replies after 40 ms; choosing the longer alias would
+    # return {:ok, %{}} instead of timing out on the five-millisecond alias.
     assert {:error, :timeout} =
-             AcpSession.create_session(server, timeout: 100, receive_timeout: 5)
-
-    assert System.monotonic_time(:millisecond) - started_at < 35
+             AcpSession.create_session(server, timeout: 1_000, receive_timeout: 5)
   end
 
   test "security regression: send_message queue wait consumes the original deadline" do
