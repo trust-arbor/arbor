@@ -99,7 +99,7 @@ defmodule Arbor.AI.AcpSession.HandlerAuthzFailClosedTest do
     test "security regression: denies while the default capability store name is unavailable" do
       Application.delete_env(:arbor_ai, :security_module)
 
-      Arbor.Security.with_capability_store_unregistered_fixture(fn ->
+      with_capability_store_unregistered_fixture(fn ->
         assert {:denied, _reason} =
                  Handler.check_security_authorize(
                    "agent_x",
@@ -284,4 +284,18 @@ defmodule Arbor.AI.AcpSession.HandlerAuthzFailClosedTest do
 
   defp restore_env(key, nil), do: Application.delete_env(:arbor_ai, key)
   defp restore_env(key, value), do: Application.put_env(:arbor_ai, key, value)
+
+  defp with_capability_store_unregistered_fixture(fun) when is_function(fun, 0) do
+    name = Arbor.Security.CapabilityStore
+    pid = Process.whereis(name)
+    if is_pid(pid), do: Process.unregister(name)
+
+    try do
+      fun.()
+    after
+      if is_pid(pid) and Process.alive?(pid) and Process.whereis(name) == nil do
+        Process.register(pid, name)
+      end
+    end
+  end
 end

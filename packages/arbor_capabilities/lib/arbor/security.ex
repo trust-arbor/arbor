@@ -3211,22 +3211,6 @@ defmodule Arbor.Security do
     def get_capability_fixture(capability_id), do: CapabilityStore.get(capability_id)
 
     @doc false
-    @spec with_capability_store_unregistered_fixture((-> term())) :: term()
-    def with_capability_store_unregistered_fixture(fun) when is_function(fun, 0) do
-      name = CapabilityStore
-      pid = Process.whereis(name)
-      if is_pid(pid), do: Process.unregister(name)
-
-      try do
-        fun.()
-      after
-        if is_pid(pid) and Process.alive?(pid) and Process.whereis(name) == nil do
-          Process.register(pid, name)
-        end
-      end
-    end
-
-    @doc false
     def acknowledged_grant_fixture(opts) when is_list(opts) do
       with {:ok, safe_opts} <- validate_acknowledged_grant_opts(opts),
            {:ok, cap} <- build_acknowledged_grant(safe_opts),

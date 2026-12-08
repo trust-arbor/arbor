@@ -146,6 +146,11 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :delegate_fixture, 3)
   end
 
+  test "capability-store outage fixture stays off the root facade" do
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :with_capability_store_unregistered_fixture, 1)
+  end
+
   test "distributed security-sync descriptor is exposed only through package test support" do
     module = Arbor.Security.TestSecuritySync
 
