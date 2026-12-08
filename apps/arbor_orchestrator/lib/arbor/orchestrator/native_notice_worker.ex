@@ -4,7 +4,7 @@ defmodule Arbor.Orchestrator.NativeNoticeWorker do
   def open_source(nil), do: nil
 
   def open_source(authority) do
-    case Arbor.Security.open_native_notice_source(authority) do
+    case Arbor.Security.Notices.open_source(authority) do
       {:ok, source} -> source
       _ -> nil
     end
@@ -28,7 +28,7 @@ defmodule Arbor.Orchestrator.NativeNoticeWorker do
           nil
 
         source ->
-          case Arbor.Security.delegate_native_notice_worker(source, worker) do
+          case Arbor.Security.Notices.delegate_worker(source, worker) do
             {:ok, bootstrap} -> bootstrap
             _ -> nil
           end
@@ -49,7 +49,7 @@ defmodule Arbor.Orchestrator.NativeNoticeWorker do
           :ok
 
         {:native_notice_worker, ^reference, bootstrap} ->
-          case Arbor.Security.claim_native_notice_worker(bootstrap) do
+          case Arbor.Security.Notices.claim_worker(bootstrap) do
             :ok -> :ok
             _ -> exit(:native_notice_worker_refused)
           end

@@ -484,7 +484,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
              })
 
     assert {:error, :native_notice_source_required} =
-             Security.native_notice_action_resource(c.params)
+             Security.Notices.resource(c.params)
 
     assert {:ok, %{head: 0, notices: []}} = notices(c)
     assert row_count(c) == 0

@@ -922,7 +922,7 @@ defmodule Arbor.Comms do
   @doc "Publish an exact private worker-admitted notice to its provisioned existing scope without creating scope."
   def publish_conversation_notice(params) do
     with {:ok, %{scope: scope, value: value}} <-
-           Arbor.Security.native_notice_publication_value(params) do
+           Arbor.Security.Notices.value(params) do
       result =
         apply(Config.conversation_persistence_module(), :append_native_conversation_notice, [
           scope,
@@ -932,7 +932,7 @@ defmodule Arbor.Comms do
       case result do
         {:ok, %{notice: %{ordinal: ordinal}, disposition: disposition}}
         when disposition in [:inserted, :existing] and is_integer(ordinal) ->
-          Arbor.Security.finish_native_notice_publication(params, :stored)
+          Arbor.Security.Notices.finish(params, :stored)
           {:ok, %{status: :stored, ordinal: ordinal}}
 
         {:error, reason}
@@ -947,11 +947,11 @@ defmodule Arbor.Comms do
                :unsupported_notice_capability,
                :notice_publication_refused
              ] ->
-          Arbor.Security.finish_native_notice_publication(params, :refused)
+          Arbor.Security.Notices.finish(params, :refused)
           {:error, :notice_publication_refused}
 
         _ ->
-          Arbor.Security.finish_native_notice_publication(params, :uncertain)
+          Arbor.Security.Notices.finish(params, :uncertain)
           {:error, :notice_publication_uncertain}
       end
     else
@@ -959,11 +959,11 @@ defmodule Arbor.Comms do
     end
   rescue
     _ ->
-      Arbor.Security.finish_native_notice_publication(params, :uncertain)
+      Arbor.Security.Notices.finish(params, :uncertain)
       {:error, :notice_publication_uncertain}
   catch
     _, _ ->
-      Arbor.Security.finish_native_notice_publication(params, :uncertain)
+      Arbor.Security.Notices.finish(params, :uncertain)
       {:error, :notice_publication_uncertain}
   end
 

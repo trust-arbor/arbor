@@ -154,7 +154,7 @@ defmodule Arbor.Agent.ProfileNoticeRestartSQLSecurityRegressionTest do
       :ok = :sys.resume(broker)
       # FIFO public barrier behind begin retirement; no private state mutation.
       assert {:error, :native_notice_source_required} =
-               Security.native_notice_action_resource(%{})
+               Security.Notices.resource(%{})
 
       assert :ok =
                Supervisor.terminate_child(
@@ -282,7 +282,7 @@ defmodule Arbor.Agent.ProfileNoticeRestartSQLSecurityRegressionTest do
       )
 
     {:ok, authority} = Security.open_signing_authority(proof)
-    Security.open_native_notice_source(authority)
+    Security.Notices.open_source(authority)
   end
 
   defp wait_for_call(pid, count \\ 100)

@@ -86,8 +86,8 @@ defmodule Arbor.Orchestrator.NativeNoticeWorkerSecurityRegressionTest do
         Process.put(:handoff_probe, :ordinary)
         receive do: (:start -> :ok)
         NativeNoticeWorker.await(reference, owner)
-        send(observer, {:claimed_resource, Security.native_notice_action_resource(params())})
-        receive do: (:stop -> apply(Security, :close_native_notice_worker, []))
+        send(observer, {:claimed_resource, Security.Notices.resource(params())})
+        receive do: (:stop -> apply(Security.Notices, :close_worker, []))
       end)
 
     on_exit(fn ->

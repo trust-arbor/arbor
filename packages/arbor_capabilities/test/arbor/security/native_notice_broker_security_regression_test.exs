@@ -75,13 +75,13 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
     }
 
     assert {:error, :native_notice_source_required} =
-             Security.native_notice_action_resource(params)
+             Security.Notices.resource(params)
 
     assert {:error, :native_notice_source_required} =
-             Security.consume_native_notice_commit(scope, %{})
+             Security.Notices.authorize_commit(scope, %{})
 
     assert {:error, :native_notice_source_required} =
-             Security.reconcile_native_notice_commit(scope, %{})
+             Security.Notices.mark_reconciled(scope, %{})
 
     Process.delete({Arbor.Actions, :conversation_source})
   end
@@ -90,12 +90,12 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :native_notice_source_authorizer, nil)
 
     assert {:error, :native_notice_source_required} =
-             Security.open_native_notice_source(c.authority)
+             Security.Notices.open_source(c.authority)
   end
 
   test "security regression: transferable signing authority is not transferable source authority",
        c do
-    task = Task.async(fn -> Security.open_native_notice_source(c.authority) end)
+    task = Task.async(fn -> Security.Notices.open_source(c.authority) end)
     assert {:error, :native_notice_source_required} = Task.await(task)
   end
 
@@ -106,17 +106,17 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
     assert {:error, :invalid_resource_binding} =
              Arbor.Security.SigningAuthorityBroker.sign(c.authority, payload)
 
-    assert {:ok, source} = Security.open_native_notice_source(c.authority)
+    assert {:ok, source} = Security.Notices.open_source(c.authority)
     assert is_reference(source)
   end
 
   test "one-use bootstrap is bound to the exact held worker", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = worker()
-    {:ok, bootstrap} = Security.delegate_native_notice_worker(source, worker)
+    {:ok, bootstrap} = Security.Notices.delegate_worker(source, worker)
 
     assert {:error, :native_notice_source_required} =
-             Security.claim_native_notice_worker(bootstrap)
+             Security.Notices.claim_worker(bootstrap)
 
     assert :ok = request(worker, {:claim, bootstrap})
     assert {:error, :native_notice_source_required} = request(worker, {:claim, bootstrap})
@@ -124,26 +124,26 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "profile mutation retires source and fences reacquisition through release", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     assert {:ok, _} = request(worker, {:resource, params()})
-    assert {:ok, ticket} = Security.begin_native_notice_profile_mutation(c.identity.agent_id)
+    assert {:ok, ticket} = Security.Notices.begin_profile_mutation(c.identity.agent_id)
     assert {:error, :native_notice_source_required} = request(worker, {:resource, params()})
 
     assert {:error, :native_notice_source_required} =
-             Security.open_native_notice_source(c.authority)
+             Security.Notices.open_source(c.authority)
 
-    assert :ok = Security.finish_native_notice_profile_mutation(ticket)
+    assert :ok = Security.Notices.finish_profile_mutation(ticket)
 
     assert {:error, :native_notice_source_required} =
-             Security.delegate_native_notice_worker(source, worker())
+             Security.Notices.delegate_worker(source, worker())
 
-    assert {:ok, successor} = Security.open_native_notice_source(c.authority)
+    assert {:ok, successor} = Security.Notices.open_source(c.authority)
     assert successor != source
   end
 
   test "finite max-use notice grant is refused before allowance consumption", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     {:ok, resource} = request(worker, {:resource, params()})
 
@@ -157,7 +157,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "exact prepared capability revocation cannot fall back to covering replacement", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     {:ok, resource} = request(worker, {:resource, params()})
     {:ok, cap} = Security.grant_fixture(principal: c.identity.agent_id, resource: resource)
@@ -171,7 +171,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "rate allowance consumes once; identical readonly reconciliation consumes none", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     {:ok, resource} = request(worker, {:resource, params()})
 
@@ -196,7 +196,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "security regression: dead queued worker cannot consume before its DOWN arrives", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     {:ok, resource} = request(worker, {:resource, params()})
 
@@ -227,7 +227,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "security regression: forged GenServer from cannot borrow a live native worker", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     assert {:ok, resource} = request(worker, {:resource, params()})
     {:ok, _} = Security.grant_fixture(principal: c.identity.agent_id, resource: resource)
@@ -251,7 +251,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "security regression: copied or invented private locator is not worker authority", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     locator = request(worker, :custody_locator)
     assert :ets.info(locator, :owner) == worker
@@ -264,7 +264,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
         Process.put(key, fake)
 
         assert {:error, :native_notice_source_required} =
-                 Security.native_notice_action_resource(params())
+                 Security.Notices.resource(params())
       end
     after
       if is_nil(old), do: Process.delete(key), else: Process.put(key, old)
@@ -277,7 +277,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "security regression: ordinary state and status expose no source custody", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)
     assert {:ok, _} = request(worker, {:resource, params()})
     broker = Process.whereis(Arbor.Security.NativeNoticeBroker)
@@ -319,13 +319,13 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
     :sys.replace_state(broker, fn _state -> %{private_state: hostile} end)
 
     assert {:error, :notice_unavailable} =
-             Security.begin_native_notice_profile_mutation(c.identity.agent_id)
+             Security.Notices.begin_profile_mutation(c.identity.agent_id)
 
     next_broker = wait_for_replacement(Arbor.Security.NativeNoticeBroker, broker)
     assert next_broker != broker
     refute Process.alive?(broker)
 
-    assert {:ok, source} = Security.open_native_notice_source(c.authority)
+    assert {:ok, source} = Security.Notices.open_source(c.authority)
     assert is_reference(source)
     refute original_state == :sys.get_state(next_broker)
   end
@@ -349,7 +349,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
         send(parent, {:source_owner_ready, self()})
 
         receive do
-          :open -> send(parent, {:source_opened, Security.open_native_notice_source(authority)})
+          :open -> send(parent, {:source_opened, Security.Notices.open_source(authority)})
         end
 
         receive do: (:stop -> :ok)
@@ -380,9 +380,9 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
   end
 
   test "security regression: pending claim protects the queued custody reply", c do
-    {:ok, source} = Security.open_native_notice_source(c.authority)
+    {:ok, source} = Security.Notices.open_source(c.authority)
     worker = worker()
-    {:ok, bootstrap} = Security.delegate_native_notice_worker(source, worker)
+    {:ok, bootstrap} = Security.Notices.delegate_worker(source, worker)
     broker = Process.whereis(Arbor.Security.NativeNoticeBroker)
     :ok = :sys.suspend(broker)
     ref = make_ref()
@@ -469,7 +469,7 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
 
   defp claimed_worker(source) do
     worker = worker()
-    {:ok, bootstrap} = Security.delegate_native_notice_worker(source, worker)
+    {:ok, bootstrap} = Security.Notices.delegate_worker(source, worker)
     :ok = request(worker, {:claim, bootstrap})
     worker
   end
@@ -491,34 +491,34 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
         result =
           case operation do
             {:claim, token} ->
-              Security.claim_native_notice_worker(token)
+              Security.Notices.claim_worker(token)
 
             {:resource, params} ->
-              Security.native_notice_action_resource(params)
+              Security.Notices.resource(params)
 
             {:prepare, params} ->
-              Security.prepare_native_notice_publication(params, nil)
+              Security.Notices.prepare(params, nil)
 
             {:activate, token} ->
-              Security.activate_native_notice_publication(token)
+              Security.Notices.activate(token)
 
             {:peek, params} ->
-              Security.native_notice_publication_value(params)
+              Security.Notices.value(params)
 
             {:consume, scope, value} ->
-              Security.consume_native_notice_commit(scope, value)
+              Security.Notices.authorize_commit(scope, value)
 
             {:reconcile, scope, value} ->
-              Security.reconcile_native_notice_commit(scope, value)
+              Security.Notices.mark_reconciled(scope, value)
 
             {:finish, params, outcome} ->
-              Security.finish_native_notice_publication(params, outcome)
+              Security.Notices.finish(params, outcome)
 
             :custody_locator ->
               Process.get({Arbor.Security.NativeConversationNotices, :worker_custody})
 
             :close ->
-              apply(Security, :close_native_notice_worker, [])
+              apply(Security.Notices, :close_worker, [])
           end
 
         send(parent, {ref, result})

@@ -496,12 +496,12 @@ defmodule Arbor.Agent.ProfileStore do
   # All native source generations retire before the durable operation and stay
   # retired even when its outcome cannot be confirmed. No ambiguous write retry.
   defp with_notice_mutation(principal, operation) do
-    case Arbor.Security.begin_native_notice_profile_mutation(principal) do
+    case Arbor.Security.Notices.begin_profile_mutation(principal) do
       {:ok, ticket} ->
         try do
           operation.()
         after
-          Arbor.Security.finish_native_notice_profile_mutation(ticket)
+          Arbor.Security.Notices.finish_profile_mutation(ticket)
         end
 
       _ ->

@@ -34,7 +34,7 @@ defmodule Arbor.Actions.Comms do
     def execution_idempotency, do: :side_effecting
     def requires_authenticated_principal?, do: true
     def authorization_admission_owner, do: :actions_facade
-    def authorization_resource(params), do: Arbor.Security.native_notice_action_resource(params)
+    def authorization_resource(params), do: Arbor.Security.Notices.resource(params)
     @impl true
     def run(params, context) do
       with {:ok, _principal} <- Actions.authorized_principal(context, __MODULE__) do

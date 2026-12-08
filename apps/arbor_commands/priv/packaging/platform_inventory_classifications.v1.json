@@ -2095,7 +2095,7 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence/conversation_notice_store.ex",
-    "blob_oid": "fbc2898e55986898e544f518e7884d71f93831fb",
+    "blob_oid": "96b3e8f830b5959aaa64807f28132703a6b8d798",
     "class": "system_extension",
     "rationale": "Stores and reconciles owner-scoped conversation notices and updates their durable ordinals and activity in a transaction. Native writes and reconciliation call Security's admission functions in the same worker and roll back on refusal. The ordinary storage entry point and read projection remain part of the conversation provider."
   },
@@ -3055,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "35477eb99deed0321925f9b3d944b380b2aa0575",
+    "blob_oid": "e4490200915cee245dc90a5f1e8790bc36478f2e",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3280,6 +3280,12 @@
     "blob_oid": "c96787a74daf5a505aabe1cb470b4376e4221c05",
     "class": "trusted_host",
     "rationale": "Enforces local worker custody by requiring the live claiming process and its private reference for worker operations. Maintains per-notice publication reservations."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/notices.ex",
+    "blob_oid": "a92ae8b443e3ac8b700a107f997d674b74b35d1d",
+    "class": "trusted_host",
+    "rationale": "Exposes the fourteen-operation public notice lifecycle by delegating source, worker custody, publication commit, reconciliation, and profile mutation to the private owner-bound modules. It adds no independent admission path or policy."
   },
   {
     "path": "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex",

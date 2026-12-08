@@ -1211,7 +1211,7 @@ defmodule Arbor.Orchestrator.Session do
         send(session_pid, {:turn_result, turn_token, user_message, result})
       after
         TurnEgress.deactivate_fence(fence)
-        Arbor.Security.close_native_notice_worker()
+        Arbor.Security.Notices.close_worker()
       end
     end
 

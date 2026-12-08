@@ -151,8 +151,8 @@ defmodule Arbor.Persistence.ConversationNoticeStore do
     # exact native worker whose private admission the Security broker owns.
     outcome =
       case operation do
-        :consume -> Arbor.Security.consume_native_notice_commit(scope, value)
-        :reconcile -> Arbor.Security.reconcile_native_notice_commit(scope, value)
+        :consume -> Arbor.Security.Notices.authorize_commit(scope, value)
+        :reconcile -> Arbor.Security.Notices.mark_reconciled(scope, value)
       end
 
     case outcome do

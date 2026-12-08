@@ -60,6 +60,9 @@ and `Store.JSONFile` remain exported configuration interfaces. The URI registry
 implementation is private; callers use `Arbor.Security.canonical_uri_prefixes/0`,
 `registered_uri_prefixes/0`, `uri_registered?/1` and `register_uri_provider/1`.
 OIDC browser operations use the exported `Arbor.Security.OIDC` facade.
+Native conversation notice publication uses the exported
+`Arbor.Security.Notices` facade. Its broker and worker custody implementation
+remain private.
 `Arbor.Security.maybe_escalate/3,4` routes a previously admitted capability
 through the configured approval provider without doing capability lookup or
 authorization. `Arbor.Security.Escalation`, `Crypto`, `EgressGate`, and
@@ -96,6 +99,36 @@ Callers deriving a stable human ID from OIDC `iss` and `sub` claims use
 `Arbor.Security.OIDC.IdentityStore.derive_agent_id/1` entry point is now
 internal to Capabilities. The facade delegates to the same derivation for
 atom-keyed and string-keyed claim maps.
+
+## Native conversation notice API migration
+
+Use `Arbor.Security.Notices` for the local source, worker and publication
+lifecycle. The source owner opens a signed session or heartbeat source, then
+delegates a one-use bootstrap to a worker. The worker claims it before
+processing notice data and closes it when done. The store must call
+`authorize_commit/2` before a new write, or `mark_reconciled/2` after it has
+verified an existing write. An uncertain write remains reserved against
+blind replay.
+
+| Former `Arbor.Security` method | `Arbor.Security.Notices` method |
+| --- | --- |
+| `begin_native_notice_profile_mutation/1` | `begin_profile_mutation/1` |
+| `finish_native_notice_profile_mutation/1` | `finish_profile_mutation/1` |
+| `open_native_notice_source/1` | `open_source/1` |
+| `delegate_native_notice_worker/2` | `delegate_worker/2` |
+| `claim_native_notice_worker/1` | `claim_worker/1` |
+| `native_notice_action_resource/1` | `resource/1` |
+| `prepare_native_notice_publication/2` | `prepare/2` |
+| `activate_native_notice_publication/1` | `activate/1` |
+| `native_notice_publication_value/1` | `value/1` |
+| `consume_native_notice_commit/2` | `authorize_commit/2` |
+| `reconcile_native_notice_commit/2` | `mark_reconciled/2` |
+| `finish_native_notice_publication/2` | `finish/2` |
+| `close_native_notice_worker/0` | `close_worker/0` |
+| `discard_native_notice_publication/0` | `discard/0` |
+
+The former root methods are removed. The facade delegates to the same private
+broker and keeps its existing authority, reservation, and denial behavior.
 
 ## Security and Identity behavior migration
 

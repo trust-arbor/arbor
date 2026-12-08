@@ -286,6 +286,37 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "native notice operations have one small public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "Notices" in test_exports
+    assert "Notices" in production_exports
+    refute "NativeConversationNotices" in production_exports
+    refute "NativeNoticeBroker" in production_exports
+
+    assert Code.ensure_loaded?(Arbor.Security.Notices)
+
+    for {old_name, new_name, arity} <- [
+          {:begin_native_notice_profile_mutation, :begin_profile_mutation, 1},
+          {:finish_native_notice_profile_mutation, :finish_profile_mutation, 1},
+          {:open_native_notice_source, :open_source, 1},
+          {:delegate_native_notice_worker, :delegate_worker, 2},
+          {:claim_native_notice_worker, :claim_worker, 1},
+          {:native_notice_action_resource, :resource, 1},
+          {:prepare_native_notice_publication, :prepare, 2},
+          {:activate_native_notice_publication, :activate, 1},
+          {:native_notice_publication_value, :value, 1},
+          {:consume_native_notice_commit, :authorize_commit, 2},
+          {:reconcile_native_notice_commit, :mark_reconciled, 2},
+          {:finish_native_notice_publication, :finish, 2},
+          {:close_native_notice_worker, :close_worker, 0},
+          {:discard_native_notice_publication, :discard, 0}
+        ] do
+      assert function_exported?(Arbor.Security.Notices, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+  end
+
   test "approval escalation is reached through the Security facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -317,6 +348,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                Identity.ReplayPeers
                IdentityAlias
                IssuerRegistry
+               Notices
                OIDC
                SigningAuthorityBroker
                Store.JSONFile

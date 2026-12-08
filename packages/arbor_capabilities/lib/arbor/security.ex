@@ -82,6 +82,7 @@ defmodule Arbor.Security do
         Identity.ReplayPeers,
         IdentityAlias,
         IssuerRegistry,
+        Notices,
         OIDC,
         OIDC.IdentityStore,
         SigningAuthorityBroker,
@@ -129,6 +130,7 @@ defmodule Arbor.Security do
         Identity.ReplayPeers,
         IdentityAlias,
         IssuerRegistry,
+        Notices,
         OIDC,
         SigningAuthorityBroker,
         Store.JSONFile,
@@ -468,76 +470,6 @@ defmodule Arbor.Security do
         :ok
     end
   end
-
-  @doc false
-  defdelegate begin_native_notice_profile_mutation(principal),
-    to: Arbor.Security.NativeNoticeBroker,
-    as: :begin_profile_mutation
-
-  @doc false
-  defdelegate finish_native_notice_profile_mutation(ticket),
-    to: Arbor.Security.NativeNoticeBroker,
-    as: :finish_profile_mutation
-
-  @doc false
-  defdelegate open_native_notice_source(authority),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :open_source
-
-  @doc false
-  defdelegate delegate_native_notice_worker(source, worker),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :delegate_worker
-
-  @doc false
-  defdelegate claim_native_notice_worker(bootstrap),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :claim_worker
-
-  @doc false
-  defdelegate native_notice_action_resource(params),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :resource
-
-  @doc false
-  defdelegate prepare_native_notice_publication(params, taints),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :prepare
-
-  @doc false
-  defdelegate activate_native_notice_publication(prepared),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :activate
-
-  @doc false
-  defdelegate native_notice_publication_value(params),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :peek
-
-  @doc false
-  defdelegate consume_native_notice_commit(scope, value),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :consume_value
-
-  @doc false
-  defdelegate reconcile_native_notice_commit(scope, value),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :reconcile_value
-
-  @doc false
-  defdelegate finish_native_notice_publication(params, outcome),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :finish
-
-  @doc false
-  defdelegate close_native_notice_worker(),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :close_worker
-
-  @doc false
-  defdelegate discard_native_notice_publication(),
-    to: Arbor.Security.NativeConversationNotices,
-    as: :discard
 
   # Internal selected decision seam. It returns no usable publication receipt;
   # only the native broker holds it through the worker/Trust/taint admission.

@@ -301,7 +301,7 @@ defmodule Arbor.Agent.ProfileNoticeAuthorityOwnerSecurityRegressionTest do
 
     try do
       assert {:error, :native_notice_source_required} =
-               Security.delegate_native_notice_worker(old_source, worker)
+               Security.Notices.delegate_worker(old_source, worker)
 
       restart_broker()
       probe = Task.async(fn -> open_source(identity) end)
@@ -375,7 +375,7 @@ defmodule Arbor.Agent.ProfileNoticeAuthorityOwnerSecurityRegressionTest do
       )
 
     {:ok, authority} = Security.open_signing_authority(proof)
-    Security.open_native_notice_source(authority)
+    Security.Notices.open_source(authority)
   end
 
   defp restart_broker do

@@ -11,10 +11,10 @@ defmodule Arbor.Actions.NativeConversationNotice do
     try do
       with {:ok,
             %{principal_id: ^principal, prepared: prepared, capability: cap, resource: resource}} <-
-             Arbor.Security.prepare_native_notice_publication(params, source_taints(clean_taint)),
+             Arbor.Security.Notices.prepare(params, source_taints(clean_taint)),
            :ok <- Arbor.Trust.check_notice_publication_policy(cap, principal, resource),
            :ok <- TaintEnforcement.check(PublishConversationNotice, params, clean_taint),
-           :ok <- Arbor.Security.activate_native_notice_publication(prepared) do
+           :ok <- Arbor.Security.Notices.activate(prepared) do
         run.(context)
       else
         {:error, :notice_approval_required} = error -> error
@@ -22,7 +22,7 @@ defmodule Arbor.Actions.NativeConversationNotice do
         _ -> {:error, :notice_publication_refused}
       end
     after
-      Arbor.Security.discard_native_notice_publication()
+      Arbor.Security.Notices.discard()
     end
   end
 

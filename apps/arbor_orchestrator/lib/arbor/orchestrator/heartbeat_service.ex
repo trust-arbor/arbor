@@ -468,7 +468,7 @@ defmodule Arbor.Orchestrator.HeartbeatService do
 
             {:error, {:engine_crash, Exception.message(e)}}
         after
-          Arbor.Security.close_native_notice_worker()
+          Arbor.Security.Notices.close_worker()
         end
 
       send(service_pid, {:heartbeat_result, self(), result})
