@@ -268,7 +268,7 @@ defmodule Arbor.Actions.Channel do
     defp decrypt_dm_message(channel_authority, sender_id, sealed_data) do
       sealed = deserialize_sealed(sealed_data)
 
-      case Arbor.Security.unseal_channel_message(channel_authority, sender_id, sealed) do
+      case Arbor.Security.Channel.unseal(channel_authority, sender_id, sealed) do
         {:ok, plaintext} -> plaintext
         {:error, _reason} -> "[encrypted — cannot decrypt]"
         _ -> "[encrypted — cannot decrypt]"
@@ -391,7 +391,7 @@ defmodule Arbor.Actions.Channel do
       # keychain authority, refuse before the channel receives any content.
       with {:ok, channel_authority} <- fetch_channel_authority(context),
            {:ok, sender_id} <-
-             Arbor.Security.channel_authority_principal(channel_authority, :send),
+             Arbor.Security.Channel.principal(channel_authority, :send),
            {:ok, send_content, send_metadata} <-
              maybe_dm_encrypt(
                channel_id,
@@ -401,7 +401,7 @@ defmodule Arbor.Actions.Channel do
                channel_authority
              ),
            {:ok, signature} <-
-             Arbor.Security.sign_channel_message(channel_authority, channel_id, send_content),
+             Arbor.Security.Channel.sign(channel_authority, channel_id, send_content),
            send_metadata = Map.put(send_metadata, :signature, signature) do
         case Arbor.Actions.Channel.call_comms(:send_to_channel, [
                channel_id,
@@ -477,7 +477,7 @@ defmodule Arbor.Actions.Channel do
 
     defp dm_encrypt(channel_id, sender_id, content, metadata, channel_authority) do
       with {:ok, peer_id} <- find_dm_peer(channel_id, sender_id) do
-        case Arbor.Security.seal_channel_message(channel_authority, peer_id, content) do
+        case Arbor.Security.Channel.seal(channel_authority, peer_id, content) do
           {:ok, sealed} ->
             encrypted_content =
               Jason.encode!(%{

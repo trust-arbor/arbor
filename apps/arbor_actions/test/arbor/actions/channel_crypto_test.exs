@@ -22,8 +22,8 @@ defmodule Arbor.Actions.ChannelCryptoTest do
       )
 
     {:ok, signing_authority} = open_authority(identity)
-    {:ok, send_authority} = Security.issue_channel_authority(signing_authority, :send)
-    {:ok, read_authority} = Security.issue_channel_authority(signing_authority, :read)
+    {:ok, send_authority} = Security.Channel.issue(signing_authority, :send)
+    {:ok, read_authority} = Security.Channel.issue(signing_authority, :read)
 
     {:ok, channel_id} =
       Arbor.Comms.create_channel("crypto_test_channel",

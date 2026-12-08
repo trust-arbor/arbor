@@ -317,6 +317,28 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "channel authority operations have one narrow public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "Channel" in test_exports
+    assert "Channel" in production_exports
+    assert "ChannelAuthorityBroker" in production_exports
+    assert Code.ensure_loaded?(Arbor.Security.Channel)
+
+    for {old_name, new_name, arity} <- [
+          {:issue_channel_authority, :issue, 2},
+          {:close_channel_authority, :close, 1},
+          {:channel_authority_principal, :principal, 2},
+          {:sign_channel_message, :sign, 3},
+          {:seal_channel_message, :seal, 3},
+          {:unseal_channel_message, :unseal, 3},
+          {:verify_channel_message_signature, :verify, 4}
+        ] do
+      assert function_exported?(Arbor.Security.Channel, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+  end
+
   test "approval escalation is reached through the Security facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -335,6 +357,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
              ~w(
                Audit
                AuthDecision
+               Channel
                ChannelAuthorityBroker
                Config
                Contracts.EventLogAdapter

@@ -1863,7 +1863,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
       {:ok, operation} ->
         with {:ok, signing_authority} <- Keyword.fetch(opts, :signing_authority),
              {:ok, channel_authority} <-
-               Arbor.Security.issue_channel_authority(signing_authority, operation) do
+               Arbor.Security.Channel.issue(signing_authority, operation) do
           result =
             try do
               {:return, fun.(channel_authority)}
@@ -1871,7 +1871,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
               kind, reason -> {:raise, kind, reason, __STACKTRACE__}
             end
 
-          close_result = Arbor.Security.close_channel_authority(channel_authority)
+          close_result = Arbor.Security.Channel.close(channel_authority)
 
           case {result, close_result} do
             {{:return, value}, :ok} ->

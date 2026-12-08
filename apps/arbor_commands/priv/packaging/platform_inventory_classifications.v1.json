@@ -3055,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "e4490200915cee245dc90a5f1e8790bc36478f2e",
+    "blob_oid": "c0a80b18d68e35e9dd7153a510a7dbbad29369c9",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3232,6 +3232,12 @@
     "blob_oid": "908fa33886cdc04a1e3ec3489e4a71fec04291c4",
     "class": "trusted_host",
     "rationale": "Owns approval receipt issuance, expiry and consumption. It binds requests to issuer custody and binds each receipt to a principal, resource, action and argument digest."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/channel.ex",
+    "blob_oid": "7eeae7ad8d7ab202e030b26a647da3a19d300675",
+    "class": "trusted_host",
+    "rationale": "Public channel-authority facade delegates issue, close, principal, sign, seal, unseal and signature verification to ChannelAuthorityBroker. The broker retains caller and source-lease admission and private-key custody; this facade exports no key material or alternate authority path."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/channel_authority_broker.ex",

@@ -77,6 +77,30 @@ move to `Arbor.Security.Audit`; `Events` is an internal event recorder and is
 not a production Boundary export. The event-history queries are distinct from
 the capability mutation audit journal and its delivery controls.
 
+## Channel authority API migration
+
+Use `Arbor.Security.Channel` to issue a caller-bound `:send` or `:read`
+authority from a live signing authority. The owner can then sign, seal,
+unseal, or resolve the principal for the matching operation and must close
+the authority after use. Copying the authority to another process does not
+transfer permission. Signature verification takes no authority; it returns
+`true` for a valid domain-bound signature, `false` for an invalid signature,
+and `nil` when verification cannot be completed.
+
+| Former `Arbor.Security` method | `Arbor.Security.Channel` method |
+| --- | --- |
+| `issue_channel_authority/2` | `issue/2` |
+| `close_channel_authority/1` | `close/1` |
+| `channel_authority_principal/2` | `principal/2` |
+| `sign_channel_message/3` | `sign/3` |
+| `seal_channel_message/3` | `seal/3` |
+| `unseal_channel_message/3` | `unseal/3` |
+| `verify_channel_message_signature/4` | `verify/4` |
+
+The root methods are removed. `ChannelAuthorityBroker` remains an exported
+configuration interface. The new facade keeps the same broker, custody,
+cryptographic checks, results, and fail-closed behavior.
+
 ## OIDC browser API migration
 
 Callers of the former root convenience methods must use the OIDC facade:

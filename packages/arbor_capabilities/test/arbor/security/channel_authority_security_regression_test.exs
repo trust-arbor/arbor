@@ -41,12 +41,12 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
        %{alice: alice, bob: bob} do
     {:ok, alice_signing_authority} = open_authority(alice)
     {:ok, bob_signing_authority} = open_authority(bob)
-    {:ok, send_authority} = Security.issue_channel_authority(alice_signing_authority, :send)
-    {:ok, read_authority} = Security.issue_channel_authority(bob_signing_authority, :read)
+    {:ok, send_authority} = Security.Channel.issue(alice_signing_authority, :send)
+    {:ok, read_authority} = Security.Channel.issue(bob_signing_authority, :read)
 
     on_exit(fn ->
-      _ = Security.close_channel_authority(send_authority)
-      _ = Security.close_channel_authority(read_authority)
+      _ = Security.Channel.close(send_authority)
+      _ = Security.Channel.close(read_authority)
       _ = Security.close_signing_authority(alice_signing_authority)
       _ = Security.close_signing_authority(bob_signing_authority)
     end)
@@ -55,16 +55,16 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
     wire_content = ~s({"encrypted":true,"ciphertext":"opaque"})
 
     assert {:ok, signature} =
-             Security.sign_channel_message(send_authority, channel_id, wire_content)
+             Security.Channel.sign(send_authority, channel_id, wire_content)
 
-    assert Security.verify_channel_message_signature(
+    assert Security.Channel.verify(
              alice.agent_id,
              channel_id,
              wire_content,
              signature
            )
 
-    refute Security.verify_channel_message_signature(
+    refute Security.Channel.verify(
              alice.agent_id,
              channel_id,
              wire_content <> "tampered",
@@ -72,36 +72,36 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
            )
 
     assert {:ok, sealed} =
-             Security.seal_channel_message(send_authority, bob.agent_id, "private payload")
+             Security.Channel.seal(send_authority, bob.agent_id, "private payload")
 
     assert {:ok, "private payload"} =
-             Security.unseal_channel_message(read_authority, alice.agent_id, sealed)
+             Security.Channel.unseal(read_authority, alice.agent_id, sealed)
 
     assert {:error, :channel_authority_unauthorized} =
-             Security.unseal_channel_message(send_authority, alice.agent_id, sealed)
+             Security.Channel.unseal(send_authority, alice.agent_id, sealed)
 
     assert {:error, :channel_authority_unauthorized} =
-             Security.sign_channel_message(read_authority, channel_id, wire_content)
+             Security.Channel.sign(read_authority, channel_id, wire_content)
   end
 
   test "security regression: copied and forged channel authorities cannot sign or decrypt",
        %{alice: alice, bob: bob} do
     {:ok, alice_signing_authority} = open_authority(alice)
     {:ok, bob_signing_authority} = open_authority(bob)
-    {:ok, send_authority} = Security.issue_channel_authority(alice_signing_authority, :send)
-    {:ok, read_authority} = Security.issue_channel_authority(bob_signing_authority, :read)
-    {:ok, sealed} = Security.seal_channel_message(send_authority, bob.agent_id, "secret")
+    {:ok, send_authority} = Security.Channel.issue(alice_signing_authority, :send)
+    {:ok, read_authority} = Security.Channel.issue(bob_signing_authority, :read)
+    {:ok, sealed} = Security.Channel.seal(send_authority, bob.agent_id, "secret")
 
     parent = self()
 
     attacker =
       spawn(fn ->
         results = %{
-          principal: Security.channel_authority_principal(send_authority, :send),
-          sign: Security.sign_channel_message(send_authority, "dm:test", "forged"),
-          seal: Security.seal_channel_message(send_authority, bob.agent_id, "forged"),
-          unseal: Security.unseal_channel_message(read_authority, alice.agent_id, sealed),
-          issue: Security.issue_channel_authority(:forged_signing_authority, :send)
+          principal: Security.Channel.principal(send_authority, :send),
+          sign: Security.Channel.sign(send_authority, "dm:test", "forged"),
+          seal: Security.Channel.seal(send_authority, bob.agent_id, "forged"),
+          unseal: Security.Channel.unseal(read_authority, alice.agent_id, sealed),
+          issue: Security.Channel.issue(:forged_signing_authority, :send)
         }
 
         send(parent, {:attacker_results, results})
@@ -119,15 +119,15 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
            }
 
     assert {:ok, _signature} =
-             Security.sign_channel_message(send_authority, "dm:test", "owner still works")
+             Security.Channel.sign(send_authority, "dm:test", "owner still works")
 
     assert :ok = Security.close_signing_authority(alice_signing_authority)
 
     assert {:error, :channel_authority_unauthorized} =
-             Security.sign_channel_message(send_authority, "dm:test", "revoked source")
+             Security.Channel.sign(send_authority, "dm:test", "revoked source")
 
-    assert :ok = Security.close_channel_authority(send_authority)
-    assert :ok = Security.close_channel_authority(read_authority)
+    assert :ok = Security.Channel.close(send_authority)
+    assert :ok = Security.Channel.close(read_authority)
     assert :ok = Security.close_signing_authority(bob_signing_authority)
   end
 
@@ -146,7 +146,7 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
              |> Task.await()
 
     assert {:ok, channel_authority} =
-             Security.issue_channel_authority(signing_authority, :send)
+             Security.Channel.issue(signing_authority, :send)
 
     assert {:error, :channel_authority_unauthorized} =
              Task.async(fn ->
@@ -159,9 +159,9 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
              |> Task.await()
 
     assert {:ok, _signature} =
-             Security.sign_channel_message(channel_authority, "dm:raw-spoof", "legitimate")
+             Security.Channel.sign(channel_authority, "dm:raw-spoof", "legitimate")
 
-    assert :ok = Security.close_channel_authority(channel_authority)
+    assert :ok = Security.Channel.close(channel_authority)
     assert :ok = Security.close_signing_authority(signing_authority)
   end
 

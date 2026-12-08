@@ -348,11 +348,11 @@ defmodule Arbor.Comms.Channel do
         content: content
       })
       when is_binary(signature) do
-    security = Module.concat(["Arbor", "Security"])
+    channel_security = Module.concat(["Arbor", "Security", "Channel"])
 
-    if Code.ensure_loaded?(security) and
-         function_exported?(security, :verify_channel_message_signature, 4) do
-      apply(security, :verify_channel_message_signature, [
+    if Code.ensure_loaded?(channel_security) and
+         function_exported?(channel_security, :verify, 4) do
+      apply(channel_security, :verify, [
         sender_id,
         channel_id,
         content,

@@ -66,6 +66,7 @@ defmodule Arbor.Security do
       exports: [
         Audit,
         AuthDecision,
+        Channel,
         ChannelAuthorityBroker,
         Config,
         Contracts.EventLogAdapter,
@@ -117,6 +118,7 @@ defmodule Arbor.Security do
       exports: [
         Audit,
         AuthDecision,
+        Channel,
         ChannelAuthorityBroker,
         Config,
         Contracts.EventLogAdapter,
@@ -5351,52 +5353,6 @@ defmodule Arbor.Security do
           {:ok, binary()} | {:ok, binary(), term()} | {:error, term()}
   def keychain_unseal_from_peer(keychain, sender_agent_id, sealed),
     do: Keychain.unseal_from_peer(keychain, sender_agent_id, sealed)
-
-  @doc "Issue a caller-bound, operation-specific authority for internal channel crypto."
-  @spec issue_channel_authority(term(), :send | :read) :: {:ok, term()} | {:error, term()}
-  def issue_channel_authority(signing_authority, operation),
-    do: Arbor.Security.ChannelAuthorityBroker.issue(signing_authority, operation)
-
-  @doc "Close a caller-bound internal channel authority."
-  @spec close_channel_authority(term()) :: :ok | {:error, term()}
-  def close_channel_authority(channel_authority),
-    do: Arbor.Security.ChannelAuthorityBroker.close(channel_authority)
-
-  @doc "Resolve the authenticated principal bound to a live channel authority."
-  @spec channel_authority_principal(term(), :send | :read) ::
-          {:ok, String.t()} | {:error, term()}
-  def channel_authority_principal(channel_authority, operation),
-    do: Arbor.Security.ChannelAuthorityBroker.principal(channel_authority, operation)
-
-  @doc "Sign one internal channel message without exporting signing key material."
-  @spec sign_channel_message(term(), String.t(), binary()) ::
-          {:ok, binary()} | {:error, term()}
-  def sign_channel_message(channel_authority, channel_id, content),
-    do: Arbor.Security.ChannelAuthorityBroker.sign(channel_authority, channel_id, content)
-
-  @doc "Seal one direct message without exporting either agent's key material."
-  @spec seal_channel_message(term(), String.t(), binary()) ::
-          {:ok, map()} | {:error, term()}
-  def seal_channel_message(channel_authority, peer_id, content),
-    do: Arbor.Security.ChannelAuthorityBroker.seal(channel_authority, peer_id, content)
-
-  @doc "Unseal one direct message without exporting either agent's key material."
-  @spec unseal_channel_message(term(), String.t(), map()) ::
-          {:ok, binary()} | {:error, term()}
-  def unseal_channel_message(channel_authority, sender_id, sealed),
-    do: Arbor.Security.ChannelAuthorityBroker.unseal(channel_authority, sender_id, sealed)
-
-  @doc "Verify a domain-bound internal channel message signature."
-  @spec verify_channel_message_signature(String.t(), String.t(), binary(), binary()) ::
-          boolean() | nil
-  def verify_channel_message_signature(sender_id, channel_id, content, signature),
-    do:
-      Arbor.Security.ChannelAuthorityBroker.verify(
-        sender_id,
-        channel_id,
-        content,
-        signature
-      )
 
   # ===========================================================================
   # Signing Key Storage
