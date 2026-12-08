@@ -822,6 +822,11 @@ defmodule Arbor.AI.AcpPoolTest do
       # Cleanup continues without the original caller.
       assert wait_until(fn -> not Process.alive?(match) end, 5_000)
 
+      # The first retry may join cleanup after the session dies but before the
+      # pool records its completion. After that reply, the next retry must be empty.
+      assert {:ok, joined_or_empty} = AcpPool.settle_task_sessions(task_id, agent_id)
+      assert joined_or_empty["settled_count"] in [0, 1]
+
       assert {:ok, empty} = AcpPool.settle_task_sessions(task_id, agent_id)
       assert empty["settled_count"] == 0
       assert AcpPool.sessions() == []
