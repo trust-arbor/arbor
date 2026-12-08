@@ -7,7 +7,7 @@ defmodule Arbor.Security.CapabilityStoreAvailabilityTest do
 
   use ExUnit.Case, async: false
 
-  alias Arbor.Security.{CapabilityStore, SystemAuthority, TestBootstrap}
+  alias Arbor.Security.{CapabilityStore, DisclosureCapability, SystemAuthority, TestBootstrap}
 
   setup do
     previous = Application.get_env(:arbor_capabilities, :egress_gate_enforcing)
@@ -58,7 +58,7 @@ defmodule Arbor.Security.CapabilityStoreAvailabilityTest do
 
     without_supervised_child(SystemAuthority, fn ->
       assert {:error, :system_authority_unavailable} =
-               Arbor.Security.issue_disclosure_capability_fixture(issue_opts(ctx))
+               DisclosureCapability.issue_fixture(issue_opts(ctx))
     end)
   end
 
@@ -68,13 +68,13 @@ defmodule Arbor.Security.CapabilityStoreAvailabilityTest do
 
     without_supervised_child(CapabilityStore, fn ->
       assert {:error, :capability_store_unavailable} =
-               Arbor.Security.issue_disclosure_capability_fixture(issue_opts(ctx))
+               DisclosureCapability.issue_fixture(issue_opts(ctx))
     end)
   end
 
   defp issue_disclosure! do
     ctx = context()
-    {:ok, cap} = Arbor.Security.issue_disclosure_capability_fixture(issue_opts(ctx))
+    {:ok, cap} = DisclosureCapability.issue_fixture(issue_opts(ctx))
     {ctx, cap}
   end
 

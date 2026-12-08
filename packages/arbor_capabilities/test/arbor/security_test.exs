@@ -7,6 +7,7 @@ defmodule Arbor.SecurityTest do
   alias Arbor.Security
   alias Arbor.Security.ApprovalReceiptBroker
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.DisclosureCapability
   alias Arbor.Security.SystemAuthority
 
   setup do
@@ -1114,7 +1115,7 @@ defmodule Arbor.SecurityTest do
 
   defp issue_disclosure!(agent_id, session_id, task_id) do
     {:ok, cap} =
-      Security.issue_disclosure_capability_fixture(
+      DisclosureCapability.issue_fixture(
         principal_id: agent_id,
         session_id: session_id,
         task_id: task_id,

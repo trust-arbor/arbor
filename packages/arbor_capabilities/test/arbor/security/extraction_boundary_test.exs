@@ -108,6 +108,14 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :issue_conversation_session_fixture, 2)
   end
 
+  test "disclosure capability fixture stays off the root facade" do
+    assert Code.ensure_loaded?(Arbor.Security)
+    assert Code.ensure_loaded?(Arbor.Security.DisclosureCapability)
+    assert function_exported?(Arbor.Security.DisclosureCapability, :issue_fixture, 1)
+
+    refute function_exported?(Arbor.Security, :issue_disclosure_capability_fixture, 1)
+  end
+
   test "distributed security-sync descriptor is exposed only through package test support" do
     module = Arbor.Security.TestSecuritySync
 

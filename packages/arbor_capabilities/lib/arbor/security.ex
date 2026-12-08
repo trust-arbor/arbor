@@ -2187,13 +2187,6 @@ defmodule Arbor.Security do
   def disclosure_issue_right_uri(agent_id, human_id),
     do: DisclosureCapability.issue_right_uri(agent_id, human_id)
 
-  if Mix.env() == :test do
-    @doc false
-    @spec issue_disclosure_capability_fixture(keyword()) ::
-            {:ok, Capability.t()} | {:error, atom()}
-    def issue_disclosure_capability_fixture(opts), do: DisclosureCapability.issue_fixture(opts)
-  end
-
   @doc """
   Mint an interactive disclosure capability and return only its opaque id.
 
