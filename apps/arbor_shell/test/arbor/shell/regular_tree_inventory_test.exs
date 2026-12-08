@@ -290,13 +290,14 @@ defmodule Arbor.Shell.RegularTreeInventoryTest do
     assert :ok =
              RegularTreeInventory.__test_set_listing_hook__(fn _path ->
                send(test_pid, {:listing_worker, self()})
-               Process.sleep(80)
+               Process.sleep(2_000)
                :cont
              end)
 
     assert {:error, :scan_timeout} =
              RegularTreeInventory.__test_inventory__(root, %{
-               timeout_ms: 20,
+               # Keep path validation and setup well inside the test deadline.
+               timeout_ms: 500,
                listing_heap_words: 4_000_000
              })
 
