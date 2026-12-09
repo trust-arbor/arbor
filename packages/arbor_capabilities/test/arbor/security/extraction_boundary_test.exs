@@ -382,6 +382,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(Arbor.Security.IdentityAlias, :resolve, 1)
     assert function_exported?(Arbor.Security.IdentityAlias, :same_principal?, 2)
 
+    assert Code.ensure_loaded?(Arbor.Security)
     refute function_exported?(Arbor.Security, :resolve_identity_alias, 1)
     refute function_exported?(Arbor.Security, :same_principal?, 2)
   end
