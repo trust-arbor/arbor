@@ -239,6 +239,11 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "human identity prefix checks stay inside session-token admission" do
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :human_identity?, 1)
+  end
+
   test "OIDC identity derivation is public while its store is private in production" do
     [test_exports, production_exports] = security_boundary_exports()
 

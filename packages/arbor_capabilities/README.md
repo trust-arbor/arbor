@@ -155,6 +155,11 @@ The former root methods are removed. The OIDC facade delegates to the same
 configured provider policy, authorization-code flow, and token verifier; the
 runtime configuration and admission rules are unchanged.
 
+Token callers can use `Arbor.Security.OIDC.authenticate_token/1,2`. The root
+`authenticate_oidc_token/1,2` remains a delegate for consumers that inject a
+combined Security module. The human-principal check is internal to
+`issue_human_session_token/3`, which returns an error for nonhuman IDs.
+
 Callers deriving a stable human ID from OIDC `iss` and `sub` claims use
 `Arbor.Security.OIDC.derive_agent_id/1`. The former direct
 `Arbor.Security.OIDC.IdentityStore.derive_agent_id/1` entry point is now

@@ -6474,11 +6474,10 @@ defmodule Arbor.Security do
   def issue_human_session_token(_principal_id, _authority, _opts),
     do: {:error, :session_token_issuance_unauthorized}
 
-  @doc """
-  Check if an agent ID represents a human (OIDC-authenticated) identity.
-  """
+  # The caller-owned authority is not sufficient on its own: only a human
+  # principal may receive a browser session token.
   @spec human_identity?(String.t()) :: boolean()
-  def human_identity?(agent_id) when is_binary(agent_id) do
+  defp human_identity?(agent_id) when is_binary(agent_id) do
     String.starts_with?(agent_id, "human_")
   end
 

@@ -153,7 +153,7 @@ defmodule Arbor.Security.OIDCTest do
       end)
 
       assert {:error, {:registration_failed, :registration_unavailable}} =
-               Arbor.Security.authenticate_oidc_token(oidc.id_token, oidc.provider)
+               OIDC.authenticate_token(oidc.id_token, oidc.provider)
     end
 
     @tag :security_regression
@@ -170,15 +170,7 @@ defmodule Arbor.Security.OIDCTest do
       oidc.cleanup.()
 
       assert {:error, {:untrusted_endpoint, :issuer_origin_mismatch}} =
-               Arbor.Security.authenticate_oidc_token(oidc.id_token, oidc.provider)
-    end
-  end
-
-  describe "Security facade" do
-    test "human_identity?/1 detects human prefix" do
-      assert Arbor.Security.human_identity?("human_abc123")
-      refute Arbor.Security.human_identity?("agent_abc123")
-      refute Arbor.Security.human_identity?("system")
+               OIDC.authenticate_token(oidc.id_token, oidc.provider)
     end
   end
 
@@ -234,6 +226,11 @@ defmodule Arbor.Security.OIDCTest do
       end)
 
       assert {:ok, authority} = OIDC.open_operator_authority(oidc.identity)
+
+      for principal_id <- ["agent_abc123", "system"] do
+        assert {:error, :session_token_issuance_unauthorized} =
+                 Arbor.Security.issue_human_session_token(principal_id, authority)
+      end
 
       assert {:error, :session_token_issuance_unauthorized} =
                Arbor.Security.issue_human_session_token("human_other", authority)

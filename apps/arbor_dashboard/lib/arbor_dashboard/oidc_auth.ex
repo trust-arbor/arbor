@@ -288,7 +288,7 @@ defmodule Arbor.Dashboard.OidcAuth do
   end
 
   defp authenticate_browser_session(id_token, provider, claims) do
-    with {:ok, agent_id, authority} <- Arbor.Security.authenticate_oidc_token(id_token, provider) do
+    with {:ok, agent_id, authority} <- Arbor.Security.OIDC.authenticate_token(id_token, provider) do
       try do
         case Arbor.Security.issue_human_session_token(
                agent_id,
