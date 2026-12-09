@@ -329,10 +329,21 @@ defmodule Arbor.Comms.InteractionRegistryDurableTest do
     restart_authority()
 
     assert {:ok, :inserted, %Interaction{}, _receipt} =
-             InteractionRegistry.admit_durable(interaction, now_ms() + 5_000)
+             InteractionRegistry.admit_durable(interaction, now_ms() + 15_000)
 
     assert :ok = Dispatcher.sweep_now()
-    assert_dispatch_attempts(request_id, 1)
+
+    # Delivery is asynchronous, and the 10 ms backoff can retry before polling.
+    assert_eventually(
+      fn ->
+        match?(
+          {:ok, %Record{data: %{"dispatch" => %{"status" => "pending", "attempts" => attempts}}}}
+          when is_integer(attempts) and attempts >= 1,
+          DurableStore.get(request_id)
+        )
+      end,
+      5_000
+    )
 
     track_dashboard(user_id)
 
@@ -349,8 +360,9 @@ defmodule Arbor.Comms.InteractionRegistryDurableTest do
     )
 
     assert_receive {:durable_adapter_called, %Interaction{request_id: ^request_id}}
+    refute_receive {:durable_adapter_called, %Interaction{request_id: ^request_id}}, 100
     assert {:ok, record} = DurableStore.get(request_id)
-    assert record.data["dispatch"]["attempts"] == 1
+    assert record.data["dispatch"]["attempts"] >= 1
   end
 
   test "terminal lifecycle before dispatch cancels delivery permanently" do
