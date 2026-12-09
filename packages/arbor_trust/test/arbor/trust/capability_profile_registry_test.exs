@@ -322,8 +322,8 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
       )
 
       prefix = "arbor://fixture_feature/review"
-      refute prefix in Arbor.Security.canonical_uri_prefixes()
-      assert prefix in Arbor.Security.registered_uri_prefixes()
+      refute prefix in Arbor.Security.UriCatalog.canonical_prefixes()
+      assert prefix in Arbor.Security.UriCatalog.registered_prefixes()
       rows = CapabilityProfileRegistry.coverage_rows()
       row = Enum.find(rows, &(&1.uri_prefix == prefix))
       assert row.owner == :feature_app
@@ -331,7 +331,7 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
       assert row.not_profileable_reason =~ "owned by feature_app"
 
       expected =
-        Arbor.Security.registered_uri_prefixes()
+        Arbor.Security.UriCatalog.registered_prefixes()
         |> Enum.map(&(CapabilityUri.parse!(&1) |> CapabilityUri.canonical()))
         |> Enum.uniq()
         |> Enum.sort()

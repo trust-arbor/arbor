@@ -4330,8 +4330,8 @@ defmodule Arbor.Actions do
   @spec register_action_uri_prefixes() :: :ok | {:error, term()}
   def register_action_uri_prefixes do
     with {:ok, _started} <- Application.ensure_all_started(:arbor_capabilities),
-         true <- Code.ensure_loaded?(Arbor.Security) do
-      Arbor.Security.register_uri_provider(__MODULE__)
+         true <- Code.ensure_loaded?(Arbor.Security.UriCatalog) do
+      Arbor.Security.UriCatalog.register_provider(__MODULE__)
     else
       false -> {:error, :security_unavailable}
       {:error, _reason} = error -> error

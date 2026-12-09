@@ -97,7 +97,7 @@ defmodule Arbor.Orchestrator do
   @spec register_coding_uri_prefixes() ::
           :ok | {:error, :uri_registry_unavailable | :uri_mutation_unauthorized}
   def register_coding_uri_prefixes do
-    Arbor.Security.register_uri_provider(CodingUriCatalog)
+    Arbor.Security.UriCatalog.register_provider(CodingUriCatalog)
   end
 
   @doc """

@@ -1,7 +1,7 @@
 defmodule Arbor.Actions.Security.Detectors.UriRegistration do
   @moduledoc """
   Whole-tree detector: every `arbor://` URI used in code should be covered by the
-  canonical URI registry (`Arbor.Security.canonical_uri_prefixes/0`).
+  canonical URI registry (`Arbor.Security.UriCatalog.canonical_prefixes/0`).
 
   A URI used in authorization but absent from the registry can be rejected when
   registry enforcement is enabled — exactly the gap that left
@@ -47,9 +47,9 @@ defmodule Arbor.Actions.Security.Detectors.UriRegistration do
 
   defp canonical_prefixes do
     security_prefixes =
-      if Code.ensure_loaded?(Arbor.Security) and
-           function_exported?(Arbor.Security, :canonical_uri_prefixes, 0) do
-        Arbor.Security.canonical_uri_prefixes()
+      if Code.ensure_loaded?(Arbor.Security.UriCatalog) and
+           function_exported?(Arbor.Security.UriCatalog, :canonical_prefixes, 0) do
+        Arbor.Security.UriCatalog.canonical_prefixes()
       else
         []
       end

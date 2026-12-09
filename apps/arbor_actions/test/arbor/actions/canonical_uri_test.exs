@@ -168,7 +168,7 @@ defmodule Arbor.Actions.CanonicalUriTest do
       assert "arbor://action/git/pr" in prefixes
       assert "arbor://action/browser/navigate" in prefixes
       refute "arbor://fs/read" in prefixes
-      refute "arbor://action" in Arbor.Security.canonical_uri_prefixes()
+      refute "arbor://action" in Arbor.Security.UriCatalog.canonical_prefixes()
 
       assert Enum.all?(prefixes, &UriRegistry.registered?/1)
       refute UriRegistry.registered?("arbor://action/not_registered")

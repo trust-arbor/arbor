@@ -50,7 +50,7 @@ defmodule Arbor.Security.UriRegistryTest do
     test "matches feature-owned coding prefixes only after explicit provider registration" do
       refute "arbor://coding/reconciliation/read" in UriRegistry.canonical_prefixes()
       refute "arbor://coding/reconciliation/apply" in UriRegistry.canonical_prefixes()
-      assert :ok = Arbor.Security.register_uri_provider(CodingProvider)
+      assert :ok = Arbor.Security.UriCatalog.register_provider(CodingProvider)
 
       assert UriRegistry.registered?("arbor://coding/reconciliation/read/task_1")
       refute UriRegistry.registered?("arbor://coding/reconciliation/reader/task_1")
@@ -117,13 +117,23 @@ defmodule Arbor.Security.UriRegistryTest do
     end
   end
 
-  describe "Arbor.Security.uri_registered?/1" do
+  describe "Arbor.Security URI admission predicate" do
     test "security regression: caller-chosen runtime prefixes fail closed through the facade" do
       prefix = "arbor://facade_runtime_#{System.unique_integer([:positive])}/op"
 
       assert {:error, :uri_mutation_unauthorized} = Arbor.Security.register_uri_prefix(prefix)
       assert Arbor.Security.uri_registered?("arbor://fs/read/project/src")
       refute Arbor.Security.uri_registered?(prefix <> "/child")
+    end
+  end
+
+  describe "Arbor.Security.UriCatalog" do
+    test "rejects malformed provider inputs without registering prefixes" do
+      assert {:error, :uri_mutation_unauthorized} =
+               Arbor.Security.UriCatalog.register_provider("untrusted")
+
+      assert {:error, :uri_mutation_unauthorized} =
+               Arbor.Security.UriCatalog.register_provider(nil)
     end
   end
 

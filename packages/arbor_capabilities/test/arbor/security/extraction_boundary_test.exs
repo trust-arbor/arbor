@@ -350,6 +350,29 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(Arbor.Security, :maybe_escalate, 4)
   end
 
+  test "URI prefix catalog has one narrow public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "UriCatalog" in test_exports
+    assert "UriCatalog" in production_exports
+    refute "UriRegistry" in production_exports
+    assert Code.ensure_loaded?(Arbor.Security.UriCatalog)
+
+    for {old_name, new_name, arity} <- [
+          {:canonical_uri_prefixes, :canonical_prefixes, 0},
+          {:registered_uri_prefixes, :registered_prefixes, 0},
+          {:register_uri_provider, :register_provider, 1}
+        ] do
+      assert function_exported?(Arbor.Security.UriCatalog, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+
+    assert function_exported?(Arbor.Security, :uri_registered?, 1)
+
+    assert Arbor.Security.register_uri_prefix("arbor://untrusted") ==
+             {:error, :uri_mutation_unauthorized}
+  end
+
   test "production boundary exposes only the supported security surface" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -376,6 +399,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                SigningAuthorityBroker
                Store.JSONFile
                SystemAuthority
+               UriCatalog
              )
 
     for child <- ~w(SigningAuthorityBroker ChannelAuthorityBroker Store.JSONFile UriRegistry) do
@@ -394,14 +418,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
 
     assert Code.ensure_loaded?(Arbor.Security)
 
-    for {name, arity} <- [
-          {:canonical_uri_prefixes, 0},
-          {:registered_uri_prefixes, 0},
-          {:uri_registered?, 1},
-          {:register_uri_provider, 1}
-        ] do
-      assert function_exported?(Arbor.Security, name, arity)
-    end
+    assert function_exported?(Arbor.Security, :uri_registered?, 1)
   end
 
   defp security_boundary_exports do

@@ -1099,7 +1099,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_profile_registry.ex",
-    "blob_oid": "c7b5d688fc17e82b53890f53789beb3e0e28a4b7",
+    "blob_oid": "c0fc72d0b15e344275f2c828d80381b377a68441",
     "class": "system_extension",
     "rationale": "This module returns frozen PolicyHost profiles when available and otherwise projects current host-supplied passive profiles without an action provider. Its explicit projection API accepts an already-admitted passive list and may include a configured action provider; passive entries take precedence on duplicate URIs. It selects profiles by URI prefix and builds registered URI coverage rows from the claim's canonical and feature owners. A matched profile suppresses a reason; otherwise a frozen host reason uses most-specific segment-aware prefix matching, then falls back to a generic owner annotation. These reasons are diagnostic only and do not grant authority. Canonical owners retain precedence; owner atoms are never loaded or invoked."
   },
@@ -3055,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "c0a80b18d68e35e9dd7153a510a7dbbad29369c9",
+    "blob_oid": "e63113b3fa2ea56431d2e4a6bc1b0f8ceec39419",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3352,5 +3352,11 @@
     "blob_oid": "6b8fae67000332db38bf3c255a4f01913cba78a1",
     "class": "system_extension",
     "rationale": "Provides the optional SQL adapter facade for selecting a configured or standalone default Repo without starting it or performing a query. It is first-party normal-profile provider configuration, not host-owned authority."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/uri_catalog.ex",
+    "blob_oid": "072cddb67ee6115d39007f933a130e0922f22707",
+    "class": "trusted_host",
+    "rationale": "Exposes canonical and admitted runtime URI prefixes and forwards configured provider admission to the private URI registry. It accepts no caller-chosen prefixes, adds no authorization path, and leaves the URI admission predicate on the Security root."
   }
 ]

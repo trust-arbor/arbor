@@ -90,7 +90,7 @@ defmodule Arbor.Trust.CapabilityProfileRegistry do
   """
   @spec coverage_rows() :: [coverage_row()]
   def coverage_rows do
-    Arbor.Security.registered_uri_prefixes()
+    Arbor.Security.UriCatalog.registered_prefixes()
     |> Enum.map(&canonicalize_prefix!/1)
     |> Enum.uniq()
     |> Enum.sort()

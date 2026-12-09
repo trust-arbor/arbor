@@ -46,7 +46,7 @@ defmodule Arbor.Security.UriRegistryLegacyStateSecurityRegressionTest do
     :sys.replace_state(registry, fn _current -> %{provider_prefixes: %{}} end)
 
     for _ <- 1..3 do
-      assert {:error, :uri_registry_unavailable} = Security.register_uri_provider(Catalog)
+      assert {:error, :uri_registry_unavailable} = Security.UriCatalog.register_provider(Catalog)
       assert Process.alive?(registry)
       assert Process.whereis(UriRegistry) == registry
       refute_received :legacy_catalog_invoked

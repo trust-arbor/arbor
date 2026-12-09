@@ -118,9 +118,9 @@ defmodule Arbor.Actions.Security.UriInventory do
 
   defp canonical_prefixes do
     security_prefixes =
-      if Code.ensure_loaded?(Arbor.Security) and
-           function_exported?(Arbor.Security, :canonical_uri_prefixes, 0) do
-        Arbor.Security.canonical_uri_prefixes()
+      if Code.ensure_loaded?(Arbor.Security.UriCatalog) and
+           function_exported?(Arbor.Security.UriCatalog, :canonical_prefixes, 0) do
+        Arbor.Security.UriCatalog.canonical_prefixes()
       else
         []
       end

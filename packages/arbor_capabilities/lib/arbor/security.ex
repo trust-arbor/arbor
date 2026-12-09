@@ -93,6 +93,7 @@ defmodule Arbor.Security do
         TestConversationSession,
         TestOIDC,
         TestSecuritySync,
+        UriCatalog,
         UriRegistry
       ]
   else
@@ -136,7 +137,8 @@ defmodule Arbor.Security do
         OIDC,
         SigningAuthorityBroker,
         Store.JSONFile,
-        SystemAuthority
+        SystemAuthority,
+        UriCatalog
       ]
   end
 
@@ -5192,19 +5194,6 @@ defmodule Arbor.Security do
   """
   defdelegate check_reflex(context), to: Reflex, as: :check
 
-  @doc """
-  Returns the canonical `arbor://` URI prefixes the registry recognizes.
-
-  Pure (reads the compile-time prefix list) — usable without the registry
-  GenServer running. Exposed for tooling such as the Security Sentinel's
-  URI-registration-coverage detector.
-  """
-  defdelegate canonical_uri_prefixes(), to: UriRegistry, as: :canonical_prefixes
-
-  @doc "Return canonical and feature-provided prefixes currently admitted by the registry."
-  @spec registered_uri_prefixes() :: [String.t()]
-  defdelegate registered_uri_prefixes(), to: UriRegistry, as: :all_prefixes
-
   @doc "Return whether a URI matches a canonical or runtime-registered prefix."
   @spec uri_registered?(String.t()) :: boolean()
   defdelegate uri_registered?(uri), to: UriRegistry, as: :registered?
@@ -5212,13 +5201,6 @@ defmodule Arbor.Security do
   @doc "Legacy raw-prefix mutation is retired; providers register their immutable projection."
   @spec register_uri_prefix(String.t()) :: {:error, :uri_mutation_unauthorized}
   def register_uri_prefix(_prefix), do: {:error, :uri_mutation_unauthorized}
-
-  @doc "Register the immutable URI-prefix projection of a configured provider module."
-  @spec register_uri_provider(module()) :: :ok | {:error, term()}
-  def register_uri_provider(provider) when is_atom(provider),
-    do: UriRegistry.register_provider(provider)
-
-  def register_uri_provider(_provider), do: {:error, :uri_mutation_unauthorized}
 
   @doc "Look up an enrolled, active capability issuer and its envelope."
   @spec lookup_issuer(String.t()) :: {:ok, map()} | {:error, atom()}

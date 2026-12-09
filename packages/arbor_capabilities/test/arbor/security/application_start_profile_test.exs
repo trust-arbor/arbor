@@ -80,7 +80,8 @@ defmodule Arbor.Security.ApplicationStartProfileTest do
     assert uri_opts[:bootstrap_providers] == []
 
     for provider <- uri_opts[:registration_providers] do
-      assert {:error, :uri_mutation_unauthorized} = Arbor.Security.register_uri_provider(provider)
+      assert {:error, :uri_mutation_unauthorized} =
+               Arbor.Security.UriCatalog.register_provider(provider)
     end
 
     Enum.each(@named_stores, fn name ->

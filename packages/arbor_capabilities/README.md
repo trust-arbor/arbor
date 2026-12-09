@@ -57,8 +57,8 @@ explicit trusted configuration. Their concrete adapters belong to the caller.
 The public root has a strict independent Boundary and preserves historical
 authority module identities. `SigningAuthorityBroker`, `ChannelAuthorityBroker`
 and `Store.JSONFile` remain exported configuration interfaces. The URI registry
-implementation is private; callers use `Arbor.Security.canonical_uri_prefixes/0`,
-`registered_uri_prefixes/0`, `uri_registered?/1` and `register_uri_provider/1`.
+implementation is private; catalog callers use `Arbor.Security.UriCatalog`,
+while `Arbor.Security.uri_registered?/1` remains the authorization predicate.
 OIDC browser operations use the exported `Arbor.Security.OIDC` facade.
 Native conversation notice publication uses the exported
 `Arbor.Security.Notices` facade. Its broker and worker custody implementation
@@ -100,6 +100,26 @@ and `nil` when verification cannot be completed.
 The root methods are removed. `ChannelAuthorityBroker` remains an exported
 configuration interface. The new facade keeps the same broker, custody,
 cryptographic checks, results, and fail-closed behavior.
+
+## URI prefix catalog API migration
+
+Use `Arbor.Security.UriCatalog` to read canonical prefixes, read the active
+canonical plus provider prefixes, or register a configured provider's immutable
+prefix projection. The registry remains private in production. The canonical
+list is available without starting the registry; registration keeps the
+existing owner and allowlist checks.
+
+| Former `Arbor.Security` method | `Arbor.Security.UriCatalog` method |
+| --- | --- |
+| `canonical_uri_prefixes/0` | `canonical_prefixes/0` |
+| `registered_uri_prefixes/0` | `registered_prefixes/0` |
+| `register_uri_provider/1` | `register_provider/1` |
+
+Those three root methods are removed. `Arbor.Security.uri_registered?/1`
+remains the one public authorization predicate for a resource URI, including
+security collaborators that supply it as a callback. The retired
+`register_uri_prefix/1` entry point still refuses caller-chosen prefixes with
+`{:error, :uri_mutation_unauthorized}`.
 
 ## OIDC browser API migration
 

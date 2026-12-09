@@ -117,8 +117,8 @@ defmodule Arbor.Security.CodingUriCatalogSecurityRegressionTest do
     assert {:ok, :authorized} =
              Security.authorize(context.principal, context.resource, :execute)
 
-    assert @read_prefix in Security.registered_uri_prefixes()
-    assert @apply_prefix in Security.registered_uri_prefixes()
+    assert @read_prefix in Security.UriCatalog.registered_prefixes()
+    assert @apply_prefix in Security.UriCatalog.registered_prefixes()
     assert Security.uri_registered?(@apply_prefix <> "/validation_resource/resource_1")
     refute Security.uri_registered?("arbor://coding/reconciliation/reader/task_1")
     refute Security.uri_registered?("arbor://coding/reconciliation/applyx/resource_1")
@@ -136,7 +136,7 @@ defmodule Arbor.Security.CodingUriCatalogSecurityRegressionTest do
     assert {:error, {:uri_rejected, :unregistered_uri}} =
              Security.authorize(context.principal, context.resource, :execute)
 
-    assert :ok = Security.register_uri_provider(Catalog)
+    assert :ok = Security.UriCatalog.register_provider(Catalog)
     assert_received {:catalog_invoked, Catalog, ^registry}
 
     assert {:ok, :authorized} =
@@ -147,7 +147,7 @@ defmodule Arbor.Security.CodingUriCatalogSecurityRegressionTest do
     start_registry!(start_profile: :full, registration_providers: [], bootstrap_providers: [])
     Application.put_env(:arbor_capabilities, :uri_registration_providers, [Catalog])
 
-    assert {:error, :uri_mutation_unauthorized} = Security.register_uri_provider(Catalog)
+    assert {:error, :uri_mutation_unauthorized} = Security.UriCatalog.register_provider(Catalog)
     refute_received {:catalog_invoked, _, _}
     refute Security.uri_registered?(@read_prefix <> "/task_1")
   end
@@ -187,7 +187,10 @@ defmodule Arbor.Security.CodingUriCatalogSecurityRegressionTest do
     assert :code.is_loaded(@lazy_catalog) == false
     refute_received {:catalog_loaded, @lazy_catalog}
     refute_received {:catalog_invoked, @lazy_catalog, _}
-    assert {:error, :uri_mutation_unauthorized} = Security.register_uri_provider(@lazy_catalog)
+
+    assert {:error, :uri_mutation_unauthorized} =
+             Security.UriCatalog.register_provider(@lazy_catalog)
+
     assert :code.is_loaded(@lazy_catalog) == false
     refute_received {:catalog_loaded, @lazy_catalog}
     refute_received {:catalog_invoked, @lazy_catalog, _}
