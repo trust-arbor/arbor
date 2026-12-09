@@ -3491,17 +3491,6 @@ defmodule Arbor.Security do
     do: {:error, :identity_registration_unauthorized}
 
   @doc """
-  Whether OIDC is configured with at least one provider or a device flow.
-
-  Exposed so callers outside this library can tell "no authenticated login is
-  possible here" from "a login exists and simply has not happened". Notably CLI
-  Mix tasks use it to decide whether resolving a local-operator principal is
-  legitimate — it never is once a real login path exists.
-  """
-  @spec oidc_enabled?() :: boolean()
-  def oidc_enabled?, do: Arbor.Security.OIDC.Config.enabled?()
-
-  @doc """
   The local operator's `human_` principal id, derived without creating anything.
 
   Same claims as `create_local_human_identity/1`, so it returns exactly the id

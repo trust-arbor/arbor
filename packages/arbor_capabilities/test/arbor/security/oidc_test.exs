@@ -39,6 +39,16 @@ defmodule Arbor.Security.OIDCTest do
 
     test "enabled? returns false when not configured" do
       refute Config.enabled?()
+      refute OIDC.enabled?()
+    end
+
+    test "enabled? returns true when a provider is configured" do
+      Application.put_env(:arbor_capabilities, :oidc,
+        providers: [%{issuer: "https://idp.example", client_id: "client"}]
+      )
+
+      assert Config.enabled?()
+      assert OIDC.enabled?()
     end
 
     test "providers returns empty list by default" do

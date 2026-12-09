@@ -30,6 +30,17 @@ defmodule Arbor.Security.OIDC do
 
   require Logger
 
+  @doc """
+  Whether OIDC is configured with at least one provider or a device flow.
+
+  Callers can distinguish an unavailable authenticated login from one that is
+  configured but has not happened yet. CLI Mix tasks use this to decide whether
+  a local-operator principal is admissible; it is not once a real login path
+  exists.
+  """
+  @spec enabled?() :: boolean()
+  def enabled?, do: Config.enabled?()
+
   @doc "Return the configured OIDC providers."
   @spec providers() :: [map()]
   def providers, do: Config.providers()

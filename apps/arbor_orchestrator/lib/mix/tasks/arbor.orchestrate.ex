@@ -467,8 +467,8 @@ defmodule Mix.Tasks.Arbor.Orchestrate do
     # Re-apply OIDC config from env vars if needed.
     ensure_oidc_config()
 
-    # arbor_security is a hard dep — Arbor.Security.OIDC.Config is called directly.
-    Arbor.Security.OIDC.Config.enabled?()
+    # arbor_security is a hard dep — use the public OIDC facade.
+    Arbor.Security.OIDC.enabled?()
   rescue
     _ -> false
   end

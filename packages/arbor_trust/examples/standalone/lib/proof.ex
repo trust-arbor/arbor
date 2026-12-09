@@ -2,6 +2,7 @@ defmodule TrustStandaloneConsumer do
   @moduledoc "Independent real Trust consumer with fail-closed, per-attempt qualification gates."
   alias Arbor.Security
   alias Arbor.Security.Config
+  alias Arbor.Security.OIDC
 
   @first_party ~w(arbor_capabilities arbor_custody arbor_kernel arbor_oauth arbor_persistence arbor_support arbor_trust)
   @modules [
@@ -251,7 +252,7 @@ defmodule TrustStandaloneConsumer do
       "revocation path changed"
     )
 
-    ensure(not Security.oidc_enabled?(), "first-install leaf unexpectedly configured OIDC")
+    ensure(not OIDC.enabled?(), "first-install leaf unexpectedly configured OIDC")
 
     ensure(
       not function_exported?(Security, :register_identity_fixture, 1),

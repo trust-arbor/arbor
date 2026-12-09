@@ -209,6 +209,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert Code.ensure_loaded?(Arbor.Security)
 
     for {name, arity} <- [
+          {:enabled?, 0},
           {:providers, 0},
           {:generate_state, 0},
           {:generate_nonce, 0},
@@ -221,6 +222,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
 
     for {name, arity} <- [
+          {:oidc_enabled?, 0},
           {:oidc_providers, 0},
           {:generate_oidc_state, 0},
           {:generate_oidc_nonce, 0},

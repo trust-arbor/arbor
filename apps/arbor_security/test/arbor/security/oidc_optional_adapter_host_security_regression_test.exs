@@ -45,7 +45,7 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
         # configuration with the availability of an executable protocol module.
         for selector <- [:unset, nil, false, "invalid", :missing_oidc_protocol_adapter] do
           put_selector(selector)
-          true = Security.oidc_enabled?() == false
+          true = OIDC.enabled?() == false
           [] = OIDC.providers()
           true = is_binary(OIDC.generate_state())
           true = is_binary(OIDC.generate_nonce())
@@ -74,7 +74,7 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
         {:ok, proof} = SignedRequest.sign(payload, operator.agent_id, operator.private_key)
 
         Application.put_env(:arbor_capabilities, :oidc, providers: [@provider])
-        true = Security.oidc_enabled?()
+        true = OIDC.enabled?()
         [configured] = OIDC.providers()
         true = configured.issuer == @provider.issuer
 
