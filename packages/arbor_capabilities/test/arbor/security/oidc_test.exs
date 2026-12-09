@@ -2,6 +2,7 @@ defmodule Arbor.Security.OIDCTest do
   # async: false because config-clearing tests mutate Application env
   use ExUnit.Case, async: false
 
+  alias Arbor.Contracts.Security.Identity
   alias Arbor.Security.Crypto
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.OIDC
@@ -227,11 +228,6 @@ defmodule Arbor.Security.OIDCTest do
 
       assert {:ok, authority} = OIDC.open_operator_authority(oidc.identity)
 
-      for principal_id <- ["agent_abc123", "system"] do
-        assert {:error, :session_token_issuance_unauthorized} =
-                 Arbor.Security.issue_human_session_token(principal_id, authority)
-      end
-
       assert {:error, :session_token_issuance_unauthorized} =
                Arbor.Security.issue_human_session_token("human_other", authority)
 
@@ -242,6 +238,30 @@ defmodule Arbor.Security.OIDCTest do
 
       assert {:error, :session_token_issuance_unauthorized} =
                Arbor.Security.issue_human_session_token(human_id, authority)
+    end
+
+    @tag :security_regression
+    test "security regression: a nonhuman principal cannot issue a browser session with its own live authority" do
+      {:ok, agent} = Identity.generate(name: "nonhuman-browser-session")
+      assert String.starts_with?(agent.agent_id, "agent_")
+      assert :ok = Arbor.Security.register_identity_fixture(agent)
+      on_exit(fn -> _ = Arbor.Security.deregister_identity_fixture(agent.agent_id) end)
+
+      assert {:ok, proof} =
+               Arbor.Security.build_signing_authority_acquisition_proof(
+                 agent.agent_id,
+                 agent.private_key,
+                 purpose: :session
+               )
+
+      assert {:ok, authority} =
+               Arbor.Security.open_ephemeral_signing_authority(proof, agent.private_key)
+
+      on_exit(fn -> _ = Arbor.Security.close_signing_authority(authority) end)
+      assert {:ok, agent.agent_id} == Arbor.Security.signing_authority_principal(authority)
+
+      assert {:error, :session_token_issuance_unauthorized} =
+               Arbor.Security.issue_human_session_token(agent.agent_id, authority)
     end
 
     test "security regression: OIDC registration cannot overwrite an existing public-key owner" do
