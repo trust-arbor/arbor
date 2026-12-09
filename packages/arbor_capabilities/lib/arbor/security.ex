@@ -174,6 +174,7 @@ defmodule Arbor.Security do
   alias Arbor.Security.ExtensionEnvelopes
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.Identity.Verifier
+  alias Arbor.Security.IdentityAlias
   alias Arbor.Security.InvocationAudit
   alias Arbor.Security.InvocationReceiptBroker
   alias Arbor.Security.IssuerRegistry
@@ -1379,10 +1380,10 @@ defmodule Arbor.Security do
   def resolve_conversation_owner(principal) do
     with :ok <- validate_issue_human_principal(principal),
          :ok <- require_exact_active_identity(principal),
-         {:ok, owner} <- resolve_identity_alias(principal),
+         {:ok, owner} <- IdentityAlias.resolve(principal),
          :ok <- validate_issue_human_principal(owner),
          :ok <- require_exact_active_identity(owner),
-         {:ok, ^owner} <- resolve_identity_alias(owner) do
+         {:ok, ^owner} <- IdentityAlias.resolve(owner) do
       {:ok, owner}
     else
       _ -> {:error, :unauthorized}
@@ -2067,25 +2068,6 @@ defmodule Arbor.Security do
       {:block, reason} -> {:error, {:egress_blocked, egress_tier, reason}}
     end
   end
-
-  @doc """
-  Resolve a principal id to the primary it is linked to.
-
-  Returns `{:error, _}` when no resolver is configured or the store is
-  unavailable — it never falls back to the input id, so a caller cannot mistake
-  an outage for a successful resolution. See `Arbor.Security.IdentityAlias`.
-  """
-  @spec resolve_identity_alias(String.t()) :: {:ok, String.t()} | {:error, term()}
-  def resolve_identity_alias(id), do: Arbor.Security.IdentityAlias.resolve(id)
-
-  @doc """
-  True when two principal ids name the same person, following alias links.
-
-  Fails closed: any resolution error returns false. Identical ids compare equal
-  without consulting the store.
-  """
-  @spec same_principal?(String.t(), String.t()) :: boolean()
-  def same_principal?(a, b), do: Arbor.Security.IdentityAlias.same_principal?(a, b)
 
   @doc """
   The exact-approval capability URI for connecting MCP server `name` with

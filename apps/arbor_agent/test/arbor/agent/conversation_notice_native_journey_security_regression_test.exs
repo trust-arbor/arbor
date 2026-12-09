@@ -559,7 +559,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
     assert :ok =
              IdentityAliases.link(c.target, c.human.human_id, other_owner, signed_request: proof)
 
-    assert {:ok, ^other_owner} = Security.resolve_identity_alias(c.human.human_id)
+    assert {:ok, ^other_owner} = Arbor.Security.IdentityAlias.resolve(c.human.human_id)
     state = run_heartbeat!(c, notice_params("Changed owner private text"))
     assert state.heartbeat_last_error != nil
     assert row_count(c) == 1

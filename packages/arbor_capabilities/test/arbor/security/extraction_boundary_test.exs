@@ -373,6 +373,19 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
              {:error, :uri_mutation_unauthorized}
   end
 
+  test "identity alias resolution has one public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "IdentityAlias" in test_exports
+    assert "IdentityAlias" in production_exports
+    assert Code.ensure_loaded?(Arbor.Security.IdentityAlias)
+    assert function_exported?(Arbor.Security.IdentityAlias, :resolve, 1)
+    assert function_exported?(Arbor.Security.IdentityAlias, :same_principal?, 2)
+
+    refute function_exported?(Arbor.Security, :resolve_identity_alias, 1)
+    refute function_exported?(Arbor.Security, :same_principal?, 2)
+  end
+
   test "production boundary exposes only the supported security surface" do
     [test_exports, production_exports] = security_boundary_exports()
 

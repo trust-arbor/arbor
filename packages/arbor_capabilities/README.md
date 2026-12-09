@@ -121,6 +121,21 @@ security collaborators that supply it as a callback. The retired
 `register_uri_prefix/1` entry point still refuses caller-chosen prefixes with
 `{:error, :uri_mutation_unauthorized}`.
 
+## Identity alias API migration
+
+Use `Arbor.Security.IdentityAlias` for principal alias resolution and comparison:
+
+| Former `Arbor.Security` method | `Arbor.Security.IdentityAlias` method |
+| --- | --- |
+| `resolve_identity_alias/1` | `resolve/1` |
+| `same_principal?/2` | `same_principal?/2` |
+
+The root convenience methods are removed. `resolve/1` still returns an error
+when no resolver is configured or its store is unavailable; it does not turn
+that outage into a successful resolution. `same_principal?/2` still fails
+closed on a resolution error, while identical ids compare equal without a
+store lookup. Resolver configuration and admission rules are unchanged.
+
 ## OIDC browser API migration
 
 Callers of the former root convenience methods must use the OIDC facade:

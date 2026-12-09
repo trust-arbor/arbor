@@ -2260,7 +2260,7 @@ defmodule Arbor.Orchestrator.Session do
          %TurnAuthority{authenticated_principal_id: principal_id}
        )
        when is_binary(sender_id) and is_binary(principal_id) do
-    Arbor.Security.same_principal?(sender_id, principal_id)
+    Arbor.Security.IdentityAlias.same_principal?(sender_id, principal_id)
   end
 
   defp authenticated_message_owner?(_message, _authority), do: false
