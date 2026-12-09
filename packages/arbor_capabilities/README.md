@@ -143,6 +143,7 @@ Callers of the former root convenience methods must use the OIDC facade:
 | Former `Arbor.Security` method | `Arbor.Security.OIDC` method |
 | --- | --- |
 | `oidc_enabled?/0` | `enabled?/0` |
+| `authenticate_oidc/0,1` | `authenticate_device_flow/0,1` |
 | `oidc_providers/0` | `providers/0` |
 | `generate_oidc_state/0` | `generate_state/0` |
 | `generate_oidc_nonce/0` | `generate_nonce/0` |

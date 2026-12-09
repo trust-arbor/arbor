@@ -2,13 +2,13 @@ defmodule Arbor.Security.OIDC.DeviceFlowSecurityRegressionTest do
   @moduledoc """
   Public behavioural security regressions for the OAuth device-flow path.
 
-  Each test calls `Arbor.Security.authenticate_oidc/1` directly and is keyed to
+  Each test calls `Arbor.Security.OIDC.authenticate_device_flow/1` and is keyed to
   the historical bug pattern: trust-policy regressions and response-body leaks.
   """
 
   use ExUnit.Case, async: true
 
-  alias Arbor.Security
+  alias Arbor.Security.OIDC
   alias Arbor.Security.LoopbackHTTPServer, as: Server
 
   @moduletag :fast
@@ -56,7 +56,7 @@ defmodule Arbor.Security.OIDC.DeviceFlowSecurityRegressionTest do
       end)
 
       result =
-        Security.authenticate_oidc(%{
+        OIDC.authenticate_device_flow(%{
           issuer: issuer_url,
           client_id: "security-client",
           allow_http: true
@@ -104,7 +104,7 @@ defmodule Arbor.Security.OIDC.DeviceFlowSecurityRegressionTest do
       on_exit(fn -> Server.stop(server) end)
 
       result =
-        Security.authenticate_oidc(%{
+        OIDC.authenticate_device_flow(%{
           issuer: issuer_url,
           client_id: "security-client",
           allow_http: true

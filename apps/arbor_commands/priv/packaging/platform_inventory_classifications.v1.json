@@ -3055,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "1f5b33a50b800d1c6a2d2ee7026b57198850e7bb",
+    "blob_oid": "06f9e8c6c3b84c1780f0019ad612e35001e85b56",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },

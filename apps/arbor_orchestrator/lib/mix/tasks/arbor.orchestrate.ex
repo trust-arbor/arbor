@@ -429,7 +429,7 @@ defmodule Mix.Tasks.Arbor.Orchestrate do
   defp authenticate_with_oidc, do: run_device_flow()
 
   defp run_device_flow do
-    case Arbor.Security.authenticate_oidc() do
+    case Arbor.Security.OIDC.authenticate_device_flow() do
       {:ok, agent_id, signing_authority} ->
         success("Authenticated: #{agent_id}")
         {:ok, agent_id, signing_authority}

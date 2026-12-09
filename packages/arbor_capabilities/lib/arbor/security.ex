@@ -6441,22 +6441,6 @@ defmodule Arbor.Security do
   defdelegate revoke_terminal_session(credential), to: Arbor.Security.TerminalLogin, as: :revoke
 
   @doc """
-  Authenticate a human operator via OIDC device flow.
-
-  Starts the device authorization grant (RFC 8628), waits for the user
-  to authorize in their browser, then binds persistent keypairs to the
-  OIDC identity.
-
-  Returns the persistent human principal plus a caller-owned signing authority.
-  """
-  @spec authenticate_oidc(map() | nil) ::
-          {:ok, String.t(), SigningAuthority.t()} | {:error, term()}
-  def authenticate_oidc(config \\ nil) do
-    alias Arbor.Security.OIDC
-    OIDC.authenticate_device_flow(config)
-  end
-
-  @doc """
   Authenticate using an existing OIDC ID token.
 
   Verifies the token, loads the bound keypair, and returns a caller-owned

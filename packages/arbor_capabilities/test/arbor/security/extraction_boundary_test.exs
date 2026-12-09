@@ -210,6 +210,8 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
 
     for {name, arity} <- [
           {:enabled?, 0},
+          {:authenticate_device_flow, 0},
+          {:authenticate_device_flow, 1},
           {:providers, 0},
           {:generate_state, 0},
           {:generate_nonce, 0},
@@ -223,6 +225,8 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
 
     for {name, arity} <- [
           {:oidc_enabled?, 0},
+          {:authenticate_oidc, 0},
+          {:authenticate_oidc, 1},
           {:oidc_providers, 0},
           {:generate_oidc_state, 0},
           {:generate_oidc_nonce, 0},
