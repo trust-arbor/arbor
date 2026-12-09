@@ -31,9 +31,16 @@ defmodule Arbor.Security.OIDCTest do
 
   describe "Config" do
     setup do
-      prev = Application.get_env(:arbor_capabilities, :oidc)
+      previous = Application.fetch_env(:arbor_capabilities, :oidc)
       Application.delete_env(:arbor_capabilities, :oidc)
-      on_exit(fn -> if prev, do: Application.put_env(:arbor_capabilities, :oidc, prev) end)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:arbor_capabilities, :oidc, value)
+          :error -> Application.delete_env(:arbor_capabilities, :oidc)
+        end
+      end)
+
       :ok
     end
 
