@@ -28,6 +28,15 @@ either optional callback. Read a profile through `get_trust_profile/1` to
 inspect its `frozen` field. The facade has no event subscription method;
 consumers that need notifications must supply their own transport.
 
+For an existing profile, `Arbor.Trust.update_existing_policy/3` changes the
+baseline and rules in one Store update. Pass `{:replace, rules_map}` to install
+the exact rule map, or `{:merge, ordered_rule_pairs}` to retain unrelated rules
+and apply each pair in order. A valid update to a missing profile returns
+`{:error, :not_found}`;
+malformed merge pairs return `{:error, :invalid_policy_update}` without a
+write. Store exits remain exits. Use `ensure_trust_profile/2` when creation is
+intended.
+
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601
 string rather than a `DateTime` struct. The formal `Capability.granted_at`

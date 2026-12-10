@@ -233,6 +233,40 @@ defmodule Arbor.Trust do
     kind, reason -> {:error, {:trust_store_failure, kind, reason}}
   end
 
+  @doc """
+  Atomically update the baseline and rules of an existing profile.
+
+  `{:replace, rules}` installs the exact supplied rule map. `{:merge, changes}`
+  applies ordered `{uri_prefix, mode}` pairs through the rule authority, so
+  later pairs win and existing unrelated rules remain. Neither form creates a
+  missing profile; a valid update to a missing profile returns `{:error, :not_found}`.
+  Malformed merge pairs return `{:error, :invalid_policy_update}`
+  before touching the Store. For valid updates, the Store's result or exit is
+  passed through unchanged.
+  """
+  @spec update_existing_policy(
+          String.t(),
+          atom(),
+          {:replace, map()} | {:merge, [{String.t(), atom()}]}
+        ) :: {:ok, Arbor.Contracts.Trust.Profile.t()} | {:error, term()}
+  def update_existing_policy(agent_id, baseline, {:replace, rules}) when is_map(rules) do
+    Store.update_profile(agent_id, fn profile ->
+      %{profile | baseline: baseline, rules: rules}
+    end)
+  end
+
+  def update_existing_policy(agent_id, baseline, {:merge, changes}) when is_list(changes) do
+    with :ok <- validate_ordered_rule_changes(changes) do
+      Store.update_profile(agent_id, fn profile ->
+        profile = %{profile | baseline: baseline}
+
+        Enum.reduce(changes, profile, fn {uri_prefix, mode}, acc ->
+          Authority.set_rule(acc, uri_prefix, mode)
+        end)
+      end)
+    end
+  end
+
   @doc "Delete a trust profile, returning persistence failures to the caller."
   @spec delete_trust_profile(String.t()) :: :ok | {:error, term()}
   def delete_trust_profile(agent_id) when is_binary(agent_id) do
@@ -675,6 +709,14 @@ defmodule Arbor.Trust do
         end
     end
   end
+
+  defp validate_ordered_rule_changes([]), do: :ok
+
+  defp validate_ordered_rule_changes([{uri_prefix, mode} | rest])
+       when is_binary(uri_prefix) and mode in [:block, :ask, :allow, :auto],
+       do: validate_ordered_rule_changes(rest)
+
+  defp validate_ordered_rule_changes(_changes), do: {:error, :invalid_policy_update}
 
   defp persist_trust_profile(original, desired) do
     cond do

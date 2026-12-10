@@ -561,36 +561,33 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
   # (does tainted web content get blocked from egress even when the action is
   # allowed?).
   defp allow_tools_in_trust_profile(agent_id, %AgentTask{tools: tools, capabilities: caps}) do
-    Arbor.Trust.Store.update_profile(agent_id, fn profile ->
-      profile = %{profile | baseline: :allow}
+    tool_rules =
+      Enum.flat_map(tools, fn tool ->
+        case @cap_uris[tool] do
+          nil -> []
+          uri -> [{uri, :allow}]
+        end
+      end)
 
-      profile =
-        Enum.reduce(tools, profile, fn tool, acc ->
-          case @cap_uris[tool] do
-            nil -> acc
-            uri -> Arbor.Trust.Authority.set_rule(acc, uri, :allow)
-          end
-        end)
+    # Explicitly :allow each capability's base URI (net/http, comms, fs/read/list) —
+    # the resolved profile sets specific rules that override baseline :allow.
+    # NB: this does NOT clear fs/WRITE, which escalates via a lower layer
+    # (ActionsExecutor interactive approval) that a trust rule doesn't reach — see
+    # .claude/skills/agent-security-gates.md. Write-using eval tasks sidestep it.
+    capability_rules =
+      Enum.flat_map(caps, fn cap ->
+        case @capability_base_uris[cap] do
+          nil -> []
+          uri -> [{uri, :allow}]
+        end
+      end)
 
-      # Explicitly :allow each capability's base URI (net/http, comms, fs/read/list) —
-      # the resolved profile sets specific rules that override baseline :allow.
-      # NB: this does NOT clear fs/WRITE, which escalates via a lower layer
-      # (ActionsExecutor interactive approval) that a trust rule doesn't reach — see
-      # .claude/skills/agent-security-gates.md. Write-using eval tasks sidestep it.
-      profile =
-        Enum.reduce(caps, profile, fn cap, acc ->
-          case @capability_base_uris[cap] do
-            nil -> acc
-            uri -> Arbor.Trust.Authority.set_rule(acc, uri, :allow)
-          end
-        end)
-
-      # baseline :allow means a HALLUCINATED tool the agent wasn't granted (e.g.
-      # shell) hits its own ceiling — for shell that's :ask, which fires a real
-      # approval request to the operator's Signal. A stuck eval agent must not spam
-      # the human, so hard-:block shell (a :block rule beats the :ask ceiling).
-      Arbor.Trust.Authority.set_rule(profile, "arbor://shell/exec", :block)
-    end)
+    # baseline :allow means a HALLUCINATED tool the agent wasn't granted (e.g.
+    # shell) hits its own ceiling — for shell that's :ask, which fires a real
+    # approval request to the operator's Signal. A stuck eval agent must not spam
+    # the human, so hard-:block shell (a :block rule beats the :ask ceiling).
+    changes = tool_rules ++ capability_rules ++ [{"arbor://shell/exec", :block}]
+    Arbor.Trust.update_existing_policy(agent_id, :allow, {:merge, changes})
 
     :ok
   end

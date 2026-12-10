@@ -69,6 +69,80 @@ defmodule Arbor.TrustTest do
     end
   end
 
+  describe "update_existing_policy/3" do
+    test "does not create a missing profile" do
+      assert {:error, :not_found} =
+               Trust.update_existing_policy("facade_missing_policy", :block, {:replace, %{}})
+
+      assert {:error, :not_found} = Trust.get_trust_profile("facade_missing_policy")
+    end
+
+    test "atomically replaces baseline and rules while preserving other profile state" do
+      agent_id = "facade_replace_policy"
+      assert {:ok, _} = Trust.create_trust_profile(agent_id)
+      assert {:ok, _} = Trust.set_rule(agent_id, "arbor://old/path", :ask)
+      assert :ok = Trust.freeze_trust(agent_id, :incident)
+
+      rules = %{
+        "arbor://orchestrator" => :auto,
+        "arbor://agent/spawn_worker" => :block
+      }
+
+      assert {:ok, profile} =
+               Trust.update_existing_policy(agent_id, :block, {:replace, rules})
+
+      assert profile.baseline == :block
+      assert profile.rules == rules
+      assert profile.frozen
+      assert profile.frozen_reason == :incident
+    end
+
+    test "merges ordered rules after changing the baseline" do
+      agent_id = "facade_merge_policy"
+      assert {:ok, _} = Trust.create_trust_profile(agent_id)
+      assert {:ok, _} = Trust.set_rule(agent_id, "arbor://existing/path", :ask)
+
+      changes = [
+        {"arbor://shell/exec", :allow},
+        {"arbor://tool/run", :auto},
+        {"arbor://shell/exec", :block}
+      ]
+
+      assert {:ok, profile} =
+               Trust.update_existing_policy(agent_id, :allow, {:merge, changes})
+
+      assert profile.baseline == :allow
+      assert profile.rules["arbor://existing/path"] == :ask
+      assert profile.rules["arbor://tool/run"] == :auto
+      assert profile.rules["arbor://shell/exec"] == :block
+    end
+
+    test "rejects malformed merge entries without stopping the Store" do
+      agent_id = "facade_malformed_merge"
+      assert {:ok, _} = Trust.create_trust_profile(agent_id)
+      assert {:ok, original} = Trust.get_trust_profile(agent_id)
+
+      assert {:error, :invalid_policy_update} =
+               Trust.update_existing_policy(agent_id, :allow, {
+                 :merge,
+                 [{"arbor://tool/run", :allow}, {"arbor://shell/exec", :unsupported}]
+               })
+
+      assert is_pid(Process.whereis(Store))
+      assert {:ok, profile} = Trust.get_trust_profile(agent_id)
+      assert profile.baseline == original.baseline
+      assert profile.rules == original.rules
+    end
+
+    test "does not turn an unavailable Store exit into a returned error" do
+      agent_id = "facade_store_unavailable"
+      assert {:ok, _} = Trust.create_trust_profile(agent_id)
+      assert :ok = stop_supervised(Store)
+
+      assert catch_exit(Trust.update_existing_policy(agent_id, :block, {:replace, %{}}))
+    end
+  end
+
   # ===========================================================================
   # Trust Events
   # ===========================================================================

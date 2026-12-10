@@ -332,9 +332,9 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
   end
 
   defp apply_scoped_trust(worker_id, scoped_rules) do
-    store = Arbor.Trust.Store
+    trust = Arbor.Trust
 
-    if Code.ensure_loaded?(store) and function_exported?(store, :update_profile, 2) do
+    if Code.ensure_loaded?(trust) and function_exported?(trust, :update_existing_policy, 3) do
       rules =
         scoped_rules
         # Workers need orchestrator access for the session pipeline
@@ -342,10 +342,7 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
         # Block spawn_worker (no recursive spawning)
         |> Map.put("arbor://agent/spawn_worker", :block)
 
-      apply(store, :update_profile, [
-        worker_id,
-        fn profile -> %{profile | baseline: :block, rules: rules} end
-      ])
+      trust.update_existing_policy(worker_id, :block, {:replace, rules})
     end
   rescue
     _ -> :ok
