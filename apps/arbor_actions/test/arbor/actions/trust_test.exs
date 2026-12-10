@@ -57,15 +57,20 @@ defmodule Arbor.Actions.TrustTest do
 
   describe "ProposeProfile" do
     test "proposes preset change", %{agent_id: agent_id} do
+      {baseline, rules} = Arbor.Trust.preset_rules(:balanced)
+      overlay = "arbor://test/preset_overlay"
+
       assert {:ok, result} =
                ProposeProfile.run(
-                 %{agent_id: agent_id, preset: "balanced", rule_changes: %{}},
+                 %{agent_id: agent_id, preset: "balanced", rule_changes: %{overlay => "block"}},
                  %{}
                )
 
       assert result.status == :proposed
       assert result.proposed.baseline == :ask
+      assert result.proposed.baseline == baseline
       assert is_map(result.proposed.rules)
+      assert result.proposed.rules == Map.put(rules, overlay, :block)
       assert is_map(result.diff)
       assert result.instructions =~ "Review"
     end
@@ -214,6 +219,7 @@ defmodule Arbor.Actions.TrustTest do
       Enum.each(result.presets, fn preset ->
         assert is_atom(preset.baseline)
         assert is_map(preset.rules)
+        assert {preset.baseline, preset.rules} == Arbor.Trust.preset_rules(preset.name)
         assert is_binary(preset.description)
       end)
     end

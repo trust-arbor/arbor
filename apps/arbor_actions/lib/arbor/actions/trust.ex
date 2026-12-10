@@ -253,7 +253,7 @@ defmodule Arbor.Actions.Trust do
     end
 
     defp get_preset_rules(preset_atom) do
-      mod = Arbor.Trust.Policy
+      mod = Arbor.Trust
 
       if Code.ensure_loaded?(mod) and function_exported?(mod, :preset_rules, 1) do
         apply(mod, :preset_rules, [preset_atom])
@@ -510,7 +510,7 @@ defmodule Arbor.Actions.Trust do
     end
 
     defp get_preset_rules(preset_atom) do
-      mod = Arbor.Trust.Policy
+      mod = Arbor.Trust
 
       if Code.ensure_loaded?(mod) and function_exported?(mod, :preset_rules, 1) do
         apply(mod, :preset_rules, [preset_atom])

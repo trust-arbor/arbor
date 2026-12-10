@@ -43,6 +43,16 @@ defmodule Arbor.TrustTest do
   # Trust Profile Management
   # ===========================================================================
 
+  describe "preset_rules/1" do
+    test "exposes the existing policy presets through the public facade" do
+      for name <- [:cautious, :balanced, :hands_off, :full_trust, :unknown] do
+        assert Trust.preset_rules(name) == Arbor.Trust.Policy.preset_rules(name)
+      end
+
+      assert Trust.preset_rules(:unknown) == Trust.preset_rules(:cautious)
+    end
+  end
+
   describe "create_trust_profile/1" do
     test "creates a profile via the facade" do
       assert {:ok, profile} = Trust.create_trust_profile("facade_create")

@@ -397,6 +397,10 @@ defmodule Arbor.Trust do
   @spec capability_grant_owner_status() :: CapabilityGrantOwner.status()
   def capability_grant_owner_status, do: CapabilityGrantOwner.status()
 
+  @doc "Return the baseline and rules for a named preset; unknown names use the cautious preset."
+  @spec preset_rules(atom()) :: {:block | :ask | :allow | :auto, map()}
+  defdelegate preset_rules(name), to: Arbor.Trust.Policy
+
   @doc "Get the effective trust mode for an agent and resource URI."
   @spec effective_mode(String.t(), String.t(), keyword()) :: :block | :ask | :allow | :auto
   defdelegate effective_mode(agent_id, resource_uri, opts \\ []), to: Arbor.Trust.Policy
