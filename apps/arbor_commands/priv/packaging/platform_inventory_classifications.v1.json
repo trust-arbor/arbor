@@ -2425,9 +2425,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/contracts/api/trust.ex",
-    "blob_oid": "af1132f7996bea5ea75ac92f2e2cbc4efe186c70",
+    "blob_oid": "6b04689466c06ce776ce678215defc9386a6447d",
     "class": "system_extension",
-    "rationale": "Declares the Trust facade callbacks for profile access, event recording and subscription, freezing, startup and health. The behavioral interface supplies data shapes and delegates the effects to the implementation."
+    "rationale": "Declares the Trust facade callbacks for profile access, event recording, freezing, startup and health. The behavioral interface supplies data shapes and delegates the effects to the implementation."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/contracts/security/capability_profile.ex",

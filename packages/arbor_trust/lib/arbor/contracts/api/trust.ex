@@ -79,21 +79,6 @@ defmodule Arbor.Contracts.API.Trust do
   @callback unfreeze_trust(principal_id()) ::
               :ok | {:error, term()}
 
-  @doc """
-  Check if trust is frozen for a principal.
-  """
-  @callback check_if_trust_frozen_for_principal(principal_id()) :: boolean()
-
-  @doc """
-  Subscribe to trust events for a principal or all principals.
-
-  Allows components to react to trust freeze/unfreeze and audit events.
-  """
-  @callback subscribe_to_trust_events_for_principal(
-              principal_id() | :all,
-              handler :: function()
-            ) :: {:ok, subscription_id :: String.t()} | {:error, term()}
-
   # ===========================================================================
   # Lifecycle
   # ===========================================================================
@@ -107,13 +92,4 @@ defmodule Arbor.Contracts.API.Trust do
   Check if the trust system is running and healthy.
   """
   @callback healthy?() :: boolean()
-
-  # ===========================================================================
-  # Optional Callbacks
-  # ===========================================================================
-
-  @optional_callbacks [
-    check_if_trust_frozen_for_principal: 1,
-    subscribe_to_trust_events_for_principal: 2
-  ]
 end

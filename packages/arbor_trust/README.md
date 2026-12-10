@@ -21,6 +21,13 @@ Callers of the retired aliases should use `create_trust_profile/1` instead of
 `unfreeze_trust_progression_for_principal/1`. These operations retain their
 Manager behavior; the verbose names are no longer exported.
 
+The API behavior no longer advertises
+`check_if_trust_frozen_for_principal/1` or
+`subscribe_to_trust_events_for_principal/2`. The facade never implemented
+either optional callback. Read a profile through `get_trust_profile/1` to
+inspect its `frozen` field. The facade has no event subscription method;
+consumers that need notifications must supply their own transport.
+
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601
 string rather than a `DateTime` struct. The formal `Capability.granted_at`
