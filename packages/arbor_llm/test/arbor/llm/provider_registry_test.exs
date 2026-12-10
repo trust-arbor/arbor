@@ -4,6 +4,15 @@ defmodule Arbor.LLM.ProviderRegistryTest do
 
   alias Arbor.LLM.ProviderRegistry
 
+  test "public LLM surface normalizes names and identifies catalog providers" do
+    assert Arbor.LLM.normalize_provider(:lmstudio) == "lm_studio"
+    assert Arbor.LLM.normalize_provider("opencode-free") == "opencode_zen"
+    assert Arbor.LLM.normalize_provider("unknown-provider") == "unknown-provider"
+
+    assert Arbor.LLM.known_provider?("opencode-free")
+    refute Arbor.LLM.known_provider?("unknown-provider")
+  end
+
   # Regression: the same physical LM Studio provider was historically
   # spelled FOUR ways across Arbor's layers —
   #

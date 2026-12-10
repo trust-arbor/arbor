@@ -626,19 +626,19 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
 
   # Runtime bridge for LLMDefaults (Level 2 module)
   # Worker provider comes from the coordinator (an LLM) — untrusted input. Validate against
-  # the authoritative Arbor.LLM.ProviderRegistry (which reconciles llm_db's cloud providers
+  # the authoritative Arbor.LLM facade (which reconciles llm_db's cloud providers
   # with the local ones) rather than a hardcoded list that would drift. Unknown/nil → nil,
   # so the caller falls back to the system-default provider. String.to_existing_atom is safe
-  # once known?/1 confirms it's a real provider whose atom already exists.
-  @provider_registry Arbor.LLM.ProviderRegistry
+  # once known_provider?/1 confirms it's a real provider whose atom already exists.
+  @provider_registry Arbor.LLM
   defp normalize_provider(nil), do: nil
   defp normalize_provider(p) when is_atom(p), do: p
 
   defp normalize_provider(p) when is_binary(p) do
     reg = @provider_registry
 
-    if Code.ensure_loaded?(reg) and reg.known?(p) do
-      String.to_existing_atom(reg.normalize(p))
+    if Code.ensure_loaded?(reg) and reg.known_provider?(p) do
+      String.to_existing_atom(reg.normalize_provider(p))
     end
   rescue
     _ -> nil

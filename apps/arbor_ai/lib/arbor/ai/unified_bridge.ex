@@ -348,12 +348,12 @@ defmodule Arbor.AI.UnifiedBridge do
       is_binary(provider) ->
         # Fold any spelling onto the canonical arbor_llm provider string
         # so e.g. "lmstudio" and "lm_studio" both resolve identically.
-        Arbor.LLM.ProviderRegistry.normalize(provider)
+        Arbor.LLM.normalize_provider(provider)
 
       is_atom(provider) ->
         # `:lm_studio` (orchestrator spelling) and any other atom fold
         # through the registry too; `:lmstudio` is already handled above.
-        Arbor.LLM.ProviderRegistry.normalize(provider)
+        Arbor.LLM.normalize_provider(provider)
     end
   end
 

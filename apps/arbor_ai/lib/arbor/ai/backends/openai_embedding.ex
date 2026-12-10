@@ -75,7 +75,7 @@ defmodule Arbor.AI.Backends.OpenAIEmbedding do
   defp provider_config("lm_studio"), do: provider_config(:lmstudio)
 
   defp provider_config(provider) do
-    canonical = Arbor.LLM.ProviderRegistry.normalize(provider)
+    canonical = Arbor.LLM.normalize_provider(provider)
     {canonical, @default_openai_model, configured_url(:openai, @default_openai_url)}
   end
 

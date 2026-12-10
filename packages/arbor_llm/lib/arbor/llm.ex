@@ -243,6 +243,23 @@ defmodule Arbor.LLM do
   def known_providers, do: ProviderRegistry.list()
 
   @doc """
+  Fold a provider atom or string onto its canonical name.
+
+  Unknown names pass through unchanged as strings. This does not check route
+  availability or authorize a request.
+  """
+  @spec normalize_provider(atom() | String.t()) :: String.t()
+  defdelegate normalize_provider(provider), to: ProviderRegistry, as: :normalize
+
+  @doc """
+  Whether a provider name is in the catalog, regardless of availability.
+
+  Accepted aliases use the same normalization as `normalize_provider/1`.
+  """
+  @spec known_provider?(atom() | String.t()) :: boolean()
+  defdelegate known_provider?(provider), to: ProviderRegistry, as: :known?
+
+  @doc """
   Whether a provider route can be called from this host right now.
 
   Two kinds of route exist: catalog providers (`"openai"`, `"xai"`, `"ollama"`,
