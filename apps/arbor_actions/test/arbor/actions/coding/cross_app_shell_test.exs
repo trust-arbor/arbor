@@ -1612,6 +1612,8 @@ defmodule Arbor.Actions.Coding.CrossApp.ShellTest do
          worktree: worktree
        } do
     parent = self()
+    # This test pins app order; separate synthetic-clock tests cover deadline clipping.
+    Application.put_env(:arbor_actions, :cross_app_monotonic_ms, fn -> 0 end)
     mkdir_app_tests!(worktree, ["arbor_actions", "arbor_security"])
 
     selection = %{
@@ -1683,17 +1685,21 @@ defmodule Arbor.Actions.Coding.CrossApp.ShellTest do
                       "test",
                       "--no-deps-check",
                       "--",
-                      "apps/arbor_security/test/arbor_security_test.exs"
+                      first_test_path
                     ] =
                       security_args, security_run_opts}
+
+    assert first_test_path == "apps/arbor_security/test/arbor_security_test.exs"
 
     assert_receive {:mix_invocation,
                     [
                       "test",
                       "--no-deps-check",
                       "--",
-                      "apps/arbor_actions/test/arbor_actions_test.exs"
+                      second_test_path
                     ], _actions_test}
+
+    assert second_test_path == "apps/arbor_actions/test/arbor_actions_test.exs"
 
     assert Enum.drop(security_args, 2) != []
     assert Keyword.get(security_run_opts, :timeout) == op
