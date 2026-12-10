@@ -168,6 +168,7 @@ defmodule Arbor.Trust do
   """
   @spec create_trust_profile(String.t()) ::
           {:ok, Arbor.Contracts.Trust.Profile.t()} | {:error, term()}
+  @impl true
   defdelegate create_trust_profile(agent_id), to: Manager
 
   @doc """
@@ -179,6 +180,7 @@ defmodule Arbor.Trust do
   """
   @spec get_trust_profile(String.t()) ::
           {:ok, Arbor.Contracts.Trust.Profile.t()} | {:error, :not_found | term()}
+  @impl true
   defdelegate get_trust_profile(agent_id), to: Manager
 
   @doc "Capture effective owner policy for execution qualification, excluding activity counters."
@@ -254,38 +256,19 @@ defmodule Arbor.Trust do
       :ok = Arbor.Trust.record_trust_event("agent_001", :action_success, %{action: "sort"})
   """
   @spec record_trust_event(String.t(), atom(), map()) :: :ok
+  @impl true
   def record_trust_event(agent_id, event_type, metadata \\ %{}),
     do: Manager.record_trust_event(agent_id, event_type, metadata)
 
   @doc "Freeze an agent's trust progression."
   @spec freeze_trust(String.t(), atom()) :: :ok | {:error, term()}
+  @impl true
   defdelegate freeze_trust(agent_id, reason), to: Manager
 
   @doc "Unfreeze an agent's trust progression."
   @spec unfreeze_trust(String.t()) :: :ok | {:error, term()}
+  @impl true
   defdelegate unfreeze_trust(agent_id), to: Manager
-
-  # ===========================================================================
-  # Contract implementations — verbose names delegated to Manager
-  # ===========================================================================
-
-  @impl true
-  defdelegate create_trust_profile_for_principal(agent_id), to: Manager, as: :create_trust_profile
-
-  @impl true
-  defdelegate get_trust_profile_for_principal(agent_id), to: Manager, as: :get_trust_profile
-
-  @impl true
-  def record_trust_event_for_principal_with_metadata(agent_id, event_type, metadata),
-    do: Manager.record_trust_event(agent_id, event_type, metadata)
-
-  @impl true
-  defdelegate freeze_trust_progression_for_principal_with_reason(agent_id, reason),
-    to: Manager,
-    as: :freeze_trust
-
-  @impl true
-  defdelegate unfreeze_trust_progression_for_principal(agent_id), to: Manager, as: :unfreeze_trust
 
   # ===========================================================================
   # Administration

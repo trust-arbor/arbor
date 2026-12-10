@@ -41,7 +41,7 @@ defmodule Arbor.Contracts.API.Trust do
   @doc """
   Create a new trust profile for a principal.
   """
-  @callback create_trust_profile_for_principal(principal_id()) ::
+  @callback create_trust_profile(principal_id()) ::
               {:ok, trust_profile()} | {:error, :already_exists | term()}
 
   @doc """
@@ -49,7 +49,7 @@ defmodule Arbor.Contracts.API.Trust do
 
   Returns the trust profile including baseline, rules, and frozen state.
   """
-  @callback get_trust_profile_for_principal(principal_id()) ::
+  @callback get_trust_profile(principal_id()) ::
               {:ok, trust_profile()} | {:error, :not_found}
 
   @doc """
@@ -57,7 +57,7 @@ defmodule Arbor.Contracts.API.Trust do
 
   Events are recorded for audit/observability and feed the circuit breaker.
   """
-  @callback record_trust_event_for_principal_with_metadata(
+  @callback record_trust_event(
               principal_id(),
               event_type :: atom(),
               metadata :: map()
@@ -68,7 +68,7 @@ defmodule Arbor.Contracts.API.Trust do
 
   Frozen principals keep current capabilities but cannot earn more trust.
   """
-  @callback freeze_trust_progression_for_principal_with_reason(
+  @callback freeze_trust(
               principal_id(),
               reason :: atom()
             ) :: :ok | {:error, term()}
@@ -76,7 +76,7 @@ defmodule Arbor.Contracts.API.Trust do
   @doc """
   Unfreeze trust progression for a principal.
   """
-  @callback unfreeze_trust_progression_for_principal(principal_id()) ::
+  @callback unfreeze_trust(principal_id()) ::
               :ok | {:error, term()}
 
   @doc """

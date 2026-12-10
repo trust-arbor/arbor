@@ -11,6 +11,16 @@ Dashboard presentation now lives in
 `Arbor.Trust.Authority.show_summary/1` should move that display conversion to
 their own host; Trust no longer provides a dashboard-specific summary map.
 
+The API behavior and facade now use one short name for each core operation.
+Callers of the retired aliases should use `create_trust_profile/1` instead of
+`create_trust_profile_for_principal/1`, `get_trust_profile/1` instead of
+`get_trust_profile_for_principal/1`, and `record_trust_event/3` instead of
+`record_trust_event_for_principal_with_metadata/3`. Use `freeze_trust/2` and
+`unfreeze_trust/1` instead of
+`freeze_trust_progression_for_principal_with_reason/2` and
+`unfreeze_trust_progression_for_principal/1`. These operations retain their
+Manager behavior; the verbose names are no longer exported.
+
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601
 string rather than a `DateTime` struct. The formal `Capability.granted_at`
