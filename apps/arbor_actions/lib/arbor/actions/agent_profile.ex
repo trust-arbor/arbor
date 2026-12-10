@@ -149,7 +149,7 @@ defmodule Arbor.Actions.AgentProfile do
     defp emit_name_changed(agent_id, previous_name, new_name) do
       if Code.ensure_loaded?(Arbor.Signals) and
            function_exported?(Arbor.Signals, :emit, 4) and
-           Process.whereis(Arbor.Signals.Bus) != nil do
+           Arbor.Signals.bus_running?() do
         Arbor.Signals.emit(:agent, :display_name_changed, %{
           agent_id: agent_id,
           previous_name: previous_name,

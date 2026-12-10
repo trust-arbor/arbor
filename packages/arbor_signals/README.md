@@ -21,6 +21,9 @@ end)
 :ok = Arbor.Signals.unsubscribe(handle)
 ```
 
+Use `Arbor.Signals.bus_running?/0` when delivery is optional and only the bus
+needs to be present. `healthy?/0` also requires the store.
+
 All settings belong to the flat `:arbor_signals` application environment. The
 former `:arbor_kernel, signals:` configuration is not read. Restricted topics
 default to the capability authorizer; missing authorization, cryptography or

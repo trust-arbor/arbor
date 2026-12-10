@@ -437,8 +437,13 @@ defmodule Arbor.Signals do
   @impl true
   @spec healthy?() :: boolean()
   def healthy? do
-    Process.whereis(Store) != nil and Process.whereis(Bus) != nil
+    Process.whereis(Store) != nil and bus_running?()
   end
+
+  @doc "Return whether the signal bus process is registered, independently of the store."
+  @impl true
+  @spec bus_running?() :: boolean()
+  def bus_running?, do: Process.whereis(Bus) != nil
 
   @doc """
   Get system statistics.

@@ -1,6 +1,7 @@
 defmodule Arbor.Signals.RuntimeFixtureTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.Signals
   alias Arbor.Signals.TestSupport.Runtime
 
   @children [
@@ -45,6 +46,22 @@ defmodule Arbor.Signals.RuntimeFixtureTest do
     for child <- @children -- [removed] do
       assert Map.fetch!(restored, child) == Map.fetch!(original, child)
     end
+  end
+
+  test "bus availability tracks its supervised process independently of store health" do
+    supervisor = Process.whereis(Arbor.Signals.Supervisor)
+    assert Signals.bus_running?()
+
+    assert :ok = Supervisor.terminate_child(supervisor, Arbor.Signals.Store)
+    assert Signals.bus_running?()
+    refute Signals.healthy?()
+    assert :ok = Runtime.restore_runtime_fixture()
+
+    assert :ok = Supervisor.terminate_child(supervisor, Arbor.Signals.Bus)
+    refute Signals.bus_running?()
+
+    assert :ok = Runtime.restore_runtime_fixture()
+    assert Signals.bus_running?()
   end
 
   defp exact_children(supervisor) do

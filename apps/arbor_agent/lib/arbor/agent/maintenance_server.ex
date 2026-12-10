@@ -415,7 +415,7 @@ defmodule Arbor.Agent.MaintenanceServer do
   end
 
   defp emit_signal(agent_id, event, data) do
-    if Process.whereis(Arbor.Signals.Bus) != nil do
+    if Arbor.Signals.bus_running?() do
       Arbor.Signals.emit(:agent, event, data, metadata: %{agent_id: agent_id})
     end
   rescue

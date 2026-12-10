@@ -156,9 +156,7 @@ defmodule Arbor.Gateway.MCP.EndpointRegistry do
   end
 
   defp subscribe_to_distributed_signals do
-    bus = Arbor.Signals.Bus
-
-    if Process.whereis(bus) do
+    if Arbor.Signals.bus_running?() do
       me = self()
 
       for type <- ~w(endpoint_registered endpoint_unregistered) do

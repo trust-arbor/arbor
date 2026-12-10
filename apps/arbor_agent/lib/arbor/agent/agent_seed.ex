@@ -371,7 +371,7 @@ defmodule Arbor.Agent.AgentSeed do
   @doc false
   @spec signals_available?() :: boolean()
   def signals_available? do
-    Process.whereis(Arbor.Signals.Bus) != nil
+    Arbor.Signals.bus_running?()
   end
 
   @doc false

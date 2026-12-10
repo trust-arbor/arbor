@@ -114,9 +114,9 @@ defmodule Arbor.Orchestrator.Session.ResultProcessor do
 
   @doc false
   def emit_signal(category, event, data, tenant_context \\ nil) do
-    # arbor_signals is a hard dep; the Process.whereis liveness check stays
+    # arbor_signals is a hard dep; the bus liveness check stays
     # (the bus process may not be running in standalone/test slices).
-    if Process.whereis(Arbor.Signals.Bus) != nil do
+    if Arbor.Signals.bus_running?() do
       agent_id = data[:agent_id]
       meta = if agent_id, do: %{agent_id: agent_id}, else: %{}
 

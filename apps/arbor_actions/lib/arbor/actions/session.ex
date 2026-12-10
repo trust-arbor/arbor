@@ -274,7 +274,7 @@ defmodule Arbor.Actions.Session do
     # Fire-and-forget observability, once per failed parse. The payload carries
     # no reply content: signals fan out to every subscriber.
     defp emit_parse_failed(data) do
-      if Process.whereis(Arbor.Signals.Bus) != nil do
+      if Arbor.Signals.bus_running?() do
         metadata = if data.agent_id, do: %{agent_id: data.agent_id}, else: %{}
         Arbor.Signals.emit(:agent, :heartbeat_parse_failed, data, metadata: metadata)
       end

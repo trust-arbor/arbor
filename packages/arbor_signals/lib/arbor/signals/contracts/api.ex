@@ -135,6 +135,9 @@ defmodule Arbor.Signals.Contracts.API do
   """
   @callback healthy?() :: boolean()
 
+  @doc "Check whether the signal bus process is registered, independently of the store."
+  @callback bus_running?() :: boolean()
+
   @doc """
   Signal an interrupt to a target.
   """
