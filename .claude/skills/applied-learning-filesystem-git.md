@@ -467,3 +467,7 @@ generated artifacts in owned ignored evidence, without changing reviewed source
 or broadening ignore rules to make a gate pass. (Found 2026-10-30 when importing
 a qualification guard dirtied an otherwise frozen candidate; the pre-merge check
 stopped before changing Main.)
+
+<!-- applied-learning: sync-an-extraction-by-the-net-diff-of-its-provenance-sources-at-a-pinned-commit -->
+<a id="applied-learning-sync-an-extraction-by-the-net-diff-of-its-provenance-sources-at-a-pinned-commit"></a>
+**Sync an extraction by the net diff of its provenance sources at a pinned commit.** To bring an extracted slice up to date, pin the target to a commit rather than `HEAD` (other sessions keep committing), map every provenance source to its current path with rename detection (`git diff -M40% --name-status OLD NEW`), and judge each source by `git diff OLD NEW -- <old> <new>`, not by `git log OLD..NEW`. The log lists add-then-revert pairs and merged branches whose content landed before OLD; neither changes the source. Diff the contract docs as well: Arbor's 2026-11-22 freeze-enforcement pair (40250d148, reverted 56 minutes later by 6754a533b) netted to zero code but rewrote what `frozen` means, which exposed an unrecorded slice divergence (found 2026-12-10 syncing demo_agent, orchestrator and governance with Arbor 07d19b6bd..8b866245f).

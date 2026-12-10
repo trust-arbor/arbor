@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 813,
+  "entry_count": 815,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 352,
+  "post_migration_entry_count": 354,
   "entries": [
     {
       "source_ordinal": 1,
@@ -16774,6 +16774,49 @@
       "last_confirmed": "2026-11-14",
       "confirmed_by": "session-2026-11-14",
       "content_sha256": "2981af64c86a7652f608f79c6e2993fa283a6984804f90a9c1ed7398fa77c589",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 819,
+      "source_kind": "post-migration",
+      "slug": "persist-a-cascade-leaves-first-and-write-the-root-record-last",
+      "title": "Persist a cascade leaves first and write the root record last.",
+      "topic": "persistence-database",
+      "class": "security-invariant",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-persistence-database.md",
+      "anchor": "applied-learning-persist-a-cascade-leaves-first-and-write-the-root-record-last",
+      "created": "2026-12-10",
+      "source_session": "claude-code:100d2d2f-3467-47d3-8995-e0c9f0c1e861",
+      "source_incident": "found 2026-12-10 syncing demo_agent with Arbor 8b866245f (CAP-LC-1)",
+      "scope": [
+        "DemoAgent.Security.CapabilityStore.revoke/3",
+        "Arbor.Security.CapabilityStore revoke_descendants/2"
+      ],
+      "last_confirmed": "2026-12-10",
+      "confirmed_by": "session-2026-12-10",
+      "content_sha256": "ac2712e47afa05651701942c57856255596f18e349037dc0eed609cbea13728c",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 820,
+      "source_kind": "post-migration",
+      "slug": "sync-an-extraction-by-the-net-diff-of-its-provenance-sources-at-a-pinned-commit",
+      "title": "Sync an extraction by the net diff of its provenance sources at a pinned commit.",
+      "topic": "filesystem-git",
+      "class": "process",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-filesystem-git.md",
+      "anchor": "applied-learning-sync-an-extraction-by-the-net-diff-of-its-provenance-sources-at-a-pinned-commit",
+      "created": "2026-12-10",
+      "source_session": "claude-code:100d2d2f-3467-47d3-8995-e0c9f0c1e861",
+      "source_incident": "found 2026-12-10 syncing the three slices with Arbor 07d19b6bd..8b866245f",
+      "scope": [
+        "~/code/trust-arbor/{demo_agent,orchestrator,governance}/docs/PROVENANCE.md"
+      ],
+      "last_confirmed": "2026-12-10",
+      "confirmed_by": "session-2026-12-10",
+      "content_sha256": "749942c387a5b5312277bc41415f2785f85e80f69cbcefbe97564b3d9ec48ed4",
       "always_loaded": false
     }
   ]
