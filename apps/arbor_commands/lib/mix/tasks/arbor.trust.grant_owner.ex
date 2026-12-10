@@ -50,7 +50,7 @@ defmodule Mix.Tasks.Arbor.Trust.GrantOwner do
 
     grant_opts = [
       principal: principal_id,
-      resource: Arbor.Trust.CapabilityGrantOwner.required_capability_uri(),
+      resource: status.required_capability,
       delegation_depth: 0,
       metadata: %{source: :trust_grant_owner_operator_provisioning}
     ]

@@ -43,6 +43,13 @@ defmodule Arbor.TrustTest do
   # Trust Profile Management
   # ===========================================================================
 
+  describe "capability_grant_owner_status/0" do
+    test "reports the fixed capability required for operator provisioning" do
+      assert %{required_capability: "arbor://security/grant/**"} =
+               Trust.capability_grant_owner_status()
+    end
+  end
+
   describe "preset_rules/1" do
     test "exposes the existing policy presets through the public facade" do
       for name <- [:cautious, :balanced, :hands_off, :full_trust, :unknown] do
