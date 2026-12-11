@@ -13,6 +13,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.EventLog.ETS
   alias Arbor.Security
+  alias Arbor.Security.AuthorityAuditDelivery
   alias Arbor.Security.Contracts.AuditJournal
 
   @app :paired_standalone_consumer
@@ -24,14 +25,16 @@ defmodule PairedStandaloneConsumer.HistorianProof do
   defmodule AuthoritySource do
     @moduledoc "Inline calls preserve the actual canonical puller as the Core consumer."
     @behaviour Arbor.Historian.Contracts.AuthoritySource
+    alias Arbor.Security.AuthorityAuditDelivery
+
     def reconcile_authority_audit do
       observe(:reconcile)
-      Arbor.Security.reconcile_authority_audit()
+      AuthorityAuditDelivery.reconcile()
     end
 
     def authority_audit_delivery_batch do
       observe(:batch)
-      result = Arbor.Security.authority_audit_delivery_batch()
+      result = AuthorityAuditDelivery.batch()
 
       case result do
         {:ok, items} ->
@@ -51,7 +54,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
 
     def acknowledge_authority_audit(id, digest) do
       observe({:acknowledge, id})
-      Arbor.Security.acknowledge_authority_audit(id, digest)
+      AuthorityAuditDelivery.acknowledge(id, digest)
     end
 
     defp observe(operation) do
@@ -159,17 +162,17 @@ defmodule PairedStandaloneConsumer.HistorianProof do
     first = hd(pending)
 
     ensure(
-      Security.reconcile_authority_audit() == {:error, :unauthorized_audit_consumer},
+      AuthorityAuditDelivery.reconcile() == {:error, :unauthorized_audit_consumer},
       "wrong PID reconciled the journal"
     )
 
     ensure(
-      Security.authority_audit_delivery_batch() == {:error, :unauthorized_audit_consumer},
+      AuthorityAuditDelivery.batch() == {:error, :unauthorized_audit_consumer},
       "wrong PID acquired delivery batch"
     )
 
     ensure(
-      Security.acknowledge_authority_audit(first["operation_id"], first["intent_sha256"]) ==
+      AuthorityAuditDelivery.acknowledge(first["operation_id"], first["intent_sha256"]) ==
         {:error, :unauthorized_audit_consumer},
       "wrong PID acknowledged a genuine intent"
     )

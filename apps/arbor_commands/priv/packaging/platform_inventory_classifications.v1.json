@@ -1849,9 +1849,9 @@
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/host/authority_source.ex",
-    "blob_oid": "ecadc5e593d33652afcce7a58bfb6a6e4a7a706f",
+    "blob_oid": "863700ffd6fa4cd411c3b864456494634492843a",
     "class": "system_extension",
-    "rationale": "Implements Historian's AuthoritySource callbacks as direct inline calls to the Security facade for reconciliation, delivery batches and acknowledgement. Inline delegation preserves the real puller caller PID. It binds the history delivery provider to the existing journal owner; it does not implement journal admission, retirement or policy."
+    "rationale": "Implements Historian's AuthoritySource callbacks as direct inline calls to the Capabilities AuthorityAuditDelivery facade for reconciliation, delivery batches and acknowledgement. Inline delegation preserves the real puller caller PID. It binds the history delivery provider to the existing journal owner; it does not implement journal admission, retirement or policy."
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/host/authorizer.ex",
@@ -3061,7 +3061,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "eeeb6ef0c3f76efa8e0f40811769884838d01354",
+    "blob_oid": "2d6b1f506aea799168e878b436060cd63610c101",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3370,5 +3370,11 @@
     "blob_oid": "072cddb67ee6115d39007f933a130e0922f22707",
     "class": "trusted_host",
     "rationale": "Exposes canonical and admitted runtime URI prefixes and forwards configured provider admission to the private URI registry. It accepts no caller-chosen prefixes, adds no authorization path, and leaves the URI admission predicate on the Security root."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/authority_audit_delivery.ex",
+    "blob_oid": "a6f4627998268a5b2ea34a68a5e1e01ffc6cb170",
+    "class": "trusted_host",
+    "rationale": "Exposes source-owned mutation-journal reconciliation, delivery batches and acknowledgement to the registered audit consumer. It delegates synchronously through the existing CapabilityStore and AuditJournalOwner so the caller PID and journal admission remain authoritative; it adds no new admission policy."
   }
 ]

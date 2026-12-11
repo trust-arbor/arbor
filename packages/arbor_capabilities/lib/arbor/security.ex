@@ -65,6 +65,7 @@ defmodule Arbor.Security do
       ],
       exports: [
         Audit,
+        AuthorityAuditDelivery,
         AuthDecision,
         Channel,
         ChannelAuthorityBroker,
@@ -120,6 +121,7 @@ defmodule Arbor.Security do
       ],
       exports: [
         Audit,
+        AuthorityAuditDelivery,
         AuthDecision,
         Channel,
         ChannelAuthorityBroker,
@@ -5574,18 +5576,6 @@ defmodule Arbor.Security do
   catch
     :exit, _ -> {:error, :capability_store_unavailable}
   end
-
-  @doc "Source-owned Historian pull boundary; only its configured registered consumer is admitted."
-  def authority_audit_delivery_batch, do: AuditJournalOwner.delivery_batch()
-
-  @doc "Reobserve pending mutation effects at their serialized owner before audit delivery."
-  def reconcile_authority_audit do
-    CapabilityStore.reconcile_authority_audit()
-  end
-
-  @doc "Acknowledge the exact journal intent after the owning Historian consumer proves durable content."
-  def acknowledge_authority_audit(id, intent_sha256),
-    do: AuditJournalOwner.acknowledge_delivery(id, intent_sha256)
 
   @doc """
   Create a signer function for an agent.

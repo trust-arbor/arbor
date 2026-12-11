@@ -70,6 +70,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
       alias Arbor.Security
       alias Arbor.Security.AuditJournalOwner
+      alias Arbor.Security.AuthorityAuditDelivery
 
       @target_name :historian_durable_event_log
       @conflict_event [:arbor, :historian, :authority_audit, :conflict]
@@ -77,7 +78,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
         {Persistence, :durability_class, 3},
         {EventLogClient, :read_stream, 4},
         {EventLogClient, :append, 5},
-        {Security, :acknowledge_authority_audit, 2}
+        {AuthorityAuditDelivery, :acknowledge, 2}
       ]
 
       def boot(%{umbrella: umbrella, db: db, root: root, keys: keys, collector: collector}) do
@@ -321,7 +322,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
              :read_stream,
              :append,
              :read_stream,
-             :acknowledge_authority_audit
+             :acknowledge
            ]
 
     # The rollback copy of the authority store, taken before exact grant G.

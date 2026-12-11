@@ -233,6 +233,22 @@ store. External envelope checks use `Issuers.verify_envelope/2` instead of
 calling the internal `IssuerRegistry` directly. `IssuerRegistry` remains the
 supervised authority owner with its existing module identity.
 
+## Authority audit delivery migration
+
+The registered audit consumer reaches the mutation journal through
+the exported `Arbor.Security.AuthorityAuditDelivery` facade:
+
+| Former `Arbor.Security` method | `Arbor.Security.AuthorityAuditDelivery` method |
+| --- | --- |
+| `reconcile_authority_audit/0` | `reconcile/0` |
+| `authority_audit_delivery_batch/0` | `batch/0` |
+| `acknowledge_authority_audit/2` | `acknowledge/2` |
+
+The former root methods are removed. The facade calls the same journal and
+capability owners directly, preserving the registered consumer's caller PID
+and the existing admission and durability checks. `Arbor.Security.Audit`
+remains the separate read-only event query API.
+
 ## Security and Identity behavior migration
 
 The package-owned `Arbor.Contracts.API.Security` and `.Identity` behaviors now

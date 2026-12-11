@@ -5,8 +5,8 @@ defmodule Arbor.Security.AuditConsumerIdentitySecurityRegressionTest do
   @moduletag :fast
   @moduletag security: :regression
 
-  alias Arbor.Security
   alias Arbor.Security.AuditJournalOwner
+  alias Arbor.Security.AuthorityAuditDelivery
   alias Arbor.Security.CapabilityAuditCore
   alias Arbor.Security.SupervisedOwner
   alias Arbor.Contracts.Persistence.Record
@@ -62,7 +62,7 @@ defmodule Arbor.Security.AuditConsumerIdentitySecurityRegressionTest do
           :audit_consumer_squatter_result,
           AuditJournalOwner.delivery_batch(journal),
           AuditJournalOwner.acknowledge_delivery(journal, "missing", String.duplicate("00", 32)),
-          Security.reconcile_authority_audit()
+          AuthorityAuditDelivery.reconcile()
         })
       end)
 

@@ -381,6 +381,26 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(facade, :verify_envelope, 2)
   end
 
+  test "authority audit delivery has one public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "AuthorityAuditDelivery" in test_exports
+    assert "AuthorityAuditDelivery" in production_exports
+
+    facade = Arbor.Security.AuthorityAuditDelivery
+    assert Code.ensure_loaded?(facade)
+    assert Application.get_application(facade) == :arbor_capabilities
+
+    for {old_name, new_name, arity} <- [
+          {:authority_audit_delivery_batch, :batch, 0},
+          {:reconcile_authority_audit, :reconcile, 0},
+          {:acknowledge_authority_audit, :acknowledge, 2}
+        ] do
+      assert function_exported?(facade, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+  end
+
   test "channel authority operations have one narrow public facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -457,6 +477,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert production_exports ==
              ~w(
                Audit
+               AuthorityAuditDelivery
                AuthDecision
                Channel
                ChannelAuthorityBroker

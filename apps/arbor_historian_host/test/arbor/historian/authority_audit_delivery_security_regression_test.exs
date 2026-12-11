@@ -14,6 +14,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
   alias Arbor.Persistence.EventLog.ETS
   alias Arbor.Security
   alias Arbor.Security.AuditJournalOwner
+  alias Arbor.Security.AuthorityAuditDelivery
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.CapabilityStore
 
@@ -161,7 +162,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     assert {:ok, [^event]} = read(ctx.id)
 
     assert {:error, :unauthorized_audit_consumer} =
-             apply(Security, :reconcile_authority_audit, [])
+             apply(AuthorityAuditDelivery, :reconcile, [])
   end
 
   test "security regression: conflicting SQL payload never acknowledges the journal", ctx do
@@ -198,10 +199,10 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     assert {:ok, %{delivered: 0, pending: 1}} = apply(Historian, :flush_authority_audit, [])
 
     assert {:error, :unauthorized_audit_consumer} =
-             apply(Security, :acknowledge_authority_audit, [ctx.id, String.duplicate("0", 64)])
+             apply(AuthorityAuditDelivery, :acknowledge, [ctx.id, String.duplicate("0", 64)])
 
     assert {:error, :unauthorized_audit_consumer} =
-             apply(Security, :authority_audit_delivery_batch, [])
+             apply(AuthorityAuditDelivery, :batch, [])
 
     assert {:ok, []} = EventLogClient.read_stream(name, ETS, stream(ctx.id))
     assert {:ok, [_]} = Security.audit_journal_pending_operations()

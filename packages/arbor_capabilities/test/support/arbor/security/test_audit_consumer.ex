@@ -13,9 +13,9 @@ if Mix.env() == :test do
     grant fails with `{:error, :audit_unavailable}`, in whatever modules run last.
 
     This consumer polls with the puller's own calls:
-    `Arbor.Security.reconcile_authority_audit/0`, then
-    `authority_audit_delivery_batch/0`, acknowledging each item with
-    `acknowledge_authority_audit/2`. Unlike the puller it writes no EventLog record,
+    `Arbor.Security.AuthorityAuditDelivery.reconcile/0`, then
+    `batch/0`, acknowledging each item with
+    `acknowledge/2`. Unlike the puller it writes no EventLog record,
     so an acknowledgement here is no durability evidence. That is acceptable
     only because test journals make no durability claim. It is authorized
     only through the test-build provenance `:authority_audit_consumer_application`
@@ -87,7 +87,7 @@ if Mix.env() == :test do
     # next poll retries. A batch in which nothing could be acknowledged also
     # ends it, so a stuck item cannot spin the loop.
     defp deliver do
-      _ = Arbor.Security.reconcile_authority_audit()
+      _ = Arbor.Security.AuthorityAuditDelivery.reconcile()
       deliver(0, @max_batches_per_pass)
     catch
       :exit, _reason -> 0
@@ -96,7 +96,7 @@ if Mix.env() == :test do
     defp deliver(acked, 0), do: acked
 
     defp deliver(acked, batches_left) do
-      case Arbor.Security.authority_audit_delivery_batch() do
+      case Arbor.Security.AuthorityAuditDelivery.batch() do
         {:ok, [_ | _] = batch} ->
           case Enum.count(batch, &acknowledge/1) do
             0 -> acked
@@ -111,7 +111,7 @@ if Mix.env() == :test do
     end
 
     defp acknowledge(%{"operation_id" => id, "intent_sha256" => digest}) do
-      match?({:ok, _}, Arbor.Security.acknowledge_authority_audit(id, digest))
+      match?({:ok, _}, Arbor.Security.AuthorityAuditDelivery.acknowledge(id, digest))
     end
 
     defp acknowledge(_item), do: false
