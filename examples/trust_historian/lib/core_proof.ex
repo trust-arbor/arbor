@@ -591,7 +591,7 @@ defmodule PairedStandaloneConsumer.CoreProof do
       "independent revocation ledger changed"
     )
 
-    ensure(not Security.oidc_enabled?(), "first-install mode unexpectedly configured OIDC")
+    ensure(not Arbor.Security.OIDC.enabled?(), "first-install mode unexpectedly configured OIDC")
 
     ensure(
       not function_exported?(Security, :register_identity_fixture, 1),
