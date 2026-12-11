@@ -313,7 +313,7 @@ defmodule Mix.Tasks.Arbor.Eval do
                 {:error, reason} ->
                   Mix.raise(
                     "Eval run #{run_id} hit provider infrastructure failure and could not " <>
-                      "be terminalized: #{Arbor.LLM.ExternalTerm.inspect(reason)}"
+                      "be terminalized: #{Arbor.LLM.inspect_external_reason(reason)}"
                   )
               end
 
@@ -565,7 +565,7 @@ defmodule Mix.Tasks.Arbor.Eval do
                }}
 
             {:error, reason} ->
-              failure = Arbor.LLM.ExternalTerm.inspect(reason)
+              failure = Arbor.LLM.inspect_external_reason(reason)
               Mix.shell().info("    INFRASTRUCTURE ERROR: #{failure}")
 
               {"",
@@ -578,7 +578,7 @@ defmodule Mix.Tasks.Arbor.Eval do
           end
         rescue
           e ->
-            failure = Arbor.LLM.ExternalTerm.inspect({:subject_exception, e})
+            failure = Arbor.LLM.inspect_external_reason({:subject_exception, e})
             Mix.shell().info("    INFRASTRUCTURE CRASH: #{failure}")
 
             {"",
@@ -892,7 +892,7 @@ defmodule Mix.Tasks.Arbor.Eval do
            "Refusing to run: results would persist as 0.0 scores and poison the eval store."}
 
       {:error, reason} ->
-        {:error, "Provider preflight failed: #{Arbor.LLM.ExternalTerm.inspect(reason)}"}
+        {:error, "Provider preflight failed: #{Arbor.LLM.inspect_external_reason(reason)}"}
     end
   rescue
     exception ->

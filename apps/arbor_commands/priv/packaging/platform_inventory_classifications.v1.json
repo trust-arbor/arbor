@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "8e4753d571e4946aeff0ecbcec7e6bb50d7e9a3f",
+    "blob_oid": "1a1c4ac69ade9572d88e6dc3c4cc4069b1788477",
     "class": "system_extension",
-    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. Current owner is arbor_llm. Class system_extension."
+    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. inspect_external_reason/1 delegates to ExternalTerm.inspect/1 for bounded diagnostic text; it does not authorize or alter an outcome. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. Current owner is arbor_llm. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/abort_error.ex",

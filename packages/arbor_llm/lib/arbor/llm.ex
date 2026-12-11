@@ -1880,7 +1880,13 @@ defmodule Arbor.LLM do
   def external_exception_message(exception),
     do: Arbor.LLM.ExternalTerm.exception_message(exception)
 
-  @doc false
+  @doc """
+  Render an external reason as bounded diagnostic text.
+
+  The value is sanitized before inspection. If that process raises or throws,
+  this returns `"external term"`.
+  """
+  @spec inspect_external_reason(term()) :: String.t()
   def inspect_external_reason(reason), do: Arbor.LLM.ExternalTerm.inspect(reason)
 
   @doc false

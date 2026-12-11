@@ -1777,7 +1777,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
     tool_names =
       diagnostic
       |> Map.get(:tool_names, [])
-      |> Arbor.LLM.ExternalTerm.inspect()
+      |> Arbor.LLM.inspect_external_reason()
 
     "Invalid reserved terminal tool submission: " <>
       "call_shape=#{call_shape} tool_names=#{tool_names}"

@@ -1119,7 +1119,9 @@ defmodule Mix.Tasks.Arbor.Doctor do
         end
 
       {:error, reason} ->
-        Mix.shell().info("    availability: FAILED — #{Arbor.LLM.ExternalTerm.inspect(reason)}")
+        Mix.shell().info(
+          "    availability: FAILED — #{Arbor.LLM.inspect_external_reason(reason)}"
+        )
     end
   end
 
