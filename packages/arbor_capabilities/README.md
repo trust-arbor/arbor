@@ -249,6 +249,24 @@ capability owners directly, preserving the registered consumer's caller PID
 and the existing admission and durability checks. `Arbor.Security.Audit`
 remains the separate read-only event query API.
 
+## Approval receipt API migration
+
+Use the exported `Arbor.Security.ApprovalReceipts` facade for exact-argument
+digests, issuer custody, signed receipts, and consumption confirmation:
+
+| Former `Arbor.Security` method | `Arbor.Security.ApprovalReceipts` method |
+| --- | --- |
+| `approval_argument_digest/1` | `argument_digest/1` |
+| `issue_approval_receipt/5,6` | `issue/5,6` |
+| `claim_approval_receipt_issuer/0,1` | `claim_issuer/0,1` |
+| `confirm_consumed_approval_receipt/5` | `confirm_consumed/5` |
+
+The former root methods are removed. The five-argument `issue/5` retains its
+existing fail-closed behavior; authorized issuance uses `issue/6` with custody
+claimed by the configured owner. The facade calls the same private broker in
+the caller's process, preserving ownership checks, receipt bytes, errors, and
+one-use consumption.
+
 ## Security and Identity behavior migration
 
 The package-owned `Arbor.Contracts.API.Security` and `.Identity` behaviors now

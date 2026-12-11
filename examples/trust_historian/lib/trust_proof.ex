@@ -1,6 +1,7 @@
 defmodule ComposedTrustProof do
   @moduledoc "Real canonical Trust proof shared by leaf and composed private consumers. No production gate is replaced."
   alias Arbor.Security
+  alias Arbor.Security.ApprovalReceipts
   alias Arbor.Trust
   alias Arbor.Trust.{CapabilityGrantOwner, PolicyEnforcer}
 
@@ -381,7 +382,7 @@ defmodule ComposedTrustProof do
     )
 
     ensure(
-      Security.claim_approval_receipt_issuer() == {:error, :unauthorized_approval_issuer},
+      ApprovalReceipts.claim_issuer() == {:error, :unauthorized_approval_issuer},
       "wrong PID claimed canonical ConfirmationTracker custody"
     )
 
@@ -395,7 +396,7 @@ defmodule ComposedTrustProof do
         actor_authority: actor
       )
 
-    {:ok, digest} = Security.approval_argument_digest(arguments)
+    {:ok, digest} = ApprovalReceipts.argument_digest(arguments)
     {:ok, unapproved} = Security.sign_with_authority(agent_authority, resource)
 
     ensure(
@@ -406,7 +407,7 @@ defmodule ComposedTrustProof do
       "approval-constrained invocation admitted without receipt"
     )
 
-    {:ok, wrong_digest} = Security.approval_argument_digest(%{"operation" => "different"})
+    {:ok, wrong_digest} = ApprovalReceipts.argument_digest(%{"operation" => "different"})
     {:ok, wrong_arguments} = Security.sign_with_authority(agent_authority, resource)
 
     ensure(

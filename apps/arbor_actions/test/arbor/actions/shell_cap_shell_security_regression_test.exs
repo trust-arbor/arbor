@@ -378,7 +378,7 @@ defmodule Arbor.Actions.ShellCapShellSecurityRegressionTest do
     on_exit(fn -> restore(:arbor_shell, :agent_authorizer, previous_authorizer) end)
 
     params = %{command: "echo actions-single-ok", sandbox: :none, cwd: cwd}
-    {:ok, digest} = Arbor.Security.approval_argument_digest(params)
+    {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(params)
 
     {:ok, receipt} =
       Arbor.Security.issue_approval_receipt_fixture(

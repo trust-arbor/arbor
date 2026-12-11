@@ -402,6 +402,31 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "approval receipts have one public facade and a private broker" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "ApprovalReceipts" in test_exports
+    assert "ApprovalReceipts" in production_exports
+    refute "ApprovalReceiptBroker" in production_exports
+
+    facade = Arbor.Security.ApprovalReceipts
+    assert Code.ensure_loaded?(facade)
+    assert Application.get_application(facade) == :arbor_capabilities
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {old_name, new_name, arity} <- [
+          {:approval_argument_digest, :argument_digest, 1},
+          {:issue_approval_receipt, :issue, 5},
+          {:issue_approval_receipt, :issue, 6},
+          {:claim_approval_receipt_issuer, :claim_issuer, 0},
+          {:claim_approval_receipt_issuer, :claim_issuer, 1},
+          {:confirm_consumed_approval_receipt, :confirm_consumed, 5}
+        ] do
+      assert function_exported?(facade, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+  end
+
   test "channel authority operations have one narrow public facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -478,6 +503,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert production_exports ==
              ~w(
                Audit
+               ApprovalReceipts
                AuthorityAuditDelivery
                AuthDecision
                Channel

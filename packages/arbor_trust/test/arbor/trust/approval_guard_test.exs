@@ -292,7 +292,7 @@ defmodule Arbor.Trust.ApprovalGuardTest do
   end
 
   defp consumed_approval(principal_id, resource_uri, request_id) do
-    {:ok, digest} = Arbor.Security.approval_argument_digest(%{})
+    {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(%{})
 
     {:ok, receipt} =
       Arbor.Security.issue_approval_receipt_fixture(

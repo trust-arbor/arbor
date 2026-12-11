@@ -7,7 +7,7 @@ defmodule Arbor.Actions.ShellTest do
   alias Arbor.Contracts.Security.SignedRequest
 
   defp issued_shell_receipt(agent_id, resource_uri, arguments, request_id) do
-    {:ok, digest} = Arbor.Security.approval_argument_digest(arguments)
+    {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(arguments)
 
     {:ok, receipt} =
       Arbor.Security.issue_approval_receipt_fixture(
@@ -477,7 +477,7 @@ defmodule Arbor.Actions.ShellTest do
       approved_command = "grep needle README.md"
       different_command = "grep secret README.md"
       approved_params = %{command: approved_command}
-      {:ok, approved_digest} = Arbor.Security.approval_argument_digest(approved_params)
+      {:ok, approved_digest} = Arbor.Security.ApprovalReceipts.argument_digest(approved_params)
 
       receipt =
         issued_shell_receipt(

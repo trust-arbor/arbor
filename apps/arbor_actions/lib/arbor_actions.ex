@@ -1816,7 +1816,7 @@ defmodule Arbor.Actions do
     operation_taint = Map.get(clean_context, :taint)
 
     approval_argument_digest =
-      case Arbor.Security.approval_argument_digest(params) do
+      case Arbor.Security.ApprovalReceipts.argument_digest(params) do
         {:ok, digest} -> digest
         _ -> nil
       end

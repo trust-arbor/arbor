@@ -198,7 +198,7 @@ defmodule Arbor.Actions.Shell do
   # Never trust an explicit digest without comparing it with the checked
   # parameters. Security's receipt broker sees only this digest, not command.
   defp shell_argument_digest(opts, params) do
-    with {:ok, digest} <- Arbor.Security.approval_argument_digest(params) do
+    with {:ok, digest} <- Arbor.Security.ApprovalReceipts.argument_digest(params) do
       case Keyword.get(opts, :argument_digest) do
         nil -> {:ok, digest}
         ^digest -> {:ok, digest}

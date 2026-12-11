@@ -6,6 +6,7 @@ defmodule Arbor.SecurityTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Security
   alias Arbor.Security.ApprovalReceiptBroker
+  alias Arbor.Security.ApprovalReceipts
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.DisclosureCapability
   alias Arbor.Security.SystemAuthority
@@ -14,6 +15,15 @@ defmodule Arbor.SecurityTest do
     # Create a unique agent ID for each test
     agent_id = "agent_#{:erlang.unique_integer([:positive])}"
     {:ok, agent_id: agent_id}
+  end
+
+  test "approval receipt digest is canonical and rejects unsupported arguments" do
+    arguments = %{"operation" => "read", "path" => "/approved/exact"}
+    reordered = Map.new([{"path", "/approved/exact"}, {"operation", "read"}])
+
+    assert {:ok, digest} = ApprovalReceipts.argument_digest(arguments)
+    assert {:ok, ^digest} = ApprovalReceipts.argument_digest(reordered)
+    assert {:error, :invalid_approval_arguments} = ApprovalReceipts.argument_digest(self())
   end
 
   describe "authorize/4" do
@@ -945,10 +955,10 @@ defmodule Arbor.SecurityTest do
                )
 
       arguments = %{"path" => "/approved/exact"}
-      assert {:ok, digest} = Security.approval_argument_digest(arguments)
+      assert {:ok, digest} = ApprovalReceipts.argument_digest(arguments)
 
       assert {:error, :unauthorized_approval_issuer} =
-               Security.issue_approval_receipt(
+               ApprovalReceipts.issue(
                  agent_id,
                  resource,
                  :execute,
@@ -963,7 +973,7 @@ defmodule Arbor.SecurityTest do
 
       try do
         assert {:error, :unauthorized_approval_issuer} =
-                 Security.issue_approval_receipt(
+                 ApprovalReceipts.issue(
                    agent_id,
                    resource,
                    :execute,
@@ -1000,7 +1010,7 @@ defmodule Arbor.SecurityTest do
                )
 
       assert {:ok, changed_digest} =
-               Security.approval_argument_digest(%{"path" => "/different"})
+               ApprovalReceipts.argument_digest(%{"path" => "/different"})
 
       assert {:ok, changed_receipt} =
                ApprovalReceiptBroker.issue_for_test(
@@ -1033,7 +1043,7 @@ defmodule Arbor.SecurityTest do
           constraints: %{requires_approval: true}
         )
 
-      {:ok, digest} = Security.approval_argument_digest(%{"path" => "/owner-bound"})
+      {:ok, digest} = ApprovalReceipts.argument_digest(%{"path" => "/owner-bound"})
 
       {:ok, receipt} =
         ApprovalReceiptBroker.issue_for_test(

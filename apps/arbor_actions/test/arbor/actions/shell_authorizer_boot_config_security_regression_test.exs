@@ -5,6 +5,7 @@ defmodule Arbor.Actions.ShellAuthorizerBootConfigSecurityRegressionTest do
   alias Arbor.Common.SafePath
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Security
+  alias Arbor.Security.ApprovalReceipts
   alias Arbor.Shell
   alias Arbor.Trust
   alias Arbor.Trust.Store
@@ -151,7 +152,7 @@ defmodule Arbor.Actions.ShellAuthorizerBootConfigSecurityRegressionTest do
     # Shell is approval-locked. A hand-built decision map is not a consumed
     # receipt, so the guarded call denies it. Digest the same %{command: _}
     # map authorize_command builds from the command and working directory.
-    {:ok, digest} = Security.approval_argument_digest(%{command: command, cwd: c.root})
+    {:ok, digest} = ApprovalReceipts.argument_digest(%{command: command, cwd: c.root})
 
     {:ok, receipt} =
       Security.issue_approval_receipt_fixture(

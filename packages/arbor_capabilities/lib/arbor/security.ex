@@ -65,6 +65,7 @@ defmodule Arbor.Security do
       ],
       exports: [
         Audit,
+        ApprovalReceipts,
         AuthorityAuditDelivery,
         AuthDecision,
         Channel,
@@ -121,6 +122,7 @@ defmodule Arbor.Security do
       ],
       exports: [
         Audit,
+        ApprovalReceipts,
         AuthorityAuditDelivery,
         AuthDecision,
         Channel,
@@ -160,7 +162,6 @@ defmodule Arbor.Security do
   alias Arbor.Contracts.Security.SigningAuthority
   alias Arbor.Contracts.Security.SigningAuthority.Validator, as: SigningAuthorityValidator
   alias Arbor.Contracts.Security.SigningAuthorityBootstrap
-  alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Common.SafePath
   alias Arbor.Security.Capability.Signer
   alias Arbor.Security.CapabilityStore
@@ -4329,79 +4330,6 @@ defmodule Arbor.Security do
   end
 
   defp extract_session_token(opts), do: {:ok, @session_token_absent, opts}
-
-  @doc "Return the canonical digest used to bind one approval to exact arguments."
-  @spec approval_argument_digest(term()) :: {:ok, String.t()} | {:error, atom()}
-  def approval_argument_digest(arguments) do
-    with {:ok, bytes} <- TaintEnvelope.canonical_json(arguments) do
-      {:ok, Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)}
-    else
-      _ -> {:error, :invalid_approval_arguments}
-    end
-  rescue
-    _ -> {:error, :invalid_approval_arguments}
-  catch
-    _, _ -> {:error, :invalid_approval_arguments}
-  end
-
-  @doc "Issue a short-lived signed one-use receipt for an approved exact invocation."
-  @spec issue_approval_receipt(String.t(), String.t(), atom() | nil, String.t(), term()) ::
-          {:ok, map()} | {:error, atom()}
-  def issue_approval_receipt(principal_id, resource_uri, action, request_id, arguments) do
-    with {:ok, digest} <- approval_argument_digest(arguments) do
-      ApprovalReceiptBroker.issue(principal_id, resource_uri, action, digest, request_id)
-    end
-  end
-
-  @doc false
-  @spec claim_approval_receipt_issuer(keyword()) :: {:ok, binary()} | {:error, atom()}
-  def claim_approval_receipt_issuer(opts \\ []), do: ApprovalReceiptBroker.claim_issuer(opts)
-
-  @doc false
-  @spec issue_approval_receipt(
-          String.t(),
-          String.t(),
-          atom() | nil,
-          String.t(),
-          term(),
-          binary()
-        ) :: {:ok, map()} | {:error, atom()}
-  def issue_approval_receipt(
-        principal_id,
-        resource_uri,
-        action,
-        request_id,
-        arguments,
-        issuer_custody
-      ) do
-    with {:ok, digest} <- approval_argument_digest(arguments) do
-      ApprovalReceiptBroker.issue_authorized(
-        principal_id,
-        resource_uri,
-        action,
-        digest,
-        request_id,
-        issuer_custody
-      )
-    end
-  end
-
-  @doc false
-  def confirm_consumed_approval_receipt(
-        receipt,
-        principal_id,
-        resource_uri,
-        action,
-        argument_digest
-      ) do
-    ApprovalReceiptBroker.confirm_security_consumed(
-      receipt,
-      principal_id,
-      resource_uri,
-      action,
-      argument_digest
-    )
-  end
 
   if Mix.env() == :test do
     @doc false

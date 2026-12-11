@@ -1117,9 +1117,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
-    "blob_oid": "fb7c3398c083c10df586fa948363e76efa9bfacd",
+    "blob_oid": "e204a3cce0e2dbeedaaeeb283ed7a31cebe26bfa",
     "class": "optional_extension",
-    "rationale": "This GenServer tracks confirmation counters and reads approval answers through a configured provider. It calls Security to claim issuer custody and request approval receipts, delegates graduation decisions, and can use Store.update_profile to set a URI-prefix rule to :auto when the acceptance branch's authorization and eligibility calls succeed."
+    "rationale": "This GenServer tracks confirmation counters and reads approval answers through a configured provider. It calls the ApprovalReceipts facade to claim issuer custody and request approval receipts, delegates graduation decisions, and can use Store.update_profile to set a URI-prefix rule to :auto when the acceptance branch's authorization and eligibility calls succeed."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_converter.ex",
@@ -2617,7 +2617,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
-    "blob_oid": "b3d8ef7bb892260687bf407a5dca90c5b9d50336",
+    "blob_oid": "7432cafef77439f88d0896b8d30502756f20fcdc",
     "class": "trusted_host",
     "rationale": "Decides whether use of an already-held capability is automatic, gated or denied. For guarded invocation through check/4, the five always-locked URI classes floor auto to gated before receipt, provenance and escalation checks. A valid consumed receipt can pass. The gated provenance exemption requires provenance metadata, a parameter-bounded capability resource and a requested URI outside the locked classes. A disabled invocation guard delegates to Security escalation. The separate notice path denies denied modes and requires-approval capabilities, accepts auto without that floor, and accepts gated only with the provenance exemption. It proposes no approval."
   },
@@ -3061,7 +3061,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "2d6b1f506aea799168e878b436060cd63610c101",
+    "blob_oid": "3f6b1636a87524330d39807d8bca45ace21a8f24",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3376,5 +3376,11 @@
     "blob_oid": "a6f4627998268a5b2ea34a68a5e1e01ffc6cb170",
     "class": "trusted_host",
     "rationale": "Exposes source-owned mutation-journal reconciliation, delivery batches and acknowledgement to the registered audit consumer. It delegates synchronously through the existing CapabilityStore and AuditJournalOwner so the caller PID and journal admission remain authoritative; it adds no new admission policy."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/approval_receipts.ex",
+    "blob_oid": "b9902e4b8504cf1a1d42e6fd2a3fc82c3b99a12e",
+    "class": "trusted_host",
+    "rationale": "Exposes canonical argument digests and signed one-use approval receipts. It calls the existing private ApprovalReceiptBroker synchronously so issuer claims, issuance and consumption confirmation retain caller-PID and custody checks. The five-argument issue call remains fail-closed; no admission rule or receipt format changes."
   }
 ]

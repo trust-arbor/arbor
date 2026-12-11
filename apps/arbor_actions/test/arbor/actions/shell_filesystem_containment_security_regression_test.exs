@@ -6,6 +6,7 @@ defmodule Arbor.Actions.ShellFilesystemContainmentSecurityRegressionTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Security
+  alias Arbor.Security.ApprovalReceipts
   alias Arbor.Trust
   alias Arbor.Trust.PolicyHost
   alias Arbor.Trust.Store
@@ -153,7 +154,7 @@ defmodule Arbor.Actions.ShellFilesystemContainmentSecurityRegressionTest do
     resource = "arbor://shell/exec/" <> hd(String.split(command))
     params = Map.merge(%{command: command, cwd: c.cwd, timeout: 5_000}, extra)
     {:ok, proof} = SignedRequest.sign(resource, c.identity.agent_id, c.identity.private_key)
-    {:ok, digest} = Security.approval_argument_digest(params)
+    {:ok, digest} = ApprovalReceipts.argument_digest(params)
 
     {:ok, receipt} =
       Security.issue_approval_receipt_fixture(

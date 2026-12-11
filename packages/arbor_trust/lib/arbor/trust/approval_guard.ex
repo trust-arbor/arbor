@@ -227,7 +227,7 @@ defmodule Arbor.Trust.ApprovalGuard do
     action = receipt_action(opts)
 
     is_map(receipt) and is_binary(digest) and
-      Arbor.Security.confirm_consumed_approval_receipt(
+      Arbor.Security.ApprovalReceipts.confirm_consumed(
         receipt,
         principal_id,
         resource_uri,

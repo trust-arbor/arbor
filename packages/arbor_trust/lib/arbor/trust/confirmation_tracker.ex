@@ -461,7 +461,7 @@ defmodule Arbor.Trust.ConfirmationTracker do
   defp claim_and_issue(state, expected, request_id, arguments) do
     opts = if state.test_isolated_owner, do: [test_isolated_owner: true], else: []
 
-    with {:ok, custody} <- Arbor.Security.claim_approval_receipt_issuer(opts),
+    with {:ok, custody} <- Arbor.Security.ApprovalReceipts.claim_issuer(opts),
          true <- :ets.insert(state.issuer_custody, {:custody, custody}),
          {:ok, receipt} <- issue_with_custody(custody, expected, request_id, arguments) do
       {:ok, receipt, state}
@@ -472,7 +472,7 @@ defmodule Arbor.Trust.ConfirmationTracker do
   end
 
   defp issue_with_custody(custody, expected, request_id, arguments) do
-    Arbor.Security.issue_approval_receipt(
+    Arbor.Security.ApprovalReceipts.issue(
       expected.principal_id,
       expected.resource_uri,
       :execute,
