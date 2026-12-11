@@ -1,7 +1,7 @@
 defmodule Arbor.Security.ConversationNoticeCoreSecurityRegressionTest do
   use ExUnit.Case, async: true
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
-  alias Arbor.Security
+  alias Arbor.Security.Notices
 
   @moduletag :fast
   @scope %{
@@ -12,15 +12,13 @@ defmodule Arbor.Security.ConversationNoticeCoreSecurityRegressionTest do
   @subject "human_subject"
 
   test "scope validation uses the same closed grammar without asserting authority" do
-    assert {:ok, @scope} == Security.validate_notice_publication_scope(@scope)
+    assert {:ok, @scope} == Notices.validate_scope(@scope)
 
     assert {:error, :invalid_notice} ==
-             Security.validate_notice_publication_scope(
-               Map.put(@scope, :recipient_subject_id, @subject)
-             )
+             Notices.validate_scope(Map.put(@scope, :recipient_subject_id, @subject))
 
     assert {:error, :invalid_notice} ==
-             Security.validate_notice_publication_scope(%{
+             Notices.validate_scope(%{
                @scope
                | engagement_id: "eng_not-canonical"
              })
@@ -28,13 +26,13 @@ defmodule Arbor.Security.ConversationNoticeCoreSecurityRegressionTest do
 
   test "closed payload-bound source provenance round trips and fixes the immutable digest" do
     value = notice("café 東京\nExact content")
-    assert {:ok, ^value} = Security.validate_notice_publication_value(@scope, value)
-    assert {:ok, digest} = Security.notice_publication_facts_digest(@scope, value)
+    assert {:ok, ^value} = Notices.validate_value(@scope, value)
+    assert {:ok, digest} = Notices.facts_digest(@scope, value)
     assert byte_size(digest) == 64
-    assert {:ok, ^digest} = Security.notice_publication_facts_digest(@scope, value)
+    assert {:ok, ^digest} = Notices.facts_digest(@scope, value)
 
     assert {:error, :invalid_notice} =
-             Security.validate_notice_publication_value(
+             Notices.validate_value(
                @scope,
                Map.put(value, :created_at, "now")
              )
@@ -44,47 +42,47 @@ defmodule Arbor.Security.ConversationNoticeCoreSecurityRegressionTest do
     value = notice("Private retained notice")
 
     assert {:error, :invalid_notice} =
-             Security.validate_notice_publication_value(@scope, %{value | text: "Changed body"})
+             Notices.validate_value(@scope, %{value | text: "Changed body"})
 
     forged = put_in(value.provenance["origin"], "heartbeat")
-    assert {:error, :invalid_notice} = Security.validate_notice_publication_value(@scope, forged)
+    assert {:error, :invalid_notice} = Notices.validate_value(@scope, forged)
     forged = put_in(value.provenance["taint"]["taint"]["level"], "trusted")
-    assert {:error, :invalid_notice} = Security.validate_notice_publication_value(@scope, forged)
+    assert {:error, :invalid_notice} = Notices.validate_value(@scope, forged)
 
     foreign = %{@scope | owner_id: "human_foreign"}
-    assert {:error, :invalid_notice} = Security.validate_notice_publication_value(foreign, value)
+    assert {:error, :invalid_notice} = Notices.validate_value(foreign, value)
   end
 
   test "security regression refuses mixed keys and additional provenance before normalization" do
     value = notice("Private retained notice")
     mixed = Map.put(value, "text", "Ambiguous body")
-    assert {:error, :invalid_notice} = Security.validate_notice_publication_value(@scope, mixed)
+    assert {:error, :invalid_notice} = Notices.validate_value(@scope, mixed)
 
     assert {:error, :invalid_notice} =
-             Security.validate_notice_publication_value(
+             Notices.validate_value(
                Map.put(@scope, "owner_id", "human_owner"),
                value
              )
 
     forged = put_in(value.provenance["identity_verified"], true)
-    assert {:error, :invalid_notice} = Security.validate_notice_publication_value(@scope, forged)
+    assert {:error, :invalid_notice} = Notices.validate_value(@scope, forged)
   end
 
   test "raw text bound does not silently admit JSON escaping larger than one complete record" do
     assert {:ok, _} =
-             Security.validate_notice_publication_value(
+             Notices.validate_value(
                @scope,
                notice(String.duplicate("a", 32_768))
              )
 
     assert {:error, :notice_too_large} =
-             Security.validate_notice_publication_value(
+             Notices.validate_value(
                @scope,
                notice(String.duplicate(<<1>>, 32_768))
              )
 
     assert {:error, :invalid_notice} =
-             Security.validate_notice_publication_value(
+             Notices.validate_value(
                @scope,
                notice(String.duplicate("a", 32_769))
              )
@@ -109,7 +107,7 @@ defmodule Arbor.Security.ConversationNoticeCoreSecurityRegressionTest do
       })
 
     {:ok, value} = Arbor.Security.ConversationNoticeCore.new(@scope, @subject, params, [hostile])
-    assert {:ok, ^value} = Security.validate_notice_publication_value(@scope, value)
+    assert {:ok, ^value} = Notices.validate_value(@scope, value)
     assert value.provenance["taint"]["taint"]["level"] == "hostile"
     assert value.provenance["taint"]["taint"]["sensitivity"] == "restricted"
 

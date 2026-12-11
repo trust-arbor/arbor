@@ -209,14 +209,14 @@ defmodule Arbor.Persistence.ConversationNoticeStore do
 
   defp facts(scope, value) do
     with :ok <- validate_scope(scope),
-         {:ok, value} <- Arbor.Security.validate_notice_publication_value(scope, value),
-         {:ok, digest} <- Arbor.Security.notice_publication_facts_digest(scope, value) do
+         {:ok, value} <- Arbor.Security.Notices.validate_value(scope, value),
+         {:ok, digest} <- Arbor.Security.Notices.facts_digest(scope, value) do
       {:ok, value, digest}
     end
   end
 
   defp validate_scope(scope) do
-    case Arbor.Security.validate_notice_publication_scope(scope) do
+    case Arbor.Security.Notices.validate_scope(scope) do
       {:ok, _scope} -> :ok
       {:error, _} -> {:error, :invalid_notice_scope}
     end

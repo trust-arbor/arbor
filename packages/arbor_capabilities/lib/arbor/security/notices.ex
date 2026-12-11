@@ -49,6 +49,18 @@ defmodule Arbor.Security.Notices do
     end
   end
 
+  @doc "Validates closed notice scope facts without granting publication authority."
+  @spec validate_scope(term()) :: {:ok, map()} | failure()
+  defdelegate validate_scope(scope), to: ConversationNoticeCore, as: :scope
+
+  @doc "Validates closed notice facts and payload-bound provenance without granting authority."
+  @spec validate_value(term(), term()) :: {:ok, map()} | failure()
+  defdelegate validate_value(scope, value), to: ConversationNoticeCore, as: :value
+
+  @doc "Digests immutable notice facts; timestamps and source generations are excluded."
+  @spec facts_digest(term(), term()) :: {:ok, String.t()} | failure()
+  defdelegate facts_digest(scope, value), to: ConversationNoticeCore, as: :digest
+
   @doc "Begins an owner-bound profile mutation and returns its fencing ticket."
   @spec begin_profile_mutation(term()) :: {:ok, reference()} | failure()
   defdelegate begin_profile_mutation(principal), to: NativeNoticeBroker

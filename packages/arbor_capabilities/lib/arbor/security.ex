@@ -320,18 +320,6 @@ defmodule Arbor.Security do
     end
   end
 
-  @doc "Validate closed notice facts and conservative payload-bound provenance; grants no authority."
-  def validate_notice_publication_value(scope, value),
-    do: Arbor.Security.ConversationNoticeCore.value(scope, value)
-
-  @doc "Validate closed notice scope facts without granting resource authority."
-  def validate_notice_publication_scope(scope),
-    do: Arbor.Security.ConversationNoticeCore.scope(scope)
-
-  @doc "Digest exact immutable notice facts; timestamps and source generations are excluded."
-  def notice_publication_facts_digest(scope, value),
-    do: Arbor.Security.ConversationNoticeCore.digest(scope, value)
-
   @doc "Pure exact-domain payload for an existing scoped notice read."
   defdelegate conversation_notice_read_request_payload(subject, target, page, expected),
     to: Arbor.Security.ConversationNoticeReadCore,

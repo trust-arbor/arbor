@@ -192,9 +192,13 @@ blind replay.
 | `finish_native_notice_publication/2` | `finish/2` |
 | `close_native_notice_worker/0` | `close_worker/0` |
 | `discard_native_notice_publication/0` | `discard/0` |
+| `validate_notice_publication_scope/1` | `validate_scope/1` |
+| `validate_notice_publication_value/2` | `validate_value/2` |
+| `notice_publication_facts_digest/2` | `facts_digest/2` |
 
-The former root methods are removed. The facade delegates to the same private
-broker and keeps its existing authority, reservation, and denial behavior.
+The former root methods are removed. Lifecycle operations delegate to the same
+private broker; pure fact operations delegate to the same private core and grant
+no publication authority. Existing reservation and denial behavior is unchanged.
 
 ## Security and Identity behavior migration
 

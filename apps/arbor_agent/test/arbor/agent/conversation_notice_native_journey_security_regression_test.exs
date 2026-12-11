@@ -887,7 +887,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
 
     for record <- page.notices do
       value = Map.take(record, [:notice_id, :recipient_subject_id, :kind, :text, :provenance])
-      assert {:ok, ^value} = Security.validate_notice_publication_value(scope, value)
+      assert {:ok, ^value} = Security.Notices.validate_value(scope, value)
       assert byte_size(record.text) in 1..32_768
       assert byte_size(Jason.encode!(value)) <= 120_000
     end

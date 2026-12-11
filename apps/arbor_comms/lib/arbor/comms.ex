@@ -979,7 +979,7 @@ defmodule Arbor.Comms do
   def existing_user_conversation_scope(agent_id, owner_id, engagement_id) do
     scope = %{owner_id: owner_id, target_agent_id: agent_id, engagement_id: engagement_id}
 
-    with {:ok, ^scope} <- Arbor.Security.validate_notice_publication_scope(scope),
+    with {:ok, ^scope} <- Arbor.Security.Notices.validate_scope(scope),
          {:ok,
           %{
             agent_id: ^agent_id,

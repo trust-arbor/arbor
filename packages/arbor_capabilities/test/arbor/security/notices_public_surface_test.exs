@@ -6,6 +6,20 @@ defmodule Arbor.Security.NoticesPublicSurfaceTest do
   alias Arbor.Security
   alias Arbor.Security.Notices
 
+  test "pure publication facts belong only to the Notices facade" do
+    assert Code.ensure_loaded?(Security)
+    assert Code.ensure_loaded?(Notices)
+
+    for {old, replacement, arity} <- [
+          {:validate_notice_publication_scope, :validate_scope, 1},
+          {:validate_notice_publication_value, :validate_value, 2},
+          {:notice_publication_facts_digest, :facts_digest, 2}
+        ] do
+      refute function_exported?(Security, old, arity)
+      assert function_exported?(Notices, replacement, arity)
+    end
+  end
+
   test "mailbox validation belongs only to the Notices facade" do
     assert Code.ensure_loaded?(Security)
     assert Code.ensure_loaded?(Notices)
