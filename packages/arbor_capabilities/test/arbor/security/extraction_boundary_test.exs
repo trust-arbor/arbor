@@ -390,6 +390,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     facade = Arbor.Security.AuthorityAuditDelivery
     assert Code.ensure_loaded?(facade)
     assert Application.get_application(facade) == :arbor_capabilities
+    assert Code.ensure_loaded?(Arbor.Security)
 
     for {old_name, new_name, arity} <- [
           {:authority_audit_delivery_batch, :batch, 0},
