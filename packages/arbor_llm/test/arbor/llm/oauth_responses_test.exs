@@ -2073,7 +2073,16 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
             flunk("concurrent server was not released")
         end
 
-        initial = Enum.map(1..count, fn _index -> accept_request!(listener) end)
+        # All callers have a 3s request budget. Give the fixture one bounded
+        # 3.5s window for the whole initial batch, rather than a 2s wait after
+        # each serial accept that can expire while a caller is still in budget.
+        initial_accept_deadline = System.monotonic_time(:millisecond) + 3_500
+
+        initial =
+          Enum.map(1..count, fn _index ->
+            remaining = max(initial_accept_deadline - System.monotonic_time(:millisecond), 0)
+            accept_request!(listener, remaining)
+          end)
 
         write_codex_source!(source_path, access_token, refresh_token)
 
@@ -2111,8 +2120,8 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
     {listener, "http://127.0.0.1:#{port}/responses"}
   end
 
-  defp accept_request!(listener) do
-    {:ok, socket} = :gen_tcp.accept(listener, 2_000)
+  defp accept_request!(listener, timeout \\ 2_000) do
+    {:ok, socket} = :gen_tcp.accept(listener, timeout)
     {:ok, request} = receive_http_headers(socket, "")
     {socket, request}
   end
