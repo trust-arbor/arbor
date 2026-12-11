@@ -2,7 +2,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.EnrollIssuer do
   @shortdoc "Enroll an identity as a scheduler capability-signing issuer"
 
   @moduledoc """
-  Register an existing identity in `Arbor.Security.IssuerRegistry` with a
+  Register an existing identity through `Arbor.Security.Issuers` with a
   bound on what capabilities they may sign.
 
   Phase 4 of the scheduler-privesc redesign. Run once per operator/issuer.
@@ -36,20 +36,22 @@ defmodule Mix.Tasks.Arbor.Scheduler.EnrollIssuer do
 
   Builds a `Capability` for each `--envelope-uri` (no constraints, no
   expiry — the bound is on URI space) and registers them as a set in
-  IssuerRegistry. Fails if the identity isn't registered, no envelope
+  the issuer registry. Fails if the identity isn't registered, no envelope
   URIs are supplied, or the issuer is already enrolled.
 
   ## Revocation
 
-  To revoke an issuer (e.g., on key compromise), use `IssuerRegistry.revoke/2`
-  directly in iex or implement a follow-on `mix arbor.scheduler.revoke_issuer`
-  task. Revocation is a separate operation because it requires presence
+  To revoke an issuer (e.g., on key compromise), call
+  `Arbor.Security.Issuers.revoke/3` with an authenticated actor authority or
+  proof, or implement a follow-on `mix arbor.scheduler.revoke_issuer` task.
+  Revocation is a separate operation because it requires presence
   (the operator pulling cap-signing privileges from a misbehaving author).
   """
 
   use Mix.Task
 
   alias Arbor.Contracts.Security.Capability
+  alias Arbor.Security.Issuers
 
   @default_key_path "~/.arbor/operator.key"
 
@@ -68,7 +70,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.EnrollIssuer do
          {:ok, envelopes} <- build_envelopes(issuer_id, envelope_uris),
          registry_opts <- registry_opts(opts[:reason]),
          {:ok, payload_digest} <-
-           Arbor.Security.issuer_mutation_payload_digest(
+           Issuers.mutation_payload_digest(
              :register,
              issuer_id,
              envelopes,
@@ -82,7 +84,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.EnrollIssuer do
            ),
          :ok <- start_application(),
          :ok <-
-           Arbor.Security.register_issuer(
+           Issuers.register(
              issuer_id,
              envelopes,
              Keyword.put(registry_opts, :actor_proof, actor_proof)
@@ -101,7 +103,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.EnrollIssuer do
     case :file.open(String.to_charlist(path), [:read, :raw, :binary]) do
       {:ok, io_device} ->
         try do
-          Arbor.Security.prepare_key_file_issuer_mutation(io_device, operation, payload_digest)
+          Issuers.prepare_key_file_mutation(io_device, operation, payload_digest)
         after
           :file.close(io_device)
         end

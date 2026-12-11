@@ -21,6 +21,7 @@ defmodule Arbor.Scheduler.CapsFile do
 
   alias Arbor.Contracts.Security.{Capability, CapabilityUri}
   alias Arbor.Security
+  alias Arbor.Security.Issuers
 
   @current_version 2
   @signing_domain "arbor.scheduler.caps.v2"
@@ -471,7 +472,7 @@ defmodule Arbor.Scheduler.CapsFile do
   end
 
   defp lookup_issuer(issuer_id) do
-    case Security.lookup_issuer(issuer_id) do
+    case Issuers.lookup(issuer_id) do
       {:ok, _} = ok -> ok
       {:error, :not_found} -> {:error, :issuer_not_found}
       {:error, :revoked} -> {:error, :issuer_revoked}

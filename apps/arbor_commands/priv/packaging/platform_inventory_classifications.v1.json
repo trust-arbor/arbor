@@ -2953,9 +2953,15 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/issuer_registry.ex",
-    "blob_oid": "d6ed1f4a7f45db7c6de101bdc32c0e6b20ff4766",
+    "blob_oid": "42d345b64b18c51b785c36d513c44368c6affe46",
     "class": "trusted_host",
     "rationale": "Owns the enrolled capability issuer registry and checks signed declarations against the registered maximum capability envelope. Issuer mutation and verification remain at this authority boundary."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/issuers.ex",
+    "blob_oid": "9c0974a00b8a12d87c397661229a1950c7017ebb",
+    "class": "trusted_host",
+    "rationale": "Public issuer facade checks for exactly one actor authority or signed proof, asks SystemAuthority for the bound mutation attestation, and delegates authorized register, envelope update, and revocation to the private IssuerRegistry. Lookup and envelope verification inspect active issuer state; offline key-file preparation signs a request payload binding the exact mutation digest without mutating the registry."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/store/bounded_inventory.ex",
@@ -3055,7 +3061,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "986d1d443f82d387916c7f8f371122410e8edd95",
+    "blob_oid": "eeeb6ef0c3f76efa8e0f40811769884838d01354",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },

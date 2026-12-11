@@ -349,6 +349,38 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert apply(facade, :prefix, []) == Arbor.Security.McpServerApprovalCore.prefix()
   end
 
+  test "issuer operations have one public facade and a private production registry" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "Issuers" in test_exports
+    assert "Issuers" in production_exports
+    assert "IssuerRegistry" in test_exports
+    refute "IssuerRegistry" in production_exports
+
+    facade = Arbor.Security.Issuers
+    assert Code.ensure_loaded?(facade)
+    assert Application.get_application(facade) == :arbor_capabilities
+
+    for {old_name, new_name, arity} <- [
+          {:lookup_issuer, :lookup, 1},
+          {:register_issuer, :register, 2},
+          {:register_issuer, :register, 3},
+          {:update_issuer_envelopes, :update_envelopes, 2},
+          {:update_issuer_envelopes, :update_envelopes, 3},
+          {:revoke_issuer, :revoke, 1},
+          {:revoke_issuer, :revoke, 2},
+          {:revoke_issuer, :revoke, 3},
+          {:issuer_mutation_payload_digest, :mutation_payload_digest, 3},
+          {:issuer_mutation_payload_digest, :mutation_payload_digest, 4},
+          {:prepare_key_file_issuer_mutation, :prepare_key_file_mutation, 3}
+        ] do
+      assert function_exported?(facade, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+
+    assert function_exported?(facade, :verify_envelope, 2)
+  end
+
   test "channel authority operations have one narrow public facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -439,7 +471,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                Identity.Registry
                Identity.ReplayPeers
                IdentityAlias
-               IssuerRegistry
+               Issuers
                McpServerApproval
                Notices
                OIDC

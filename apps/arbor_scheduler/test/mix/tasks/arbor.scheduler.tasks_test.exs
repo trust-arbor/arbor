@@ -18,6 +18,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
   alias Arbor.Security
   alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
+  alias Arbor.Security.Issuers
   alias Mix.Tasks.Arbor.Scheduler.SignCaps
 
   @envelope_uri "arbor://fs/write/reports/**"
@@ -179,7 +180,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
 
       assert_received {:mix_shell, :error, [msg]}
       assert msg =~ "issuer_mutation_unauthorized"
-      assert {:error, :not_found} = Security.lookup_issuer(target.agent_id)
+      assert {:error, :not_found} = Issuers.lookup(target.agent_id)
     end
 
     test "update_issuer_envelopes fails for unenrolled issuer", %{

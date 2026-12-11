@@ -92,7 +92,7 @@ defmodule Arbor.Security.IssuerRegistry do
   @doc """
   Refuse the retired unauthenticated issuer-enrollment API.
 
-  Issuer authority is created only through the `Arbor.Security` facade, which
+  Issuer authority is created only through the `Arbor.Security.Issuers` facade, which
   obtains an owner-bound, one-shot SystemAuthority attestation and calls
   `register_authorized/4`.
   """
@@ -209,8 +209,9 @@ defmodule Arbor.Security.IssuerRegistry do
     - `{:error, :store_unavailable}` — authority could not be read
     - `{:error, :malformed_authority}` — the authoritative entry was invalid
 
-  Used by `Arbor.Scheduler.CapsFile` (Phase 3) at load time and by anything
-  else verifying that a signed capability declaration is within bounds.
+  Exposed to consumers through `Arbor.Security.Issuers.verify_envelope/2`.
+  Scheduler reads one issuer snapshot and compares every declared capability
+  against its envelopes at load time.
   """
   @spec verify_envelope(String.t(), Capability.t()) ::
           :ok

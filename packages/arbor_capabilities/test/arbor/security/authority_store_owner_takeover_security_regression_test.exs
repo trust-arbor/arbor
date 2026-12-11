@@ -10,6 +10,7 @@ defmodule Arbor.Security.AuthorityStoreOwnerTakeoverSecurityRegressionTest do
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Identity.Registry
+  alias Arbor.Security.Issuers
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.SupervisedOwner
   alias Arbor.Security.TestBootstrap
@@ -68,7 +69,7 @@ defmodule Arbor.Security.AuthorityStoreOwnerTakeoverSecurityRegressionTest do
       await_supervised_child(Registry, 300)
 
       with_name_takeover(@issuer_store, {:ok, issuer_record}, fn ->
-        assert {:error, _reason} = Security.lookup_issuer(identity.agent_id)
+        assert {:error, _reason} = Issuers.lookup(identity.agent_id)
       end)
     after
       :ok = TestBootstrap.restore_supervised_tree!()

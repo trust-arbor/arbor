@@ -5,7 +5,7 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
   alias Arbor.Security.AuthDecision
   alias Arbor.Security.Config
   alias Arbor.Security.Identity.Registry
-  alias Arbor.Security.IssuerRegistry
+  alias Arbor.Security.Issuers
   alias Arbor.Security.OIDC
   alias Arbor.Security.SystemAuthority
   alias CapabilitiesStandaloneConsumer.Provisioner
@@ -175,10 +175,10 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
     {:ok, envelope} = Capability.new(principal_id: parent.agent_id, resource_uri: @scope)
 
     :ok =
-      Security.register_issuer(parent.agent_id, [envelope], actor_authority: operator_authority)
+      Issuers.register(parent.agent_id, [envelope], actor_authority: operator_authority)
 
     {:ok, candidate} = Capability.new(principal_id: child.agent_id, resource_uri: @resource)
-    :ok = IssuerRegistry.verify_envelope(parent.agent_id, candidate)
+    :ok = Issuers.verify_envelope(parent.agent_id, candidate)
 
     state = %{
       "operator" => operator.agent_id,
@@ -233,7 +233,7 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
     {:ok, original_envelope} =
       Capability.new(principal_id: state["child"], resource_uri: @resource)
 
-    :ok = IssuerRegistry.verify_envelope(state["parent"], original_envelope)
+    :ok = Issuers.verify_envelope(state["parent"], original_envelope)
 
     {:ok, narrowed} =
       Capability.new(
@@ -242,12 +242,10 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
       )
 
     :ok =
-      Security.update_issuer_envelopes(state["parent"], [narrowed],
-        actor_authority: operator_authority
-      )
+      Issuers.update_envelopes(state["parent"], [narrowed], actor_authority: operator_authority)
 
     ensure(
-      IssuerRegistry.verify_envelope(state["parent"], original_envelope) ==
+      Issuers.verify_envelope(state["parent"], original_envelope) ==
         {:error, :exceeds_envelope},
       "issuer narrowing did not remove original scope"
     )
@@ -255,9 +253,7 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
     :ok = Security.revoke(state["delegated_capability"], actor_authority: operator_authority)
 
     :ok =
-      Security.revoke_issuer(state["parent"], "cold qualification",
-        actor_authority: operator_authority
-      )
+      Issuers.revoke(state["parent"], "cold qualification", actor_authority: operator_authority)
 
     deny_authorize!(state["child"], child_authority, @resource)
 
@@ -295,7 +291,7 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
     deny_authorize!(state["child"], authority!(state["child"]), @resource)
 
     ensure(
-      Security.lookup_issuer(state["parent"]) == {:error, :revoked},
+      Issuers.lookup(state["parent"]) == {:error, :revoked},
       "issuer revocation was not recovered"
     )
 

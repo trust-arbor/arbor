@@ -8,6 +8,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
   alias Arbor.Security
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.InvocationReceiptBroker
+  alias Arbor.Security.Issuers
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.SystemAuthority
 
@@ -804,7 +805,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
     mutation_opts = [reason: "security regression"]
 
     assert {:ok, digest} =
-             Security.issuer_mutation_payload_digest(
+             Issuers.mutation_payload_digest(
                :register,
                issuer.agent_id,
                [envelope],
@@ -815,7 +816,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
     assert {:ok, actor_proof} = SignedRequest.sign(payload, actor.agent_id, actor.private_key)
 
     assert :ok =
-             Security.register_issuer(
+             Issuers.register(
                issuer.agent_id,
                [envelope],
                mutation_opts ++ [actor_proof: actor_proof]
@@ -825,7 +826,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
     assert public_key == issuer.public_key
 
     assert {:error, :issuer_mutation_unauthorized} =
-             Security.register_issuer(
+             Issuers.register(
                issuer.agent_id,
                [envelope],
                mutation_opts ++ [actor_proof: actor_proof]
@@ -839,7 +840,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
     assert {:ok, binding_proof} = SignedRequest.sign(payload, actor.agent_id, actor.private_key)
 
     assert {:error, :issuer_mutation_unauthorized} =
-             Security.register_issuer(
+             Issuers.register(
                second_issuer.agent_id,
                [envelope],
                mutation_opts ++ [actor_proof: binding_proof]
@@ -868,7 +869,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
                )
 
       assert {:error, :issuer_mutation_unauthorized} =
-               Security.prepare_key_file_issuer_mutation(
+               Issuers.prepare_key_file_mutation(
                  path,
                  :register,
                  String.duplicate("a", 64)
@@ -887,7 +888,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
                  )
 
         assert {:ok, ^actor_id, %SignedRequest{}} =
-                 Security.prepare_key_file_issuer_mutation(
+                 Issuers.prepare_key_file_mutation(
                    io_device,
                    :register,
                    String.duplicate("a", 64)

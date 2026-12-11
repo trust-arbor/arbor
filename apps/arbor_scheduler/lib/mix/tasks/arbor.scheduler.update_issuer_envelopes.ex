@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes do
 
   @moduledoc """
   Replace the envelope list of an active issuer in
-  `Arbor.Security.IssuerRegistry` — expand or narrow what they're
+  `Arbor.Security.Issuers` — expand or narrow what they're
   authorized to sign WITHOUT going through revoke + re-enroll.
 
   Companion to `mix arbor.scheduler.enroll_issuer`. Use this when the
@@ -71,6 +71,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes do
   use Mix.Task
 
   alias Arbor.Contracts.Security.Capability
+  alias Arbor.Security.Issuers
 
   @default_key_path "~/.arbor/operator.key"
 
@@ -87,7 +88,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes do
          {:ok, envelopes} <- build_envelopes(issuer_id, envelope_uris),
          registry_opts <- registry_opts(opts[:reason]),
          {:ok, payload_digest} <-
-           Arbor.Security.issuer_mutation_payload_digest(
+           Issuers.mutation_payload_digest(
              :update,
              issuer_id,
              envelopes,
@@ -101,7 +102,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes do
            ),
          :ok <- start_application(),
          :ok <-
-           Arbor.Security.update_issuer_envelopes(
+           Issuers.update_envelopes(
              issuer_id,
              envelopes,
              Keyword.put(registry_opts, :actor_proof, actor_proof)
@@ -120,7 +121,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes do
     case :file.open(String.to_charlist(path), [:read, :raw, :binary]) do
       {:ok, io_device} ->
         try do
-          Arbor.Security.prepare_key_file_issuer_mutation(io_device, operation, payload_digest)
+          Issuers.prepare_key_file_mutation(io_device, operation, payload_digest)
         after
           :file.close(io_device)
         end

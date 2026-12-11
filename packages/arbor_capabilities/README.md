@@ -213,6 +213,26 @@ resource for a server connection and its shared prefix:
 The former root methods are removed. The facade delegates to the same pure
 core, preserving the URI bytes. It does not grant or authorize a connection.
 
+## Capability issuer API migration
+
+Use the exported `Arbor.Security.Issuers` facade for issuer lookup and
+actor-authorized mutation:
+
+| Former `Arbor.Security` method | `Arbor.Security.Issuers` method |
+| --- | --- |
+| `lookup_issuer/1` | `lookup/1` |
+| `register_issuer/2,3` | `register/2,3` |
+| `update_issuer_envelopes/2,3` | `update_envelopes/2,3` |
+| `revoke_issuer/1,2,3` | `revoke/1,2,3` |
+| `issuer_mutation_payload_digest/3,4` | `mutation_payload_digest/3,4` |
+| `prepare_key_file_issuer_mutation/3` | `prepare_key_file_mutation/3` |
+
+The root methods are removed, so callers must update their package API calls.
+The facade preserves the same actor proof checks, digest, errors and authority
+store. External envelope checks use `Issuers.verify_envelope/2` instead of
+calling the internal `IssuerRegistry` directly. `IssuerRegistry` remains the
+supervised authority owner with its existing module identity.
+
 ## Security and Identity behavior migration
 
 The package-owned `Arbor.Contracts.API.Security` and `.Identity` behaviors now
