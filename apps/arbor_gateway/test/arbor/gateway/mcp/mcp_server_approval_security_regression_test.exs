@@ -7,7 +7,7 @@ defmodule Arbor.Gateway.MCP.McpServerApprovalSecurityRegressionTest do
   metadata got process spawn on the agent's next start.
 
   `Arbor.Gateway.connect_mcp_server/2` now requires the agent to hold the exact
-  approval for the config (`Arbor.Security.mcp_server_approval_uri/2`), which
+  approval for the config (`Arbor.Security.McpServerApproval.resource_uri/2`), which
   the operator's `Arbor.Agent.set_mcp_config/2` grants. Asserted with real
   Security grants and live in-process MCP servers. Pre-fix every refused case
   below returned `{:ok, pid}` and connected.
@@ -39,7 +39,7 @@ defmodule Arbor.Gateway.MCP.McpServerApprovalSecurityRegressionTest do
   end
 
   defp approve!(agent_id, name, config) do
-    {:ok, uri} = Arbor.Security.mcp_server_approval_uri(name, config)
+    {:ok, uri} = Arbor.Security.McpServerApproval.resource_uri(name, config)
     {:ok, _cap} = Arbor.Security.grant_fixture(principal: agent_id, resource: uri)
   end
 

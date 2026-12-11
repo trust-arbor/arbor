@@ -104,7 +104,7 @@ defmodule Arbor.Gateway do
   - `:env` — environment variables for stdio transport
   - `:agent_id` — owning agent ID. An agent-bound connection requires that
     agent to hold the exact approval capability for this config
-    (`Arbor.Security.mcp_server_approval_uri/2`, granted by
+    (`Arbor.Security.McpServerApproval.resource_uri/2`, granted by
     `Arbor.Agent.set_mcp_config/2`); otherwise `{:error, :mcp_server_not_approved}`.
     Operator connections without `:agent_id` are not gated here.
   """
@@ -397,7 +397,7 @@ defmodule Arbor.Gateway do
         :ok
 
       agent_id when is_binary(agent_id) and agent_id != "" ->
-        with {:ok, uri} <- Arbor.Security.mcp_server_approval_uri(server_name, config),
+        with {:ok, uri} <- Arbor.Security.McpServerApproval.resource_uri(server_name, config),
              {:ok, :authorized} <-
                Arbor.Security.authorize(agent_id, uri, :execute, verify_identity: false) do
           :ok

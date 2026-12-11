@@ -3055,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "08bf7d9769bb50f74d88a3c1d569ba4139941d79",
+    "blob_oid": "986d1d443f82d387916c7f8f371122410e8edd95",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3118,6 +3118,12 @@
     "blob_oid": "6ffbaf476845a94be039f0b0fb2460acbda9d61c",
     "class": "trusted_host",
     "rationale": "Validates extension authorization envelopes using the shared shape contract and verifies signatures against the supplied key. It checks validity using the caller's time options."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/mcp_server_approval.ex",
+    "blob_oid": "a82ec1c22e731a9a8d75732ef29f649de4cd21be",
+    "class": "system_extension",
+    "rationale": "Exposes the pure MCP server approval resource URI and shared prefix through the package boundary. It delegates server-name and normalized connection-projection binding to the existing core, and neither grants a capability nor authorizes a connection."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/mcp_server_approval_core.ex",

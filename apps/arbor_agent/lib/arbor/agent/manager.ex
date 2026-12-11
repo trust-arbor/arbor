@@ -472,7 +472,7 @@ defmodule Arbor.Agent.Manager do
 
   This call is the operator's consent: for each server it grants the agent a
   capability bound to that server's exact config
-  (`Arbor.Security.mcp_server_approval_uri/2`) and revokes approvals for
+  (`Arbor.Security.McpServerApproval.resource_uri/2`) and revokes approvals for
   servers no longer listed. `Arbor.Gateway.connect_mcp_server/2` refuses an
   agent-bound connection without it, so metadata written any other way (or
   edited afterwards) does not connect (Imp review D7, 2026-09-28). Every server
@@ -524,7 +524,7 @@ defmodule Arbor.Agent.Manager do
     Enum.reduce_while(servers, {:ok, []}, fn server, {:ok, acc} ->
       name = is_map(server) && (Map.get(server, :name) || Map.get(server, "name"))
 
-      case is_binary(name) && Arbor.Security.mcp_server_approval_uri(name, server) do
+      case is_binary(name) && Arbor.Security.McpServerApproval.resource_uri(name, server) do
         {:ok, uri} -> {:cont, {:ok, [uri | acc]}}
         _invalid -> {:halt, {:error, {:invalid_mcp_server, server}}}
       end
@@ -534,7 +534,7 @@ defmodule Arbor.Agent.Manager do
   # Grant each wanted approval the agent lacks and revoke held approvals that
   # are no longer wanted, so the capability set mirrors the configured list.
   defp reconcile_mcp_server_approvals(agent_id, wanted, actor_authority) do
-    prefix = Arbor.Security.mcp_server_approval_prefix()
+    prefix = Arbor.Security.McpServerApproval.prefix()
 
     with {:ok, caps} <- Arbor.Security.list_capabilities(agent_id) do
       held =

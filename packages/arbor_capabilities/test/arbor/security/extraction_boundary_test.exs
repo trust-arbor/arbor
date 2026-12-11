@@ -328,6 +328,27 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "MCP server approval URI has one public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "McpServerApproval" in test_exports
+    assert "McpServerApproval" in production_exports
+    refute "McpServerApprovalCore" in production_exports
+
+    facade = Arbor.Security.McpServerApproval
+    assert Code.ensure_loaded?(facade)
+    assert Application.get_application(facade) == :arbor_capabilities
+    assert function_exported?(facade, :resource_uri, 2)
+    assert function_exported?(facade, :prefix, 0)
+    refute function_exported?(Arbor.Security, :mcp_server_approval_uri, 2)
+    refute function_exported?(Arbor.Security, :mcp_server_approval_prefix, 0)
+
+    config = %{transport: :stdio, command: ["mcp-server"]}
+    assert {:ok, uri} = apply(facade, :resource_uri, ["example", config])
+    assert {:ok, ^uri} = Arbor.Security.McpServerApprovalCore.resource_uri("example", config)
+    assert apply(facade, :prefix, []) == Arbor.Security.McpServerApprovalCore.prefix()
+  end
+
   test "channel authority operations have one narrow public facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -419,6 +440,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                Identity.ReplayPeers
                IdentityAlias
                IssuerRegistry
+               McpServerApproval
                Notices
                OIDC
                SigningAuthorityBroker

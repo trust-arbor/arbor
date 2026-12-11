@@ -200,6 +200,19 @@ The former root methods are removed. Lifecycle operations delegate to the same
 private broker; pure fact operations delegate to the same private core and grant
 no publication authority. Existing reservation and denial behavior is unchanged.
 
+## MCP server approval URI API migration
+
+Use the exported `Arbor.Security.McpServerApproval` facade to derive the exact
+resource for a server connection and its shared prefix:
+
+| Former `Arbor.Security` method | `Arbor.Security.McpServerApproval` method |
+| --- | --- |
+| `mcp_server_approval_uri/2` | `resource_uri/2` |
+| `mcp_server_approval_prefix/0` | `prefix/0` |
+
+The former root methods are removed. The facade delegates to the same pure
+core, preserving the URI bytes. It does not grant or authorize a connection.
+
 ## Security and Identity behavior migration
 
 The package-owned `Arbor.Contracts.API.Security` and `.Identity` behaviors now

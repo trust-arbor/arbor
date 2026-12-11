@@ -849,7 +849,7 @@ defmodule Arbor.Agent.ManagerTest do
     @describetag :fast
 
     defp approvals(agent_id) do
-      prefix = Arbor.Security.mcp_server_approval_prefix()
+      prefix = Arbor.Security.McpServerApproval.prefix()
       {:ok, caps} = Arbor.Security.list_capabilities(agent_id)
 
       caps
@@ -859,7 +859,7 @@ defmodule Arbor.Agent.ManagerTest do
     end
 
     defp approval_uri(server) do
-      {:ok, uri} = Arbor.Security.mcp_server_approval_uri(server.name, server)
+      {:ok, uri} = Arbor.Security.McpServerApproval.resource_uri(server.name, server)
       uri
     end
 
