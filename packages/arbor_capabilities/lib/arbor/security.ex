@@ -328,30 +328,6 @@ defmodule Arbor.Security do
   def validate_notice_publication_scope(scope),
     do: Arbor.Security.ConversationNoticeCore.scope(scope)
 
-  @doc false
-  def validate_native_notice_mailbox(principal, mailbox) do
-    with true <- is_map(mailbox) and not is_struct(mailbox),
-         true <-
-           Enum.sort(Map.keys(mailbox)) ==
-             Enum.sort(~w(mailbox_id recipient_subject_id owner_id engagement_id)),
-         true <- Arbor.Security.ConversationNoticeCore.mailbox?(mailbox["mailbox_id"]),
-         {:ok, scope} <-
-           validate_notice_publication_scope(%{
-             owner_id: mailbox["owner_id"],
-             target_agent_id: principal,
-             engagement_id: mailbox["engagement_id"]
-           }),
-         {:ok, _subject_scope} <-
-           validate_notice_publication_scope(%{
-             scope
-             | owner_id: mailbox["recipient_subject_id"]
-           }) do
-      {:ok, mailbox}
-    else
-      _ -> {:error, :invalid_notice}
-    end
-  end
-
   @doc "Digest exact immutable notice facts; timestamps and source generations are excluded."
   def notice_publication_facts_digest(scope, value),
     do: Arbor.Security.ConversationNoticeCore.digest(scope, value)

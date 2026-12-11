@@ -3055,7 +3055,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "6f6d25d47453c24cb5148fb6e4b8dbd58815b17b",
+    "blob_oid": "d95d88d4d99eb41af42f9803924d2014a39de4ab",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3169,7 +3169,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signing_authority_broker.ex",
-    "blob_oid": "faa86e652558bbac00820871cc9665c632d0c6fe",
+    "blob_oid": "bd1570d3dae0141daa6382f4c9ad8b499be43dbd",
     "class": "trusted_host",
     "rationale": "Owns live signing-authority admission and use, binds purpose-specific requests to owner custody and verifies proofs at the broker boundary. The same source holds the temporary process used for monitored key transfer."
   },
@@ -3283,15 +3283,15 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/native_notice_broker.ex",
-    "blob_oid": "c96787a74daf5a505aabe1cb470b4376e4221c05",
+    "blob_oid": "78975bc1cb17af3d5233ed9f6239c124313cb7c5",
     "class": "trusted_host",
     "rationale": "Enforces local worker custody by requiring the live claiming process and its private reference for worker operations. Maintains per-notice publication reservations."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/notices.ex",
-    "blob_oid": "a92ae8b443e3ac8b700a107f997d674b74b35d1d",
+    "blob_oid": "f9bc8a99ecc710a663bb9090714f723cf7b122e5",
     "class": "trusted_host",
-    "rationale": "Exposes the fourteen-operation public notice lifecycle by delegating source, worker custody, publication commit, reconciliation, and profile mutation to the private owner-bound modules. It adds no independent admission path or policy."
+    "rationale": "Exposes the fifteen-operation public notice lifecycle, including pure mailbox validation, and delegates source, worker custody, publication commit, reconciliation, and profile mutation to the private owner-bound modules. It adds no independent admission path or policy."
   },
   {
     "path": "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex",

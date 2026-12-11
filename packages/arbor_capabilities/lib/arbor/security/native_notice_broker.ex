@@ -786,7 +786,7 @@ defmodule Arbor.Security.NativeNoticeBroker do
       is_list(facts.mailboxes) and length(facts.mailboxes) in 1..16 and
       Enum.all?(
         facts.mailboxes,
-        &match?({:ok, _}, Arbor.Security.validate_native_notice_mailbox(facts.principal_id, &1))
+        &match?({:ok, _}, Arbor.Security.Notices.validate_mailbox(facts.principal_id, &1))
       )
   rescue
     _ -> false

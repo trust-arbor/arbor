@@ -2929,7 +2929,7 @@ defmodule Arbor.Security.SigningAuthorityBroker do
              source.mailboxes,
              &match?(
                {:ok, _},
-               Arbor.Security.validate_native_notice_mailbox(source.principal_id, &1)
+               Arbor.Security.Notices.validate_mailbox(source.principal_id, &1)
              )
            ) do
       :ok

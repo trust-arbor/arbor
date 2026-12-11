@@ -95,7 +95,7 @@ defmodule Arbor.Agent.NoticeSourceAuthority do
 
   defp valid_mailbox?(value, principal) when is_map(value) and not is_struct(value) do
     Enum.sort(Map.keys(value)) == Enum.sort(@mailbox_keys) and
-      match?({:ok, _}, Arbor.Security.validate_native_notice_mailbox(principal, value))
+      match?({:ok, _}, Arbor.Security.Notices.validate_mailbox(principal, value))
   end
 
   defp valid_mailbox?(_, _), do: false

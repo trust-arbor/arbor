@@ -20,9 +20,34 @@ defmodule Arbor.Security.Notices do
   Invalid, unavailable, or stale authority is denied by the private broker.
   """
 
-  alias Arbor.Security.{NativeConversationNotices, NativeNoticeBroker}
+  alias Arbor.Security.{ConversationNoticeCore, NativeConversationNotices, NativeNoticeBroker}
 
   @type failure :: {:error, term()}
+
+  @doc "Validates exact mailbox facts without granting publication authority."
+  @spec validate_mailbox(term(), term()) :: {:ok, map()} | {:error, :invalid_notice}
+  def validate_mailbox(principal, mailbox) do
+    with true <- is_map(mailbox) and not is_struct(mailbox),
+         true <-
+           Enum.sort(Map.keys(mailbox)) ==
+             Enum.sort(~w(mailbox_id recipient_subject_id owner_id engagement_id)),
+         true <- ConversationNoticeCore.mailbox?(mailbox["mailbox_id"]),
+         {:ok, scope} <-
+           ConversationNoticeCore.scope(%{
+             owner_id: mailbox["owner_id"],
+             target_agent_id: principal,
+             engagement_id: mailbox["engagement_id"]
+           }),
+         {:ok, _subject_scope} <-
+           ConversationNoticeCore.scope(%{
+             scope
+             | owner_id: mailbox["recipient_subject_id"]
+           }) do
+      {:ok, mailbox}
+    else
+      _ -> {:error, :invalid_notice}
+    end
+  end
 
   @doc "Begins an owner-bound profile mutation and returns its fencing ticket."
   @spec begin_profile_mutation(term()) :: {:ok, reference()} | failure()
