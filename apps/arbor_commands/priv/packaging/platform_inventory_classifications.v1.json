@@ -1267,9 +1267,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/config.ex",
-    "blob_oid": "745e2cafecf064f9362e8b7c6498ee4d096c92bd",
+    "blob_oid": "3a602fadde66aa2ce3a0c29baba33fa5556b3f1a",
     "class": "system_extension",
-    "rationale": "Resolves the LLM tool invocation auditor, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. The module supplies configuration without admitting egress or holding credentials."
+    "rationale": "Resolves the LLM tool invocation runner, host audit-policy provider, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. The module supplies configuration without admitting egress or holding credentials."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/configuration_error.ex",
@@ -1729,9 +1729,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/stock_tool_transport.ex",
-    "blob_oid": "cd4a549776dfbe39de00c719413e99e7737c5c7c",
+    "blob_oid": "0205f637c6ef3eba1ef0634806d8ffa4e6ac3198",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.StockToolTransport.identity/1 (stock_tool_transport.ex:31-63) returns a digest of the stock Client, ReqLLM pipeline, sensitivity policy identity, and loaded module md5s, or {:error, :stock_tool_transport_unavailable}. It requires the tool-invocation auditor to be the Arbor.Security module and audit mode required (40-42). The facade doc (llm.ex:173-177) says this identity is not proof that a request occurred. Current owner is arbor_llm. Attestation of the stock composition is a domain descriptor. It does not itself admit the outbound call. Class system_extension."
+    "rationale": "Returns a digest of the stock Client, ReqLLM pipeline, sensitivity policy identity and loaded module md5s, or {:error, :stock_tool_transport_unavailable}. It requires the configured invocation runner to be the loaded Arbor.Security.InvocationProvenance facade with run/2 and the host audit-policy provider to be Arbor.Security with required audit mode. The identity is not proof that a request occurred; composition attestation does not itself admit an outbound call."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/stream_error.ex",
@@ -1765,7 +1765,7 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_loop.ex",
-    "blob_oid": "330489744bcaada6ab7e49410f46068ecdaf4ab4",
+    "blob_oid": "54b8f7fe7d73ddf76bb9308e8c735ce588913af6",
     "class": "system_extension",
     "rationale": "Coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. It consumes the supplied execution authority and budgets without granting either."
   },
@@ -2947,7 +2947,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/capability_store.ex",
-    "blob_oid": "7b6e6a0049590b7933c0b3f5aef8e3317b64b447",
+    "blob_oid": "acf536855371d79a676d7395fe7d03cda637fb36",
     "class": "trusted_host",
     "rationale": "Owns the live capability index and its authoritative storage integration. It maintains principal and capability lookup, authorizing selection, mutation and revocation state, and expiry cleanup."
   },
@@ -3061,7 +3061,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "3f6b1636a87524330d39807d8bca45ace21a8f24",
+    "blob_oid": "a72b6503bf18772a55e44e384b4e9264cc6944e5",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3382,5 +3382,17 @@
     "blob_oid": "b9902e4b8504cf1a1d42e6fd2a3fc82c3b99a12e",
     "class": "trusted_host",
     "rationale": "Exposes canonical argument digests and signed one-use approval receipts. It calls the existing private ApprovalReceiptBroker synchronously so issuer claims, issuance and consumption confirmation retain caller-PID and custody checks. The five-argument issue call remains fail-closed; no admission rule or receipt format changes."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/authority_audit_status.ex",
+    "blob_oid": "5f479ed572d70dd818c45794aa5d8ced56fe457e",
+    "class": "trusted_host",
+    "rationale": "Exposes bounded read-only journal readiness, pending-operation and serialized mutation diagnostics through the existing AuditJournalOwner and CapabilityStore. It cannot deliver or acknowledge evidence or mutate authority, and preserves unavailable errors."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/invocation_provenance.ex",
+    "blob_oid": "3477b6ea8e24159e79f264afe9bf676e8a7e5bb2",
+    "class": "trusted_host",
+    "rationale": "Exposes source-owned invocation provenance and effect admission through the private InvocationAudit in the calling process. The package creates correlation IDs, records attempt, authorization and outcome evidence through its configured sink, and preserves required-audit refusal behavior."
   }
 ]

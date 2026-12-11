@@ -427,6 +427,49 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "invocation provenance has one narrow public facade and a private implementation" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "InvocationProvenance" in test_exports
+    assert "InvocationProvenance" in production_exports
+    refute "InvocationAudit" in production_exports
+
+    facade = Arbor.Security.InvocationProvenance
+    assert Code.ensure_loaded?(facade)
+    assert Application.get_application(facade) == :arbor_capabilities
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {old_name, new_name, arity} <- [
+          {:with_invocation_audit, :run, 2},
+          {:current_invocation_id, :current_id, 0},
+          {:admit_invocation_effect, :admit_effect, 0}
+        ] do
+      assert function_exported?(facade, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+  end
+
+  test "authority audit status has one narrow public facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    assert "AuthorityAuditStatus" in test_exports
+    assert "AuthorityAuditStatus" in production_exports
+
+    facade = Arbor.Security.AuthorityAuditStatus
+    assert Code.ensure_loaded?(facade)
+    assert Application.get_application(facade) == :arbor_capabilities
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {old_name, new_name, arity} <- [
+          {:audit_journal_status, :journal_status, 0},
+          {:audit_journal_pending_operations, :pending_operations, 0},
+          {:capability_mutation_audit_status, :mutation_status, 0}
+        ] do
+      assert function_exported?(facade, new_name, arity)
+      refute function_exported?(Arbor.Security, old_name, arity)
+    end
+  end
+
   test "channel authority operations have one narrow public facade" do
     [test_exports, production_exports] = security_boundary_exports()
 
@@ -505,6 +548,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                Audit
                ApprovalReceipts
                AuthorityAuditDelivery
+               AuthorityAuditStatus
                AuthDecision
                Channel
                ChannelAuthorityBroker
@@ -519,6 +563,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                Identity.Registry
                Identity.ReplayPeers
                IdentityAlias
+               InvocationProvenance
                Issuers
                McpServerApproval
                Notices

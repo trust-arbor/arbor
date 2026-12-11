@@ -16,6 +16,7 @@ defmodule Arbor.Agent.Eval.SecurityJourneyTest do
       {:arbor_capabilities, :invocation_audit_sink},
       {:arbor_historian, :durable_event_log_target},
       {:arbor_llm, :tool_invocation_auditor},
+      {:arbor_llm, :tool_invocation_audit_policy},
       {:arbor_llm, :pipeline},
       {:arbor_llm, :lm_studio}
     ]
@@ -63,7 +64,8 @@ defmodule Arbor.Agent.Eval.SecurityJourneyTest do
       opts: [repo: Repo]
     })
 
-    Application.put_env(:arbor_llm, :tool_invocation_auditor, Security)
+    Application.put_env(:arbor_llm, :tool_invocation_auditor, Security.InvocationProvenance)
+    Application.put_env(:arbor_llm, :tool_invocation_audit_policy, Security)
     Application.delete_env(:arbor_llm, :pipeline)
     LLM.Client.set_default_client(LLM.Client.new(adapters: %{"lm_studio" => LLM.Adapter.ReqLLM}))
     {:ok, owner} = Identity.generate(name: "synthetic-journey")

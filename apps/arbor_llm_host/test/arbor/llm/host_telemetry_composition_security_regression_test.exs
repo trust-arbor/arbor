@@ -59,9 +59,17 @@ defmodule Arbor.LLM.Host.TelemetryCompositionSecurityRegressionTest do
     assert Application.get_application(selected) == :arbor_llm_host
 
     previous =
-      Map.new([:telemetry_store, :tool_invocation_auditor, :signal_module], fn key ->
-        {key, Application.fetch_env(:arbor_llm, key)}
-      end)
+      Map.new(
+        [
+          :telemetry_store,
+          :tool_invocation_auditor,
+          :tool_invocation_audit_policy,
+          :signal_module
+        ],
+        fn key ->
+          {key, Application.fetch_env(:arbor_llm, key)}
+        end
+      )
 
     previous_controls = Application.fetch_env(:arbor_llm_host, @controls_key)
 
@@ -118,7 +126,11 @@ defmodule Arbor.LLM.Host.TelemetryCompositionSecurityRegressionTest do
       ConfigReader.read!(Path.expand("../../../../../config/config.exs", __DIR__), env: :prod)
 
     llm_config = Keyword.fetch!(production, :arbor_llm)
-    assert Keyword.fetch!(llm_config, :tool_invocation_auditor) == Arbor.Security
+
+    assert Keyword.fetch!(llm_config, :tool_invocation_auditor) ==
+             Arbor.Security.InvocationProvenance
+
+    assert Keyword.fetch!(llm_config, :tool_invocation_audit_policy) == Arbor.Security
     assert Keyword.fetch!(llm_config, :telemetry_store) == HostTelemetry
 
     assert Application.spec(:arbor_llm_host, :mod) in [nil, []]

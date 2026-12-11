@@ -371,7 +371,7 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
   end
 
   defp journal_operation_total do
-    {:ok, %{"capacity" => capacity}} = Security.audit_journal_status()
+    {:ok, %{"capacity" => capacity}} = Arbor.Security.AuthorityAuditStatus.journal_status()
     (capacity["retained_operation_count"] || 0) + (capacity["retired_operation_total"] || 0)
   end
 

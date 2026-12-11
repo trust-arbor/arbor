@@ -144,7 +144,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
             collector
           )
 
-        {:ok, status} = Security.audit_journal_status()
+        {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
         {status["mode"], status["durability"]}
       end
 
@@ -202,7 +202,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
       defp pair(principal, n) do
         with {:ok, cap} <- grant(principal, "pair-#{n}"),
              :ok <- Security.revoke_fixture(cap.id),
-             {:ok, %{audit: :recorded}} <- Security.capability_mutation_audit_status() do
+             {:ok, %{audit: :recorded}} <- Arbor.Security.AuthorityAuditStatus.mutation_status() do
           []
         else
           other -> [{n, other}]
@@ -249,8 +249,8 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
 
       def acknowledged_grant(opts), do: Security.acknowledged_grant_fixture(opts)
       def flush, do: Historian.flush_authority_audit()
-      def status, do: Security.audit_journal_status()
-      def pending, do: Security.audit_journal_pending_operations()
+      def status, do: Arbor.Security.AuthorityAuditStatus.journal_status()
+      def pending, do: Arbor.Security.AuthorityAuditStatus.pending_operations()
       def raw_append(record), do: AuditJournalOwner.append(AuditJournalOwner, record)
 
       def read(stream),

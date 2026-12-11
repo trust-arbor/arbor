@@ -169,7 +169,7 @@ defmodule PairedStandaloneConsumer.Proof do
   defp quiescent! do
     :ok = PairedStandaloneConsumer.HistorianProof.pause!()
     # Only a fully delivered journal can be copied for predecessor rollback.
-    {:ok, status} = Arbor.Security.audit_journal_status()
+    {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     true = status["pending_count"] == 0
 
     %{rows: [[0, _log_frames, _checkpointed]]} =

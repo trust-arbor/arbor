@@ -95,7 +95,7 @@ defmodule Arbor.Security.ApplicationStartProfileTest do
     assert Process.whereis(SystemAuthority)
     assert Process.whereis(Arbor.Security.AuditJournalOwner)
 
-    assert {:ok, status} = Arbor.Security.audit_journal_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert status["mode"] == "disabled"
     assert status["durability"] == "dormant"
     assert status["availability"] == "dormant"

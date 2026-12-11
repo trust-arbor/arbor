@@ -6,12 +6,11 @@ defmodule Arbor.Security.CapabilityMutationAuditRefusalSecurityRegressionTest do
   A reduction the journal refuses still executes (exact CAD, `:degraded`), but
   on the parent 52a2cc3fa it did so silently: no log line, no event, no count
   and no reason (306 unjournaled revocations went unnoticed on the live node).
-  A refused grant was `{:error, :audit_unavailable}` with no reason and a stale
-  `capability_mutation_audit_status/0`. The public result atoms are unchanged.
+  A refused grant was `{:error, :audit_unavailable}` with no reason and stale
+  diagnostic status. The public result atoms are unchanged.
 
-  Runs unchanged against the parent: only public facades, the journal owner's
-  start options and a journal file written with an encoder that exists on both
-  commits.
+  Exercises only public facades, the journal owner's start options and a journal
+  file written with an encoder available to the package.
   """
   use ExUnit.Case, async: false
 
@@ -69,7 +68,7 @@ defmodule Arbor.Security.CapabilityMutationAuditRefusalSecurityRegressionTest do
   test "security regression: degraded reductions log and count, rate limited, with telemetry every time",
        ctx do
     journal = swap_owner!(ctx, operational_root())
-    {:ok, before} = Security.capability_mutation_audit_status()
+    {:ok, before} = Arbor.Security.AuthorityAuditStatus.mutation_status()
     n0 = Map.get(before, :degraded_reductions, 0)
     count = max(12, 100 - n0)
 
@@ -117,7 +116,7 @@ defmodule Arbor.Security.CapabilityMutationAuditRefusalSecurityRegressionTest do
     assert warned == expected
     assert length(warned) < count
 
-    assert {:ok, status} = Security.capability_mutation_audit_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.mutation_status()
     assert status.operation == :revoke
     assert status.effect == :applied
     assert status.audit == :degraded
@@ -149,7 +148,7 @@ defmodule Arbor.Security.CapabilityMutationAuditRefusalSecurityRegressionTest do
 
     # Parent 52a2cc3fa: no event and a stale status without a reason.
     assert [{%{count: 1}, %{operation: :grant, reason: :capacity}}] = drain(@refused)
-    assert {:ok, status} = Security.capability_mutation_audit_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.mutation_status()
     assert %{operation: :grant, effect: :not_applied, audit: :refused, reason: :capacity} = status
 
     # The refused grant is counted and, rate limited per CapabilityStore
@@ -172,7 +171,7 @@ defmodule Arbor.Security.CapabilityMutationAuditRefusalSecurityRegressionTest do
       end)
 
     assert [{%{count: 1}, %{reason: :capacity}}] = drain(@degraded)
-    assert {:ok, status} = Security.capability_mutation_audit_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.mutation_status()
     assert %{operation: :revoke, effect: :applied, audit: :degraded, reason: :capacity} = status
 
     if status.degraded_reductions <= 10 or rem(status.degraded_reductions, 100) == 0,

@@ -33,6 +33,13 @@ egress policy before an actual model transport can run. Product wiring belongs
 to Arbor's host and the existing AI/Orchestrator owners, which depend on this
 package rather than becoming package dependencies.
 
+The `:tool_invocation_auditor` host port supplies `run/2` around each tool
+dispatch; only an explicit `:disabled` setting bypasses it. Stock transport
+qualification reads `execution_policy_snapshot/0` from the separate
+`:tool_invocation_audit_policy` host port and requires the canonical Capabilities
+invocation facade and security policy provider. Arbor binds both ports in its
+product configuration.
+
 Typed steering uses the canonical Kernel taint contract by default. A host
 can set `:steering_taint_provider` under `:arbor_llm` to supply
 `for_llm_output/1` and `propagate_taint/1`. Arbor supplies its configured

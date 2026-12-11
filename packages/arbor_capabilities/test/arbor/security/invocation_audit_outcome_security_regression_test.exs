@@ -9,7 +9,6 @@ defmodule Arbor.Security.InvocationAuditOutcomeSecurityRegressionTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Contracts.Tool.CallFailure
-  alias Arbor.Security
 
   @moduletag :fast
   @moduletag :security_regression
@@ -100,12 +99,15 @@ defmodule Arbor.Security.InvocationAuditOutcomeSecurityRegressionTest do
   end
 
   defp audited(surface, fun) do
-    Security.with_invocation_audit(%{principal_id: "agent_outcome_audit", surface: surface}, fun)
+    Arbor.Security.InvocationProvenance.run(
+      %{principal_id: "agent_outcome_audit", surface: surface},
+      fun
+    )
   end
 
   defp admitted_action(result) do
     audited(:action, fn ->
-      :ok = Security.admit_invocation_effect()
+      :ok = Arbor.Security.InvocationProvenance.admit_effect()
       result
     end)
   end

@@ -202,9 +202,12 @@ defmodule Arbor.Agent.ManagementSessionSecurityRegressionTest do
 
     {result, effects} =
       Fixture.observe!(self(), fn ->
-        Security.with_invocation_audit(%{principal_id: ctx.human_id, surface: :action}, fn ->
-          Agents.authorize_stop(ctx.human_id, target.target, Fixture.proof(ctx))
-        end)
+        Arbor.Security.InvocationProvenance.run(
+          %{principal_id: ctx.human_id, surface: :action},
+          fn ->
+            Agents.authorize_stop(ctx.human_id, target.target, Fixture.proof(ctx))
+          end
+        )
       end)
 
     assert result == :ok

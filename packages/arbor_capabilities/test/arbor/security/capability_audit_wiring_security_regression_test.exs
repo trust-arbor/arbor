@@ -122,10 +122,10 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
 
     assert {:ok,
             [%{"status" => "effect_applied", "effect_class" => "authority_increase"} = grant]} =
-             Security.audit_journal_pending_operations()
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
 
     assert :ok = Security.revoke_fixture(cap.id)
-    assert {:ok, pending} = Security.audit_journal_pending_operations()
+    assert {:ok, pending} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     assert length(pending) == 2
 
     assert Enum.any?(
@@ -156,7 +156,7 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
                AuthorityStore.authoritative_get(cap.id, name: :arbor_security_capabilities)
 
       assert {:ok, %{audit: :degraded, effect: :applied, operation: :revoke}} =
-               apply(Security, :capability_mutation_audit_status, [])
+               apply(Arbor.Security.AuthorityAuditStatus, :mutation_status, [])
     after
       true = Process.register(ctx.journal, AuditJournalOwner)
     end
@@ -200,7 +200,7 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
     end)
 
     assert {:ok, {cap, invocation_id}} =
-             Security.with_invocation_audit(
+             Arbor.Security.InvocationProvenance.run(
                %{
                  principal_id: ctx.principal,
                  surface: :actions,
@@ -208,7 +208,7 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
                  invocation_id: "forged"
                },
                fn ->
-                 id = Security.current_invocation_id()
+                 id = Arbor.Security.InvocationProvenance.current_id()
                  assert is_binary(id) and String.starts_with?(id, "inv_")
 
                  assert {:ok, cap} =
@@ -222,7 +222,7 @@ defmodule Arbor.Security.CapabilityAuditWiringSecurityRegressionTest do
                end
              )
 
-    assert is_nil(Security.current_invocation_id())
+    assert is_nil(Arbor.Security.InvocationProvenance.current_id())
 
     assert {:ok, [%{"intent" => %{"correlation_id" => ^invocation_id}}]} =
              AuditJournalOwner.pending_intents()

@@ -1,9 +1,13 @@
 defmodule Arbor.LLM.Config do
   @moduledoc "Host-owned runtime collaborators for the LLM boundary."
 
-  @doc "Runtime-only upward seam: with_invocation_audit/2 wraps a tool dispatch. Unavailable required auditors fail closed."
+  @doc "Runtime-only upward seam: run/2 wraps a tool dispatch. Unavailable required auditors fail closed."
   def tool_invocation_auditor,
     do: Application.get_env(:arbor_llm, :tool_invocation_auditor)
+
+  @doc "Host security policy provider for stock transport qualification."
+  def tool_invocation_audit_policy,
+    do: Application.get_env(:arbor_llm, :tool_invocation_audit_policy)
 
   def sensitivity_policy,
     do: Application.get_env(:arbor_llm, :sensitivity_policy)

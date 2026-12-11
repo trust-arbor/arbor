@@ -99,7 +99,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     {:ok, cap} =
       Security.grant_fixture(principal: principal, resource: "arbor://memory/read/delivery")
 
-    {:ok, [pending]} = Security.audit_journal_pending_operations()
+    {:ok, [pending]} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     %{id: pending["operation_id"], cap: cap, journal: journal, root: root}
   end
 
@@ -107,8 +107,8 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
        ctx do
     start_puller!()
     assert {:ok, %{delivered: 1, pending: 0}} = apply(Historian, :flush_authority_audit, [])
-    assert {:ok, []} = Security.audit_journal_pending_operations()
-    assert {:ok, status} = Security.audit_journal_status()
+    assert {:ok, []} = Arbor.Security.AuthorityAuditStatus.pending_operations()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert status["capacity"]["retained_operation_count"] == 1
     assert {:ok, [event]} = read(ctx.id)
     assert event.id == ctx.id
@@ -129,7 +129,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     start_puller!()
     assert {:ok, %{delivered: 1, pending: 0}} = apply(Historian, :flush_authority_audit, [])
     assert {:ok, [_event]} = read(ctx.id)
-    assert {:ok, []} = Security.audit_journal_pending_operations()
+    assert {:ok, []} = Arbor.Security.AuthorityAuditStatus.pending_operations()
   end
 
   @tag journal_restart: true
@@ -138,23 +138,27 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     capabilities = Process.whereis(CapabilityStore)
 
     assert {:ok, %{audit: :degraded, effect: :applied}} =
-             apply(Security, :capability_mutation_audit_status, [])
+             apply(Arbor.Security.AuthorityAuditStatus, :mutation_status, [])
 
-    assert {:ok, [%{"status" => "prepared"}]} = Security.audit_journal_pending_operations()
+    assert {:ok, [%{"status" => "prepared"}]} =
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
+
     assert {:ok, []} = read(ctx.id)
     GenServer.stop(ctx.journal)
     {:ok, journal} = AuditJournalOwner.start_link(mode: :durable, root: ctx.root)
     Process.unlink(journal)
     :ok = AuditJournalOwner.install_test_fixture(journal)
 
-    assert {:ok, [%{"status" => "prepared"}]} = Security.audit_journal_pending_operations()
+    assert {:ok, [%{"status" => "prepared"}]} =
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
+
     start_puller!()
     assert {:ok, %{delivered: 1, pending: 0}} = apply(Historian, :flush_authority_audit, [])
     assert Process.whereis(CapabilityStore) == capabilities
     assert Process.alive?(capabilities)
     assert {:ok, [%{id: id}]} = Security.list_capabilities(ctx.cap.principal_id)
     assert id == ctx.cap.id
-    assert {:ok, []} = Security.audit_journal_pending_operations()
+    assert {:ok, []} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     assert {:ok, [event]} = read(ctx.id)
     assert event.id == ctx.id
     assert event.data["intent"]["audit"]["data"]["capability_id"] == ctx.cap.id
@@ -178,7 +182,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
     assert {:ok, %{delivered: 0, pending: 1}} = apply(Historian, :flush_authority_audit, [])
 
     assert {:ok, [%{"operation_id" => id, "status" => "effect_applied"}]} =
-             Security.audit_journal_pending_operations()
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
 
     assert id == ctx.id
     assert {:ok, [%{data: %{"wrong" => "body"}}]} = read(ctx.id)
@@ -205,7 +209,7 @@ defmodule Arbor.Historian.AuthorityAuditDeliverySecurityRegressionTest do
              apply(AuthorityAuditDelivery, :batch, [])
 
     assert {:ok, []} = EventLogClient.read_stream(name, ETS, stream(ctx.id))
-    assert {:ok, [_]} = Security.audit_journal_pending_operations()
+    assert {:ok, [_]} = Arbor.Security.AuthorityAuditStatus.pending_operations()
   end
 
   defp start_puller! do

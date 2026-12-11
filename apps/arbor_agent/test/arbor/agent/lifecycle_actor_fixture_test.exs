@@ -123,7 +123,7 @@ defmodule Arbor.Agent.LifecycleActorFixtureTest do
   # Every operation the journal has admitted: retirement moves operations from
   # retained to retired, so the sum only grows, by one per operation.
   defp admitted_operations do
-    assert {:ok, status} = Arbor.Security.audit_journal_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     capacity = status["capacity"]
     capacity["retained_operation_count"] + capacity["retired_operation_total"]
   end

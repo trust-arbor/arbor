@@ -68,7 +68,7 @@ end
 defmodule LLMStandaloneConsumer.Auditor do
   @moduledoc false
 
-  def with_invocation_audit(attributes, effect) when is_function(effect, 0) do
+  def run(attributes, effect) when is_function(effect, 0) do
     expected = %{
       principal_id: "system",
       surface: :tool,

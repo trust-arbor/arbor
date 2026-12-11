@@ -44,7 +44,7 @@ defmodule Arbor.Security.TestAuditConsumerTest do
              inspect(Enum.frequencies(failures))
 
     _ = TestAuditConsumer.drain()
-    assert {:ok, status} = Arbor.Security.audit_journal_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert status["last_refusal"] == "none"
     assert status["capacity"]["retired_operation_total"] > 0
   end
@@ -58,7 +58,7 @@ defmodule Arbor.Security.TestAuditConsumerTest do
 
     _ = TestAuditConsumer.drain()
 
-    assert {:ok, pending} = Arbor.Security.audit_journal_pending_operations()
+    assert {:ok, pending} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     refute Enum.any?(pending, &(&1["status"] == "effect_applied"))
   end
 end

@@ -1260,8 +1260,8 @@ defmodule Arbor.LLM.ToolLoop do
         dispatch.()
 
       module when is_atom(module) and not is_nil(module) ->
-        if Code.ensure_loaded?(module) and function_exported?(module, :with_invocation_audit, 2) do
-          apply(module, :with_invocation_audit, [
+        if Code.ensure_loaded?(module) and function_exported?(module, :run, 2) do
+          apply(module, :run, [
             %{
               principal_id: state.agent_id,
               surface: :tool,

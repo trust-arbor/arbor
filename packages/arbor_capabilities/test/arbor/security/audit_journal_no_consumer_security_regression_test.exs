@@ -50,7 +50,7 @@ defmodule Arbor.Security.AuditJournalNoConsumerSecurityRegressionTest do
                resource: "arbor://memory/read/no-consumer-regression/129"
              )
 
-    assert {:ok, status} = Security.audit_journal_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert status["last_refusal"] == "principal_capacity_exhausted"
     assert status["pending_count"] == 128
     assert status["capacity"]["retired_operation_total"] == 0

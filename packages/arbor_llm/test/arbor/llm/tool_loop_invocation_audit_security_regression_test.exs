@@ -31,7 +31,7 @@ defmodule Arbor.LLM.ToolLoopInvocationAuditSecurityRegressionTest do
   end
 
   defmodule Auditor do
-    def with_invocation_audit(attributes, _fun) do
+    def run(attributes, _fun) do
       send(self(), {:audit_attempt, attributes})
       {:error, :invocation_audit_unavailable}
     end

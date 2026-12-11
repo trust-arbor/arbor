@@ -1437,8 +1437,8 @@ defmodule Arbor.Actions do
 
     try do
       result =
-        Arbor.Security.with_invocation_audit(audit, fn ->
-          Process.put(key, Arbor.Security.current_invocation_id())
+        Arbor.Security.InvocationProvenance.run(audit, fn ->
+          Process.put(key, Arbor.Security.InvocationProvenance.current_id())
           authorize_and_execute_admitted(agent_id, action_module, params, context)
         end)
 
@@ -1935,7 +1935,7 @@ defmodule Arbor.Actions do
     # authenticated_principal_required?/1 remains the SignedRequest gate for
     # actions such as Shell.Execute; it does not opt out of this envelope.
     with_action_authorization(agent_id, action_module, context, fn authorized_context ->
-      with :ok <- Arbor.Security.admit_invocation_effect() do
+      with :ok <- Arbor.Security.InvocationProvenance.admit_effect() do
         execute_admitted_action(action_module, params, authorized_context)
       end
     end)

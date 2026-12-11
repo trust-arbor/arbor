@@ -274,7 +274,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
     prior = read_receipt(true)
     verify_receipt!(prior, target)
     original_ids = MapSet.new(Map.keys(prior["operations"]))
-    {:ok, before_audit} = Security.capability_mutation_audit_status()
+    {:ok, before_audit} = Arbor.Security.AuthorityAuditStatus.mutation_status()
 
     receipt =
       1..2_300
@@ -299,7 +299,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
         rows = deliver!(pending, target, false)
         updated = Map.put(receipt, "operations", merge_rows!(receipt["operations"], rows))
         write_receipt!(updated)
-        {:ok, status} = Security.audit_journal_status()
+        {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
 
         ensure(
           status["capacity"]["retained_operation_count"] < 4_096,
@@ -316,7 +316,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
       "workload did not create 4600 distinct committed SQL identities"
     )
 
-    {:ok, after_audit} = Security.capability_mutation_audit_status()
+    {:ok, after_audit} = Arbor.Security.AuthorityAuditStatus.mutation_status()
 
     ensure(
       after_audit[:degraded_reductions] == before_audit[:degraded_reductions],
@@ -362,7 +362,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
   end
 
   defp retirement_status! do
-    {:ok, status} = Security.audit_journal_status()
+    {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
 
     ensure(
       status["capacity"]["retired_operation_total"] >= 4_096,
@@ -471,7 +471,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
     seed = read_json!(namespace_seed_path())
     id = seed["operation_id"]
     ensure(pending!() == [], "namespace attack requires initially drained retained journal")
-    {:ok, before_status} = Security.audit_journal_status()
+    {:ok, before_status} = Arbor.Security.AuthorityAuditStatus.journal_status()
 
     ensure(
       before_status["capacity"]["retired_operation_total"] >= 4_096,
@@ -524,7 +524,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
         "namespace rollback replaced original SQL evidence"
       )
 
-      {:ok, after_status} = Security.audit_journal_status()
+      {:ok, after_status} = Arbor.Security.AuthorityAuditStatus.journal_status()
 
       ensure(
         after_status["capacity"]["retired_operation_total"] ==
@@ -858,7 +858,7 @@ defmodule PairedStandaloneConsumer.HistorianProof do
   end
 
   defp pending! do
-    {:ok, pending} = Security.audit_journal_pending_operations()
+    {:ok, pending} = Arbor.Security.AuthorityAuditStatus.pending_operations()
 
     ensure(
       is_list(pending) and length(pending) <= @max_operations,

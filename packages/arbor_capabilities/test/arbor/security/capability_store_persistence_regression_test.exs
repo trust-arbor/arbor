@@ -97,7 +97,8 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
     result =
       Arbor.Custody.authenticated_call(
         Process.whereis(CapabilityStore),
-        {:audited_mutation, Security.current_invocation_id(), {:put_fixture, cap}},
+        {:audited_mutation, Arbor.Security.InvocationProvenance.current_id(),
+         {:put_fixture, cap}},
         15_000
       )
 

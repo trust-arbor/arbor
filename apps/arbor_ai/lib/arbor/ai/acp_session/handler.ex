@@ -82,7 +82,7 @@ defmodule Arbor.AI.AcpSession.Handler do
         resource_uri = "arbor://acp/tool/#{tool_name}"
 
         decision =
-          Arbor.Security.with_invocation_audit(
+          Arbor.Security.InvocationProvenance.run(
             %{
               principal_id: state.agent_id,
               surface: :acp_permission,
@@ -260,7 +260,7 @@ defmodule Arbor.AI.AcpSession.Handler do
   defp do_file_read(path, state) do
     with {:ok, resolved} <- validate_path(path, state.workspace_root),
          :ok <- authorize_file(state.agent_id, resolved, :read),
-         :ok <- Arbor.Security.admit_invocation_effect() do
+         :ok <- Arbor.Security.InvocationProvenance.admit_effect() do
       case File.read(resolved) do
         {:ok, content} -> {:ok, content, state}
         {:error, reason} -> {:error, to_string(reason), state}
@@ -284,7 +284,7 @@ defmodule Arbor.AI.AcpSession.Handler do
   defp do_file_write(path, content, state) do
     with {:ok, resolved} <- validate_path(path, state.workspace_root),
          :ok <- authorize_file(state.agent_id, resolved, :write),
-         :ok <- Arbor.Security.admit_invocation_effect() do
+         :ok <- Arbor.Security.InvocationProvenance.admit_effect() do
       case File.write(resolved, content) do
         :ok -> {:ok, state}
         {:error, reason} -> {:error, to_string(reason), state}
@@ -299,7 +299,7 @@ defmodule Arbor.AI.AcpSession.Handler do
 
   defp audited_file_callback(state, session_id, path, operation, fun) do
     result =
-      Arbor.Security.with_invocation_audit(
+      Arbor.Security.InvocationProvenance.run(
         %{
           principal_id: state.agent_id,
           surface: :acp_file,

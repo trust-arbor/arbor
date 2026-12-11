@@ -97,7 +97,7 @@ defmodule Arbor.Orchestrator.ToolLoopInvocationOutcomeAuditSecurityRegressionTes
     end
 
     env = [
-      {:arbor_llm, :tool_invocation_auditor, Arbor.Security},
+      {:arbor_llm, :tool_invocation_auditor, Arbor.Security.InvocationProvenance},
       {:arbor_capabilities, :invocation_audit_mode, :required},
       {:arbor_capabilities, :invocation_audit_sink, Sink},
       {:arbor_capabilities, :tool_audit_outcome_owner, self()},

@@ -231,7 +231,7 @@ defmodule Arbor.Security.ApplicationSpecSecurityRegressionTest do
              ])
 
     assert {:ok, %{"mode" => "durable", "serving" => true}} =
-             peer_call(control, Arbor.Security, :audit_journal_status, [])
+             peer_call(control, Arbor.Security.AuthorityAuditStatus, :journal_status, [])
 
     %{
       agent_id: agent_id,

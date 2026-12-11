@@ -195,7 +195,10 @@ defmodule Arbor.Agent.ConversationEntrypointJourneyTest do
     on_exit(fn -> Security.deregister_identity_fixture(agent.agent_id) end)
     resource = "arbor://chat/agent/" <> agent.agent_id
     primary_cap = grant!(primary.agent_id, resource)
-    {:ok, %{operation_id: primary_audit_id}} = Security.capability_mutation_audit_status()
+
+    {:ok, %{operation_id: primary_audit_id}} =
+      Arbor.Security.AuthorityAuditStatus.mutation_status()
+
     secondary_cap = grant!(secondary.agent_id, resource)
     grant!(primary.agent_id, "arbor://identity/alias/manage")
 
@@ -1085,7 +1088,7 @@ defmodule Arbor.Agent.ConversationEntrypointJourneyTest do
     assert Agent.get(c.counter, & &1) == 1
 
     assert {:ok, %{pending: 0}} = Arbor.Historian.flush_authority_audit()
-    assert {:ok, []} = Security.audit_journal_pending_operations()
+    assert {:ok, []} = Arbor.Security.AuthorityAuditStatus.pending_operations()
 
     assert {:ok, [audit]} =
              Arbor.Persistence.read_stream(

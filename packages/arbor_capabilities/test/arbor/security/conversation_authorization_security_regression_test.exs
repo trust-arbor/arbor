@@ -320,7 +320,7 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
     before = DeliveryReceiptBroker.stats().issued
 
     assert {:error, :unauthorized} =
-             Security.with_invocation_audit(
+             Arbor.Security.InvocationProvenance.run(
                %{principal_id: c.caller, surface: :tool, tool: "conversation.submit"},
                fn -> issue(c) end
              )

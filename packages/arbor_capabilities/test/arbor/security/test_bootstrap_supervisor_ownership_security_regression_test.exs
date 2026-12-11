@@ -81,7 +81,7 @@ defmodule Arbor.Security.TestBootstrapSupervisorOwnershipSecurityRegressionTest 
     assert {:ok, ^public_key} = Registry.lookup(agent_id)
     assert %{active_capabilities: active_capabilities} = CapabilityStore.stats()
     assert is_integer(active_capabilities)
-    assert {:ok, %{"serving" => true}} = Arbor.Security.audit_journal_status()
+    assert {:ok, %{"serving" => true}} = Arbor.Security.AuthorityAuditStatus.journal_status()
   end
 
   test "security regression: direct SystemAuthority startup cannot deadlock or trust a squatted Registry name" do

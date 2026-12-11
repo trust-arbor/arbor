@@ -417,7 +417,7 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
     previous_size = if File.exists?(path), do: File.stat!(path).size, else: 0
 
     result =
-      Security.with_invocation_audit(
+      Arbor.Security.InvocationProvenance.run(
         %{principal_id: principal, surface: :action, tool: "standalone-qualification"},
         fn -> Security.authorize(principal, resource, action, opts) end
       )

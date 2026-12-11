@@ -39,7 +39,8 @@ defmodule Arbor.Security.OIDCOptionalAdapterHostSecurityRegressionTest do
           true = is_pid(Process.whereis(name))
         end
 
-        {:ok, %{"mode" => "durable", "serving" => true}} = Security.audit_journal_status()
+        {:ok, %{"mode" => "durable", "serving" => true}} =
+          Arbor.Security.AuthorityAuditStatus.journal_status()
 
         # Keep every unsupported adapter selection closed without conflating
         # configuration with the availability of an executable protocol module.

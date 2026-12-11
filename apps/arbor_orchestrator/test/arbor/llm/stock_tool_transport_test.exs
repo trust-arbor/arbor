@@ -12,6 +12,7 @@ defmodule Arbor.LLM.StockToolTransportTest do
   setup do
     env = [
       {:arbor_llm, :tool_invocation_auditor},
+      {:arbor_llm, :tool_invocation_audit_policy},
       {:arbor_llm, :pipeline},
       {:arbor_llm, :rate_limit_backoff_dispatch_fn},
       {:arbor_llm, :sensitivity_policy},
@@ -26,7 +27,14 @@ defmodule Arbor.LLM.StockToolTransportTest do
 
     prior = Map.new(env, fn {app, key} -> {{app, key}, Application.fetch_env(app, key)} end)
     old_client = Client.default_client()
-    Application.put_env(:arbor_llm, :tool_invocation_auditor, Arbor.Security)
+
+    Application.put_env(
+      :arbor_llm,
+      :tool_invocation_auditor,
+      Arbor.Security.InvocationProvenance
+    )
+
+    Application.put_env(:arbor_llm, :tool_invocation_audit_policy, Arbor.Security)
     Application.delete_env(:arbor_llm, :pipeline)
     Application.delete_env(:arbor_llm, :rate_limit_backoff_dispatch_fn)
     Application.delete_env(:arbor_llm, Plugs.RateLimitBackoff)
@@ -57,7 +65,7 @@ defmodule Arbor.LLM.StockToolTransportTest do
   test "stock identity binds actual pipeline, auditor and options without disclosing URL secrets" do
     assert {:ok, first} = LLM.stock_tool_transport_identity("lmstudio")
     assert first["local_endpoint"]
-    assert first["auditor"] == "Elixir.Arbor.Security"
+    assert first["auditor"] == "Elixir.Arbor.Security.InvocationProvenance"
     assert first["audit_mode"] == "required"
     assert Enum.all?(first["implementation"], &(byte_size(&1["loaded_md5"]) == 32))
     Application.put_env(:arbor_llm, Plugs.RateLimitBackoff, max_retries: 1)
@@ -103,13 +111,26 @@ defmodule Arbor.LLM.StockToolTransportTest do
              LLM.stock_tool_transport_identity("lmstudio")
   end
 
-  test "disabled or substituted auditor and executable retry callback fail closed" do
-    for auditor <- [:disabled, __MODULE__] do
+  test "disabled or substituted auditor, policy provider, and retry callback fail closed" do
+    for auditor <- [:disabled, __MODULE__, Arbor.Security] do
       Application.put_env(:arbor_llm, :tool_invocation_auditor, auditor)
       assert {:error, _} = LLM.stock_tool_transport_identity("lmstudio")
     end
 
-    Application.put_env(:arbor_llm, :tool_invocation_auditor, Arbor.Security)
+    Application.put_env(
+      :arbor_llm,
+      :tool_invocation_auditor,
+      Arbor.Security.InvocationProvenance
+    )
+
+    for provider <- [nil, __MODULE__] do
+      Application.put_env(:arbor_llm, :tool_invocation_audit_policy, provider)
+
+      assert {:error, :stock_tool_transport_unavailable} =
+               LLM.stock_tool_transport_identity("lmstudio")
+    end
+
+    Application.put_env(:arbor_llm, :tool_invocation_audit_policy, Arbor.Security)
     Application.put_env(:arbor_capabilities, :invocation_audit_mode, :disabled)
     assert {:error, _} = LLM.stock_tool_transport_identity("lmstudio")
     Application.put_env(:arbor_capabilities, :invocation_audit_mode, :required)

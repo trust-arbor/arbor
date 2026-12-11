@@ -97,14 +97,18 @@ defmodule Arbor.Security.CapabilityAuditRecoverySecurityRegressionTest do
              )
 
     assert {:ok, %{audit: :degraded, effect: :applied}} =
-             apply(Security, :capability_mutation_audit_status, [])
+             apply(Arbor.Security.AuthorityAuditStatus, :mutation_status, [])
 
-    assert {:ok, [%{"status" => "prepared"}]} = Security.audit_journal_pending_operations()
+    assert {:ok, [%{"status" => "prepared"}]} =
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
+
     cold_restart!(ctx)
     assert {:ok, [%{id: id}]} = Security.list_capabilities(ctx.principal)
     assert id == cap.id
     assert TestAuditConsumer.drain() == 0
-    assert {:ok, [%{"status" => "effect_applied"}]} = Security.audit_journal_pending_operations()
+
+    assert {:ok, [%{"status" => "effect_applied"}]} =
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
   end
 
   test "security regression: transient grant followed by emergency revoke remains unresolved after cold recovery",
@@ -123,7 +127,7 @@ defmodule Arbor.Security.CapabilityAuditRecoverySecurityRegressionTest do
     assert {:ok, []} = Security.list_capabilities(ctx.principal)
     # A later tombstone is not proof that this prepared grant never existed.
     assert {:ok, [%{"status" => "prepared", "effect_class" => "authority_increase"}]} =
-             Security.audit_journal_pending_operations()
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
   end
 
   defp disable_fixture_consumer do

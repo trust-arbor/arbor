@@ -36,7 +36,7 @@ replay authority, and the journal never calls back into CapabilityStore.
 
 Reductions can proceed while the journal is missing, poisoned, full, or unable to
 represent a legacy key. They still require an exact acknowledged/reobserved store
-effect before live eviction. `Security.capability_mutation_audit_status/0` reports
+effect before live eviction. `Arbor.Security.AuthorityAuditStatus.mutation_status/0` reports
 the last owner's `effect` and `audit` (`recorded`, `degraded`, or `refused` for a
 refused grant) separately. This is process-local diagnostic state, not durable
 evidence. Legacy successful revoke results remain successful after a known effect;
@@ -95,7 +95,7 @@ reported again. Only the configured registered consumer PID can fetch delivery b
 acknowledge them; caller-provided ACKs cannot erase pending evidence. The
 trusted BEAM and its process registration remain part of this boundary.
 
-`Security.current_invocation_id/0` is captured at the mutation caller before the
+`Arbor.Security.InvocationProvenance.current_id/0` is captured at the mutation caller before the
 CapabilityStore mailbox. The closed `inv_` identifier is carried as correlation
 and cleared after the serialized message. Capability metadata cannot select it.
 No invocation outside an admitted source-owned context is inferred. Delivery
@@ -306,7 +306,7 @@ to run without it.
 
 ### Status and readiness
 
-`Security.audit_journal_status/0` reports the retirement state: under
+`Arbor.Security.AuthorityAuditStatus.journal_status/0` reports the retirement state: under
 `capacity`, `retirable_operation_count`, `retired_operation_total`,
 `retire_batch`, `remaining_increase_admissions` (increase headroom after the
 retirement the next refusal would perform; retirement counts as zero while the
@@ -337,7 +337,7 @@ the journal is serving, the ledger is not paused, and one more increase would
 pass the retained (`remaining_increase_admissions > 0`), entry
 (`remaining_soft_entries - reserved_entries >= 3`, the increase's own record
 plus the two it reserves) and soft-byte (room for a maximum-size record beyond
-reservations) clauses. It lives in `audit_journal_status/0` only. It is
+reservations) clauses. It lives in `AuthorityAuditStatus.journal_status/0` only. It is
 deliberately not part of `Security.execution_policy_snapshot/0`: that snapshot
 is digested into the security-qualification profile fingerprint (and so into
 the exact approval capability), and a load-dependent field there would

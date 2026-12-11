@@ -664,7 +664,7 @@ defmodule Arbor.Security.CapabilityStore do
   # Capture provenance before crossing the owner mailbox. Caller metadata and
   # mutation options never select this identifier; it grants no authority.
   defp mutation_call(message, timeout \\ 5_000) do
-    correlation = Arbor.Security.current_invocation_id()
+    correlation = Arbor.Security.InvocationProvenance.current_id()
 
     case server_pid() do
       pid when is_pid(pid) ->

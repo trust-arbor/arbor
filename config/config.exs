@@ -3,7 +3,8 @@ import Config
 # Only the host composition may register adapters with real effect admission.
 # A request or an adapter's own callbacks cannot confer destination authority.
 config :arbor_llm,
-  tool_invocation_auditor: Arbor.Security,
+  tool_invocation_auditor: Arbor.Security.InvocationProvenance,
+  tool_invocation_audit_policy: Arbor.Security,
   tool_executor: Arbor.LLM.ArborActionsExecutor,
   sensitivity_policy: Arbor.AI,
   llm_dispatcher: Arbor.AI.Runtime.Dispatch,

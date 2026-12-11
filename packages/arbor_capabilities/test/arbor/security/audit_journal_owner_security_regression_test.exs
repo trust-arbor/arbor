@@ -58,8 +58,8 @@ defmodule Arbor.Security.AuditJournalOwnerSecurityRegressionTest do
   end
 
   test "security regression: public status and pending are bounded JSON-clean with no opts arities" do
-    assert {:ok, status} = Arbor.Security.audit_journal_status()
-    assert {:ok, pending} = Arbor.Security.audit_journal_pending_operations()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
+    assert {:ok, pending} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     assert MapSet.new(Map.keys(status)) == @status_keys
     assert MapSet.new(Map.keys(status["retirement"])) == @retirement_keys
 

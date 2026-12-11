@@ -168,7 +168,7 @@ defmodule Arbor.Security.TestBootstrap do
     @doc false
     @spec report_audit_journal_refusals() :: :ok
     def report_audit_journal_refusals do
-      with {:ok, status} <- Arbor.Security.audit_journal_status(),
+      with {:ok, status} <- Arbor.Security.AuthorityAuditStatus.journal_status(),
            refusal when refusal in ["soft_capacity_exhausted", "capacity_exhausted"] <-
              status["last_refusal"] do
         capacity = status["capacity"]

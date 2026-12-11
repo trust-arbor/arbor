@@ -53,7 +53,7 @@ defmodule Arbor.Actions.InvocationReceiptTest do
                %{path: "/synthetic"}
              )
 
-    assert nil == Arbor.Security.current_invocation_id()
+    assert nil == Arbor.Security.InvocationProvenance.current_id()
   end
 
   test "missing initial ACK cannot create a receipt claiming execution" do

@@ -149,7 +149,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
 
     on_exit(fn -> :telemetry.detach(handler) end)
     started = System.monotonic_time(:millisecond)
-    {:ok, before_audit} = Security.capability_mutation_audit_status()
+    {:ok, before_audit} = Arbor.Security.AuthorityAuditStatus.mutation_status()
 
     max_retained =
       1..2300
@@ -161,7 +161,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
         assert {:ok, %{delivered: ^delivered, pending: 0}} =
                  Historian.flush_authority_audit()
 
-        {:ok, status} = Security.audit_journal_status()
+        {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
         retained = status["capacity"]["retained_operation_count"]
         assert retained < 4096
         max(max_retained, retained)
@@ -183,14 +183,14 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
              m.count == 512 and meta.trigger == :acknowledge and m.duration_ms < 5_000
            end)
 
-    {:ok, after_audit} = Security.capability_mutation_audit_status()
+    {:ok, after_audit} = Arbor.Security.AuthorityAuditStatus.mutation_status()
     assert after_audit[:degraded_reductions] == before_audit[:degraded_reductions]
 
     # Every identity landed exactly once as committed SQL content.
     assert row_count(SinkRepo) == 4600
     assert distinct_stream_count(SinkRepo) == 4600
 
-    {:ok, status} = Security.audit_journal_status()
+    {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert status["pending_count"] == 0
     assert status["last_refusal"] == "none"
     assert status["capacity"]["retired_operation_total"] == 8 * 512
@@ -236,13 +236,13 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     assert {:ok, %{delivered: 0, pending: 512}} = Historian.flush_authority_audit()
     assert {:ok, %{delivered: 0, pending: 512}} = Historian.flush_authority_audit()
 
-    {:ok, pending} = Security.audit_journal_pending_operations()
+    {:ok, pending} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     assert length(pending) == 512
     assert Enum.all?(pending, &(&1["status"] == "effect_applied"))
     first = hd(pending)["operation_id"]
     assert {:ok, []} = EventLogClient.read_stream(volatile, ETSEventLog, stream(first))
 
-    {:ok, stalled} = Security.audit_journal_status()
+    {:ok, stalled} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert stalled["pending_count"] == 512
     assert stalled["capacity"]["retirable_operation_count"] == 0
     assert stalled["capacity"]["retired_operation_total"] == 0
@@ -255,7 +255,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     use_sink(SinkRepo)
     assert {:ok, %{delivered: 512, pending: 0}} = Historian.flush_authority_audit()
     # The status call queues behind the T2 continuation.
-    {:ok, status} = Security.audit_journal_status()
+    {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
 
     assert [{%{count: 512, duration_ms: ms}, %{trigger: :acknowledge, ledger_state: :bound}}] =
              retired_publications()
@@ -287,13 +287,13 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     assert {:ok, :applied, g_id} = Security.acknowledged_grant_fixture(g_opts)
 
     assert {:ok, [%{"operation_id" => g_op, "status" => "effect_applied"}]} =
-             Security.audit_journal_pending_operations()
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
 
     for n <- 1..255, do: grant_and_revoke!("#{ctx.principal}_#{n}", n)
     assert {:ok, _h} = grant(ctx.principal, "live-h")
     assert {:ok, %{delivered: 512, pending: 0}} = Historian.flush_authority_audit()
 
-    {:ok, retired} = Security.audit_journal_status()
+    {:ok, retired} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert retired["capacity"]["retired_operation_total"] == 512
     assert retired["capacity"]["retained_operation_count"] == 0
     assert retired["retirement"]["floor"] == 3
@@ -318,10 +318,10 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
              AuditJournalOwner.append(AuditJournalOwner, prepared_record(v2_twin))
 
     assert {:ok, :idempotent, ^g_id} = Security.acknowledged_grant_fixture(g_opts)
-    assert {:ok, []} = Security.audit_journal_pending_operations()
+    assert {:ok, []} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     assert {:ok, %{delivered: 0, pending: 0}} = Historian.flush_authority_audit()
     assert {:ok, true} = Historian.stream_content_absent?(g_stream)
-    {:ok, unchanged} = Security.audit_journal_status()
+    {:ok, unchanged} = Arbor.Security.AuthorityAuditStatus.journal_status()
 
     assert Map.delete(unchanged, "oldest_pending_age_seconds") ==
              Map.delete(retired, "oldest_pending_age_seconds")
@@ -329,7 +329,10 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     # K: a new operation whose stream already holds different content stays
     # effect_applied, is never retired, and is reported once.
     assert {:ok, _k} = grant(ctx.principal, "conflict-k")
-    assert {:ok, [%{"operation_id" => k_op}]} = Security.audit_journal_pending_operations()
+
+    assert {:ok, [%{"operation_id" => k_op}]} =
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
+
     bad = Event.new(stream(k_op), "capability_granted", %{"wrong" => "body"}, id: k_op)
 
     assert {:ok, [_]} =
@@ -352,7 +355,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     assert conflicts() == []
 
     assert {:ok, [%{"operation_id" => ^k_op, "status" => "effect_applied"}]} =
-             Security.audit_journal_pending_operations()
+             Arbor.Security.AuthorityAuditStatus.pending_operations()
 
     # A fresh durable target: new operations deliver there, retired ones are
     # never redelivered, and the stuck operation converges.
@@ -366,7 +369,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
     assert k_event.data["effect"] == "applied"
     assert {:ok, []} = read(FreshSinkRepo, g_stream)
 
-    {:ok, final} = Security.audit_journal_status()
+    {:ok, final} = Arbor.Security.AuthorityAuditStatus.journal_status()
     assert final["pending_count"] == 0
     assert final["capacity"]["retired_operation_total"] == 512
     assert final["capacity"]["retained_operation_count"] == 2
@@ -382,7 +385,7 @@ defmodule Arbor.Historian.AuthorityAuditRetirementDatabaseTest do
       {:ok, cap} ->
         case Security.revoke_fixture(cap.id) do
           :ok ->
-            {:ok, audit} = Security.capability_mutation_audit_status()
+            {:ok, audit} = Arbor.Security.AuthorityAuditStatus.mutation_status()
 
             unless audit.audit == :recorded,
               do: flunk("pair #{n} (identity #{2 * n}) revoke audit #{inspect(audit)}")

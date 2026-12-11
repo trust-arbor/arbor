@@ -52,7 +52,8 @@ defmodule Arbor.Orchestrator.SessionSecurityQualificationAdmissionTest do
     set_env(:arbor_orchestrator, :security_qualification_producer, EvidenceProducer)
     set_env(:arbor_orchestrator, :preprocessor_enabled, false)
     set_env(:arbor_orchestrator, :private_conversation_memory, false)
-    set_env(:arbor_llm, :tool_invocation_auditor, Arbor.Security)
+    set_env(:arbor_llm, :tool_invocation_auditor, Arbor.Security.InvocationProvenance)
+    set_env(:arbor_llm, :tool_invocation_audit_policy, Arbor.Security)
     set_env(:arbor_trust, :policy_enforcer_enabled, true)
     set_env(:arbor_trust, :approval_guard_enabled, true)
 
@@ -173,7 +174,7 @@ defmodule Arbor.Orchestrator.SessionSecurityQualificationAdmissionTest do
     assert {:ok, %{"durability" => "node_restart"}} = policy.audit_identity
 
     assert {:ok, %{"mode" => "durable", "durability" => "durable", "serving" => true}} =
-             Security.audit_journal_status()
+             Arbor.Security.AuthorityAuditStatus.journal_status()
 
     assert {:ok, _} = Arbor.LLM.execution_provider_identity("lmstudio", "qualification-model")
 
@@ -406,7 +407,10 @@ defmodule Arbor.Orchestrator.SessionSecurityQualificationAdmissionTest do
              Supervisor.start_child(c.journal_supervisor, {AuditJournalOwner, mode: :ephemeral})
 
     :ok = AuditJournalOwner.install_test_fixture(ephemeral)
-    assert {:ok, %{"mode" => "ephemeral", "serving" => true}} = Security.audit_journal_status()
+
+    assert {:ok, %{"mode" => "ephemeral", "serving" => true}} =
+             Arbor.Security.AuthorityAuditStatus.journal_status()
+
     assert_refused_without_turn(c.session)
   end
 

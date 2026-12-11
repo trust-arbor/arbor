@@ -267,6 +267,52 @@ claimed by the configured owner. The facade calls the same private broker in
 the caller's process, preserving ownership checks, receipt bytes, errors, and
 one-use consumption.
 
+## Invocation provenance migration
+
+Use the exported `Arbor.Security.InvocationProvenance` facade to run a trusted
+adapter invocation with durable attempt, authorization, effect-admission, and
+outcome evidence. These calls stay in the invoking process; the package creates
+the invocation ID rather than accepting one from the caller.
+
+| Former `Arbor.Security` method | `Arbor.Security.InvocationProvenance` method |
+| --- | --- |
+| `with_invocation_audit/2` | `run/2` |
+| `current_invocation_id/0` | `current_id/0` |
+| `admit_invocation_effect/0` | `admit_effect/0` |
+
+In required mode, `run/2` returns `{:error, :invocation_audit_unavailable}`
+when attempt admission fails; a later outcome-write failure does not roll back
+an acknowledged effect. In explicitly disabled mode it runs the callback
+without an invocation ID. `current_id/0` returns `nil` outside an admitted
+invocation. Call `admit_effect/0` before an authorized side effect; a required
+audit failure denies admission. The former root methods are removed.
+`InvocationAudit` remains the package's private implementation, including its
+internal authorization observation.
+
+The Arbor host binds LLM's `tool_invocation_auditor` port to this facade. LLM
+calls `run/2` through that configured port. Stock transport qualification still
+reads the unchanged `Arbor.Security.execution_policy_snapshot/0` through the
+separate host-configured `tool_invocation_audit_policy` port. Its auditor module
+identity changes with this migration, so existing stock transport attestations
+must be captured again.
+
+## Authority audit status migration
+
+Use the exported `Arbor.Security.AuthorityAuditStatus` facade for read-only
+journal and capability-mutation diagnostics. It is separate from the persisted
+event-history queries in `Arbor.Security.Audit` and consumer delivery in
+`Arbor.Security.AuthorityAuditDelivery`.
+
+| Former `Arbor.Security` method | `Arbor.Security.AuthorityAuditStatus` method |
+| --- | --- |
+| `audit_journal_status/0` | `journal_status/0` |
+| `audit_journal_pending_operations/0` | `pending_operations/0` |
+| `capability_mutation_audit_status/0` | `mutation_status/0` |
+
+The facade reads the same journal owner and capability store, preserving their
+status maps and unavailable errors. These diagnostics grant no mutation or
+delivery authority. The former root methods are removed.
+
 ## Security and Identity behavior migration
 
 The package-owned `Arbor.Contracts.API.Security` and `.Identity` behaviors now

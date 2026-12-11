@@ -112,7 +112,7 @@ defmodule Arbor.Security.CapabilityMutationAuditRetirementFacadeTest do
     assert {:ok, stored} = AuthorityStore.authoritative_entry(cap.id, name: @store)
     assert %Record{} = stored
 
-    assert {:ok, pending} = Security.audit_journal_pending_operations()
+    assert {:ok, pending} = Arbor.Security.AuthorityAuditStatus.pending_operations()
     assert [%{"operation_id" => id, "status" => "effect_applied"}] = pending
     assert id == v2["operation_id"]
     assert {:ok, %{operation: :grant, effect: :applied, audit: :recorded}} = audit_status()
@@ -245,11 +245,11 @@ defmodule Arbor.Security.CapabilityMutationAuditRetirementFacadeTest do
   # ---------------------------------------------------------------------------
 
   defp status! do
-    assert {:ok, status} = Security.audit_journal_status()
+    assert {:ok, status} = Arbor.Security.AuthorityAuditStatus.journal_status()
     status
   end
 
-  defp audit_status, do: Security.capability_mutation_audit_status()
+  defp audit_status, do: Arbor.Security.AuthorityAuditStatus.mutation_status()
 
   # Drive `intent` to delivered on the registered owner as the consumer.
   defp deliver!(intent) do
