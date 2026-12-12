@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "6d96dba57ffa774fa0fe7430068cad8aac22abdf",
+    "blob_oid": "3c3d14e52239d005e421e9bd8856f7304dbf59a3",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, and the typed RequestTimeoutError alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1327,9 +1327,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/eval/subject.ex",
-    "blob_oid": "ebe5283bca6208d35fe33c4790b7f9a90b94324f",
+    "blob_oid": "ad9b733ee2886723275dd081f771cc76efd5156a",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.Eval.Subject.run/2 (eval/subject.ex:65) sends an eval prompt through a selected LLM provider or a named fixture set. The moduledoc (14-16) says replay never falls through to a provider. It calls ResponseBudget.validate on recorded responses at lines 734 and 744. Current owner is arbor_llm. Evaluation is an optional subject. Using the budget helper does not make the subject the budget. Class optional_extension."
+    "rationale": "Arbor.LLM.Eval.Subject.run/1,2 sends a bounded eval prompt through a selected LLM provider or an explicitly named fixture set. The documented fixture path fails closed rather than falling through to a provider. The subject uses ResponseBudget to validate recorded responses and has an absolute timeout and output ceiling. Current owner is arbor_llm. Evaluation is optional; using a budget helper does not make the subject the budget or an egress admission authority. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/execution_provider_identity.ex",

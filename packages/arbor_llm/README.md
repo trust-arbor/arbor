@@ -58,6 +58,14 @@ stream may raise it. `exception/1` records the caller's optional `:timeout_ms`;
 an integer value is appended to the default or supplied message. Constructing
 the exception does not enforce a deadline.
 
+`Arbor.LLM.Eval.Subject.run/1,2` implements the `Arbor.Eval.Subject` contract
+for the symbolic name `"llm"`; `Arbor.LLM.eval_subject("llm")` returns that
+module. It accepts a prompt string or prompt map, chooses the configured
+provider or an explicit `Arbor.LLM.Client`, and supports fail-closed named
+fixture replay. Its existing defaults are `"lm_studio"` for `:provider`, an
+empty `:model`, a 60-second timeout, and a 16 MiB output ceiling. The
+Orchestrator compatibility wrapper still delegates to the same module.
+
 The first-party runtime dependencies are Kernel, Support and OAuth.
 Capabilities and Signals are compile-only test dependencies so the import
 guard can check both packages. ReqLLM, LLMDB and the HTTP libraries are public package

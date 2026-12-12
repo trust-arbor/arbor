@@ -4,6 +4,8 @@ defmodule Arbor.LLM.Eval.Subject do
 
   Input can be a prompt string or a map with `"prompt"` and optional
   `"system"` keys. Atom-keyed maps are accepted for compatibility.
+  `:provider` defaults to `"lm_studio"`, and `:model` defaults to an empty
+  string. The caller can select another provider and model in the options.
 
   A concrete `Arbor.LLM.Client` may be supplied with `:client` to select an
   explicitly configured transport for a single eval run. Without one, the
@@ -18,9 +20,10 @@ defmodule Arbor.LLM.Eval.Subject do
 
   `:max_tokens` is forwarded only when the caller supplies a positive signed
   64-bit protocol integer; it remains unset by default.
-  All runs have a 16 MiB output ceiling. Streaming runs additionally have an
-  absolute `:timeout` and a 100,000-event ceiling. Callers can lower the output
-  and event ceilings with `:max_output_bytes` and `:max_stream_events`.
+  All runs have a 16 MiB output ceiling and an absolute `:timeout` deadline,
+  which defaults to 60,000 ms and accepts at most 900,000 ms. Streaming runs
+  additionally have a 100,000-event ceiling. Callers can lower the output and
+  event ceilings with `:max_output_bytes` and `:max_stream_events`.
   """
 
   @behaviour Arbor.Eval.Subject

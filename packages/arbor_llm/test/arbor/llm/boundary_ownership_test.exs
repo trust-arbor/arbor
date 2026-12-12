@@ -16,6 +16,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
           Arbor.LLM.Message,
           Arbor.LLM.ContentPart,
           Arbor.LLM.RequestTimeoutError,
+          Arbor.LLM.Eval.Subject,
           Arbor.AI.LLMError,
           Arbor.Orchestrator.ToolHooks
         ] do
@@ -43,6 +44,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM.Message, []},
              {LLM.ContentPart, []},
              {LLM.RequestTimeoutError, []},
+             {LLM.Eval.Subject, []},
              {Contracts, []},
              AI.LLMError,
              Orchestrator.ToolHooks
