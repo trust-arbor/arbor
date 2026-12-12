@@ -42,12 +42,14 @@ defmodule Arbor.LLM.FallbackPublicSurfaceTest do
                on_fallback: on_fallback
              )
 
-    assert_receive {:call, "primary"}
-    assert_receive {:override, %{unrelated: true}}
-    assert_receive {:override, %{model: "fallback"}}
-    assert_receive {:fallback, "fallback", {:error, :timeout}}
-    assert_receive {:call, "fallback"}
-    refute_receive _
+    assert {:messages,
+            [
+              {:call, "primary"},
+              {:override, %{unrelated: true}},
+              {:override, %{model: "fallback"}},
+              {:fallback, "fallback", {:error, :timeout}},
+              {:call, "fallback"}
+            ]} = Process.info(self(), :messages)
   end
 
   test "eligible? admits transient errors and refuses auth and oversized context" do
