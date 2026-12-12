@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "c7fdcf1a3937e50a35b9014269dcee5fe72ab3b8",
+    "blob_oid": "054670d2d7487807e5b7ed32310a4dbcc81ce674",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It declares LLM, Contracts, AI.LLMError and Orchestrator.ToolHooks exports and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It explicitly exports the two-function LLM.Fallback facade alongside its other public LLM and contract surfaces, and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1344,10 +1344,16 @@
     "rationale": "Arbor.LLM.ExternalTerm.sanitize/1 (external_term.ex:15-18) bounds a term with fixed @max_depth 4, @max_nodes 24, and @max_items 16 (lines 6-8). bounded_binary/1 (168-174) returns a binary of at most @max_binary_bytes 256 unchanged, and otherwise returns {:truncated_binary, prefix, byte_size(value)} where prefix is binary_part(value, 0, 256) passed through String.replace_invalid/2. bounded_string/1 (176-180) keeps that same prefix. replace_invalid drops invalid UTF-8; it does not remove credential text, so a secret in the first 256 bytes is retained. exception/1 (21-26) reduces a struct to its module plus a bounded message, or to the module atom. inspect/1 (36-45) sanitizes, then Kernel.inspect, and falls back to the literal \"external term\". Callers opt in: Boundary.provider_error/1 (boundary.ex:261-265) returns an in-budget ProviderError unchanged and calls ExternalTerm only from bounded_provider_error/1 (278-287) after ResponseBudget.validate/2 rejects @adapter_error_limits; OwnedStream uses sanitize on controller DOWN (owned_stream.ex:93-94); Deadline.safely_apply/1 and bounded_reason/1 (deadline.ex:346-354) bound a raised reason; StreamError.message/1 (stream_error.ex:6-7) interpolates inspect; the facade only delegates (llm.ex:1857-1867). ContentPart.normalize/1 (content_part.ex:181) can place that inspected prefix into text. Current owner is arbor_llm. This is a shared shape helper. It does not admit a completion, custody a credential, or gate egress, and a caller that skips it is not constrained. ResponseBudget and Boundary remain the ceilings. The prior trusted_host row is withdrawn because it called this redaction. Class system_extension."
   },
   {
-    "path": "packages/arbor_llm/lib/arbor/llm/fallback_loop.ex",
-    "blob_oid": "d27c7c84b161c968a46c032c6831739638594283",
+    "path": "packages/arbor_llm/lib/arbor/llm/fallback.ex",
+    "blob_oid": "2d649164707c9c520759e6c2bc05ca180ea24f09",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.FallbackLoop.run/3 (fallback_loop.ex:100) walks a caller-supplied attempt chain. The moduledoc (2-10) says Arbor.AI.Runtime.Dispatch and the orchestrator LlmHandler share this loop, with skip, fail, and telemetry supplied as options. Current owner is arbor_llm. Fallback preference is cognition strategy. It is not provider authorization or the recovery-proof store. Class system_extension."
+    "rationale": "Arbor.LLM.Fallback.run/3 delegates a caller-supplied attempt chain to the package-internal FallbackLoop; eligible?/1 exposes Retry’s default transient-error classifier. Callers supply execution and override callbacks, with optional eligibility and observation callbacks. This is LLM routing strategy and grants no credentials, admission or egress authority."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/fallback_loop.ex",
+    "blob_oid": "315d744db1ed8433d201007c6965b4af334a71b4",
+    "class": "system_extension",
+    "rationale": "Arbor.LLM.FallbackLoop.run/3 walks a caller-supplied attempt chain behind the public Fallback facade. It applies each override to the original attempt, stops on ineligible errors and invokes supplied observation callbacks before fallback calls. The module owns package-internal routing control flow, not credential, egress or recovery authority."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/file_receipt.ex",
@@ -1717,9 +1723,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/retry.ex",
-    "blob_oid": "21f508271640a9dfba42e13cc471f1c5663a2c1e",
+    "blob_oid": "74aedfb2588ac13bd2968e9b90980d4a1df55cfb",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Retry.execute/2 (retry.ex:5) runs a zero-arity function under the module bounded retry policy. fallback_eligible?/1 (175) returns false for a ProviderError with context_window_exceeded: true. Current owner is arbor_llm. Retry classification is shared call-path strategy. It does not grant credentials or admit egress. Class system_extension."
+    "rationale": "Arbor.LLM.Retry.execute/2 runs a zero-arity function under its bounded retry policy. Its package-internal fallback_eligible?/1 is exposed through Fallback.eligible?/1 and rejects context-window overflow while admitting specified transient failures. This is call-path strategy; it grants no credentials or egress admission."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/sensitivity.ex",
