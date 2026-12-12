@@ -8,15 +8,15 @@ defmodule Arbor.LLM.ToolLoop do
 
   ## Options
 
-    * `:max_turns` - Maximum tool-use round trips (default: 15)
+    * `:max_turns` - Maximum tool-use round trips (default: 50)
     * `:workdir` - Working directory for file operations (default: ".")
     * `:on_tool_call` - Optional callback `fn name, args, result -> :ok end`
     * `:tools` - Tool definitions (default: the configured host executor's `definitions/0`)
     * `:tool_executor` - Module implementing `execute/4` (default: the configured host executor)
-    * `:authorization` - Marks an Engine-authorized run. Requires immutable
+    * `:authorization` - Marks a run carrying host authorization. Requires immutable
       `:execution_principal`, `:caller_id`, `:author_id`, `:task_id`, and
       `:session_id` bindings (the last two may be `nil`).
-    * `:run_authorization` - Opaque immutable run authority from the Engine
+    * `:run_authorization` - Opaque immutable run authority from the host
       (when present). Forwarded unchanged on every tool executor invocation;
       ToolLoop does not inspect or reconstruct it.
     * `:execution_manifest`, `:execution_manifest_digest`,
@@ -64,10 +64,10 @@ defmodule Arbor.LLM.ToolLoop do
 
   ## Example
 
-      tools = CodingTools.definitions()
+      tools = HostTools.definitions()
       request = %Request{
-        provider: "openrouter",
-        model: "openrouter/aurora-alpha",
+        provider: "your-provider",
+        model: "your-model",
         messages: [Message.new(:system, "..."), Message.new(:user, "...")],
         tools: tools
       }

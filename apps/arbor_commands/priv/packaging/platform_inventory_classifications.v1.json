@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "9f2b9318fe4ba7ce6732999cae56b63c164071bd",
+    "blob_oid": "8b3a930af65df5d607012521c134d172cf0aaee1",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It explicitly exports the two-function LLM.Fallback facade and the host-configured LLM.Dispatcher port alongside its other public LLM and contract surfaces, and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It explicitly exports the two-function LLM.Fallback facade, the host-configured LLM.Dispatcher port and the one-operation LLM.ToolLoop entry point alongside its other public LLM and contract surfaces, and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1771,9 +1771,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_loop.ex",
-    "blob_oid": "54b8f7fe7d73ddf76bb9308e8c735ce588913af6",
+    "blob_oid": "1c6f4fc056da967c025281fafa46f5c7e47f89e5",
     "class": "system_extension",
-    "rationale": "Coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. It consumes the supplied execution authority and budgets without granting either."
+    "rationale": "The public run/2,3 entry point coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. The documentation now states the existing 50-turn default and uses host-neutral terms. It consumes supplied execution authority and budgets without granting either."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_result_budget.ex",

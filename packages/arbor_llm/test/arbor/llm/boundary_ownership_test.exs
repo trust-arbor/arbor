@@ -12,6 +12,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
           Arbor,
           Arbor.LLM,
           Arbor.LLM.Dispatcher,
+          Arbor.LLM.ToolLoop,
           Arbor.AI.LLMError,
           Arbor.Orchestrator.ToolHooks
         ] do
@@ -35,6 +36,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM, []},
              {LLM.Fallback, []},
              {LLM.Dispatcher, []},
+             {LLM.ToolLoop, []},
              {Contracts, []},
              AI.LLMError,
              Orchestrator.ToolHooks
@@ -47,6 +49,8 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     check = Keyword.get(definition.opts, :check, [])
     refute Keyword.get(check, :in, true) == false
     refute Keyword.get(check, :out, true) == false
+
+    assert Enum.sort(Arbor.LLM.ToolLoop.__info__(:functions)) == [run: 2, run: 3]
   end
 
   test "the actual Boundary classifier never absorbs foreign application modules by prefix" do

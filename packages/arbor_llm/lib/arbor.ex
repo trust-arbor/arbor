@@ -29,6 +29,7 @@ defmodule Arbor do
       {LLM, []},
       {LLM.Fallback, []},
       {LLM.Dispatcher, []},
+      {LLM.ToolLoop, []},
       {Contracts, []},
       AI.LLMError,
       Orchestrator.ToolHooks
