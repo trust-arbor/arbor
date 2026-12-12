@@ -44,7 +44,7 @@ defmodule Arbor.AI.Runtime.Dispatch do
   alias Arbor.Common.ModelProfile
   alias Arbor.Contracts.LLM.{ModelEntry, ProviderEntry}
   alias Arbor.LLM.Client
-  alias Arbor.LLM.FallbackLoop
+  alias Arbor.LLM.Fallback
   alias Arbor.LLM.Request
   alias Arbor.LLM.Response
 
@@ -121,7 +121,7 @@ defmodule Arbor.AI.Runtime.Dispatch do
       original request/policy.
 
     * Eligibility (`fallback_eligible?/1` below) covers both transient
-      runtime failures (the `Arbor.LLM.Retry` shape: rate-limit, timeout,
+      runtime failures (the `Arbor.LLM.Fallback` shape: rate-limit, timeout,
       5xx, `%ProviderError{retryable: true}`) and declarative path
       failures (`:no_cli_for_provider`, `:no_provider_supports_runtime`,
       `:pool_not_available`, `:pool_exhausted`, `{:pool_exit, _}`,
@@ -168,7 +168,7 @@ defmodule Arbor.AI.Runtime.Dispatch do
 
     initial_attempt = %{request: request, policy: base_policy, opts: opts}
 
-    FallbackLoop.run(initial_attempt, fallback_chain,
+    Fallback.run(initial_attempt, fallback_chain,
       do_call: &dispatch_attempt/1,
       apply_override: &apply_dispatch_override/2,
       eligible?: &fallback_eligible?/1,
@@ -607,7 +607,7 @@ defmodule Arbor.AI.Runtime.Dispatch do
   # Errors that justify trying the next entry in the fallback chain.
   # Composes two ideas:
   #
-  #   1. Transient runtime failures via `Arbor.LLM.Retry.fallback_eligible?/1`
+  #   1. Transient runtime failures via `Arbor.LLM.Fallback.eligible?/1`
   #      — rate-limit, timeout, 5xx, ProviderError with retryable=true.
   #      Shared with the LlmHandler tools-loop fallback wrapper so both
   #      paths classify errors identically.
@@ -623,7 +623,7 @@ defmodule Arbor.AI.Runtime.Dispatch do
   # way on every path, so fallback would just waste budget.
   @spec fallback_eligible?(term()) :: boolean()
   def fallback_eligible?(reason) do
-    Arbor.LLM.Retry.fallback_eligible?(reason) or path_unavailable_error?(reason)
+    Fallback.eligible?(reason) or path_unavailable_error?(reason)
   end
 
   defp path_unavailable_error?(reason) when is_atom(reason) do
@@ -661,7 +661,7 @@ defmodule Arbor.AI.Runtime.Dispatch do
   defp maybe_put_policy(policy, _key, nil), do: policy
   defp maybe_put_policy(policy, key, value), do: Map.put(policy, key, value)
 
-  # FallbackLoop's on_fallback signature: (attempt, override, last_error).
+  # Fallback's on_fallback signature: (attempt, override, last_error).
   # For Dispatch, attempt is `%{request: ..., policy: ..., opts: ...}`.
   defp emit_fallback(%{request: request}, override, last_error) do
     metadata = %{

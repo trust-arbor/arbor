@@ -18,7 +18,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
 
   alias Arbor.LLM.Dispatcher
 
-  alias Arbor.LLM.FallbackLoop
+  alias Arbor.LLM.Fallback
 
   alias Arbor.LLM.Message
 
@@ -1793,7 +1793,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
   # without spinning up a real Client + ToolLoop. Production callers
   # should not depend on this — it's adapter-internal.
   def call_with_tool_loop_fallback(do_call, request, chain) do
-    FallbackLoop.run(request, chain,
+    Fallback.run(request, chain,
       do_call: do_call,
       apply_override: &apply_tool_loop_override_with_warning/2,
       on_fallback: &log_tool_loop_fallback/3

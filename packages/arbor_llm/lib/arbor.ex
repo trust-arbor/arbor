@@ -25,5 +25,5 @@ defmodule Arbor do
       ReqLLM,
       TypedStruct
     ],
-    exports: [{LLM, []}, {Contracts, []}, AI.LLMError, Orchestrator.ToolHooks]
+    exports: [{LLM, []}, {LLM.Fallback, []}, {Contracts, []}, AI.LLMError, Orchestrator.ToolHooks]
 end

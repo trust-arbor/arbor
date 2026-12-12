@@ -1,10 +1,9 @@
 defmodule Arbor.LLM.RetryTest do
   @moduledoc """
-  Unit tests for `Arbor.LLM.Retry.fallback_eligible?/1` — the public
-  classifier shared by `Retry.execute/2`'s default :should_retry callback
-  AND `Arbor.AI.Runtime.Dispatch.fallback_eligible?/1` AND the LlmHandler
-  tool-loop fallback wrapper. All three must classify errors identically
-  so behavior is consistent across the system.
+  Unit tests for the package-internal classifier behind
+  `Arbor.LLM.Fallback.eligible?/1` and `Retry.execute/2`'s default
+  `:should_retry` callback. Hosts can add route-specific errors through
+  the fallback facade's optional eligibility callback.
   """
 
   use ExUnit.Case, async: true

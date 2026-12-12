@@ -164,12 +164,10 @@ defmodule Arbor.LLM.Retry do
   `%Arbor.LLM.RequestTimeoutError{}`. Anything else returns false —
   fail closed so unknown errors don't burn retry budget.
 
-  Exposed as public because `Arbor.AI.Runtime.Dispatch` and
-  `Arbor.Orchestrator.Handlers.LlmHandler` both classify errors for
-  fallback decisions and need the same answer. Dispatch composes this
-  with its own path-failure list (`:no_cli_for_provider`,
-  `:pool_not_available`, etc.) — those don't apply to Client.complete
-  callers that go through this helper directly.
+  Package-internal shared classifier; external fallback callers use
+  `Arbor.LLM.Fallback.eligible?/1`. A caller can compose it with its own
+  path-failure list (`:no_cli_for_provider`, `:pool_not_available`, etc.)
+  when those errors can be resolved by choosing another route.
   """
   @spec fallback_eligible?(term()) :: boolean()
   def fallback_eligible?(%Arbor.LLM.ProviderError{context_window_exceeded: true}), do: false

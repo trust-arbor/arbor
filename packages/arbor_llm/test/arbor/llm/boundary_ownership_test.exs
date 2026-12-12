@@ -27,6 +27,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
 
     assert definition.opts[:exports] == [
              {LLM, []},
+             {LLM.Fallback, []},
              {Contracts, []},
              AI.LLMError,
              Orchestrator.ToolHooks

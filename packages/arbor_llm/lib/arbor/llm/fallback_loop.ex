@@ -1,20 +1,16 @@
 defmodule Arbor.LLM.FallbackLoop do
   @moduledoc """
-  Generic fallback-chain executor for LLM-style call paths.
+  Package-internal fallback-chain executor behind `Arbor.LLM.Fallback`.
 
-  Both `Arbor.AI.Runtime.Dispatch` and the LlmHandler tool-loop wrapper
-  in `Arbor.Orchestrator.Handlers.LlmHandler` ran nearly identical
-  fallback loops before this module landed. The shapes that differ
-  (what an "attempt" is, how an override mutates it, when to skip vs
-  fail, what to emit on each fallback) are parameterized as opts; the
-  loop control flow lives here.
+  The caller supplies its attempt type, override application, error
+  eligibility and fallback observation callbacks. The loop control flow
+  lives here.
 
   ## The shape
 
-  An "attempt" is anything you want to thread between calls — typically
-  the LLM `Request`, but for Dispatch it's a `{request, policy, opts}`
-  bundle since both the request AND the Selector policy mutate per
-  fallback entry. The loop is generic over this type.
+  An "attempt" is any value threaded between calls, such as a request
+  or a bundle of request and policy state. The loop is generic over this
+  type.
 
   ## Semantics
 
@@ -41,42 +37,13 @@ defmodule Arbor.LLM.FallbackLoop do
 
     * `:do_call` (required) — `(attempt -> {:ok, any()} | {:error, any()})`
     * `:apply_override` (required) — `(attempt, override -> {:ok, attempt'} | :no_change)`
-    * `:eligible?` — `(reason -> boolean())`, defaults to
-      `Arbor.LLM.Retry.fallback_eligible?/1`. Pass a custom predicate
-      to widen the set (e.g., Dispatch composes Retry's classifier
-      with its own path-failure list).
+    * `:eligible?` — `(reason -> boolean())`, defaults to the classifier
+      exposed as `Arbor.LLM.Fallback.eligible?/1`. Pass a custom predicate
+      to widen the set for a caller's own route failures.
     * `:on_fallback` — `(attempt, override, last_error -> any())`, called
       once per fallback attempt (NOT on the primary). Defaults to a
       no-op. Use for telemetry or logging.
 
-  ## Example — minimal (LlmHandler tool-loop shape)
-
-      FallbackLoop.run(request, chain,
-        do_call: fn req -> ToolLoop.run(client, req, tool_opts) end,
-        apply_override: fn req, override ->
-          if Map.has_key?(override, :model) do
-            {:ok, %{req | model: override.model}}
-          else
-            :no_change
-          end
-        end
-      )
-
-  ## Example — multi-field attempt state (Dispatch shape)
-
-      FallbackLoop.run(%{request: request, policy: base_policy, opts: opts}, chain,
-        do_call: fn %{request: r, policy: p, opts: o} -> do_dispatch_once(r, p, o) end,
-        apply_override: fn state, override ->
-          {:ok, %{state |
-            request: apply_request_override(state.request, override),
-            policy: apply_policy_override(state.policy, override)
-          }}
-        end,
-        eligible?: &Dispatch.fallback_eligible?/1,
-        on_fallback: fn state, override, err ->
-          emit_fallback_telemetry(state.request, override, err)
-        end
-      )
   """
 
   @type attempt :: any()

@@ -7,8 +7,8 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 {:arbor_llm, "~> 0.1.0"}
 ```
 
-The public facade remains `Arbor.LLM`. Existing `Arbor.LLM.*` data, error and
-protocol module identities are preserved. The pure historical
+The public facades are `Arbor.LLM` and `Arbor.LLM.Fallback`. Existing
+`Arbor.LLM.*` data, error and protocol module identities are preserved. The pure historical
 `Arbor.AI.LLMError` and `Arbor.Orchestrator.ToolHooks` modules also belong to
 this package; consumers continue using those names through their LLM dependency.
 
@@ -16,6 +16,15 @@ The canonical `:arbor_llm` application remains active. Its normal callback owns
 `Arbor.LLM.Supervisor`, the OAuth pending and recovery-proof stores, and the
 isolated loopback-listener supervisor. Package loading does not acquire an Arbor
 Kernel Runtime, AI, Orchestrator, capability authority or product supervisor.
+
+`Arbor.LLM.Fallback.run/3` runs an initial attempt through an ordered chain of
+override maps. Callers supply `:do_call` and `:apply_override` callbacks; an
+optional `:on_fallback` callback observes each actual fallback in the caller
+process. The optional `:eligible?` callback can extend the default transient
+error classifier exposed as `Arbor.LLM.Fallback.eligible?/1`. Ineligible errors
+stop the chain, and skipped overrides do not call the provider. The facade has
+exactly these two functions. `FallbackLoop` and `Retry` remain package-internal
+implementation modules.
 
 The first-party runtime dependencies are Kernel, Support and OAuth.
 Capabilities and Signals are compile-only test dependencies so the import
