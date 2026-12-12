@@ -1,5 +1,20 @@
 defmodule Arbor.LLM.ContentPart do
-  @moduledoc false
+  @moduledoc """
+  Map constructors for text, media, tool, and thinking parts of an LLM message.
+
+  Constructors store their arguments without validating URLs, paths, media
+  types, or tool arguments. The `*_base64` functions expect data that the
+  caller has already encoded; they do not encode it. The `*_file` functions
+  store a path without reading it.
+
+  `normalize/1` turns a string into a text part and `nil` into an empty list.
+  Within a list, it normalizes recognized part maps and strings, dropping
+  unsupported entries. Other standalone terms become inspected text. For
+  image, audio, and document parts whose URL begins `/`, `./`, or `~/`, it
+  reads the file to inline its bytes when possible; a failed read leaves the
+  path in the part. Other relative paths remain URLs. `text_content/1` joins
+  text after normalization, so it can also read local attachment paths.
+  """
 
   @type part ::
           %{
@@ -168,6 +183,7 @@ defmodule Arbor.LLM.ContentPart do
     thinking(text, Keyword.put(opts, :redacted, true))
   end
 
+  @doc "Normalizes content to part maps, including local attachment files."
   @spec normalize(term()) :: [part()]
   def normalize(content) when is_binary(content), do: [text(content)]
 
@@ -180,6 +196,7 @@ defmodule Arbor.LLM.ContentPart do
   def normalize(nil), do: []
   def normalize(other), do: [text(Arbor.LLM.ExternalTerm.inspect(other))]
 
+  @doc "Returns concatenated text parts after normalizing the content."
   @spec text_content(term()) :: String.t()
   def text_content(content) do
     content

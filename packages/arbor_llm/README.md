@@ -10,7 +10,8 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 The public facades are `Arbor.LLM` and `Arbor.LLM.Fallback`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
 entry point is `Arbor.LLM.ToolLoop.run/2,3`. Existing
-`Arbor.LLM.*` data, error and protocol module identities are preserved. The pure historical
+`Arbor.LLM.Message` and `Arbor.LLM.ContentPart` are public data modules.
+Other `Arbor.LLM.*` data, error and protocol module identities are preserved. The pure historical
 `Arbor.AI.LLMError` and `Arbor.Orchestrator.ToolHooks` modules also belong to
 this package; consumers continue using those names through their LLM dependency.
 
@@ -39,6 +40,17 @@ options. It uses the configured host tool executor unless the caller supplies
 one, and refuses tool dispatch without an available executor. Its
 `:max_turns` option defaults to 50. The existing ToolLoop module identity
 remains part of the stock tool-transport identity.
+
+`Arbor.LLM.Message.new/2,3` stores a role, content, and metadata without
+validation; the conventional roles are `:system`, `:developer`, `:user`,
+`:assistant`, and `:tool`. Content is a string or a list of
+`Arbor.LLM.ContentPart` maps. `Message.text/1` concatenates the text parts.
+`ContentPart` supplies text, image, audio, document, tool-call, tool-result,
+and thinking constructors. Its `*_base64` constructors expect already encoded
+data, and its `*_file` constructors store paths. `ContentPart.normalize/1`
+reads local attachment URLs beginning `/`, `./`, or `~/` when possible;
+other relative paths remain URLs. `Message.text/1` may also read those files
+while normalizing content. No constructor selects a product policy or provider.
 
 The first-party runtime dependencies are Kernel, Support and OAuth.
 Capabilities and Signals are compile-only test dependencies so the import

@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "8b3a930af65df5d607012521c134d172cf0aaee1",
+    "blob_oid": "e9e55fa43f66a1bbec8b48b04fd0ca24a47de4f3",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It explicitly exports the two-function LLM.Fallback facade, the host-configured LLM.Dispatcher port and the one-operation LLM.ToolLoop entry point alongside its other public LLM and contract surfaces, and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, and the Message and ContentPart data modules alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1279,9 +1279,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/content_part.ex",
-    "blob_oid": "c4110919435997dd17da398de6863c0972a3e510",
+    "blob_oid": "088185b84d6aadf7d948a830eff9ef5f499d57dd",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ContentPart.text/1 (content_part.ex:51) and image_url/2 (54) construct text, image, and audio content parts. The type part at lines 4-15 is LLM message vocabulary. Current owner is arbor_llm. Purity and a struct shape do not make this a Kernel primitive. Class system_extension."
+    "rationale": "Arbor.LLM.ContentPart constructs LLM text, media, tool and thinking maps for Message content. Its normalization can read local attachment paths to inline bytes; that conversion is not an authorization or egress gate. Current owner is arbor_llm. The part vocabulary and constructors belong to the LLM package, not Kernel. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/contracts/disclosure_prompt.ex",
@@ -1381,9 +1381,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/message.ex",
-    "blob_oid": "086a919ef697dbe6634cd3e9f1f0d81e15a05739",
+    "blob_oid": "b2aad70e920a442a39a6a89a30449eec105e18fb",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Message.new/3 (message.ex:17-18) builds a role, content, and metadata struct. text/1 (21-23) delegates to ContentPart.text_content. Roles at line 6 are system, developer, user, assistant, and tool. Current owner is arbor_llm. This is LLM dialogue vocabulary, not a generic host primitive and not an enforcement gate. Class system_extension."
+    "rationale": "Arbor.LLM.Message.new/2,3 stores a role, content and metadata struct without validation; text/1 delegates to ContentPart.text_content and may normalize local attachment paths. Its conventional roles are system, developer, user, assistant and tool. Current owner is arbor_llm. This is LLM dialogue vocabulary, not a generic host primitive or enforcement gate. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/no_object_generated_error.ex",

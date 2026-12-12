@@ -13,6 +13,8 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
           Arbor.LLM,
           Arbor.LLM.Dispatcher,
           Arbor.LLM.ToolLoop,
+          Arbor.LLM.Message,
+          Arbor.LLM.ContentPart,
           Arbor.AI.LLMError,
           Arbor.Orchestrator.ToolHooks
         ] do
@@ -37,6 +39,8 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM.Fallback, []},
              {LLM.Dispatcher, []},
              {LLM.ToolLoop, []},
+             {LLM.Message, []},
+             {LLM.ContentPart, []},
              {Contracts, []},
              AI.LLMError,
              Orchestrator.ToolHooks

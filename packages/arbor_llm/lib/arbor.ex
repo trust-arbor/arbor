@@ -30,6 +30,8 @@ defmodule Arbor do
       {LLM.Fallback, []},
       {LLM.Dispatcher, []},
       {LLM.ToolLoop, []},
+      {LLM.Message, []},
+      {LLM.ContentPart, []},
       {Contracts, []},
       AI.LLMError,
       Orchestrator.ToolHooks
