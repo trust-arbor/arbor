@@ -1,5 +1,12 @@
 defmodule Arbor.LLM.RequestTimeoutError do
-  @moduledoc false
+  @moduledoc """
+  Typed failure for a request or stream that exceeds its deadline.
+
+  `exception/1` stores the caller's `:timeout_ms`, which defaults to `nil`.
+  Its message defaults to `"Request timed out"`; an integer timeout is
+  appended as `(timeout_ms=N)`, including when the caller supplies a message.
+  Constructing the exception does not run a request or enforce a deadline.
+  """
 
   defexception [:message, :timeout_ms]
 
@@ -8,6 +15,7 @@ defmodule Arbor.LLM.RequestTimeoutError do
           timeout_ms: integer() | nil
         }
 
+  @doc "Builds the typed deadline error from an optional message and timeout."
   @spec exception(keyword()) :: t()
   def exception(opts) do
     timeout_ms = Keyword.get(opts, :timeout_ms)

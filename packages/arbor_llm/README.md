@@ -52,6 +52,12 @@ reads local attachment URLs beginning `/`, `./`, or `~/` when possible;
 other relative paths remain URLs. `Message.text/1` may also read those files
 while normalizing content. No constructor selects a product policy or provider.
 
+`Arbor.LLM.RequestTimeoutError` is the public typed deadline failure. A
+deadline-bound call may return it in `{:error, error}`, and consuming a timed-out
+stream may raise it. `exception/1` records the caller's optional `:timeout_ms`;
+an integer value is appended to the default or supplied message. Constructing
+the exception does not enforce a deadline.
+
 The first-party runtime dependencies are Kernel, Support and OAuth.
 Capabilities and Signals are compile-only test dependencies so the import
 guard can check both packages. ReqLLM, LLMDB and the HTTP libraries are public package

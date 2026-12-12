@@ -32,6 +32,7 @@ defmodule Arbor do
       {LLM.ToolLoop, []},
       {LLM.Message, []},
       {LLM.ContentPart, []},
+      {LLM.RequestTimeoutError, []},
       {Contracts, []},
       AI.LLMError,
       Orchestrator.ToolHooks

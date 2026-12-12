@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "e9e55fa43f66a1bbec8b48b04fd0ca24a47de4f3",
+    "blob_oid": "6d96dba57ffa774fa0fe7430068cad8aac22abdf",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, and the Message and ContentPart data modules alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, and the typed RequestTimeoutError alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1705,9 +1705,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/request_timeout_error.ex",
-    "blob_oid": "97f68b890c267bab731113ec8921353e7a952601",
+    "blob_oid": "b370d74fddc6abbb3548271131b33b6c305bf343",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.RequestTimeoutError.exception/1 (request_timeout_error.ex:12) builds the deadline-expiry exception. Dispatch moduledoc (plugs/dispatch.ex:28) keeps deadline expiry on this type rather than ProviderError. Current owner is arbor_llm. The type names the failure Deadline already enforced. Class system_extension."
+    "rationale": "Arbor.LLM.RequestTimeoutError.exception/1 builds a typed deadline error with an optional caller-supplied timeout and message. An integer timeout is appended to the message; constructing the exception does not enforce a deadline. LLM deadline paths already return or raise this type. Current owner is arbor_llm. The module adds no admission or cancellation authority. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/response.ex",
