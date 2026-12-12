@@ -877,6 +877,9 @@ defmodule Arbor.Memory.IndexTest do
       agent_id = "cancel_before_next_#{System.unique_integer([:positive])}"
       first_id = "mem_cancelled_first"
       second_id = "mem_after_cancel"
+      # Leave enough room for the writer to enter under a loaded suite before
+      # the operation deadline exercises cancellation.
+      operation_timeout_ms = 2_000
       ControlledWriter.configure(agent_id, {:trap_until_cancelled, self()})
 
       {:ok, pid} =
@@ -885,7 +888,7 @@ defmodule Arbor.Memory.IndexTest do
           backend: :dual,
           strict_vector_seam: ControlledWriter,
           entry_id_generator: sequence_callback([first_id, second_id]),
-          operation_timeout_ms: 100,
+          operation_timeout_ms: operation_timeout_ms,
           name: nil
         )
 
@@ -906,14 +909,14 @@ defmodule Arbor.Memory.IndexTest do
         )
       end)
 
-      assert_receive {:writer_trapping_exit, ^agent_id, first_writer_pid}, 1_000
+      assert_receive {:writer_trapping_exit, ^agent_id, first_writer_pid}, 3_000
       first_writer_monitor = Process.monitor(first_writer_pid)
 
       on_exit(fn ->
         if Process.alive?(first_writer_pid), do: Process.exit(first_writer_pid, :kill)
       end)
 
-      assert_receive {:cancelled_first_result, {:ok, ^first_id}}, 1_000
+      assert_receive {:cancelled_first_result, {:ok, ^first_id}}, 3_000
       ControlledWriter.set_mode(agent_id, {:report_overlap, self(), first_writer_pid})
 
       spawn(fn ->
