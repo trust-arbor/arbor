@@ -8,7 +8,13 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
   test "the historical helper namespaces retain the canonical LLM application owner" do
     modules = Application.spec(:arbor_llm, :modules) || []
 
-    for module <- [Arbor, Arbor.LLM, Arbor.AI.LLMError, Arbor.Orchestrator.ToolHooks] do
+    for module <- [
+          Arbor,
+          Arbor.LLM,
+          Arbor.LLM.Dispatcher,
+          Arbor.AI.LLMError,
+          Arbor.Orchestrator.ToolHooks
+        ] do
       assert module in modules
       assert Application.get_application(module) == :arbor_llm
     end
@@ -28,6 +34,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     assert definition.opts[:exports] == [
              {LLM, []},
              {LLM.Fallback, []},
+             {LLM.Dispatcher, []},
              {Contracts, []},
              AI.LLMError,
              Orchestrator.ToolHooks

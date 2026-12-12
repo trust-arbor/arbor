@@ -7,7 +7,8 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 {:arbor_llm, "~> 0.1.0"}
 ```
 
-The public facades are `Arbor.LLM` and `Arbor.LLM.Fallback`. Existing
+The public facades are `Arbor.LLM` and `Arbor.LLM.Fallback`; the public
+host dispatch port is `Arbor.LLM.Dispatcher`. Existing
 `Arbor.LLM.*` data, error and protocol module identities are preserved. The pure historical
 `Arbor.AI.LLMError` and `Arbor.Orchestrator.ToolHooks` modules also belong to
 this package; consumers continue using those names through their LLM dependency.
@@ -25,6 +26,12 @@ error classifier exposed as `Arbor.LLM.Fallback.eligible?/1`. Ineligible errors
 stop the chain, and skipped overrides do not call the provider. The facade has
 exactly these two functions. `FallbackLoop` and `Retry` remain package-internal
 implementation modules.
+
+`Arbor.LLM.Dispatcher` defines `dispatch/2` for a host implementation and
+exposes `impl/0` and `dispatch/1,2` to callers. The host selects the
+implementation with `:arbor_llm, :llm_dispatcher`; without a valid binding,
+the wrapper returns `{:error, :llm_dispatcher_unavailable}`. This package
+does not select a product dispatcher or start its host.
 
 The first-party runtime dependencies are Kernel, Support and OAuth.
 Capabilities and Signals are compile-only test dependencies so the import

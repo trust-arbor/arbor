@@ -1189,9 +1189,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "054670d2d7487807e5b7ed32310a4dbcc81ce674",
+    "blob_oid": "9f2b9318fe4ba7ce6732999cae56b63c164071bd",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It explicitly exports the two-function LLM.Fallback facade alongside its other public LLM and contract surfaces, and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. It explicitly exports the two-function LLM.Fallback facade and the host-configured LLM.Dispatcher port alongside its other public LLM and contract surfaces, and names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1303,9 +1303,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/dispatcher.ex",
-    "blob_oid": "6811b41ecccd2b674c3ea32166e1b0ba6a2b168c",
+    "blob_oid": "139e7e4dc7a24d6ef9899dadef874cc2149a6c64",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Dispatcher.dispatch/2 (dispatcher.ex:82-90) resolves Config.dispatcher/0 and apply/3s dispatch/2 only when that module is loaded and exports the function; otherwise it returns {:error, :llm_dispatcher_unavailable}. The moduledoc (4-10) names Arbor.AI.Runtime.Dispatch as the canonical implementation selected by application env. Current owner is arbor_llm. The bytes differ from the historical reviewed blob, but the current effect is still a replaceable cognition dispatch seam, not credential or egress enforcement. Class system_extension."
+    "rationale": "Arbor.LLM.Dispatcher.dispatch/2 resolves the host-configured module through Config.dispatcher/0 and invokes dispatch/2 only when that module is loaded and exports the function; otherwise it returns {:error, :llm_dispatcher_unavailable}. Its behaviour callback and unchanged option forwarding form a replaceable cognition dispatch port. Current owner is arbor_llm. It performs no credential or egress enforcement. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/endpoint.ex",

@@ -1,48 +1,25 @@
 defmodule Arbor.LLM.Dispatcher do
   @moduledoc """
-  Behaviour for the high-level LLM dispatch surface.
+  Public port for host-selected LLM dispatch.
 
-  Implementations route an `Arbor.LLM.Request` through model selection,
-  runtime resolution, telemetry emission, and (optionally) fallback
-  chains. The canonical implementation is `Arbor.AI.Runtime.Dispatch`,
-  registered as the default via:
-
-      config :arbor_llm, :llm_dispatcher, Arbor.AI.Runtime.Dispatch
-
-  ## Why a behaviour
-
-  `arbor_orchestrator` and `arbor_ai` are both at the same hierarchy
-  level (no horizontal deps allowed per CLAUDE.md). LlmHandler in
-  `arbor_orchestrator` needs to drive dispatch through `arbor_ai`'s
-  Selector + Registry to honor runtime axis, fallback chains, and
-  per-call telemetry. Behaviour injection (CONTRACT_RULES.md §9) is
-  the established pattern — the behaviour lives in `arbor_llm` (which
-  both depend on), implementations live in `arbor_ai`, callers resolve
-  via Application env at runtime.
+  A host implements `dispatch/2` and configures its implementation under
+  `:arbor_llm, :llm_dispatcher`. Callers use this port without depending on
+  that implementation. If the host has not configured a loaded module with
+  `dispatch/2`, dispatch returns `{:error, :llm_dispatcher_unavailable}`.
 
   ## Opts shape
 
-  The behaviour accepts the union of options the canonical
-  implementation cares about. Callers pass these straight through; an
-  implementation that doesn't recognize a key ignores it.
+  The port passes options to the selected implementation unchanged.
+  Implementations may support:
 
-    * `:policy` — selection + fallback policy
-      (`Arbor.AI.Runtime.Selector.policy()`). Includes runtime override,
-      provider override, model/provider pins, default runtime, and
-      fallback chain.
-    * `:callbacks` — streaming callbacks
-      (`Arbor.AI.Runtime.callbacks()`): `:on_text_delta`,
-      `:on_thinking_delta`, `:on_tool_call`, `:on_usage`. When set,
-      implementations stream incremental events through these as the
-      response is produced.
-    * `:client` — pre-built `Arbor.LLM.Client` to use for the BEAM-
-      native runtime path; lets callers thread their own middleware
-      pipeline through dispatch without reconstructing it.
-    * `:telemetry_metadata` — extra fields merged into emitted
-      telemetry event metadata (request_id, agent_id, trace_id, etc.).
+    * `:policy` — selection and fallback policy
+    * `:callbacks` — streaming callbacks such as `:on_text_delta`,
+      `:on_thinking_delta`, `:on_tool_call`, and `:on_usage`
+    * `:client` — a prebuilt `Arbor.LLM.Client`
+    * `:telemetry_metadata` — fields for emitted telemetry
 
-  Additional keys are forwarded as runtime opts to the chosen runtime
-  adapter's `prepare/2` and `execute/3`.
+  The selected implementation defines the meaning of these options and
+  any additional keys.
   """
 
   alias Arbor.LLM.Config
@@ -73,10 +50,8 @@ defmodule Arbor.LLM.Dispatcher do
   invokes its `dispatch/2`. Callers can use this directly instead of
   doing `impl().dispatch(request, opts)` themselves.
 
-  Module-resolved at call time via `apply/3` rather than a compile-time
-  alias — the resolution depends on Application env, and callers in
-  `arbor_orchestrator` would create a dep cycle if they aliased
-  `Arbor.AI.Runtime.Dispatch` directly.
+  The implementation is resolved at call time, so a caller has no
+  compile-time dependency on it.
   """
   @spec dispatch(Request.t(), keyword()) :: {:ok, Response.t()} | {:error, term()}
   def dispatch(%Request{} = request, opts \\ []) do
