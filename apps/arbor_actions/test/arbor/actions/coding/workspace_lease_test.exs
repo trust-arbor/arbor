@@ -2125,7 +2125,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
           send(parent, {:acquire_result, result})
         end)
 
-      assert_receive {:create_started, registry_pid}, 2_000
+      assert_receive {:create_started, registry_pid}, @owner_operation_timeout
       # Owner dies while create is in progress (monitor already armed).
       Process.exit(owner, :kill)
       send(registry_pid, :proceed)
