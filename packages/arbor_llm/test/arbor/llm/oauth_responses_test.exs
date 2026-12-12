@@ -2062,7 +2062,10 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
          refresh_token,
          startup_deadline
        ) do
-    {listener, url} = listen()
+    # All callers can connect before the server begins accepting. Give
+    # this batch room beyond OTP's default five pending connections so one
+    # refused connection cannot strand the others behind the 401 barrier.
+    {listener, url} = listen(backlog: count + 1)
 
     server =
       Task.async(fn ->
@@ -2112,9 +2115,9 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
     {url, server}
   end
 
-  defp listen do
+  defp listen(opts \\ []) do
     {:ok, listener} =
-      :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
+      :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}] ++ opts)
 
     {:ok, {{127, 0, 0, 1}, port}} = :inet.sockname(listener)
     {listener, "http://127.0.0.1:#{port}/responses"}
