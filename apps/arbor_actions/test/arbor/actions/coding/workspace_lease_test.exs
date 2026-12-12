@@ -1269,8 +1269,8 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
          linux_dependency_baseline_materializer: Arbor.Actions.TestLinuxBaselineMaterializer}
       )
 
-      owner =
-        spawn(fn ->
+      {owner, owner_ref} =
+        spawn_monitor(fn ->
           {:ok, lease} =
             WorkspaceLeaseRegistry.acquire(
               %{
@@ -1288,12 +1288,28 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
           Process.sleep(:infinity)
         end)
 
-      assert_receive {:leased, lease}, @owner_operation_timeout
+      on_exit(fn ->
+        cleanup_ref = Process.monitor(owner)
+        Process.exit(owner, :kill)
+        assert_receive {:DOWN, ^cleanup_ref, :process, ^owner, _reason}, 2_000
+      end)
+
+      lease =
+        receive do
+          {:leased, lease} ->
+            lease
+
+          {:DOWN, ^owner_ref, :process, ^owner, reason} ->
+            flunk("workspace owner exited before lease: #{inspect(reason)}")
+        after
+          30_000 ->
+            flunk("workspace owner did not acquire lease; alive? #{Process.alive?(owner)}")
+        end
+
       assert File.dir?(lease.worktree_path)
       assert File.exists?(Path.join(lease.worktree_path, "dirty.txt"))
       assert lease.ownership == "owned"
 
-      owner_ref = Process.monitor(owner)
       Process.exit(owner, :kill)
       assert_receive {:DOWN, ^owner_ref, :process, ^owner, :killed}, 2_000
 
