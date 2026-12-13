@@ -575,9 +575,7 @@ defmodule Arbor.Agent.Eval.CorpusGenerator do
         temperature: 1.0
       })
 
-    client = Arbor.LLM.Client.from_env([])
-
-    case Arbor.LLM.Client.complete(client, request, timeout: 90_000) do
+    case Arbor.LLM.complete_with_fresh_client(request, 90_000) do
       {:ok, response} ->
         text = Map.get(response, :text) || Map.get(response, :content) || ""
 

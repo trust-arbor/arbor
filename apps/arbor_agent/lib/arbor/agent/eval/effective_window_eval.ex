@@ -235,9 +235,7 @@ defmodule Arbor.Agent.Eval.EffectiveWindowEval do
         temperature: 0.0
       })
 
-    client = Arbor.LLM.Client.from_env([])
-
-    case Arbor.LLM.Client.complete(client, request, timeout: timeout) do
+    case Arbor.LLM.complete_with_fresh_client(request, timeout) do
       {:ok, response} ->
         text = Map.get(response, :text, "")
         {:ok, text}

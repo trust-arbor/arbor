@@ -14,6 +14,12 @@ defmodule Arbor.RepoGuards.LLMPublicSurfaceTest do
   @reset_consumer Arbor.AI.AcpPool
   @public_reset_call {Arbor.LLM, :clear_provider_client, 0}
   @private_reset_call {Arbor.LLM.Client, :clear_default_client, 0}
+  @fresh_client_consumers [
+    Arbor.Agent.Eval.EffectiveWindowEval,
+    Arbor.Agent.Eval.CorpusGenerator,
+    Arbor.Agent.Eval.SummarizationEval
+  ]
+  @public_fresh_completion_call {Arbor.LLM, :complete_with_fresh_client, 2}
 
   test "compiled production consumers use the public LLM deadline wrapper" do
     production_imports = production_imports()
@@ -46,6 +52,21 @@ defmodule Arbor.RepoGuards.LLMPublicSurfaceTest do
           do: module
 
     assert bypasses == [], "production consumers bypass LLM client reset: #{inspect(bypasses)}"
+  end
+
+  test "compiled Agent evaluations use the public fresh-client completion" do
+    production_imports = production_imports()
+
+    for consumer <- @fresh_client_consumers do
+      assert {^consumer, imports} =
+               Enum.find(production_imports, fn {module, _} -> module == consumer end)
+
+      assert @public_fresh_completion_call in imports
+
+      refute Enum.any?(imports, fn {module, _function, _arity} ->
+               module == Arbor.LLM.Client
+             end)
+    end
   end
 
   defp production_imports do

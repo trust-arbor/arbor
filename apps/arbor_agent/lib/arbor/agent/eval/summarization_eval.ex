@@ -629,9 +629,7 @@ defmodule Arbor.Agent.Eval.SummarizationEval do
         temperature: 0.0
       })
 
-    client = Arbor.LLM.Client.from_env([])
-
-    case Arbor.LLM.Client.complete(client, request, timeout: timeout) do
+    case Arbor.LLM.complete_with_fresh_client(request, timeout) do
       {:ok, response} ->
         text = Map.get(response, :text, "")
         cost = get_in(response, [Access.key(:usage, %{}), Access.key(:cost, 0.0)]) || 0.0

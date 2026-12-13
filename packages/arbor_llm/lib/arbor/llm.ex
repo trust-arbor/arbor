@@ -128,6 +128,22 @@ defmodule Arbor.LLM do
   @spec clear_provider_client() :: :ok
   def clear_provider_client, do: Client.clear_default_client()
 
+  @doc """
+  Complete a request with a freshly discovered environment client.
+
+  This selects the host's current environment and external adapter registry
+  for each call. It does not use the configured default client, including its
+  adapters or middleware. Completion still uses the Client deadline, response,
+  and sensitivity checks. Environment discovery may raise when no provider is
+  available; callers retain responsibility for handling that exception.
+  """
+  @spec complete_with_fresh_client(Request.t(), integer()) ::
+          {:ok, Arbor.LLM.Response.t()} | {:error, term()}
+  def complete_with_fresh_client(request, timeout_ms) do
+    client = Client.from_env([])
+    Client.complete(client, request, timeout: timeout_ms)
+  end
+
   defp valid_provider_client_options?(opts) do
     Keyword.keyword?(opts) and
       length(opts) <= length(@provider_client_option_keys) and
