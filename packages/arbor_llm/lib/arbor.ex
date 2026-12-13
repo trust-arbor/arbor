@@ -27,6 +27,7 @@ defmodule Arbor do
     ],
     exports: [
       {LLM, []},
+      {LLM.ProviderCatalog, []},
       {LLM.DirectCompletion, []},
       {LLM.Request, []},
       {LLM.Response, []},

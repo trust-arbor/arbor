@@ -7,8 +7,8 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 {:arbor_llm, "~> 0.1.0"}
 ```
 
-The public facades are `Arbor.LLM`, `Arbor.LLM.Fallback`, and
-`Arbor.LLM.DirectCompletion`; the public
+The public facades are `Arbor.LLM`, `Arbor.LLM.ProviderCatalog`,
+`Arbor.LLM.Fallback`, and `Arbor.LLM.DirectCompletion`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
 entry point is `Arbor.LLM.ToolLoop.run/2,3`. Existing
 `Arbor.LLM.Request`, `Arbor.LLM.Response`, `Arbor.LLM.Message`, and
@@ -16,6 +16,14 @@ entry point is `Arbor.LLM.ToolLoop.run/2,3`. Existing
 Other `Arbor.LLM.*` data, error and protocol module identities are preserved. The pure historical
 `Arbor.AI.LLMError` and `Arbor.Orchestrator.ToolHooks` modules also belong to
 this package; consumers continue using those names through their LLM dependency.
+
+`Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its five public
+operations are `available/0,1`, `all/0,1`, `get_contract/1`,
+`capabilities/1`, and `refresh/0`. `available` returns providers that passed
+their cached runtime checks; `all` also includes unavailable providers and
+their check results for diagnostics. `refresh` recomputes the default catalog.
+Checks are cached for five minutes; an expired read can return the prior
+entries while a background refresh runs. Catalog calls do not perform inference.
 
 The canonical `:arbor_llm` application remains active. Its normal callback owns
 `Arbor.LLM.Supervisor`, the OAuth pending and recovery-proof stores, and the

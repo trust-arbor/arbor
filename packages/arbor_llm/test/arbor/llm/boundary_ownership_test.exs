@@ -11,6 +11,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     for module <- [
           Arbor,
           Arbor.LLM,
+          Arbor.LLM.ProviderCatalog,
           Arbor.LLM.DirectCompletion,
           Arbor.LLM.Request,
           Arbor.LLM.Response,
@@ -41,6 +42,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
 
     assert definition.opts[:exports] == [
              {LLM, []},
+             {LLM.ProviderCatalog, []},
              {LLM.DirectCompletion, []},
              {LLM.Request, []},
              {LLM.Response, []},
@@ -65,6 +67,16 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     refute Keyword.get(check, :out, true) == false
 
     assert Enum.sort(Arbor.LLM.ToolLoop.__info__(:functions)) == [run: 2, run: 3]
+
+    assert Enum.sort(Arbor.LLM.ProviderCatalog.__info__(:functions)) == [
+             all: 0,
+             all: 1,
+             available: 0,
+             available: 1,
+             capabilities: 1,
+             get_contract: 1,
+             refresh: 0
+           ]
   end
 
   test "the actual Boundary classifier never absorbs foreign application modules by prefix" do
