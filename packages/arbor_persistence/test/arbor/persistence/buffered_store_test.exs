@@ -3,8 +3,8 @@ defmodule Arbor.Persistence.BufferedStoreTest do
   @moduletag :fast
 
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
   alias Arbor.Contracts.Persistence.{Filter, Record}
-  alias Arbor.Persistence.Core
 
   # In-memory Store backend for testing
   defmodule MemoryBackend do
@@ -825,7 +825,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
                 loaded_count: ^total,
                 configured_limit: 20_000,
                 reason: :ok
-              }} = Core.buffered_store_hydration_status(name)
+              }} = BufferedStoreClient.hydration_status(name)
 
       assert {:ok, keys} = BufferedStore.list(name: name)
       assert length(keys) == total

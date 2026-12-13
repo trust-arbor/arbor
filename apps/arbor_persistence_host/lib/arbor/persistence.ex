@@ -26,6 +26,7 @@ defmodule Arbor.Persistence do
   @behaviour Arbor.Common.AgentTelemetry.Persistence
 
   alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record}
+  alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
   alias Arbor.Persistence.Core
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
@@ -1008,11 +1009,11 @@ defmodule Arbor.Persistence do
               :volatile | :process_lifetime | :application_restart | :node_restart | :unknown}}
           | {:error, atom()}
   def buffered_store_authority_mode(name) when is_atom(name) do
-    Core.buffered_store_authority_mode(name)
+    BufferedStoreClient.authority_mode(name)
   end
 
   def buffered_store_authority_mode(name) do
-    Core.buffered_store_authority_mode(name)
+    BufferedStoreClient.authority_mode(name)
   end
 
   @doc """
@@ -1031,32 +1032,32 @@ defmodule Arbor.Persistence do
            }}
           | {:error, atom()}
   def buffered_store_hydration_status(name) when is_atom(name) do
-    Core.buffered_store_hydration_status(name)
+    BufferedStoreClient.hydration_status(name)
   end
 
   def buffered_store_hydration_status(name) do
-    Core.buffered_store_hydration_status(name)
+    BufferedStoreClient.hydration_status(name)
   end
 
   @doc "Authoritatively read a key through a named BufferedStore."
   @spec buffered_store_authoritative_get(atom(), String.t()) ::
           {:ok, term()} | {:error, :not_found | atom()}
   def buffered_store_authoritative_get(name, key) when is_atom(name) and is_binary(key) do
-    Core.buffered_store_authoritative_get(name, key)
+    BufferedStoreClient.authoritative_get(name, key)
   end
 
   def buffered_store_authoritative_get(name, key) do
-    Core.buffered_store_authoritative_get(name, key)
+    BufferedStoreClient.authoritative_get(name, key)
   end
 
   @doc "Return a bounded deterministic authoritative key inventory from a named BufferedStore."
   @spec buffered_store_authoritative_list(atom()) :: {:ok, [String.t()]} | {:error, atom()}
   def buffered_store_authoritative_list(name) when is_atom(name) do
-    Core.buffered_store_authoritative_list(name)
+    BufferedStoreClient.authoritative_list(name)
   end
 
   def buffered_store_authoritative_list(name) do
-    Core.buffered_store_authoritative_list(name)
+    BufferedStoreClient.authoritative_list(name)
   end
 
   @doc "Return a bounded deterministic authoritative key inventory matching a prefix."
@@ -1064,22 +1065,22 @@ defmodule Arbor.Persistence do
           {:ok, [String.t()]} | {:error, atom()}
   def buffered_store_authoritative_list_by_prefix(name, prefix)
       when is_atom(name) and is_binary(prefix) do
-    Core.buffered_store_authoritative_list_by_prefix(name, prefix)
+    BufferedStoreClient.authoritative_list_by_prefix(name, prefix)
   end
 
   def buffered_store_authoritative_list_by_prefix(name, prefix) do
-    Core.buffered_store_authoritative_list_by_prefix(name, prefix)
+    BufferedStoreClient.authoritative_list_by_prefix(name, prefix)
   end
 
   @doc "Return a bounded deterministic authoritative key/value snapshot."
   @spec buffered_store_authoritative_entries(atom()) ::
           {:ok, [{String.t(), term()}]} | {:error, atom()}
   def buffered_store_authoritative_entries(name) when is_atom(name) do
-    Core.buffered_store_authoritative_entries(name)
+    BufferedStoreClient.authoritative_entries(name)
   end
 
   def buffered_store_authoritative_entries(name) do
-    Core.buffered_store_authoritative_entries(name)
+    BufferedStoreClient.authoritative_entries(name)
   end
 
   @doc "Synchronously acknowledge a named BufferedStore put before cache projection."
@@ -1087,21 +1088,21 @@ defmodule Arbor.Persistence do
           {:ok, term()} | {:error, atom()}
   def buffered_store_acknowledged_put(name, key, value)
       when is_atom(name) and is_binary(key) do
-    Core.buffered_store_acknowledged_put(name, key, value)
+    BufferedStoreClient.acknowledged_put(name, key, value)
   end
 
   def buffered_store_acknowledged_put(name, key, value) do
-    Core.buffered_store_acknowledged_put(name, key, value)
+    BufferedStoreClient.acknowledged_put(name, key, value)
   end
 
   @doc "Synchronously acknowledge a named BufferedStore delete before cache projection."
   @spec buffered_store_acknowledged_delete(atom(), String.t()) :: :ok | {:error, atom()}
   def buffered_store_acknowledged_delete(name, key) when is_atom(name) and is_binary(key) do
-    Core.buffered_store_acknowledged_delete(name, key)
+    BufferedStoreClient.acknowledged_delete(name, key)
   end
 
   def buffered_store_acknowledged_delete(name, key) do
-    Core.buffered_store_acknowledged_delete(name, key)
+    BufferedStoreClient.acknowledged_delete(name, key)
   end
 
   @doc "Perform acknowledged CAS through a named BufferedStore and update its cache."
@@ -1113,11 +1114,11 @@ defmodule Arbor.Persistence do
         ) :: {:ok, term()} | {:error, atom()}
   def buffered_store_acknowledged_compare_and_swap(name, key, expected, replacement)
       when is_atom(name) and is_binary(key) do
-    Core.buffered_store_acknowledged_compare_and_swap(name, key, expected, replacement)
+    BufferedStoreClient.acknowledged_compare_and_swap(name, key, expected, replacement)
   end
 
   def buffered_store_acknowledged_compare_and_swap(name, key, expected, replacement) do
-    Core.buffered_store_acknowledged_compare_and_swap(name, key, expected, replacement)
+    BufferedStoreClient.acknowledged_compare_and_swap(name, key, expected, replacement)
   end
 
   @doc "Atomically compare-delete through a named BufferedStore and evict its cache on success."
@@ -1125,11 +1126,11 @@ defmodule Arbor.Persistence do
           :ok | {:error, atom()}
   def buffered_store_acknowledged_compare_and_delete(name, key, expected)
       when is_atom(name) and is_binary(key) do
-    Core.buffered_store_acknowledged_compare_and_delete(name, key, expected)
+    BufferedStoreClient.acknowledged_compare_and_delete(name, key, expected)
   end
 
   def buffered_store_acknowledged_compare_and_delete(name, key, expected) do
-    Core.buffered_store_acknowledged_compare_and_delete(name, key, expected)
+    BufferedStoreClient.acknowledged_compare_and_delete(name, key, expected)
   end
 
   @doc "Store a value under the given key using the specified backend."

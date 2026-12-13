@@ -3,6 +3,7 @@ defmodule Arbor.PersistenceTest do
   @moduletag :fast
 
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
   alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record}
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
@@ -317,10 +318,10 @@ defmodule Arbor.PersistenceTest do
       missing = unique_name(:missing_buffered_authority)
 
       assert {:error, :store_unavailable} =
-               Persistence.buffered_store_authoritative_get(missing, "k")
+               BufferedStoreClient.authoritative_get(missing, "k")
 
       assert {:error, :store_unavailable} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  missing,
                  "k",
                  :not_found,
@@ -332,13 +333,13 @@ defmodule Arbor.PersistenceTest do
       name = unique_name(:buffered_ephemeral_authority)
       start_supervised!({BufferedStore, name: name, backend: nil})
 
-      assert {:ok, :ephemeral} = Persistence.buffered_store_authority_mode(name)
-      assert {:error, :not_found} = Persistence.buffered_store_authoritative_get(name, "k")
+      assert {:ok, :ephemeral} = BufferedStoreClient.authority_mode(name)
+      assert {:error, :not_found} = BufferedStoreClient.authoritative_get(name, "k")
 
       initial = Record.new("k", %{"value" => "one"})
 
       assert {:ok, %Record{revision: 1} = stored} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -350,7 +351,7 @@ defmodule Arbor.PersistenceTest do
       replacement = Record.update(stored, %{"value" => "two"})
 
       assert {:ok, %Record{revision: 2} = updated} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  {:value, stored},
@@ -359,28 +360,28 @@ defmodule Arbor.PersistenceTest do
 
       assert updated.generation == stored.generation
 
-      assert {:ok, ^updated} = Persistence.buffered_store_authoritative_get(name, "k")
-      assert {:ok, ["k"]} = Persistence.buffered_store_authoritative_list(name)
+      assert {:ok, ^updated} = BufferedStoreClient.authoritative_get(name, "k")
+      assert {:ok, ["k"]} = BufferedStoreClient.authoritative_list(name)
 
       assert {:ok, [{"k", ^updated}]} =
-               Persistence.buffered_store_authoritative_entries(name)
+               BufferedStoreClient.authoritative_entries(name)
 
       assert {:ok, ["k"]} =
-               Persistence.buffered_store_authoritative_list_by_prefix(name, "k")
+               BufferedStoreClient.authoritative_list_by_prefix(name, "k")
 
       assert {:ok, []} =
-               Persistence.buffered_store_authoritative_list_by_prefix(name, "missing")
+               BufferedStoreClient.authoritative_list_by_prefix(name, "missing")
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_delete(name, "k", stored)
+               BufferedStoreClient.acknowledged_compare_and_delete(name, "k", stored)
 
       assert :ok =
-               Persistence.buffered_store_acknowledged_compare_and_delete(name, "k", updated)
+               BufferedStoreClient.acknowledged_compare_and_delete(name, "k", updated)
 
-      assert {:error, :not_found} = Persistence.buffered_store_authoritative_get(name, "k")
+      assert {:error, :not_found} = BufferedStoreClient.authoritative_get(name, "k")
 
       assert {:ok, %Record{revision: 1} = reinserted} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -395,7 +396,7 @@ defmodule Arbor.PersistenceTest do
       start_supervised!({BufferedStore, name: name, backend: nil})
 
       assert {:ok, %Record{} = first} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -406,19 +407,19 @@ defmodule Arbor.PersistenceTest do
       assert :ok = BufferedStore.put("k", Record.new("k", %{"incarnation" => 2}), name: name)
 
       assert {:ok, %Record{} = second} =
-               Persistence.buffered_store_authoritative_get(name, "k")
+               BufferedStoreClient.authoritative_get(name, "k")
 
       assert second.generation > first.generation
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  {:value, first},
                  Record.update(first, %{"stale" => true})
                )
 
-      assert {:ok, ^second} = Persistence.buffered_store_authoritative_get(name, "k")
+      assert {:ok, ^second} = BufferedStoreClient.authoritative_get(name, "k")
     end
 
     test "security regression: ephemeral owner restart preserves ABA fencing in the BEAM" do
@@ -426,7 +427,7 @@ defmodule Arbor.PersistenceTest do
       start_supervised!({BufferedStore, name: name, backend: nil})
 
       assert {:ok, %Record{} = before_restart} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -437,7 +438,7 @@ defmodule Arbor.PersistenceTest do
       start_supervised!({BufferedStore, name: name, backend: nil})
 
       assert {:ok, %Record{} = after_restart} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -447,14 +448,14 @@ defmodule Arbor.PersistenceTest do
       assert after_restart.generation > before_restart.generation
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  {:value, before_restart},
                  Record.update(before_restart, %{"stale" => true})
                )
 
-      assert {:ok, ^after_restart} = Persistence.buffered_store_authoritative_get(name, "k")
+      assert {:ok, ^after_restart} = BufferedStoreClient.authoritative_get(name, "k")
     end
 
     test "configured backend CAS returns backend-owned record before cache projection" do
@@ -473,12 +474,12 @@ defmodule Arbor.PersistenceTest do
       )
 
       assert {:ok, {:backend, :process_lifetime}} =
-               Persistence.buffered_store_authority_mode(store_name)
+               BufferedStoreClient.authority_mode(store_name)
 
       record = Record.new("k", %{"value" => "durable"})
 
       assert {:ok, %Record{generation: 1, revision: 1} = stored} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  store_name,
                  "k",
                  :not_found,
@@ -487,10 +488,10 @@ defmodule Arbor.PersistenceTest do
 
       assert {:ok, ^stored} = BufferedStore.get("k", name: store_name)
       assert {:ok, ^stored} = QueryableStore.ETS.get("k", name: backend_name)
-      assert {:ok, ["k"]} = Persistence.buffered_store_authoritative_list(store_name)
+      assert {:ok, ["k"]} = BufferedStoreClient.authoritative_list(store_name)
 
       assert :ok =
-               Persistence.buffered_store_acknowledged_compare_and_delete(
+               BufferedStoreClient.acknowledged_compare_and_delete(
                  store_name,
                  "k",
                  stored
@@ -523,7 +524,7 @@ defmodule Arbor.PersistenceTest do
       true = :ets.insert(store_name, {"k", stale})
 
       assert {:error, :invalid_backend_record} =
-               Persistence.buffered_store_authoritative_get(store_name, "k")
+               BufferedStoreClient.authoritative_get(store_name, "k")
 
       assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
 
@@ -531,7 +532,7 @@ defmodule Arbor.PersistenceTest do
       Agent.update(backend_name, fn _ -> :invalid_backend_response end)
 
       assert {:error, :invalid_backend_response} =
-               Persistence.buffered_store_authoritative_get(store_name, "k")
+               BufferedStoreClient.authoritative_get(store_name, "k")
 
       assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
 
@@ -539,7 +540,7 @@ defmodule Arbor.PersistenceTest do
       Agent.update(backend_name, fn _ -> {:error, :forced_outage} end)
 
       assert {:error, :backend_unavailable} =
-               Persistence.buffered_store_authoritative_get(store_name, "k")
+               BufferedStoreClient.authoritative_get(store_name, "k")
 
       assert {:ok, ^stale} = BufferedStore.get("k", name: store_name)
     end
@@ -555,7 +556,7 @@ defmodule Arbor.PersistenceTest do
       )
 
       assert {:ok, %Record{} = local} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  store_name,
                  "k",
                  :not_found,
@@ -571,7 +572,7 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  store_name,
                  "k",
                  {:value, local},
@@ -579,7 +580,7 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
-      assert {:ok, ^remote} = Persistence.buffered_store_authoritative_get(store_name, "k")
+      assert {:ok, ^remote} = BufferedStoreClient.authoritative_get(store_name, "k")
       assert {:ok, ^remote} = BufferedStore.get("k", name: store_name)
 
       assert {:ok, %Record{} = remote_updated} =
@@ -591,7 +592,7 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_delete(
+               BufferedStoreClient.acknowledged_compare_and_delete(
                  store_name,
                  "k",
                  remote
@@ -600,7 +601,7 @@ defmodule Arbor.PersistenceTest do
       assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
 
       assert {:ok, ^remote_updated} =
-               Persistence.buffered_store_authoritative_get(store_name, "k")
+               BufferedStoreClient.authoritative_get(store_name, "k")
     end
 
     test "security regression: configured backend failure cannot mutate acknowledged cache" do
@@ -618,22 +619,22 @@ defmodule Arbor.PersistenceTest do
       hostile = Record.new("k", %{"value" => "hostile-update"})
 
       assert {:error, :backend_unavailable} =
-               Persistence.buffered_store_authoritative_get(name, "k")
+               BufferedStoreClient.authoritative_get(name, "k")
 
       assert {:error, :backend_unavailable} =
-               Persistence.buffered_store_authoritative_list(name)
+               BufferedStoreClient.authoritative_list(name)
 
       assert {:error, :backend_unavailable} =
-               Persistence.buffered_store_authoritative_list_by_prefix(name, "k")
+               BufferedStoreClient.authoritative_list_by_prefix(name, "k")
 
       assert {:error, :unsupported} =
-               Persistence.buffered_store_authoritative_entries(name)
+               BufferedStoreClient.authoritative_entries(name)
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_put(name, "k", hostile)
+               BufferedStoreClient.acknowledged_put(name, "k", hostile)
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  {:value, cached},
@@ -641,10 +642,10 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_delete(name, "k")
+               BufferedStoreClient.acknowledged_delete(name, "k")
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_compare_and_delete(name, "k", cached)
+               BufferedStoreClient.acknowledged_compare_and_delete(name, "k", cached)
 
       assert {:error, :not_found} = BufferedStore.get("k", name: name)
     end
@@ -672,7 +673,7 @@ defmodule Arbor.PersistenceTest do
       true = :ets.insert(store_name, {"k", cached})
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_put(store_name, "k", committed)
+               BufferedStoreClient.acknowledged_put(store_name, "k", committed)
 
       assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
       assert ^committed = Agent.get(backend_name, &Map.fetch!(&1, "k"))
@@ -717,17 +718,17 @@ defmodule Arbor.PersistenceTest do
         result =
           case operation do
             :put ->
-              Persistence.buffered_store_acknowledged_put(
+              BufferedStoreClient.acknowledged_put(
                 store_name,
                 "k",
                 Record.new("k", %{"value" => "put"})
               )
 
             :delete ->
-              Persistence.buffered_store_acknowledged_delete(store_name, "k")
+              BufferedStoreClient.acknowledged_delete(store_name, "k")
 
             :compare_and_swap ->
-              Persistence.buffered_store_acknowledged_compare_and_swap(
+              BufferedStoreClient.acknowledged_compare_and_swap(
                 store_name,
                 "k",
                 {:value, observed},
@@ -735,7 +736,7 @@ defmodule Arbor.PersistenceTest do
               )
 
             :compare_and_delete ->
-              Persistence.buffered_store_acknowledged_compare_and_delete(
+              BufferedStoreClient.acknowledged_compare_and_delete(
                 store_name,
                 "k",
                 observed
@@ -779,7 +780,7 @@ defmodule Arbor.PersistenceTest do
         })
 
         assert {:error, :outcome_unknown} =
-                 Persistence.buffered_store_acknowledged_compare_and_swap(
+                 BufferedStoreClient.acknowledged_compare_and_swap(
                    store_name,
                    "k",
                    :not_found,
@@ -815,7 +816,7 @@ defmodule Arbor.PersistenceTest do
       replacement = Record.new("k", %{"value" => "committed"})
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  store_name,
                  "k",
                  :not_found,
@@ -859,7 +860,7 @@ defmodule Arbor.PersistenceTest do
       })
 
       assert {:error, :outcome_unknown} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  store_name,
                  "k",
                  :not_found,
@@ -877,7 +878,7 @@ defmodule Arbor.PersistenceTest do
       initial = Record.new("k", %{"value" => "owner"})
 
       assert {:ok, %Record{revision: 1} = stored} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -894,15 +895,15 @@ defmodule Arbor.PersistenceTest do
       forged_rows = for index <- 1..10_001, do: {"forged-#{index}", index}
       true = :ets.insert(name, forged_rows)
 
-      assert {:ok, ^stored} = Persistence.buffered_store_authoritative_get(name, "k")
+      assert {:ok, ^stored} = BufferedStoreClient.authoritative_get(name, "k")
       assert {:ok, ^stored} = BufferedStore.get("k", name: name)
-      assert {:ok, ["k"]} = Persistence.buffered_store_authoritative_list(name)
-      assert {:ok, [{"k", ^stored}]} = Persistence.buffered_store_authoritative_entries(name)
+      assert {:ok, ["k"]} = BufferedStoreClient.authoritative_list(name)
+      assert {:ok, [{"k", ^stored}]} = BufferedStoreClient.authoritative_entries(name)
 
       replacement = Record.update(stored, %{"value" => "updated"})
 
       assert {:ok, %Record{revision: 2} = updated} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  {:value, stored},
@@ -914,7 +915,7 @@ defmodule Arbor.PersistenceTest do
       true = :ets.insert(name, {"k", forged})
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  {:value, stored},
@@ -925,19 +926,19 @@ defmodule Arbor.PersistenceTest do
       true = :ets.insert(name, {"k", forged})
 
       assert {:error, :conflict} =
-               Persistence.buffered_store_acknowledged_compare_and_delete(name, "k", stored)
+               BufferedStoreClient.acknowledged_compare_and_delete(name, "k", stored)
 
       assert {:ok, ^updated} = BufferedStore.get("k", name: name)
 
       assert :ok =
-               Persistence.buffered_store_acknowledged_compare_and_delete(name, "k", updated)
+               BufferedStoreClient.acknowledged_compare_and_delete(name, "k", updated)
 
       true = :ets.insert(name, {"k", forged})
-      assert {:error, :not_found} = Persistence.buffered_store_authoritative_get(name, "k")
+      assert {:error, :not_found} = BufferedStoreClient.authoritative_get(name, "k")
       assert {:error, :not_found} = BufferedStore.get("k", name: name)
 
       assert {:ok, %Record{revision: 1} = reinserted} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  name,
                  "k",
                  :not_found,
@@ -950,13 +951,13 @@ defmodule Arbor.PersistenceTest do
                BufferedStore.put("compat", Record.new("compat", %{"owner" => true}), name: name)
 
       assert {:ok, %Record{revision: 1, data: %{"owner" => true}} = compatibility} =
-               Persistence.buffered_store_authoritative_get(name, "compat")
+               BufferedStoreClient.authoritative_get(name, "compat")
 
       assert compatibility.generation > 0
 
       true = :ets.delete(name, "compat")
       assert :ok = BufferedStore.delete("compat", name: name)
-      assert {:error, :not_found} = Persistence.buffered_store_authoritative_get(name, "compat")
+      assert {:error, :not_found} = BufferedStoreClient.authoritative_get(name, "compat")
     end
 
     test "ephemeral authoritative inventory bounds owner-mediated state" do
@@ -977,7 +978,7 @@ defmodule Arbor.PersistenceTest do
       true = :ets.insert(oversized, {"key-10001", :forged_overflow})
 
       assert {:error, :inventory_limit_exceeded} =
-               Persistence.buffered_store_acknowledged_compare_and_swap(
+               BufferedStoreClient.acknowledged_compare_and_swap(
                  oversized,
                  "key-10001",
                  :not_found,
@@ -988,10 +989,10 @@ defmodule Arbor.PersistenceTest do
 
       assert :ok = BufferedStore.put("key-1", :replacement, name: oversized)
 
-      assert {:ok, keys} = Persistence.buffered_store_authoritative_list(oversized)
+      assert {:ok, keys} = BufferedStoreClient.authoritative_list(oversized)
       assert length(keys) == 10_000
 
-      assert {:ok, entries} = Persistence.buffered_store_authoritative_entries(oversized)
+      assert {:ok, entries} = BufferedStoreClient.authoritative_entries(oversized)
       assert length(entries) == 10_000
 
       assert :ok = BufferedStore.delete("key-2", name: oversized)
@@ -1007,10 +1008,10 @@ defmodule Arbor.PersistenceTest do
       assert :ok = BufferedStore.put(123, :invalid_key, name: malformed)
 
       assert {:error, :invalid_cache_state} =
-               Persistence.buffered_store_authoritative_list(malformed)
+               BufferedStoreClient.authoritative_list(malformed)
 
       assert {:error, :invalid_cache_state} =
-               Persistence.buffered_store_authoritative_entries(malformed)
+               BufferedStoreClient.authoritative_entries(malformed)
     end
 
     test "authoritative entries use one bounded query without list/get N+1 calls" do
@@ -1067,7 +1068,7 @@ defmodule Arbor.PersistenceTest do
       end)
 
       assert {:ok, [{"a", %Record{key: "a"}}, {"b", %Record{key: "b"}}]} =
-               Persistence.buffered_store_authoritative_entries(store_name)
+               BufferedStoreClient.authoritative_entries(store_name)
 
       assert %{calls: %{query: 1, list: 0, get: 0}, last_filter: filter} =
                Agent.get(backend_name, & &1)
@@ -1084,7 +1085,7 @@ defmodule Arbor.PersistenceTest do
       end)
 
       assert {:error, :invalid_backend_response} =
-               Persistence.buffered_store_authoritative_entries(store_name)
+               BufferedStoreClient.authoritative_entries(store_name)
 
       assert {:ok, ^retained} = BufferedStore.get("retained", name: store_name)
     end
@@ -1112,13 +1113,13 @@ defmodule Arbor.PersistenceTest do
       Agent.update(backend_name, fn state -> %{state | calls: %{get: 0, list: 0}} end)
 
       assert {:ok, ^record} =
-               Persistence.buffered_store_authoritative_get(store_name, "one")
+               BufferedStoreClient.authoritative_get(store_name, "one")
 
       assert %{calls: %{get: 1, list: 0}} = Agent.get(backend_name, & &1)
       Agent.update(backend_name, fn state -> %{state | calls: %{get: 0, list: 0}} end)
 
       assert {:error, :unsupported} =
-               Persistence.buffered_store_authoritative_entries(store_name)
+               BufferedStoreClient.authoritative_entries(store_name)
 
       assert %{calls: %{get: 0, list: 0}} = Agent.get(backend_name, & &1)
     end
@@ -1154,7 +1155,7 @@ defmodule Arbor.PersistenceTest do
         })
 
         assert {:error, ^expected_error} =
-                 Persistence.buffered_store_authoritative_list(store_name)
+                 BufferedStoreClient.authoritative_list(store_name)
       end
     end
   end

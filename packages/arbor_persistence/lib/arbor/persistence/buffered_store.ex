@@ -45,7 +45,7 @@ defmodule Arbor.Persistence.BufferedStore do
       Arbor.Persistence.Revision,
       Logger
     ],
-    exports: []
+    exports: [Client]
 
   use GenServer
 

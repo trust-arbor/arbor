@@ -193,7 +193,7 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence.ex",
-    "blob_oid": "d563bac4d68d99c5da41c6c36a8031a4cedf7360",
+    "blob_oid": "a4b9de37331342636da0ffeca51433d471cfec0f",
     "class": "system_extension",
     "rationale": "This public facade dispatches normal-profile key-value, event, vector, session, relationship, telemetry, and Ecto operations to concrete Persistence implementations. Its authorization and durability-reporting clauses are mixed into a provider-facing facade and must split into the future host admission and invocation boundary rather than making the whole file trusted host."
   },
@@ -223,9 +223,15 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store.ex",
-    "blob_oid": "da186e3a33db2d1bd87e726b5400387601b61e17",
+    "blob_oid": "8c91acb25b4b532bad29802f835eb84a61fc1137",
     "class": "system_extension",
     "rationale": "This GenServer implements a normal-profile ETS cache over a pluggable Store backend, including hydration, replication, and acknowledged write modes. Its authority-mode and authoritative-read API is mixed with replaceable cache/backend mechanics; the future minimal host store and durability admission must be split out before this remains a provider."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store/client.ex",
+    "blob_oid": "559ee30014205ce201a7da0c7edde74407e258d3",
+    "class": "system_extension",
+    "rationale": "This public named client validates store and key arguments before forwarding authority and hydration status, authoritative reads, and backend-acknowledged writes to the caller-supervised BufferedStore. It is a normal-profile storage interface, not an independent recovery or security authority."
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence/channel_store.ex",
@@ -2023,9 +2029,9 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
-    "blob_oid": "81ac3b47c988e19ce0551f3c8c477d8dde3134fc",
+    "blob_oid": "6650d0d2229fdac0865cdccb067a11df01721e1b",
     "class": "system_extension",
-    "rationale": "Exposes generic key-value store and acknowledged buffering APIs, durability inspection, and four agent-facing authorization wrappers for put, get, append and stream reads. The wrappers consult the configured fail-closed authorizer before effects; the event wrappers then call EventLog.Client. Ordinary store APIs use a caller-selected backend without caller authorization. These are normal storage mechanisms, not boot recovery or security audit authority."
+    "rationale": "Exposes generic key-value store APIs, durability inspection, and four agent-facing authorization wrappers for put, get, append and stream reads. The wrappers consult the configured fail-closed authorizer before effects; the event wrappers then call EventLog.Client. Ordinary store APIs use a caller-selected backend without caller authorization. These are normal storage mechanisms, not boot recovery or security audit authority."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/event_records.ex",

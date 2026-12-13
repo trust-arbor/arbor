@@ -2,7 +2,7 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
   use ExUnit.Case, async: false
 
   @expected_exports %{
-    Arbor.Persistence.BufferedStore => [],
+    Arbor.Persistence.BufferedStore => [Arbor.Persistence.BufferedStore.Client],
     Arbor.Persistence.Checkpoint => [
       Arbor.Persistence.Checkpoint.Store.Agent,
       Arbor.Persistence.Checkpoint.Store.ETS
