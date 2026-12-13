@@ -113,32 +113,43 @@ defmodule Arbor.AI.Eval.Graders.EmbeddingSimilarityTest do
       refute positional.passed
       assert positional.detail =~ "unexpected_embed_response"
 
-      parent = self()
-      started = System.monotonic_time(:millisecond)
-
       timed_out =
         EmbeddingSimilarity.grade("actual", "expected",
           timeout: 10,
           embed_fn: fn _, _, _, _ ->
-            send(parent, :grader_callback_started)
-            Process.sleep(100)
-            send(parent, :grader_callback_completed)
-
-            {:ok,
-             %{
-               indexed_embeddings: [
-                 %{index: 0, embedding: [1.0]},
-                 %{index: 1, embedding: [1.0]}
-               ]
-             }}
+            receive do
+              :release -> :unexpected_callback_release
+            end
           end
         )
 
-      assert_receive :grader_callback_started
-      refute_receive :grader_callback_completed, 0
       refute timed_out.passed
       assert timed_out.detail =~ "deadline_exceeded"
-      assert System.monotonic_time(:millisecond) - started < 80
+    end
+
+    test "security regression: expired grader deadline cancels a started callback" do
+      parent = self()
+
+      timed_out =
+        EmbeddingSimilarity.grade("actual", "expected",
+          timeout: 1_000,
+          embed_fn: fn _, _, _, _ ->
+            send(parent, {:grader_callback_started, self()})
+
+            receive do
+              :release -> send(parent, :grader_callback_completed)
+            end
+          end
+        )
+
+      refute timed_out.passed
+      assert timed_out.detail =~ "deadline_exceeded"
+      assert_receive {:grader_callback_started, worker}
+
+      monitor = Process.monitor(worker)
+      assert_receive {:DOWN, ^monitor, :process, ^worker, _reason}, 5_000
+      send(worker, :release)
+      refute_receive :grader_callback_completed, 0
     end
 
     test "security regression: actual grader rejects huge vector and usage fields" do
