@@ -205,7 +205,7 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence/host/application.ex",
-    "blob_oid": "012afe33d5054c61c3b7e5d70b32c086d4a859c5",
+    "blob_oid": "42ca4b5546dc80dc58179f7346c16f4b7b4a695b",
     "class": "system_extension",
     "rationale": "This OTP application supervises the normal-profile checkpoint, jobs, and hot EventLog providers and conditionally starts Repo, backup, and snapshot children. It is provider lifecycle wiring; safe mode must omit it and use the planned host-owned minimal state service instead."
   },
@@ -295,7 +295,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log.ex",
-    "blob_oid": "a761ae86b07dae829d6a0af43696aa3b0035ddc8",
+    "blob_oid": "1ea134f8019415606c112637111793cfaab8e381",
     "class": "system_extension",
     "rationale": "This file defines the EventLog callback surface and implements bounded request, deadline, fingerprint, receipt, and reconciliation rules shared by its adapters. It is the normal first-party event-provider protocol, not the mandatory security audit spool or a pre-Platform primitive."
   },
@@ -334,6 +334,12 @@
     "blob_oid": "794deda80d0508f9c91e4f24ff265a083a613c12",
     "class": "optional_extension",
     "rationale": "This explicit PostgreSQL maintenance module audits and repairs legacy EventLog positions and identities with operator-bound rollback data. It is optional provider-specific repair tooling, not a mandatory host recovery service."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/snapshots.ex",
+    "blob_oid": "f6d906b53c0783e3200aa8ed54915579909c9ce6",
+    "class": "optional_extension",
+    "rationale": "This public facade starts the disabled-by-default EventLog.ETS snapshot worker and requests on-demand snapshots without exposing the worker as a client interface. Snapshot acceleration remains an optional provider feature, not safe-mode recovery authority."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/event_log/snapshotter.ex",

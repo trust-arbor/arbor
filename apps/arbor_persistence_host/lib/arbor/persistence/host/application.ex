@@ -94,15 +94,14 @@ defmodule Arbor.Persistence.Host.Application do
   defp snapshotter_spec do
     config = Application.get_env(:arbor_persistence_host, :event_log_snapshot, [])
 
-    {Arbor.Persistence.EventLog.Snapshotter,
-     [
-       event_log_name: Keyword.get(config, :event_log_name, :event_log),
-       store: Keyword.get(config, :store),
-       store_opts: Keyword.get(config, :store_opts, []),
-       interval_ms: Keyword.get(config, :interval_ms, 300_000),
-       event_threshold: Keyword.get(config, :event_threshold, 1_000),
-       retention: Keyword.get(config, :retention, 5)
-     ]}
+    Arbor.Persistence.EventLog.Snapshots.child_spec(
+      event_log_name: Keyword.get(config, :event_log_name, :event_log),
+      store: Keyword.get(config, :store),
+      store_opts: Keyword.get(config, :store_opts, []),
+      interval_ms: Keyword.get(config, :interval_ms, 300_000),
+      event_threshold: Keyword.get(config, :event_threshold, 1_000),
+      retention: Keyword.get(config, :retention, 5)
+    )
   end
 
   defp default_stores do

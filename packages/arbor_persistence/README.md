@@ -46,7 +46,7 @@ Each root is implicitly exported. Their 19 named child exports are:
 | --- | --- | --- |
 | `Checkpoint` | `Store.Agent`, `Store.ETS` | Composed checkpoint backends |
 | `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Core-owned authorization/event transport and legacy store contract identities retained for compatibility |
-| `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `Client`, `EventRecords`, `Snapshotter` | Event-stream client, backends, composition and adapter support |
+| `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `Client`, `EventRecords`, `Snapshots` | Event-stream client, backends, snapshot controls and adapter support |
 | `QueryableStore` | `Agent`, `ETS` | Structured in-process backends |
 | `Store` | `Agent`, `ETS` | Key-value in-process backends |
 
@@ -63,6 +63,13 @@ the optional event-bus callback contract and its best-effort provider dispatch
 `EventLog.EventRecords` are used by the SQL and EventStore adapters. These are explicit adapter interfaces,
 not substitutes for the client facade. `Core.Authorization` and
 `EventLog.ProjectionCore` are private implementation modules.
+
+Use `{EventLog.Snapshots, opts}` or `EventLog.Snapshots.child_spec(opts)` to add
+an ETS snapshot worker to a supervisor, and `EventLog.Snapshots.take/0,1` to
+request a snapshot. The child specification still starts
+`EventLog.Snapshotter` with the supplied options; its worker module, child ID
+and default registered name remain unchanged. `Snapshotter` is an
+implementation module rather than a public Boundary export.
 
 Boundary restricts module imports, not individual functions on an exported
 module. Existing direct consumer calls into `BufferedStore` and the adapter

@@ -25,7 +25,7 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
       Arbor.Persistence.EventLog.Client,
       Arbor.Persistence.EventLog.ETS,
       Arbor.Persistence.EventLog.EventRecords,
-      Arbor.Persistence.EventLog.Snapshotter
+      Arbor.Persistence.EventLog.Snapshots
     ],
     Arbor.Persistence.Filter => [],
     Arbor.Persistence.QueryableStore => [
