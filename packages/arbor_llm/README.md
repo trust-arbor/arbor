@@ -7,10 +7,12 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 {:arbor_llm, "~> 0.1.0"}
 ```
 
-The public facades are `Arbor.LLM` and `Arbor.LLM.Fallback`; the public
+The public facades are `Arbor.LLM`, `Arbor.LLM.Fallback`, and
+`Arbor.LLM.DirectCompletion`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
 entry point is `Arbor.LLM.ToolLoop.run/2,3`. Existing
-`Arbor.LLM.Message` and `Arbor.LLM.ContentPart` are public data modules.
+`Arbor.LLM.Request`, `Arbor.LLM.Response`, `Arbor.LLM.Message`, and
+`Arbor.LLM.ContentPart` are public data modules.
 Other `Arbor.LLM.*` data, error and protocol module identities are preserved. The pure historical
 `Arbor.AI.LLMError` and `Arbor.Orchestrator.ToolHooks` modules also belong to
 this package; consumers continue using those names through their LLM dependency.
@@ -28,6 +30,14 @@ error classifier exposed as `Arbor.LLM.Fallback.eligible?/1`. Ineligible errors
 stop the chain, and skipped overrides do not call the provider. The facade has
 exactly these two functions. `FallbackLoop` and `Retry` remain package-internal
 implementation modules.
+
+`Arbor.LLM.DirectCompletion.complete/1` takes an `Arbor.LLM.Request` and
+returns `{:ok, %Arbor.LLM.Response{}}` or `{:error, reason}`. It forwards
+unchanged to the library's ReqLLM adapter without selecting a configured Client
+or its middleware. The adapter retains its deadline and response boundary; its
+default pipeline performs dispatch and sensitivity checks. The caller supplies
+the provider, model, messages, and any tool data in the request. A host still
+supplies the egress and sensitivity policy required for a real transport.
 
 `Arbor.LLM.Dispatcher` defines `dispatch/2` for a host implementation and
 exposes `impl/0` and `dispatch/1,2` to callers. The host selects the

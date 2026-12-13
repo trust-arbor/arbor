@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "3c3d14e52239d005e421e9bd8856f7304dbf59a3",
+    "blob_oid": "d6b159760ae13d011b2dd1d21beed12993801905",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the one-operation LLM.DirectCompletion facade, its Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1312,6 +1312,12 @@
     "blob_oid": "08952a8a0b9b0852fa6b6ba9aef687f92dd28637",
     "class": "trusted_host",
     "rationale": "Arbor.LLM.Deadline.receipt/2 and receipt_until/2 bound time and inherit an earlier worker deadline. With enforce_shorter, run/4 starts an owner for a strictly shorter deadline and reuses equal or earlier inherited ownership. run_owner_guard/5 links the worker and monitors the caller. Caller death, explicit cancellation, deadline expiry, or cleanup failure reach reap_operation/1. It kills a live worker and waits for its linked EXIT. If that EXIT is still absent after one second, it kills the guard. Current owner is arbor_llm. This is invocation containment. Class trusted_host."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/direct_completion.ex",
+    "blob_oid": "d1ace684d1011002f323169a4b64a74207638d8d",
+    "class": "system_extension",
+    "rationale": "Arbor.LLM.DirectCompletion.complete/1 forwards an existing Request unchanged to the bundled ReqLLM adapter without selecting the configured Client or its middleware. The adapter retains its deadline and response boundary; its default pipeline performs dispatch and sensitivity checks. This one-operation facade exposes an already-used direct path to consumers; it does not set product policy, create credentials, or replace the admission gates. Current owner is arbor_llm. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/dispatcher.ex",
@@ -1711,9 +1717,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/request.ex",
-    "blob_oid": "9eb24aa4dc644b82648d6679d36c3cccc36f486a",
+    "blob_oid": "d260361df468af7c2eb593d7cb4d811ac7552409",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Request (request.ex:6-40) is the provider, model, messages, tools, sampling, sensitivity, taint, and runtime struct. receive_timeout nil means the transport default (32-36). The runtime field documents :arbor versus :acp (40). Current owner is arbor_llm. Carrying a sensitivity field does not admit egress; Sensitivity.decide/1 does. Class system_extension."
+    "rationale": "Arbor.LLM.Request is the provider, model, messages, tools, sampling, sensitivity, taint, and runtime struct accepted by the public direct completion facade. receive_timeout nil means the transport default. The runtime field documents :arbor versus :acp. Current owner is arbor_llm. Carrying a sensitivity field does not admit egress; Sensitivity.decide/1 does. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/request_timeout_error.ex",
@@ -1723,9 +1729,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/response.ex",
-    "blob_oid": "56cc8309e9e9645372dc266fa716807577d1a1f5",
+    "blob_oid": "dc7330be668e7b9b70611d568a601f5e8e064ce4",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Response.ProviderReceipt.new/1 (response.ex:33-45) accepts only the closed field set, and validate_backend/1 (66-67) allows only :openai and :xai. revalidate/1 (50-53) runs the same checks again. Current owner is arbor_llm. This is an Arbor-authored receipt descriptor for a provider payload, not third-party code and not the budget that admits the payload. Class system_extension."
+    "rationale": "Arbor.LLM.Response is the normalized result struct returned by the public direct completion facade. Its nested ProviderReceipt.new/1 accepts only a closed field set, validate_backend/1 allows only :openai and :xai, and revalidate/1 runs the same checks again. Current owner is arbor_llm. This is an Arbor-authored result and receipt descriptor for a provider payload, not third-party code and not the budget that admits the payload. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/response_budget.ex",

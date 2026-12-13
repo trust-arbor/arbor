@@ -1,5 +1,11 @@
 defmodule Arbor.LLM.Request do
-  @moduledoc false
+  @moduledoc """
+  Request data for an LLM completion.
+
+  Set `:provider`, `:model`, and `:messages` for the target and conversation.
+  The remaining fields carry tool, generation, deadline, and sensitivity data.
+  Construct a request with `%Arbor.LLM.Request{}`.
+  """
 
   alias Arbor.LLM.Message
 

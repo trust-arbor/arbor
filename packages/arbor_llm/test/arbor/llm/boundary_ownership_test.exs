@@ -11,6 +11,9 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     for module <- [
           Arbor,
           Arbor.LLM,
+          Arbor.LLM.DirectCompletion,
+          Arbor.LLM.Request,
+          Arbor.LLM.Response,
           Arbor.LLM.Dispatcher,
           Arbor.LLM.ToolLoop,
           Arbor.LLM.Message,
@@ -38,6 +41,9 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
 
     assert definition.opts[:exports] == [
              {LLM, []},
+             {LLM.DirectCompletion, []},
+             {LLM.Request, []},
+             {LLM.Response, []},
              {LLM.Fallback, []},
              {LLM.Dispatcher, []},
              {LLM.ToolLoop, []},

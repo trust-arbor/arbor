@@ -1,5 +1,10 @@
 defmodule Arbor.LLM.Response do
-  @moduledoc false
+  @moduledoc """
+  Normalized result data from an LLM completion.
+
+  `:text` and `:content_parts` carry the returned content; `:finish_reason`,
+  `:usage`, and `:warnings` describe the provider result.
+  """
 
   alias Arbor.LLM.ContentPart
 

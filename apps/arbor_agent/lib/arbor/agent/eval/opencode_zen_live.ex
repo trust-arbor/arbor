@@ -192,7 +192,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   end
 
   defp default_complete(id) do
-    Arbor.LLM.Adapter.ReqLLM.complete(tier1_request(id))
+    Arbor.LLM.DirectCompletion.complete(tier1_request(id))
   end
 
   defp default_eval_task(id, max_heartbeats) do
