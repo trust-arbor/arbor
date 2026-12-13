@@ -1889,7 +1889,13 @@ defmodule Arbor.LLM do
   @spec inspect_external_reason(term()) :: String.t()
   def inspect_external_reason(reason), do: Arbor.LLM.ExternalTerm.inspect(reason)
 
-  @doc false
+  @doc """
+  Run a zero-arity operation within a bounded deadline.
+
+  A shorter deadline already active in the caller is inherited. Returns the
+  operation result on time, `{:error, timeout_error}` on expiry, or a validation
+  error for an invalid callback or timeout.
+  """
   def run_with_deadline(fun, timeout_ms, timeout_error) when is_function(fun, 0) do
     with {:ok, receipt} <- Deadline.receipt(timeout_ms: timeout_ms) do
       Deadline.run(fun, receipt, timeout_error)

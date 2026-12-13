@@ -390,8 +390,6 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
       tools: tools
     }
 
-    {:ok, deadline} = LLM.Deadline.receipt(timeout_ms: setup.timeout)
-
     authorizer = fn current, _taint ->
       if current.provider == request.provider and current.model == request.model and
            current.tools == request.tools and
@@ -402,7 +400,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
     end
 
     result =
-      LLM.Deadline.run(
+      LLM.run_with_deadline(
         fn ->
           previous = Process.get(@active)
 
@@ -432,7 +430,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
             if previous, do: Process.put(@active, previous), else: Process.delete(@active)
           end
         end,
-        deadline,
+        setup.timeout,
         {:error, :journey_deadline}
       )
 
