@@ -12,7 +12,6 @@ defmodule PairedStandaloneConsumer.HistorianProof do
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.Ecto, as: EctoEventLog
   alias Arbor.Persistence.EventLog.ETS
-  alias Arbor.Security
   alias Arbor.Security.AuthorityAuditDelivery
   alias Arbor.Security.Contracts.AuditJournal
 
