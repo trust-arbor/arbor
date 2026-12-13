@@ -22,6 +22,7 @@ defmodule Arbor.Agent.Eval.SecurityJourneyTest do
     ]
 
     prior = Map.new(env, fn {app, key} -> {{app, key}, Application.fetch_env(app, key)} end)
+    prior_sync_transport = Application.fetch_env(:arbor_trust, :profile_sync_transport)
     old_client = LLM.Client.default_client()
     Application.put_env(:arbor_trust, :policy_enforcer_enabled, true)
     Application.put_env(:arbor_trust, :approval_guard_enabled, true)
@@ -48,6 +49,17 @@ defmodule Arbor.Agent.Eval.SecurityJourneyTest do
     # app-owned ones an earlier module's TrustTopology.ensure_owned!/0 left
     # running, and restore them when the test exits.
     :ok = Arbor.Agent.Test.TrustTopology.release_owned!()
+
+    on_exit(fn ->
+      case prior_sync_transport do
+        {:ok, transport} -> Application.put_env(:arbor_trust, :profile_sync_transport, transport)
+        :error -> Application.delete_env(:arbor_trust, :profile_sync_transport)
+      end
+    end)
+
+    # This private store is single-node; test Signals children are not started.
+    # Local capability synchronization still runs on profile changes.
+    Application.put_env(:arbor_trust, :profile_sync_transport, nil)
     start_supervised!({Arbor.Trust.Store, store_opts})
 
     start_supervised!(
