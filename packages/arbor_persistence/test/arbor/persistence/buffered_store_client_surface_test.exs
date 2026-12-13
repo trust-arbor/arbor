@@ -17,6 +17,7 @@ defmodule Arbor.Persistence.BufferedStoreClientSurfaceTest do
   test "BufferedStore client owns the named operations formerly on Core" do
     client = Arbor.Persistence.BufferedStore.Client
     assert Code.ensure_loaded?(client)
+    assert Code.ensure_loaded?(Arbor.Persistence.Core)
 
     for {function, arity} <- @expected do
       assert function_exported?(client, function, arity)
