@@ -552,7 +552,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                AuthDecision
                Channel
                ChannelAuthorityBroker
-               Config
+               Configuration
                Contracts.EventLogAdapter
                Contracts.NativeNoticeSourceAuthorizer
                Contracts.OperatorResolver
@@ -573,6 +573,10 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                SystemAuthority
                UriCatalog
              )
+
+    assert "Config" in test_exports
+    assert "Configuration" in test_exports
+    refute "Config" in production_exports
 
     for child <- ~w(SigningAuthorityBroker ChannelAuthorityBroker Store.JSONFile UriRegistry) do
       assert child in test_exports

@@ -1,7 +1,7 @@
 defmodule CapabilitiesStandaloneConsumer.PeerProof do
   @moduledoc false
   alias Arbor.Security
-  alias Arbor.Security.Config
+  alias Arbor.Security.Configuration
   alias Arbor.Security.Identity.ReplayPeers
 
   def run_owned!(request_factory) do
@@ -117,7 +117,7 @@ defmodule CapabilitiesStandaloneConsumer.PeerProof do
       :ok = :peer.call(peer, Application, :put_env, [:arbor_capabilities, key, value], 5_000)
     end
 
-    {:ok, roles} = Config.signing_key_owner_roles()
+    {:ok, roles} = Configuration.signing_key_owner_roles()
 
     for {key, value} <- [
           authority_state_root: Path.join(state, "authority"),

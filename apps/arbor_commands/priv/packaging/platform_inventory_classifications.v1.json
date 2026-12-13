@@ -3067,7 +3067,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "a72b6503bf18772a55e44e384b4e9264cc6944e5",
+    "blob_oid": "88ca973c157a5fe737525eea51df8c5bd875a627",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3106,6 +3106,12 @@
     "blob_oid": "0efc84c43a3eb98f64d45b69ab4aa5b4a4c244c5",
     "class": "trusted_host",
     "rationale": "Admits Security configuration and provides the frozen authority root and enforcement-toggle readers. The production startup claim prevents later application-environment changes from weakening the frozen controls."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/configuration.ex",
+    "blob_oid": "e4a0ce3fa51b49d68ff73f02c5334dc0751fc6df",
+    "class": "trusted_host",
+    "rationale": "Public read-only view of the Security host's frozen enforcement and durable-path claims, invocation audit mode, and validated signing-key owner roles. Its eight methods delegate to Config without configuration writes or an alternate admission path."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/runtime.ex",

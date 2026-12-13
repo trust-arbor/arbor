@@ -844,7 +844,7 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
   defp maybe_drop_legacy_signed_request(context, signed_request)
        when is_map(context) and is_map(signed_request) do
     if not match?(%SignedRequest{}, signed_request) and
-         not Arbor.Security.Config.identity_verification_enabled?() do
+         not Arbor.Security.Configuration.identity_verification_enabled?() do
       context
       |> Map.delete(:signed_request)
       |> Map.delete("signed_request")

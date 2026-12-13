@@ -1,7 +1,7 @@
 defmodule TrustStandaloneConsumer do
   @moduledoc "Independent real Trust consumer with fail-closed, per-attempt qualification gates."
   alias Arbor.Security
-  alias Arbor.Security.Config
+  alias Arbor.Security.Configuration
   alias Arbor.Security.OIDC
 
   @first_party ~w(arbor_capabilities arbor_custody arbor_kernel arbor_oauth arbor_persistence arbor_support arbor_trust)
@@ -198,11 +198,16 @@ defmodule TrustStandaloneConsumer do
     )
 
     ensure(not Node.alive?(), "leaf unexpectedly opened distribution")
-    ensure(Config.identity_verification_enabled?(), "identity verification disabled")
-    ensure(Config.capability_signing_required?(), "capability signing disabled")
-    ensure(Config.delegation_chain_verification_enabled?(), "delegation verification disabled")
-    ensure(Config.constraint_enforcement_enabled?(), "constraint enforcement disabled")
-    ensure(Config.invocation_audit_mode() == :required, "required audit disabled")
+    ensure(Configuration.identity_verification_enabled?(), "identity verification disabled")
+    ensure(Configuration.capability_signing_required?(), "capability signing disabled")
+
+    ensure(
+      Configuration.delegation_chain_verification_enabled?(),
+      "delegation verification disabled"
+    )
+
+    ensure(Configuration.constraint_enforcement_enabled?(), "constraint enforcement disabled")
+    ensure(Configuration.invocation_audit_mode() == :required, "required audit disabled")
 
     ensure(
       Application.fetch_env!(:arbor_capabilities, :strict_identity_mode) == true,
@@ -242,12 +247,12 @@ defmodule TrustStandaloneConsumer do
     root = System.fetch_env!("CAPABILITIES_COLD_STATE_ROOT")
 
     ensure(
-      Config.authority_root() == {:ok, Path.join(root, "authority")},
+      Configuration.authority_root() == {:ok, Path.join(root, "authority")},
       "authority root fell back"
     )
 
     ensure(
-      Config.revocation_ledger_path() ==
+      Configuration.revocation_ledger_path() ==
         {:ok, Path.join(root, "independent-revocations/capability_revocations.v1.json")},
       "revocation path changed"
     )

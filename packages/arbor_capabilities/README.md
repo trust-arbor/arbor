@@ -63,6 +63,16 @@ OIDC browser operations use the exported `Arbor.Security.OIDC` facade.
 Native conversation notice publication uses the exported
 `Arbor.Security.Notices` facade. Its broker and worker custody implementation
 remain private.
+Consumers read the host's selected Security settings through the exported
+`Arbor.Security.Configuration` view. It exposes the identity, signing,
+delegation and constraint enforcement predicates; invocation audit mode;
+the frozen authority root and revocation-ledger path; and the validated
+signing-key owner roles. The view preserves the existing results and frozen
+claims. `Arbor.Security.Config` still owns configuration and freezing inside
+the Security host but is no longer a production Boundary export. Consumers
+that previously read these eight values from `Config` should call the
+same-named functions on `Configuration`; configuration writes and freeze
+operations remain host-owned.
 `Arbor.Security.maybe_escalate/3,4` routes a previously admitted capability
 through the configured approval provider without doing capability lookup or
 authorization. `Arbor.Security.Escalation`, `Crypto`, `EgressGate`, and

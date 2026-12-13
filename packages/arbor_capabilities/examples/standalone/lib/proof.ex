@@ -3,7 +3,7 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
   alias Arbor.Contracts.Security.{Capability, Identity}
   alias Arbor.Security
   alias Arbor.Security.AuthDecision
-  alias Arbor.Security.Config
+  alias Arbor.Security.Configuration
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.Issuers
   alias Arbor.Security.OIDC
@@ -557,20 +557,25 @@ defmodule CapabilitiesStandaloneConsumer.Proof do
 
   defp strict_configuration! do
     ensure(self() == Process.whereis(Provisioner), "operations escaped the admitted provisioner")
-    ensure(Config.identity_verification_enabled?(), "identity verification disabled")
-    ensure(Config.capability_signing_required?(), "capability signatures disabled")
-    ensure(Config.delegation_chain_verification_enabled?(), "delegation verification disabled")
-    ensure(Config.constraint_enforcement_enabled?(), "constraint enforcement disabled")
-    ensure(Config.invocation_audit_mode() == :required, "invocation audit disabled")
+    ensure(Configuration.identity_verification_enabled?(), "identity verification disabled")
+    ensure(Configuration.capability_signing_required?(), "capability signatures disabled")
+
+    ensure(
+      Configuration.delegation_chain_verification_enabled?(),
+      "delegation verification disabled"
+    )
+
+    ensure(Configuration.constraint_enforcement_enabled?(), "constraint enforcement disabled")
+    ensure(Configuration.invocation_audit_mode() == :required, "invocation audit disabled")
     root = System.fetch_env!("CAPABILITIES_COLD_STATE_ROOT")
 
     ensure(
-      Config.authority_root() == {:ok, Path.join(root, "authority")},
+      Configuration.authority_root() == {:ok, Path.join(root, "authority")},
       "authority root fell back or changed"
     )
 
     ensure(
-      Config.revocation_ledger_path() ==
+      Configuration.revocation_ledger_path() ==
         {:ok, Path.join(root, "independent-revocations/capability_revocations.v1.json")},
       "independent revocation ledger changed"
     )
