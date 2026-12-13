@@ -444,9 +444,9 @@ defmodule Arbor.AI.AcpPool do
     # Join :pg group for cross-node pool discovery
     pg_join()
 
-    # Clear the cached UnifiedLLM Client so it re-discovers adapters
+    # Clear the cached provider client so it re-discovers adapters
     # (including ACP now that the pool is running). arbor_llm is a direct dep.
-    Arbor.LLM.Client.clear_default_client()
+    Arbor.LLM.clear_provider_client()
 
     {:ok,
      %__MODULE__{
