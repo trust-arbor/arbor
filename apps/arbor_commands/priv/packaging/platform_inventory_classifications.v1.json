@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "d6b159760ae13d011b2dd1d21beed12993801905",
+    "blob_oid": "77bcf6224903aaa9fbfe20d2afe1c28d3877ba92",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the one-operation LLM.DirectCompletion facade, its Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the five-function LLM.ProviderCatalog discovery facade, the one-operation LLM.DirectCompletion facade, its Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
