@@ -5,13 +5,24 @@ defmodule Arbor.RepoGuards.LlmOpenCodeZenAdmissionPublicSurfaceTest do
   @root Path.expand("../../../../..", __DIR__)
   @public Arbor.LLM.OpenCodeZen.Admission
   @private Arbor.LLM.OpenCodeZen.AdmissionCore
+  @catalog Arbor.LLM.OpenCodeZen.Catalog
+  @private_catalog Arbor.LLM.OpenCodeZen
+  @private_catalog_calls [catalog: 0, admitted_ids: 0, listing: 0, discover_free_candidates: 0]
+  @catalog_expected %{
+    Arbor.Agent.Eval.OpenCodeZenLive => [load: 0],
+    Mix.Tasks.Arbor.Eval.OpencodeZen => [load: 0, discover: 0],
+    Mix.Tasks.Arbor.Doctor => [load: 0, discover: 0],
+    Mix.Tasks.Arbor.Llm.Free => [load: 0]
+  }
   @expected %{
     Arbor.Agent.Eval.OpenCodeZenAdmission => [record: 2, well_formed_tool_call?: 1],
     Arbor.Agent.Eval.OpenCodeZenLive => [admitted_ids: 1, new: 1],
-    Mix.Tasks.Arbor.Eval.OpencodeZen => [admitted_ids: 1, rejected: 1]
+    Mix.Tasks.Arbor.Eval.OpencodeZen => [admitted_ids: 1, rejected: 1, show: 1],
+    Mix.Tasks.Arbor.Doctor => [admitted_ids: 1],
+    Mix.Tasks.Arbor.Llm.Free => [show: 1]
   }
 
-  test "compiled Agent consumers call the public admission surface" do
+  test "compiled Agent and Commands consumers call the public admission surface" do
     imports = production_imports()
 
     for {consumer, expected} <- @expected do
@@ -34,6 +45,30 @@ defmodule Arbor.RepoGuards.LlmOpenCodeZenAdmissionPublicSurfaceTest do
           do: {module, function, arity}
 
     assert bypasses == [], "production consumers bypass admission: #{inspect(bypasses)}"
+  end
+
+  test "catalog consumers import the public I/O surface" do
+    imports = production_imports()
+
+    for {consumer, expected} <- @catalog_expected do
+      assert {^consumer, consumer_imports} =
+               Enum.find(imports, fn {module, _} -> module == consumer end)
+
+      public_calls =
+        for {@catalog, function, arity} <- consumer_imports,
+            do: {function, arity}
+
+      assert Enum.sort(public_calls) == Enum.sort(expected),
+             "#{inspect(consumer)} does not use the public catalog I/O surface"
+    end
+
+    bypasses =
+      for {module, consumer_imports} <- imports,
+          {@private_catalog, function, arity} <- consumer_imports,
+          {function, arity} in @private_catalog_calls,
+          do: {module, function, arity}
+
+    assert bypasses == [], "production consumers bypass catalog I/O: #{inspect(bypasses)}"
   end
 
   defp production_imports do

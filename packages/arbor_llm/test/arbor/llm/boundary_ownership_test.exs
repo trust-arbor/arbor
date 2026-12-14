@@ -51,6 +51,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM.OAuth.Login.DevicePrompt, []},
              {LLM.DirectCompletion, []},
              {LLM.OpenCodeZen.Admission, []},
+             {LLM.OpenCodeZen.Catalog, []},
              {LLM.Request, []},
              {LLM.Response, []},
              {LLM.Fallback, []},
@@ -74,6 +75,11 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     refute Keyword.get(check, :out, true) == false
 
     assert Enum.sort(Arbor.LLM.ToolLoop.__info__(:functions)) == [run: 2, run: 3]
+
+    assert Enum.sort(Arbor.LLM.OpenCodeZen.Catalog.__info__(:functions)) == [
+             discover: 0,
+             load: 0
+           ]
 
     assert Enum.sort(Arbor.LLM.ProviderCatalog.__info__(:functions)) == [
              all: 0,

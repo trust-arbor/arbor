@@ -14,7 +14,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, TaskEval}
   alias Arbor.LLM.OpenCodeZen
-  alias Arbor.LLM.OpenCodeZen.Admission
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
 
   @default_max_heartbeats 3
 
@@ -42,7 +42,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     complete = Keyword.get(opts, :complete, &default_complete/1)
     eval_task = Keyword.get(opts, :eval_task, &default_eval_task/2)
     persist = Keyword.get(opts, :persist, &OpenCodeZen.persist_admission/1)
-    existing = Keyword.get(opts, :existing, OpenCodeZen.catalog())
+    existing = Keyword.get(opts, :existing, Catalog.load())
     now = Keyword.get(opts, :now, Date.utc_today() |> Date.to_iso8601())
     log = Keyword.get(opts, :log, fn _line -> :ok end)
     served = Keyword.get(opts, :served)

@@ -77,6 +77,7 @@ defmodule Mix.Tasks.Arbor.Doctor do
   use Mix.Task
 
   alias Arbor.LLM.OpenCodeZen
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
   alias Mix.Tasks.Arbor.Helpers, as: ArborConfig
 
   # Provider priority order for --configure: free / local / ACP before paid APIs.
@@ -780,7 +781,7 @@ defmodule Mix.Tasks.Arbor.Doctor do
   end
 
   defp select_best_model(:opencode_zen, :opencode_zen) do
-    case OpenCodeZen.admitted_ids() do
+    case Admission.admitted_ids(Catalog.load()) do
       [id | _] -> id
       _ -> nil
     end
@@ -913,9 +914,9 @@ defmodule Mix.Tasks.Arbor.Doctor do
   # relay which models it serves (a model listing; no prompt is sent) and take
   # the first admitted one it does. Say so when that cannot be checked.
   defp confirm_served_model(:opencode_zen, model) do
-    admitted = OpenCodeZen.admitted_ids()
+    admitted = Admission.admitted_ids(Catalog.load())
 
-    case opencode_zen_choice(admitted, OpenCodeZen.discover_free_candidates()) do
+    case opencode_zen_choice(admitted, Catalog.discover()) do
       {:served, ^model} ->
         model
 

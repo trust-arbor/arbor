@@ -33,6 +33,7 @@ defmodule Arbor do
       {LLM.OAuth.Login.DevicePrompt, []},
       {LLM.DirectCompletion, []},
       {LLM.OpenCodeZen.Admission, []},
+      {LLM.OpenCodeZen.Catalog, []},
       {LLM.Request, []},
       {LLM.Response, []},
       {LLM.Fallback, []},

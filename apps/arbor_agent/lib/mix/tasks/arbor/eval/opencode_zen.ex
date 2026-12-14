@@ -24,7 +24,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, OpenCodeZenLive}
   alias Arbor.LLM.OpenCodeZen
-  alias Arbor.LLM.OpenCodeZen.Admission
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
 
   @switches [
     live: :boolean,
@@ -37,7 +37,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
     {opts, _, _} = OptionParser.parse(args, switches: @switches)
 
     Mix.shell().info("")
-    Mix.shell().info(OpenCodeZen.listing())
+    Mix.shell().info(Admission.show(Catalog.load()))
 
     if opts[:live] do
       run_live(opts)
@@ -72,7 +72,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
         case result do
           {:ok, _payload} ->
             Mix.shell().info("")
-            Mix.shell().info(OpenCodeZen.listing())
+            Mix.shell().info(Admission.show(Catalog.load()))
 
             Mix.shell().info(
               "Recording lives in apps/arbor_llm/priv/opencode_zen/admission.json."
@@ -115,7 +115,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
         # candidates from the file this probe writes made discovery circular:
         # it could only ever re-probe what was already recorded, which is how a
         # catalog of models the relay does not serve survived unchallenged.
-        case OpenCodeZen.discover_free_candidates() do
+        case Catalog.discover() do
           {:ok, [_ | _] = ids} ->
             {ids, ids}
 
@@ -130,7 +130,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
 
   @doc false
   def derive_from_recorded do
-    catalog = OpenCodeZen.catalog()
+    catalog = Catalog.load()
     {Admission.admitted_ids(catalog), Admission.rejected(catalog)}
   end
 

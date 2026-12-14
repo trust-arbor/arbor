@@ -13,10 +13,12 @@ defmodule Mix.Tasks.Arbor.Llm.Free do
 
   use Mix.Task
 
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
+
   @impl Mix.Task
   def run(_args) do
     Mix.shell().info("")
-    Mix.shell().info(Arbor.LLM.OpenCodeZen.listing())
+    Mix.shell().info(Admission.show(Catalog.load()))
     Mix.shell().info("Acknowledge (required before the first request):")
     Mix.shell().info("  mix arbor.doctor --configure")
     Mix.shell().info("")

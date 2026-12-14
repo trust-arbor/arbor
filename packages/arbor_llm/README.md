@@ -25,6 +25,12 @@ to the provider. A passing tier 1 with no measured tier 2 failure is admitted;
 an absent or skipped tier 2 is not a measured failure. The existing provider
 performs its own catalog, disclosure, and dispatch checks.
 
+`Arbor.LLM.OpenCodeZen.Catalog` is the public I/O entry point for that evidence.
+`load/0` rereads the configured file and returns an empty admission view if it
+cannot be read; provider dispatch still fails closed. `discover/0` asks the
+relay for its current free-tier candidates instead of reading the local file.
+Callers use `Admission.admitted_ids/1` or `Admission.show/1` on the loaded view.
+
 `Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its seven public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,
 `capabilities/1`, `loaded_models/2`, `classify/3`, and `refresh/0`. `available` returns
