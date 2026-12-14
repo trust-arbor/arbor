@@ -14,7 +14,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, TaskEval}
   alias Arbor.LLM.OpenCodeZen
-  alias Arbor.LLM.OpenCodeZen.AdmissionCore
+  alias Arbor.LLM.OpenCodeZen.Admission
 
   @default_max_heartbeats 3
 
@@ -151,7 +151,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   defp drop_unserved(models, nil, _log), do: models
 
   defp drop_unserved(models, served, log) when is_list(served) do
-    admitted = AdmissionCore.admitted_ids(AdmissionCore.new(%{"models" => models}))
+    admitted = Admission.admitted_ids(Admission.new(%{"models" => models}))
 
     Enum.reject(models, fn record ->
       id = Map.get(record, "id")

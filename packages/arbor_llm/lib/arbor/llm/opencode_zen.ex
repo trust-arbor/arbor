@@ -35,7 +35,7 @@ defmodule Arbor.LLM.OpenCodeZen do
   proposal and is rejected.
   """
 
-  alias Arbor.LLM.OpenCodeZen.{AdmissionCore, Disclosure, Transport}
+  alias Arbor.LLM.OpenCodeZen.{Admission, AdmissionCore, Disclosure, Transport}
 
   @provider "opencode_zen"
   @provider_atom :opencode_zen
@@ -76,7 +76,7 @@ defmodule Arbor.LLM.OpenCodeZen do
   @spec acknowledged?() :: boolean()
   def acknowledged?, do: Disclosure.acknowledged?()
 
-  @spec catalog() :: AdmissionCore.t()
+  @spec catalog() :: Admission.t()
   def catalog do
     case load_admission() do
       {:ok, payload} -> AdmissionCore.new(payload)

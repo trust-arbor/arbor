@@ -50,6 +50,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM.OAuth.Login.LoopbackPrompt, []},
              {LLM.OAuth.Login.DevicePrompt, []},
              {LLM.DirectCompletion, []},
+             {LLM.OpenCodeZen.Admission, []},
              {LLM.Request, []},
              {LLM.Response, []},
              {LLM.Fallback, []},

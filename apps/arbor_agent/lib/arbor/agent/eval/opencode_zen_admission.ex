@@ -7,12 +7,12 @@ defmodule Arbor.Agent.Eval.OpenCodeZenAdmission do
   proposal, which is the admission criterion.
   """
 
-  alias Arbor.LLM.OpenCodeZen.AdmissionCore
+  alias Arbor.LLM.OpenCodeZen.Admission
 
   @doc "Tier-1 evidence from a completion response."
   @spec tier1_from_response(term()) :: map()
   def tier1_from_response(response) do
-    passed? = AdmissionCore.well_formed_tool_call?(response)
+    passed? = Admission.well_formed_tool_call?(response)
 
     %{
       passed: passed?,
@@ -49,6 +49,6 @@ defmodule Arbor.Agent.Eval.OpenCodeZenAdmission do
         true -> nil
       end
 
-    AdmissionCore.record(id, %{tier1: tier1, tier2: tier2, reason: reason})
+    Admission.record(id, %{tier1: tier1, tier2: tier2, reason: reason})
   end
 end

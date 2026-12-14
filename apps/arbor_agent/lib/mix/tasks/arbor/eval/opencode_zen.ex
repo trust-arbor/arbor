@@ -24,7 +24,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, OpenCodeZenLive}
   alias Arbor.LLM.OpenCodeZen
-  alias Arbor.LLM.OpenCodeZen.AdmissionCore
+  alias Arbor.LLM.OpenCodeZen.Admission
 
   @switches [
     live: :boolean,
@@ -131,7 +131,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
   @doc false
   def derive_from_recorded do
     catalog = OpenCodeZen.catalog()
-    {AdmissionCore.admitted_ids(catalog), AdmissionCore.rejected(catalog)}
+    {Admission.admitted_ids(catalog), Admission.rejected(catalog)}
   end
 
   @doc false

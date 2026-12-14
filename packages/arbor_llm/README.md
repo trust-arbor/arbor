@@ -17,6 +17,14 @@ Other `Arbor.LLM.*` data, error and protocol module identities are preserved. Th
 `Arbor.AI.LLMError` and `Arbor.Orchestrator.ToolHooks` modules also belong to
 this package; consumers continue using those names through their LLM dependency.
 
+`Arbor.LLM.OpenCodeZen.Admission` is the public pure view of recorded OpenCode
+Zen evaluation evidence. Its six operations are `new/1`, `admitted_ids/1`,
+`rejected/1`, `record/2`, `well_formed_tool_call?/1`, and `show/1`. The view
+does not read or write the catalog, acknowledge disclosure, or admit a request
+to the provider. A passing tier 1 with no measured tier 2 failure is admitted;
+an absent or skipped tier 2 is not a measured failure. The existing provider
+performs its own catalog, disclosure, and dispatch checks.
+
 `Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its five public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,
 `capabilities/1`, and `refresh/0`. `available` returns providers that passed

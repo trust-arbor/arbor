@@ -3,7 +3,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenAdmissionTest do
   @moduletag :fast
 
   alias Arbor.Agent.Eval.OpenCodeZenAdmission
-  alias Arbor.LLM.OpenCodeZen.AdmissionCore
+  alias Arbor.LLM.OpenCodeZen.Admission
 
   test "tier 1 fails when the model emits no well-formed tool call" do
     evidence =
@@ -34,9 +34,9 @@ defmodule Arbor.Agent.Eval.OpenCodeZenAdmissionTest do
         OpenCodeZenAdmission.tier2_from_trial(%{proposal_submitted: false})
       )
 
-    state = AdmissionCore.new(%{"models" => [record]})
-    assert AdmissionCore.admitted_ids(state) == []
-    assert hd(AdmissionCore.rejected(state))["reason"] == "tier1_no_tool_call"
+    state = Admission.new(%{"models" => [record]})
+    assert Admission.admitted_ids(state) == []
+    assert hd(Admission.rejected(state))["reason"] == "tier1_no_tool_call"
   end
 
   test "mix arbor.eval.opencode_zen derive reproduces the committed admitted list" do
@@ -55,7 +55,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
   @moduletag :fast
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, OpenCodeZenLive}
-  alias Arbor.LLM.OpenCodeZen.AdmissionCore
+  alias Arbor.LLM.OpenCodeZen.Admission
 
   test "live probe runs both advertised tiers and updates the recorded catalog" do
     parent = self()
@@ -68,7 +68,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
       OpenCodeZenLive.run(
         ids: ["glm-4.6-flash", "nemotron-3-nano-free"],
         max_heartbeats: 2,
-        existing: AdmissionCore.new(%{"models" => []}),
+        existing: Admission.new(%{"models" => []}),
         now: "2026-08-21",
         complete: fn id ->
           send(parent, {:tier1, id})
@@ -95,10 +95,10 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     refute_received {:tier2, "nemotron-3-nano-free", _}
     assert_received {:persisted, ^payload}
 
-    catalog = AdmissionCore.new(payload)
-    assert AdmissionCore.admitted_ids(catalog) == ["glm-4.6-flash"]
+    catalog = Admission.new(payload)
+    assert Admission.admitted_ids(catalog) == ["glm-4.6-flash"]
 
-    nano = Enum.find(AdmissionCore.rejected(catalog), &(&1["id"] == "nemotron-3-nano-free"))
+    nano = Enum.find(Admission.rejected(catalog), &(&1["id"] == "nemotron-3-nano-free"))
     assert nano["reason"] == "tier1_no_tool_call"
     assert get_in(payload, ["eval", "tier2"]) =~ "--max-heartbeats 2"
   end
@@ -132,12 +132,12 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     {:ok, payload} =
       run_quietly(
         ids: ["kept-free"],
-        existing: AdmissionCore.new(%{"models" => [admitted_record("kept-free")]}),
+        existing: Admission.new(%{"models" => [admitted_record("kept-free")]}),
         complete: fn _id -> {:error, %{status: 429, message: "Free usage limit reached"}} end
       )
 
-    catalog = AdmissionCore.new(payload)
-    assert AdmissionCore.admitted_ids(catalog) == ["kept-free"]
+    catalog = Admission.new(payload)
+    assert Admission.admitted_ids(catalog) == ["kept-free"]
 
     assert [%{"last_probe" => %{"outcome" => "unreachable_429_free_usage_limit"}}] =
              catalog.models
@@ -147,15 +147,15 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     {:ok, payload} =
       run_quietly(
         ids: ["new-free", "down-free"],
-        existing: AdmissionCore.new(%{"models" => []}),
+        existing: Admission.new(%{"models" => []}),
         complete: fn
           "new-free" -> {:error, %{status: 429}}
           "down-free" -> {:error, :econnrefused}
         end
       )
 
-    catalog = AdmissionCore.new(payload)
-    assert AdmissionCore.admitted_ids(catalog) == []
+    catalog = Admission.new(payload)
+    assert Admission.admitted_ids(catalog) == []
 
     reasons = Map.new(catalog.models, &{&1["id"], &1["reason"]})
 
@@ -164,7 +164,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
              "down-free" => "unreachable_no_response"
            }
 
-    [_, unreachable] = String.split(AdmissionCore.show(catalog), "Unreachable on Arbor's terms")
+    [_, unreachable] = String.split(Admission.show(catalog), "Unreachable on Arbor's terms")
     assert unreachable =~ "new-free"
     assert unreachable =~ "down-free"
   end
@@ -173,7 +173,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     {:ok, payload} =
       run_quietly(
         ids: ["no-tools-free"],
-        existing: AdmissionCore.new(%{"models" => []}),
+        existing: Admission.new(%{"models" => []}),
         complete: fn _id -> {:error, %{status: 400, message: "tools not supported"}} end
       )
 
@@ -193,7 +193,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
         ids: ["kept-free"],
         served: ["kept-free"],
         existing:
-          AdmissionCore.new(%{
+          Admission.new(%{
             "models" => [admitted_record("gone-free"), admitted_record("kept-free"), failed]
           }),
         complete: fn _id -> {:error, %{status: 429}} end
