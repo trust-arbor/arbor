@@ -145,7 +145,7 @@ defmodule Arbor.Gateway.Chat.Protocol do
     # Reuse the public closed grammar. It requires the exact canonical payload
     # and engagement fence; parsing does not grant authority or choose a route.
     with {:ok, ^payload} <-
-           Arbor.Security.conversation_notice_read_request_payload(caller, target, page, fence) do
+           Arbor.Security.Notices.read_request_payload(caller, target, page, fence) do
       {:ok,
        %{
          operation: :notices,

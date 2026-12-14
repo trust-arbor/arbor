@@ -18,11 +18,25 @@ defmodule Arbor.Security.Notices do
   A profile mutation owner can use `begin_profile_mutation/1` and
   `finish_profile_mutation/1` to fence native sources while changing a profile.
   Invalid, unavailable, or stale authority is denied by the private broker.
+
+  `read_request_payload/4` builds the canonical payload for a scoped notice
+  read. It does not admit the read or grant access to its contents.
   """
 
-  alias Arbor.Security.{ConversationNoticeCore, NativeConversationNotices, NativeNoticeBroker}
+  alias Arbor.Security.{
+    ConversationNoticeCore,
+    ConversationNoticeReadCore,
+    NativeConversationNotices,
+    NativeNoticeBroker
+  }
 
   @type failure :: {:error, term()}
+
+  @doc "Builds the closed payload for a scoped notice read without admitting it."
+  @spec read_request_payload(term(), term(), term(), term()) :: {:ok, String.t()} | failure()
+  defdelegate read_request_payload(subject, target, page, expected),
+    to: ConversationNoticeReadCore,
+    as: :payload
 
   @doc "Validates exact mailbox facts without granting publication authority."
   @spec validate_mailbox(term(), term()) :: {:ok, map()} | {:error, :invalid_notice}

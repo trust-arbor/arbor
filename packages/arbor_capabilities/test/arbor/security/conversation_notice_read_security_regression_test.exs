@@ -4,7 +4,7 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
   @moduletag :security_regression
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Security
-  alias Arbor.Security.{OIDCTestHelper, SessionToken}
+  alias Arbor.Security.{Notices, OIDCTestHelper, SessionToken}
   @eng "eng_" <> String.duplicate("d", 32)
 
   setup do
@@ -111,7 +111,7 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
 
   test "security regression: signed human retirement during read prevents visual release", c do
     {:ok, payload} =
-      Security.conversation_notice_read_request_payload(c.subject, c.target, [], @eng)
+      Notices.read_request_payload(c.subject, c.target, [], @eng)
 
     {:ok, proof} = SignedRequest.sign(payload, c.subject, c.private_key)
 
@@ -207,7 +207,7 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
            end}
         ] do
       {:ok, payload} =
-        Security.conversation_notice_read_request_payload(c.subject, c.target, options, @eng)
+        Notices.read_request_payload(c.subject, c.target, options, @eng)
 
       assert {:error, :invalid_notice_response} =
                Security.with_authenticated_conversation_notice_read(
@@ -225,7 +225,7 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
 
   test "security regression: missing fence and extra proof fields never enter notice read", c do
     {:ok, payload} =
-      Security.conversation_notice_read_request_payload(c.subject, c.target, [], @eng)
+      Notices.read_request_payload(c.subject, c.target, [], @eng)
 
     for opts <- [
           [session_token: c.token],
@@ -256,7 +256,7 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
       )
 
     {:ok, payload} =
-      Security.conversation_notice_read_request_payload(reader.agent_id, c.target, [], @eng)
+      Notices.read_request_payload(reader.agent_id, c.target, [], @eng)
 
     {:ok, proof} = SignedRequest.sign(payload, reader.agent_id, reader.private_key)
     opts = [signed_request: proof, expected_engagement_id: @eng]
@@ -292,7 +292,7 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
 
   defp read(c, continuation) do
     {:ok, payload} =
-      Security.conversation_notice_read_request_payload(c.subject, c.target, [], @eng)
+      Notices.read_request_payload(c.subject, c.target, [], @eng)
 
     Security.with_authenticated_conversation_notice_read(
       c.subject,

@@ -63,6 +63,9 @@ OIDC browser operations use the exported `Arbor.Security.OIDC` facade.
 Native conversation notice publication uses the exported
 `Arbor.Security.Notices` facade. Its broker and worker custody implementation
 remain private.
+Scoped notice reads build their closed payload for signing through
+`Arbor.Security.Notices.read_request_payload/4`; admission remains with
+`Arbor.Security.with_authenticated_conversation_notice_read/5`.
 Consumers read the host's selected Security settings through the exported
 `Arbor.Security.Configuration` view. It exposes the identity, signing,
 delegation and constraint enforcement predicates; invocation audit mode;
@@ -205,6 +208,7 @@ blind replay.
 | `validate_notice_publication_scope/1` | `validate_scope/1` |
 | `validate_notice_publication_value/2` | `validate_value/2` |
 | `notice_publication_facts_digest/2` | `facts_digest/2` |
+| `conversation_notice_read_request_payload/4` | `read_request_payload/4` |
 
 The former root methods are removed. Lifecycle operations delegate to the same
 private broker; pure fact operations delegate to the same private core and grant

@@ -13,14 +13,14 @@ defmodule Arbor.Agent.ConversationNotices do
   ]
   def request_payload(subject, target, opts) do
     with {:ok, _auth, page, expected} <- options(opts) do
-      Arbor.Security.conversation_notice_read_request_payload(subject, target, page, expected)
+      Arbor.Security.Notices.read_request_payload(subject, target, page, expected)
     end
   end
 
   def read(subject, target, opts) do
     with {:ok, auth, page, expected} <- options(opts),
          {:ok, payload} <-
-           Arbor.Security.conversation_notice_read_request_payload(
+           Arbor.Security.Notices.read_request_payload(
              subject,
              target,
              page,

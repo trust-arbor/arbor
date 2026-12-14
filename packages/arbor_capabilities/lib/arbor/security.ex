@@ -330,11 +330,6 @@ defmodule Arbor.Security do
     end
   end
 
-  @doc "Pure exact-domain payload for an existing scoped notice read."
-  defdelegate conversation_notice_read_request_payload(subject, target, page, expected),
-    to: Arbor.Security.ConversationNoticeReadCore,
-    as: :payload
-
   @doc """
   Fresh scoped visual read admission. The continuation receives only its pinned
   owner and a same-stack release check. Private proof and exact selected grant
