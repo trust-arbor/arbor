@@ -54,6 +54,12 @@
     "rationale": "This supervisor always starts the Cartographer capability registry and conditionally starts the hardware Scout and node-reconnection worker. Each worker starts by default. A start option overrides the application environment, and only the literal value false disables the worker. The supervisor owns Cartographer's discovery and cluster support, an optional product service outside the canonical Trust recovery release."
   },
   {
+    "path": "apps/arbor_commands/lib/arbor/commands/login_cli_core.ex",
+    "blob_oid": "3be88f737363ed92fcb42e3dd07b466e98dad88e",
+    "class": "optional_extension",
+    "rationale": "Arbor.Commands.LoginCliCore.new/1 parses mix arbor.login argv into a closed OpenAI, xAI, or status command; parse_callback_url/1 extracts a callback without performing login. Its formatting functions render operator instructions, OAuth health, and closed errors without token material. The core is side-effect free and has one production consumer, the Commands login Mix task. Current owner is arbor_commands. CLI parsing belongs to the product host rather than the LLM library. Class optional_extension."
+  },
+  {
     "path": "apps/arbor_commands/lib/arbor/commands/llm/disclosure_prompt.ex",
     "blob_oid": "f27ecc9c25bfa2e0a21f6d214d8c91ab3688d1b4",
     "class": "optional_extension",
@@ -61,9 +67,9 @@
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.login.ex",
-    "blob_oid": "ceeaf58e0a4ed9d4b4a32d30fe5e3e94f560444f",
+    "blob_oid": "54c83ccc015f894608193c4533aad5bc200c8d6d",
     "class": "optional_extension",
-    "rationale": "Mix.Tasks.Arbor.Login.run/1 and execute/2 start an Arbor-owned OpenAI or xAI login or print OAuth status. The task uses public redacted prompt accessors for display and forwards whole authorization and device prompts to the Arbor.LLM completion facade. LoginCliCore formats CLI input and output. Current owner is arbor_commands. This operator CLI does not own credential publication. Class optional_extension."
+    "rationale": "Mix.Tasks.Arbor.Login.run/1 and execute/2 start an Arbor-owned OpenAI or xAI login or print OAuth status. The task uses public redacted prompt accessors for display and forwards whole authorization and device prompts to the Arbor.LLM completion facade. The Commands-owned LoginCliCore parses and formats CLI input and output. Current owner is arbor_commands. This operator CLI does not own credential publication. Class optional_extension."
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.oauth.login.ex",
@@ -1390,12 +1396,6 @@
     "blob_oid": "2c1b5e9e04ecfa9bbedbc5bda380f73612a41fc3",
     "class": "system_extension",
     "rationale": "Arbor.LLM.LiveCompletionFormat.valid?/1 (live_completion_format.ex:8-16) accepts an empty option map or one response_format map, and validates that map with ResponseBudget.validate/2 at a 16384-byte, depth-12 ceiling. Any other shape is false (33). req_options/1 is at line 37. The comment (6-7) admits no schema references or provider controls. Current owner is arbor_llm. This is a domain format contract. The budget module remains the ceiling. Class system_extension."
-  },
-  {
-    "path": "packages/arbor_llm/lib/arbor/llm/login_cli_core.ex",
-    "blob_oid": "5cbe526753ca15cb1653cb5eeda5f5dd50a30888",
-    "class": "optional_extension",
-    "rationale": "Arbor.LLM.LoginCliCore.new/1 (login_cli_core.ex:26) parses mix arbor.login argv into a closed openai, xai, or status command, and the other clause (45) rejects other argv. parse_callback_url/1 (62) extracts a callback without performing login. The moduledoc (3-7) says every function is side-effect free and the Mix task is the shell. Current owner is arbor_llm. Purity does not promote CLI parsing into Kernel. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/message.ex",
