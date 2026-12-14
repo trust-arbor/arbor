@@ -10,6 +10,7 @@ defmodule Arbor.Commands.PlatformInventory.LLMScopePipelineSecurityRegressionTes
     {"packages/arbor_llm/lib/arbor/llm/client.ex", "arbor_llm"},
     {"apps/arbor_llm_host/lib/arbor/llm/host.ex", "arbor_llm_host"},
     {"apps/arbor_orchestrator/lib/arbor/llm/arbor_actions_executor.ex", "arbor_orchestrator"},
+    {"apps/arbor_commands/lib/arbor/commands/login_cli_core.ex", "arbor_commands"},
     {"apps/arbor_commands/lib/mix/tasks/arbor.login.ex", "arbor_commands"},
     {"apps/arbor_commands/lib/mix/tasks/arbor.oauth.login.ex", "arbor_commands"},
     {"apps/arbor_commands/lib/mix/tasks/arbor/llm/free.ex", "arbor_commands"}
@@ -27,7 +28,7 @@ defmodule Arbor.Commands.PlatformInventory.LLMScopePipelineSecurityRegressionTes
 
     assert Map.new(report["entries"], &{&1["path"], &1["app"]}) == Map.new(@family)
     assert report["schema"] == "arbor.packaging.platform_inventory.v2"
-    assert report["counts"]["total_files"] == 6
+    assert report["counts"]["total_files"] == 7
 
     neighbors = [
       "packages/arbor_llm_other/lib/ignored.ex",
@@ -36,6 +37,7 @@ defmodule Arbor.Commands.PlatformInventory.LLMScopePipelineSecurityRegressionTes
       "apps/arbor_llm_host_other/lib/ignored.ex",
       "apps/arbor_llm_host/priv/ignored.ex",
       "apps/arbor_llm_host/lib/ignored.exs",
+      "apps/arbor_commands/lib/arbor/commands/login_cli_core_extra.ex",
       "apps/arbor_commands/lib/mix/tasks/arbor.login_extra.ex",
       "apps/arbor_commands/lib/mix/tasks/arbor.login.ex.extra.ex",
       "apps/arbor_commands/lib/mix/tasks/arbor/llm/unrelated.ex",
@@ -145,7 +147,7 @@ defmodule Arbor.Commands.PlatformInventory.LLMScopePipelineSecurityRegressionTes
 
     assert report["status"] == "mismatch"
     assert report["counts"]["reviewed_files"] == 1
-    assert report["counts"]["unreviewed_files"] == 5
+    assert report["counts"]["unreviewed_files"] == 6
 
     for {path, _owner} <- @family, historical_path(path) != path do
       assert %{"reason" => "extra_review", "detail" => historical_path(path)} in report[

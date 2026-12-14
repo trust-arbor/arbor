@@ -21,6 +21,7 @@ defmodule Arbor.Commands.PlatformInventory.Scope do
     "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex" => "arbor_kernel",
     "packages/arbor_kernel/lib/arbor/contracts/tool/call_failure.ex" => "arbor_kernel",
     "apps/arbor_orchestrator/lib/arbor/llm/arbor_actions_executor.ex" => "arbor_orchestrator",
+    "apps/arbor_commands/lib/arbor/commands/login_cli_core.ex" => "arbor_commands",
     "apps/arbor_commands/lib/mix/tasks/arbor.login.ex" => "arbor_commands",
     "apps/arbor_commands/lib/mix/tasks/arbor.oauth.login.ex" => "arbor_commands",
     "apps/arbor_commands/lib/mix/tasks/arbor/llm/free.ex" => "arbor_commands",
