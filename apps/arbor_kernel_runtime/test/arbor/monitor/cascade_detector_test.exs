@@ -48,6 +48,24 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
     }
   end
 
+  # Exit is driven by an asynchronous cleanup tick. Observe the state with a
+  # bounded wait so a loaded scheduler cannot put the read ahead of that tick.
+  defp assert_cascade_exited do
+    deadline = System.monotonic_time(:millisecond) + 2_000
+    await_cascade_exit(deadline)
+  end
+
+  defp await_cascade_exit(deadline) do
+    if CascadeDetector.in_cascade?() do
+      if System.monotonic_time(:millisecond) >= deadline do
+        flunk("cascade did not exit after the low-rate cleanup window")
+      else
+        Process.sleep(10)
+        await_cascade_exit(deadline)
+      end
+    end
+  end
+
   describe "record_anomaly/1" do
     @tag :fast
     test "tracks anomaly count" do
@@ -113,9 +131,7 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
       assert CascadeDetector.in_cascade?()
 
       # Wait for window to clear and exit threshold
-      Process.sleep(200)
-
-      refute CascadeDetector.in_cascade?()
+      assert_cascade_exited()
     end
 
     @tag :fast
@@ -181,9 +197,7 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
       refute CascadeDetector.should_settle?()
 
       # Phase 4: Exit cascade after exit_threshold_ms with low rate
-      Process.sleep(200)
-
-      refute CascadeDetector.in_cascade?()
+      assert_cascade_exited()
       refute CascadeDetector.should_settle?()
       assert CascadeDetector.max_concurrent_proposals() == 999
       assert CascadeDetector.dedup_multiplier() == 1.0
@@ -201,8 +215,7 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
       assert status1.cascades_detected == 1
 
       # Exit cascade
-      Process.sleep(200)
-      refute CascadeDetector.in_cascade?()
+      assert_cascade_exited()
 
       # Re-enter cascade
       for _ <- 1..3 do
@@ -322,8 +335,7 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
       assert status.settling_cycles_remaining == 1
 
       # Exit cascade
-      Process.sleep(200)
-      refute CascadeDetector.in_cascade?()
+      assert_cascade_exited()
 
       # Re-enter cascade
       for _ <- 1..3 do
@@ -390,8 +402,7 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
         CascadeDetector.record_anomaly(make_anomaly())
       end
 
-      Process.sleep(200)
-      refute CascadeDetector.in_cascade?()
+      assert_cascade_exited()
 
       # Second cascade
       for _ <- 1..3 do
