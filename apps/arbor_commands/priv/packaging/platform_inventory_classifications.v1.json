@@ -1285,9 +1285,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/config.ex",
-    "blob_oid": "3a602fadde66aa2ce3a0c29baba33fa5556b3f1a",
+    "blob_oid": "0e3c606178af5850766e1cf7255da019422b31c0",
     "class": "system_extension",
-    "rationale": "Resolves the LLM tool invocation runner, host audit-policy provider, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. The module supplies configuration without admitting egress or holding credentials."
+    "rationale": "Resolves the LLM tool invocation runner, host audit-policy provider, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. Product preprocessor model selection now belongs to the Orchestrator host; this package config has no accessor for it. The module supplies configuration without admitting egress or holding credentials."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/configuration_error.ex",
@@ -1687,9 +1687,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/preflight.ex",
-    "blob_oid": "3c21f4f64ec3593cc62b0dc9740e356be92e0fbd",
+    "blob_oid": "85d000fcc0a0f96a6315e8184febc4ef2917ad8f",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.Preflight.check_and_log/0 (preflight.ex:50-64) logs local LM Studio and Ollama model mismatches and returns :ok even when the check raises. The moduledoc at line 17 says the check is warn-only and never blocks startup or a turn. check/1 (73) compares configured ids with loaded ids. Current bytes differ from the historical reviewed blob; the current effect is still that non-blocking inventory. Current owner is arbor_llm. Class optional_extension."
+    "rationale": "Arbor.LLM.Preflight.classify/3 (preflight.ex:40-64) compares a configured id with LM Studio or Ollama loaded ids, including quant and implicit :latest handling. loaded_models/3 (73-91) makes a bounded live local inventory query through Deadline and Endpoint; it performs no inference. The host now owns configured-stage selection and warning logs. Current owner is arbor_llm. This diagnostic and optional local-provider probe does not admit a model response or enforce an inference boundary. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_adapter.ex",
@@ -1699,9 +1699,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_catalog.ex",
-    "blob_oid": "f05712ddcf402edfaa29bad76671a4351056b074",
+    "blob_oid": "8ba85ea3c625b37eb50237a3b99a12590d43c9bd",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:46-54) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (37-38). get_contract/1 is at line 83. loaded_models/2 (107-122) delegates to Preflight's bounded model-inventory query live, without the catalog cache, and returns :preflight_unavailable when that helper is absent. The moduledoc (3-8, 26-29) says identity comes from ProviderRegistry and distinguishes cached availability from live inventory. Current owner is arbor_llm. Discovery, caching, and local model inventory are an LLM-domain service. Removing the cache would not remove Boundary, ResponseBudget, or Sensitivity. Class system_extension."
+    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:49-57) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (40-41). get_contract/1 is at 85-93. loaded_models/2 (110-125) delegates to the bounded live inventory query without using that cache and returns :preflight_unavailable if the helper is absent. classify/3 (127-137) delegates local provider model-name matching. The moduledoc (3-8, 29-32) distinguishes cached availability from live inventory. Current owner is arbor_llm. Discovery and local model diagnostics are LLM-domain services, not an inference admission boundary. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_error.ex",
