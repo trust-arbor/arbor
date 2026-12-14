@@ -1701,7 +1701,7 @@
     "path": "packages/arbor_llm/lib/arbor/llm/provider_catalog.ex",
     "blob_oid": "8ba85ea3c625b37eb50237a3b99a12590d43c9bd",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:49-57) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (40-41). get_contract/1 is at 85-93. loaded_models/2 (110-125) delegates to the bounded live inventory query without using that cache and returns :preflight_unavailable if the helper is absent. classify/3 (127-137) delegates local provider model-name matching. The moduledoc (3-8, 29-32) distinguishes cached availability from live inventory. Current owner is arbor_llm. Discovery and local model diagnostics are LLM-domain services, not an inference admission boundary. Class system_extension."
+    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:49-57) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (40-41). get_contract/1 is at 85-93. loaded_models/2 (110-125) delegates to the bounded live inventory query without using that cache and returns {:error, :preflight_unavailable} if the helper is absent. classify/3 (127-137) delegates local provider model-name matching. The moduledoc (3-8, 29-32) distinguishes cached availability from live inventory. Current owner is arbor_llm. Discovery and local model diagnostics are LLM-domain services, not an inference admission boundary. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_error.ex",
