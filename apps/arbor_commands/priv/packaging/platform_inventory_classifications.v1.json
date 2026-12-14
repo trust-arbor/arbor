@@ -61,9 +61,9 @@
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.login.ex",
-    "blob_oid": "962dd1984b45197b55789f1c1fe2b9d31d6781e9",
+    "blob_oid": "ceeaf58e0a4ed9d4b4a32d30fe5e3e94f560444f",
     "class": "optional_extension",
-    "rationale": "Mix.Tasks.Arbor.Login.run/1 (arbor.login.ex:60) and execute/2 (71) start an Arbor-owned OpenAI or xAI login or print OAuth status. The moduledoc (4-14) is the operator CLI, including the oauth.login alias. Current owner is arbor_commands. Login UX calls the package login flow and does not own credential publication. Class optional_extension."
+    "rationale": "Mix.Tasks.Arbor.Login.run/1 and execute/2 start an Arbor-owned OpenAI or xAI login or print OAuth status. The task uses public redacted prompt accessors for display and forwards whole authorization and device prompts to the Arbor.LLM completion facade. LoginCliCore formats CLI input and output. Current owner is arbor_commands. This operator CLI does not own credential publication. Class optional_extension."
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.oauth.login.ex",
@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "77bcf6224903aaa9fbfe20d2afe1c28d3877ba92",
+    "blob_oid": "5d56b0a628e524549c7cce6d424c0b9a3c6a7605",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the five-function LLM.ProviderCatalog discovery facade, the one-operation LLM.DirectCompletion facade, its Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the five-function LLM.ProviderCatalog discovery facade, three redacted OAuth login prompt data modules, the one-operation LLM.DirectCompletion facade, its Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1213,9 +1213,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "c758128756aab08a42dfd03d53780219b62f8613",
+    "blob_oid": "400757ad568f1d81c8e3a4aa306e265448c9f275",
     "class": "system_extension",
-    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. complete_with_fresh_client/2 selects Client.from_env([]) for each request instead of the configured default client, then calls Client.complete/3 with the caller timeout; the Client deadline, response and sensitivity gates still apply. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. inspect_external_reason/1 delegates to ExternalTerm.inspect/1 for bounded diagnostic text; it does not authorize or alter an outcome. run_with_deadline/3 obtains a bounded receipt and delegates operation execution to Deadline.run/3, inheriting any shorter active deadline. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. Current owner is arbor_llm. Class system_extension."
+    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. complete_with_fresh_client/2 selects Client.from_env([]) for each request instead of the configured default client, then calls Client.complete/3 with the caller timeout; the Client deadline, response and sensitivity gates still apply. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. inspect_external_reason/1 delegates to ExternalTerm.inspect/1 for bounded diagnostic text; it does not authorize or alter an outcome. run_with_deadline/3 obtains a bounded receipt and delegates operation execution to Deadline.run/3, inheriting any shorter active deadline. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. The OAuth completion methods accept redacted prompt values or legacy string handles and delegate both to the existing one-shot Login validation. Current owner is arbor_llm. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/abort_error.ex",
@@ -1429,15 +1429,15 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/authorization_prompt.ex",
-    "blob_oid": "2f5ece9bf9ec97c96ee5468a01e6e2d48ef599fe",
+    "blob_oid": "3950b019d5850da2b29be1e9e66b86535ae209b7",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.AuthorizationPrompt.authorize_url/1 (authorization_prompt.ex:18) returns the OpenAI authorize URL held by the prompt struct. inspect/2 is at line 21. Current owner is arbor_llm. The prompt is login UX. It does not publish a credential. Class optional_extension."
+    "rationale": "Arbor.LLM.OAuth.Login.AuthorizationPrompt.authorize_url/1 deliberately returns the OpenAI authorize URL held by the prompt struct; Inspect redacts it. The prompt is passed to the public LLM completion facade without exposing a handle accessor. Current owner is arbor_llm. This is login UX data and does not publish a credential. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/device_prompt.ex",
-    "blob_oid": "4213204c25f932b424541ae9672fcce2e7fdd989",
+    "blob_oid": "d737ff8889f34d24d034648d30b3c7ee8fe53485",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.DevicePrompt.user_code/1 (device_prompt.ex:23) and verification_uri/1 (27) expose the xAI device-code prompt fields. Current owner is arbor_llm. Device-code display is login UX, not token custody. Class optional_extension."
+    "rationale": "Arbor.LLM.OAuth.Login.DevicePrompt.user_code/1 and verification_uri/1, plus verification_uri_complete/1, deliberately expose xAI device-code display fields; Inspect redacts them. The prompt is passed to the public LLM completion facade without exposing a handle accessor. Current owner is arbor_llm. Device-code display is login UX, not token custody. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback.ex",
