@@ -203,6 +203,19 @@ defmodule Arbor.LLM.ProviderCatalogTest do
     end
   end
 
+  describe "classify/3" do
+    test "preserves local provider model and quant matching" do
+      assert ProviderCatalog.classify(:ollama, "model", ["model:latest"]) == :ok
+      assert ProviderCatalog.classify(:ollama, "model:other", ["model:latest"]) == :missing
+
+      assert ProviderCatalog.classify(:lm_studio, "model@q4", ["model@q8"]) ==
+               {:wrong_quant, "model@q8"}
+
+      assert ProviderCatalog.classify(:lm_studio, "model@q4", ["model"]) ==
+               :unverified_quant
+    end
+  end
+
   describe "caching" do
     test "subsequent calls return cached results" do
       # Two calls should return the same data

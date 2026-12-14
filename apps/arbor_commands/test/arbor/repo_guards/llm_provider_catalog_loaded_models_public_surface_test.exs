@@ -28,6 +28,6 @@ defmodule Arbor.RepoGuards.LlmProviderCatalogLoadedModelsPublicSurfaceTest do
     {:ok, {@doctor, [atoms: atoms, imports: imports]}} =
       :beam_lib.chunks(String.to_charlist(path), [:atoms, :imports])
 
-    {atoms, imports}
+    {Enum.map(atoms, &elem(&1, 1)), imports}
   end
 end

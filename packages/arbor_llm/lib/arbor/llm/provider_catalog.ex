@@ -21,6 +21,9 @@ defmodule Arbor.LLM.ProviderCatalog do
       ProviderCatalog.loaded_models(:ollama, "http://localhost:11434")
       # => {:ok, ["granite4.1:3b", ...]}
 
+      ProviderCatalog.classify(:ollama, "granite4.1:3b", ["granite4.1:3b"])
+      # => :ok
+
       ProviderCatalog.refresh()
 
   Catalog results are cached in ETS with a 5-minute TTL. The check phase
@@ -119,6 +122,18 @@ defmodule Arbor.LLM.ProviderCatalog do
     else
       {:error, :preflight_unavailable}
     end
+  end
+
+  @doc """
+  Classify a configured local model against live loaded IDs from its provider.
+
+  Ollama requires the configured name or its implicit `:latest` tag. LM Studio
+  can report a bare base model, a different loaded quant, or an exact match.
+  Returns `:ok`, `:missing`, `:unverified_quant`, or `{:wrong_quant, served}`.
+  """
+  @spec classify(atom(), String.t(), [String.t()]) :: Preflight.status()
+  def classify(provider, model, loaded) do
+    Preflight.classify(provider, model, loaded)
   end
 
   @doc """

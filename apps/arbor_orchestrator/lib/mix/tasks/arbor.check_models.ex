@@ -17,14 +17,14 @@ defmodule Mix.Tasks.Arbor.CheckModels do
 
   use Mix.Task
 
-  alias Arbor.LLM.Preflight
+  alias Arbor.Orchestrator.LLMPreflight
 
   @impl true
   def run(_args) do
     Application.ensure_all_started(:req)
     Application.ensure_all_started(:arbor_orchestrator)
 
-    results = Preflight.check()
+    results = LLMPreflight.check()
 
     if results == [] do
       Mix.shell().info("No local-provider models configured — nothing to check.")
