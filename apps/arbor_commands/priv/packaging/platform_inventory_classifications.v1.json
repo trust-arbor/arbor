@@ -3085,7 +3085,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "88ca973c157a5fe737525eea51df8c5bd875a627",
+    "blob_oid": "e9f1a39a1c590eaac18787ed0ddc0ce994302728",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
   },
@@ -3331,9 +3331,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/notices.ex",
-    "blob_oid": "dfb1241b898badca50adbce8832a20d4ee2800f8",
+    "blob_oid": "a5121bf6439feecae269d20acc19849d31a79cac",
     "class": "trusted_host",
-    "rationale": "Exposes eighteen public notice operations, including pure mailbox, scope, and value validation and the immutable-facts digest, and delegates source, worker custody, publication commit, reconciliation, and profile mutation to the private owner-bound modules. It adds no independent admission path or policy."
+    "rationale": "Exposes nineteen public notice operations, including closed read-payload construction, pure mailbox, scope, and value validation and the immutable-facts digest, and delegates source, worker custody, publication commit, reconciliation, and profile mutation to the private owner-bound modules. It adds no independent admission path or policy."
   },
   {
     "path": "packages/arbor_kernel/lib/arbor/contracts/closed_attributes.ex",
