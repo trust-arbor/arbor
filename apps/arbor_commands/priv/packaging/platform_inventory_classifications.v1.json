@@ -1699,9 +1699,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_catalog.ex",
-    "blob_oid": "8182d46c7563f08df1953e0d4c6f46bdfb898289",
+    "blob_oid": "f05712ddcf402edfaa29bad76671a4351056b074",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:43-49) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (33-34). get_contract/1 is at line 79. The moduledoc (3-8) says identity comes from ProviderRegistry and this module adds availability checks. Current owner is arbor_llm. Discovery and caching are a domain service. Removing the cache would not remove Boundary, ResponseBudget, or Sensitivity. Class system_extension."
+    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:46-54) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (37-38). get_contract/1 is at line 83. loaded_models/2 (107-122) delegates to Preflight's bounded model-inventory query live, without the catalog cache, and returns :preflight_unavailable when that helper is absent. The moduledoc (3-8, 26-29) says identity comes from ProviderRegistry and distinguishes cached availability from live inventory. Current owner is arbor_llm. Discovery, caching, and local model inventory are an LLM-domain service. Removing the cache would not remove Boundary, ResponseBudget, or Sensitivity. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_error.ex",
