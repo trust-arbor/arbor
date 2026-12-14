@@ -79,9 +79,9 @@
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor/llm/free.ex",
-    "blob_oid": "b441559f7e8fc340d213aac37119ca6791dc1101",
+    "blob_oid": "cd50a98784e557a35b6bf8fa8a02120879dba221",
     "class": "optional_extension",
-    "rationale": "Mix.Tasks.Arbor.Llm.Free.run/1 (free.ex:17-22) prints Arbor.LLM.OpenCodeZen.listing/0 and tells the operator to acknowledge before the first request. The moduledoc (4-11) says the list comes from recorded eval evidence and prints the disclosure warning. Current owner is arbor_commands. This is OpenCode catalog UX. It does not send a prompt or admit egress for other providers. Class optional_extension."
+    "rationale": "Mix.Tasks.Arbor.Llm.Free.run/1 (free.ex:19-24) prints Admission.show(Catalog.load()) through the public LLM facades and tells the operator to acknowledge before the first request. The moduledoc says the list comes from recorded eval evidence and includes the disclosure warning. Current owner is arbor_commands. This optional OpenCode catalog UX sends no prompt and admits no egress."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
@@ -1207,9 +1207,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "1816b2d67a16cac62ecd7a7d31dbf1b4fbebdc30",
+    "blob_oid": "1f68f5875041fb424e1f0a7f1ced2ec618545975",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the five-function LLM.ProviderCatalog discovery facade, three redacted OAuth login prompt data modules, the one-operation LLM.DirectCompletion facade, the six-operation OpenCodeZen.Admission pure evidence facade, the Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports add LLM.OpenCodeZen.Catalog beside LLM.OpenCodeZen.Admission; the other listed exports include LLM, ProviderCatalog, OAuth login prompt modules, DirectCompletion, Request and Response, Fallback, Dispatcher, ToolLoop, Message and ContentPart, RequestTimeoutError, Eval.Subject, Contracts, and historical helper modules. Catalog exposes only load/0 and discover/0. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1570,6 +1570,12 @@
     "blob_oid": "100c63a8b27680d26d4e68b426ffef424c66b296",
     "class": "optional_extension",
     "rationale": "This pure provider-specific module records evaluation evidence, derives admitted IDs and requires active disclosure acknowledgement in request_permitted?/1. In show/1 a rejected reason containing ua_gated or starting with unreachable appears in the unreachable section. This presentation split does not change the admitted IDs or the acknowledgement check. The module does not implement host egress enforcement."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/catalog.ex",
+    "blob_oid": "9816d95d61c84c796695a7f0c2fbfd1f25c9d5a1",
+    "class": "optional_extension",
+    "rationale": "OpenCodeZen.Catalog.load/0 rereads configured local admission evidence through the provider and returns an empty Admission catalog on read or decode failure; provider dispatch separately fails closed. discover/0 delegates to the provider's relay-only model listing with honest attribution and returns candidate IDs or a tagged error. It does not send prompts, acknowledge disclosure, persist the catalog, or authorize model dispatch. This is the optional OpenCode provider's public I/O facade, not the platform Sensitivity gate."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/disclosure.ex",
