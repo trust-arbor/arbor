@@ -51,7 +51,7 @@ defmodule Arbor.Monitor.CascadeDetectorTest do
   # Exit is driven by an asynchronous cleanup tick. Observe the state with a
   # bounded wait so a loaded scheduler cannot put the read ahead of that tick.
   defp assert_cascade_exited do
-    deadline = System.monotonic_time(:millisecond) + 2_000
+    deadline = System.monotonic_time(:millisecond) + 500
     await_cascade_exit(deadline)
   end
 
