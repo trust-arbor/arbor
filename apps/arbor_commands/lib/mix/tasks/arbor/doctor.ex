@@ -861,8 +861,8 @@ defmodule Mix.Tasks.Arbor.Doctor do
     end
   end
 
-  # Live model list from a local provider via the existing Arbor.LLM.Preflight
-  # helper (Ollama GET /api/tags, LM Studio GET /v1/models). Returns [] for cloud
+  # Live model list from a local provider via the public ProviderCatalog facade
+  # (Ollama GET /api/tags, LM Studio GET /v1/models). Returns [] for cloud
   # providers (no "loaded model" concept) or when the endpoint is unreachable.
   defp discover_local_models(config_provider) do
     {pf_provider, base_url} =
@@ -872,10 +872,11 @@ defmodule Mix.Tasks.Arbor.Doctor do
         _ -> {nil, nil}
       end
 
-    pf = Arbor.LLM.Preflight
+    catalog = Arbor.LLM.ProviderCatalog
 
-    if (pf_provider && Code.ensure_loaded?(pf)) and function_exported?(pf, :loaded_models, 2) do
-      case apply(pf, :loaded_models, [pf_provider, base_url]) do
+    if (pf_provider && Code.ensure_loaded?(catalog)) and
+         function_exported?(catalog, :loaded_models, 2) do
+      case Arbor.LLM.ProviderCatalog.loaded_models(pf_provider, base_url) do
         {:ok, ids} when is_list(ids) -> ids
         _ -> []
       end

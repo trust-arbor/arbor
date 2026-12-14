@@ -25,13 +25,15 @@ to the provider. A passing tier 1 with no measured tier 2 failure is admitted;
 an absent or skipped tier 2 is not a measured failure. The existing provider
 performs its own catalog, disclosure, and dispatch checks.
 
-`Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its five public
+`Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its six public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,
-`capabilities/1`, and `refresh/0`. `available` returns providers that passed
-their cached runtime checks; `all` also includes unavailable providers and
-their check results for diagnostics. `refresh` recomputes the default catalog.
+`capabilities/1`, `loaded_models/2`, and `refresh/0`. `available` returns
+providers that passed their cached runtime checks; `all` also includes
+unavailable providers and their check results for diagnostics. `refresh`
+recomputes the default catalog.
 Checks are cached for five minutes; an expired read can return the prior
-entries while a background refresh runs. Catalog calls do not perform inference.
+entries while a background refresh runs. `loaded_models/2` queries a local
+provider now, without using that cache. Catalog calls do not perform inference.
 
 OAuth login returns three public, redacted prompt data types:
 `AuthorizationPrompt`, `LoopbackPrompt`, and `DevicePrompt` under

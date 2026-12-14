@@ -82,6 +82,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              available: 1,
              capabilities: 1,
              get_contract: 1,
+             loaded_models: 2,
              refresh: 0
            ]
 

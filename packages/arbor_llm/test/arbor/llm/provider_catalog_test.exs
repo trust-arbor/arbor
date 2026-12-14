@@ -180,6 +180,29 @@ defmodule Arbor.LLM.ProviderCatalogTest do
     end
   end
 
+  describe "loaded_models/2" do
+    test "queries the provider on every call rather than returning the cached catalog" do
+      ollama_url = start_inventory_fixture(:ollama)
+      put_llm_env(:trusted_proxy_endpoints, %{"ollama" => [ollama_url]})
+
+      assert {:ok, ["fixture:latest"]} = ProviderCatalog.loaded_models(:ollama, ollama_url)
+      assert_receive {:inventory_request, :ollama, ["api", "tags"]}
+
+      assert {:ok, ["fixture:latest"]} = ProviderCatalog.loaded_models(:ollama, ollama_url)
+      assert_receive {:inventory_request, :ollama, ["api", "tags"]}
+    end
+
+    test "passes through the untrusted-origin error without contacting the endpoint" do
+      ollama_url = start_inventory_fixture(:ollama)
+      put_llm_env(:trusted_proxy_endpoints, %{})
+
+      assert {:error, :endpoint_origin_not_trusted} =
+               ProviderCatalog.loaded_models(:ollama, ollama_url)
+
+      refute_receive {:inventory_request, :ollama, ["api", "tags"]}
+    end
+  end
+
   describe "caching" do
     test "subsequent calls return cached results" do
       # Two calls should return the same data

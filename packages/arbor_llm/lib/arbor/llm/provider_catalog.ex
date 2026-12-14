@@ -18,11 +18,15 @@ defmodule Arbor.LLM.ProviderCatalog do
       ProviderCatalog.capabilities("anthropic")
       # => {:ok, %Capabilities{streaming: true, thinking: true, ...}}
 
+      ProviderCatalog.loaded_models(:ollama, "http://localhost:11434")
+      # => {:ok, ["granite4.1:3b", ...]}
+
       ProviderCatalog.refresh()
 
-  Results are cached in ETS with a 5-minute TTL. The check phase
+  Catalog results are cached in ETS with a 5-minute TTL. The check phase
   (env-var lookup / HTTP probe) is what's cached; availability can
   change minute-to-minute as keys are set/unset or servers come up.
+  `loaded_models/2` is a separate live query and never uses that cache.
   """
 
   alias Arbor.Contracts.AI.{Capabilities, RuntimeContract}
@@ -97,6 +101,23 @@ defmodule Arbor.LLM.ProviderCatalog do
     case Map.get(catalog, provider) do
       nil -> {:error, :not_found}
       entry -> {:ok, entry.capabilities}
+    end
+  end
+
+  @doc """
+  Query a local provider's loaded model IDs now, without using the catalog cache.
+
+  This delegates to the bounded inventory query and returns its result or error
+  unchanged. It returns `{:error, :preflight_unavailable}` when the inventory
+  helper is not available. No inference request or prompt is sent.
+  """
+  @spec loaded_models(atom() | String.t(), String.t()) ::
+          {:ok, [String.t()]} | {:error, term()}
+  def loaded_models(provider, base_url) do
+    if Code.ensure_loaded?(Preflight) and function_exported?(Preflight, :loaded_models, 2) do
+      Preflight.loaded_models(provider, base_url)
+    else
+      {:error, :preflight_unavailable}
     end
   end
 
