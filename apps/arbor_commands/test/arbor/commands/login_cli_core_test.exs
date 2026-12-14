@@ -1,10 +1,10 @@
-defmodule Arbor.LLM.LoginCliCoreTest do
+defmodule Arbor.Commands.LoginCliCoreTest do
   use ExUnit.Case, async: true
 
   @moduletag :fast
 
   alias Arbor.Contracts.LLM.OAuthHealth
-  alias Arbor.LLM.LoginCliCore
+  alias Arbor.Commands.LoginCliCore
 
   describe "new/1" do
     test "constructs openai, xai, and status commands" do
@@ -108,7 +108,7 @@ defmodule Arbor.LLM.LoginCliCoreTest do
   end
 
   test "functional core contains no impurity" do
-    path = Path.expand("../../../lib/arbor/llm/login_cli_core.ex", __DIR__)
+    path = Path.expand("../../../lib/arbor/commands/login_cli_core.ex", __DIR__)
     src = File.read!(path)
 
     forbidden = [

@@ -35,14 +35,14 @@ defmodule Mix.Tasks.Arbor.Login do
   and a non-zero exit.
 
   This task uses the public `Arbor.LLM` login facade and the public redacted
-  prompt accessors. `Arbor.LLM.LoginCliCore` formats CLI input and output.
+  prompt accessors. `Arbor.Commands.LoginCliCore` formats CLI input and output.
   `Arbor.LLM.OAuth.Login` never launches a browser.
   """
 
   use Mix.Task
 
   alias Arbor.LLM
-  alias Arbor.LLM.LoginCliCore
+  alias Arbor.Commands.LoginCliCore
   alias Arbor.LLM.OAuth.Login.AuthorizationPrompt
   alias Arbor.LLM.OAuth.Login.DevicePrompt
   alias Arbor.LLM.OAuth.Login.LoopbackPrompt

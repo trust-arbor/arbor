@@ -1,4 +1,4 @@
-defmodule Arbor.LLM.LoginCliCore do
+defmodule Arbor.Commands.LoginCliCore do
   @moduledoc """
   Pure parsing and formatting for `mix arbor.login`.
 

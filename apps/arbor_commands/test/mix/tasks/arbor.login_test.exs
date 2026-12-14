@@ -14,6 +14,15 @@ defmodule Mix.Tasks.Arbor.LoginTest do
   @device_url "https://accounts.x.ai/device"
   @device_code "WXYZ-1234"
 
+  test "CLI parsing and formatting have one Commands owner" do
+    commands_modules = Application.spec(:arbor_commands, :modules) || []
+    llm_modules = Application.spec(:arbor_llm, :modules) || []
+
+    assert Application.get_application(Arbor.Commands.LoginCliCore) == :arbor_commands
+    assert Arbor.Commands.LoginCliCore in commands_modules
+    refute Arbor.LLM.LoginCliCore in llm_modules
+  end
+
   test "mix help arbor.login documents commands and flags" do
     assert {:docs_v1, _, :elixir, _, %{"en" => doc}, _, _} = Code.fetch_docs(Login)
     assert doc =~ "openai"
@@ -34,6 +43,8 @@ defmodule Mix.Tasks.Arbor.LoginTest do
     refute src =~ "Arbor.LLM.OAuth.Login.complete"
     refute src =~ "Arbor.LLM.OAuth.Login.await"
     refute src =~ "prompt.handle"
+    refute src =~ "Arbor.LLM.LoginCliCore"
+    assert src =~ "Arbor.Commands.LoginCliCore"
     # Facade functions are captured by name (locally or as RPCs to the node).
     assert src =~ ":start_openai_loopback_login"
     assert src =~ ":await_openai_loopback_login"
@@ -138,7 +149,7 @@ defmodule Mix.Tasks.Arbor.LoginTest do
              {:prompt, "Paste the redirected callback URL: "},
              {:complete, manual_prompt(), "pasted-code", "pasted-state"},
              {:health, :openai_oauth},
-             {:out, Arbor.LLM.LoginCliCore.format_health(health_fixture("openai_oauth"))}
+             {:out, Arbor.Commands.LoginCliCore.format_health(health_fixture("openai_oauth"))}
            ]
   end
 
@@ -289,7 +300,7 @@ defmodule Mix.Tasks.Arbor.LoginTest do
   end
 
   defp openai_instructions do
-    Arbor.LLM.LoginCliCore.format_openai_instructions(@authorize_url)
+    Arbor.Commands.LoginCliCore.format_openai_instructions(@authorize_url)
   end
 
   defp health_fixture("openai_oauth") do
