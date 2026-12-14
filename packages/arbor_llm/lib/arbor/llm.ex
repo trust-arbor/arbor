@@ -45,6 +45,8 @@ defmodule Arbor.LLM do
   alias Arbor.LLM.ResponseBudget
 
   alias Arbor.LLM.OAuth.Login
+  alias Arbor.LLM.OAuth.Login.AuthorizationPrompt
+  alias Arbor.LLM.OAuth.Login.DevicePrompt
 
   alias Arbor.LLM.Retry
 
@@ -404,12 +406,17 @@ defmodule Arbor.LLM do
   def start_openai_login(opts \\ []), do: Login.start_openai_login(opts)
 
   @doc """
-  Complete provider-specific OpenAI OAuth login with `handle`, OAuth `code`, and
-  state value returned inside the `AuthorizationPrompt`.
+  Complete provider-specific OpenAI OAuth login with the returned
+  `AuthorizationPrompt` or a legacy `handle`, plus OAuth `code` and the state
+  value from the callback URL.
 
   This consumes the correlation handle one-shot and returns `:ok` only.
   """
-  @spec complete_openai_login(String.t(), String.t(), String.t()) :: :ok | {:error, term()}
+  @spec complete_openai_login(AuthorizationPrompt.t() | String.t(), String.t(), String.t()) ::
+          :ok | {:error, term()}
+  def complete_openai_login(%AuthorizationPrompt{handle: handle}, code, state),
+    do: Login.complete_openai_login(handle, code, state)
+
   def complete_openai_login(handle, code, state),
     do: Login.complete_openai_login(handle, code, state)
 
@@ -445,17 +452,21 @@ defmodule Arbor.LLM do
   Start provider-specific xAI OAuth device login.
 
   Returns a `DevicePrompt` containing user-facing device fields and an opaque
-  one-shot handle. The handle and associated sensitive derivation stay internal
-  to `Arbor.LLM.OAuth.Login` and never appear in prompt inspection or public errors.
+  one-shot handle. Pass the prompt to `complete_xai_device_login/1`; the handle
+  does not appear in prompt inspection or public errors.
   """
   @spec start_xai_device_login() ::
           {:ok, Arbor.LLM.OAuth.Login.DevicePrompt.t()} | {:error, term()}
   def start_xai_device_login, do: Login.start_xai_device_login()
 
   @doc """
-  Complete provider-specific xAI OAuth device login from a one-shot handle.
+  Complete provider-specific xAI OAuth device login from the returned
+  `DevicePrompt` or a legacy one-shot handle.
   """
-  @spec complete_xai_device_login(String.t()) :: :ok | {:error, term()}
+  @spec complete_xai_device_login(DevicePrompt.t() | String.t()) :: :ok | {:error, term()}
+  def complete_xai_device_login(%DevicePrompt{handle: handle}),
+    do: Login.complete_xai_device_login(handle)
+
   def complete_xai_device_login(handle), do: Login.complete_xai_device_login(handle)
 
   @spec generate(generate_opts()) ::

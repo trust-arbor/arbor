@@ -4,8 +4,8 @@ defmodule Arbor.LLM.OAuth.Login.AuthorizationPrompt do
 
   `:authorize_url` embeds the CSRF `state` and PKCE `code_challenge` as
   query values and must never appear via incidental `inspect/1` or logging;
-  `authorize_url/1` gives a deliberate caller (a future browser
-  launcher/CLI) explicit access instead.
+  `authorize_url/1` gives a deliberate browser launcher or CLI explicit access
+  instead. Pass the prompt itself to `Arbor.LLM.complete_openai_login/3`.
   """
 
   @enforce_keys [:authorize_url, :handle]

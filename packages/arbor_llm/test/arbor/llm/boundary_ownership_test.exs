@@ -12,6 +12,9 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
           Arbor,
           Arbor.LLM,
           Arbor.LLM.ProviderCatalog,
+          Arbor.LLM.OAuth.Login.AuthorizationPrompt,
+          Arbor.LLM.OAuth.Login.LoopbackPrompt,
+          Arbor.LLM.OAuth.Login.DevicePrompt,
           Arbor.LLM.DirectCompletion,
           Arbor.LLM.Request,
           Arbor.LLM.Response,
@@ -43,6 +46,9 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     assert definition.opts[:exports] == [
              {LLM, []},
              {LLM.ProviderCatalog, []},
+             {LLM.OAuth.Login.AuthorizationPrompt, []},
+             {LLM.OAuth.Login.LoopbackPrompt, []},
+             {LLM.OAuth.Login.DevicePrompt, []},
              {LLM.DirectCompletion, []},
              {LLM.Request, []},
              {LLM.Response, []},
@@ -76,6 +82,19 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              capabilities: 1,
              get_contract: 1,
              refresh: 0
+           ]
+
+    assert prompt_accessors(Arbor.LLM.OAuth.Login.AuthorizationPrompt) == [authorize_url: 1]
+
+    assert prompt_accessors(Arbor.LLM.OAuth.Login.LoopbackPrompt) == [
+             authorize_url: 1,
+             flow: 1
+           ]
+
+    assert prompt_accessors(Arbor.LLM.OAuth.Login.DevicePrompt) == [
+             user_code: 1,
+             verification_uri: 1,
+             verification_uri_complete: 1
            ]
   end
 
@@ -142,5 +161,11 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     refute :arbor_ai in applications
     refute :arbor_orchestrator in applications
     refute :boundary in applications
+  end
+
+  defp prompt_accessors(module) do
+    module.__info__(:functions)
+    |> Enum.reject(fn {name, _arity} -> name == :__struct__ end)
+    |> Enum.sort()
   end
 end

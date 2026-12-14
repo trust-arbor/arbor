@@ -25,6 +25,15 @@ their check results for diagnostics. `refresh` recomputes the default catalog.
 Checks are cached for five minutes; an expired read can return the prior
 entries while a background refresh runs. Catalog calls do not perform inference.
 
+OAuth login returns three public, redacted prompt data types:
+`AuthorizationPrompt`, `LoopbackPrompt`, and `DevicePrompt` under
+`Arbor.LLM.OAuth.Login`. Their deliberate accessors expose the authorization
+URL, loopback flow handle, or device code and verification URIs. Pass an
+authorization or device prompt directly to `Arbor.LLM.complete_openai_login/3`
+or `complete_xai_device_login/1`; the legacy string-handle forms still work.
+The one-shot correlation handle is not shown by `inspect/1` or by a public
+prompt accessor.
+
 The canonical `:arbor_llm` application remains active. Its normal callback owns
 `Arbor.LLM.Supervisor`, the OAuth pending and recovery-proof stores, and the
 isolated loopback-listener supervisor. Package loading does not acquire an Arbor

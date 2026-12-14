@@ -186,6 +186,33 @@ defmodule Arbor.LLM.OAuth.LoginSecurityRegressionTest do
   # -- Replay ---------------------------------------------------------------
 
   describe "one-shot replay" do
+    test "the public facade completes and consumes an OpenAI authorization prompt" do
+      StubClient.stub([response(200, openai_token_response())])
+      {:ok, prompt} = Login.start_openai_login()
+
+      assert :ok = Arbor.LLM.complete_openai_login(prompt, "code-1", state_of(prompt))
+      assert StubClient.called_count() == 1
+
+      assert {:error, :oauth_handle_invalid} =
+               Arbor.LLM.complete_openai_login(prompt.handle, "code-1", state_of(prompt))
+
+      assert StubClient.called_count() == 1
+    end
+
+    test "the public facade completes and consumes an xAI device prompt" do
+      StubClient.stub([
+        response(200, xai_device_response()),
+        response(200, xai_token_response())
+      ])
+
+      {:ok, prompt} = Login.start_xai_device_login()
+
+      assert :ok = Arbor.LLM.complete_xai_device_login(prompt)
+      assert StubClient.called_count() == 2
+      assert {:error, :oauth_handle_invalid} = Arbor.LLM.complete_xai_device_login(prompt.handle)
+      assert StubClient.called_count() == 2
+    end
+
     test "a consumed OpenAI handle cannot be completed a second time" do
       StubClient.stub([response(200, openai_token_response())])
       {:ok, prompt} = Login.start_openai_login()

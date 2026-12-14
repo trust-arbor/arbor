@@ -24,7 +24,7 @@ defmodule Mix.Tasks.Arbor.LoginTest do
     assert doc =~ "--timeout"
   end
 
-  test "task source calls only the public Arbor.LLM facade" do
+  test "task source uses the public login facade and prompt accessors" do
     src =
       File.read!(Path.expand("../../../lib/mix/tasks/arbor.login.ex", __DIR__))
 
@@ -33,6 +33,7 @@ defmodule Mix.Tasks.Arbor.LoginTest do
     refute src =~ "Arbor.LLM.OAuth.Login.start"
     refute src =~ "Arbor.LLM.OAuth.Login.complete"
     refute src =~ "Arbor.LLM.OAuth.Login.await"
+    refute src =~ "prompt.handle"
     # Facade functions are captured by name (locally or as RPCs to the node).
     assert src =~ ":start_openai_loopback_login"
     assert src =~ ":await_openai_loopback_login"
@@ -103,7 +104,6 @@ defmodule Mix.Tasks.Arbor.LoginTest do
 
   test "openai --manual emits the authorize URL before the callback prompt" do
     events = start_events()
-    parent = self()
 
     result =
       Login.execute(
@@ -120,8 +120,8 @@ defmodule Mix.Tasks.Arbor.LoginTest do
           record_event(events, {:prompt, message})
           "http://localhost:1455/auth/callback?code=pasted-code&state=pasted-state&x=1#frag"
         end,
-        complete_openai: fn handle, code, state ->
-          record_event(events, {:complete, handle, code, state})
+        complete_openai: fn prompt, code, state ->
+          record_event(events, {:complete, prompt, code, state})
           :ok
         end,
         oauth_health: fn route ->
@@ -136,7 +136,7 @@ defmodule Mix.Tasks.Arbor.LoginTest do
              :start,
              {:out, openai_instructions()},
              {:prompt, "Paste the redirected callback URL: "},
-             {:complete, "manual-handle", "pasted-code", "pasted-state"},
+             {:complete, manual_prompt(), "pasted-code", "pasted-state"},
              {:health, :openai_oauth},
              {:out, Arbor.LLM.LoginCliCore.format_health(health_fixture("openai_oauth"))}
            ]
@@ -210,7 +210,6 @@ defmodule Mix.Tasks.Arbor.LoginTest do
 
   test "status emits every route's oauth_health" do
     events = start_events()
-    parent = self()
 
     assert :ok =
              Login.execute(
@@ -256,7 +255,8 @@ defmodule Mix.Tasks.Arbor.LoginTest do
   end
 
   defp held_complete(events, parent) do
-    fn _handle ->
+    fn prompt ->
+      assert prompt == device_prompt()
       record_event(events, :complete)
       send(parent, {:held, self()})
 

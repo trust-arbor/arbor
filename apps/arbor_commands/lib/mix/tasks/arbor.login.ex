@@ -34,8 +34,9 @@ defmodule Mix.Tasks.Arbor.Login do
   Denial, timeout, and loopback-busy fail the Mix task with a closed reason
   and a non-zero exit.
 
-  This task calls only the public `Arbor.LLM` facade. `Arbor.LLM.OAuth.Login`
-  never launches a browser.
+  This task uses the public `Arbor.LLM` login facade and the public redacted
+  prompt accessors. `Arbor.LLM.LoginCliCore` formats CLI input and output.
+  `Arbor.LLM.OAuth.Login` never launches a browser.
   """
 
   use Mix.Task
@@ -129,7 +130,7 @@ defmodule Mix.Tasks.Arbor.Login do
     pasted = deps.prompt.("Paste the redirected callback URL: ")
 
     with {:ok, {code, state}} <- LoginCliCore.parse_callback_url(pasted),
-         :ok <- deps.complete_openai.(prompt.handle, code, state),
+         :ok <- deps.complete_openai.(prompt, code, state),
          {:ok, health} <- deps.oauth_health.(:openai_oauth) do
       emit_health_or_error({:ok, health}, deps)
     else
@@ -143,7 +144,7 @@ defmodule Mix.Tasks.Arbor.Login do
         uri = xai_uri(prompt)
         deps.emit.(LoginCliCore.format_xai_instructions(uri, DevicePrompt.user_code(prompt)))
 
-        prompt.handle
+        prompt
         |> deps.complete_xai.()
         |> xai_health(deps)
 
