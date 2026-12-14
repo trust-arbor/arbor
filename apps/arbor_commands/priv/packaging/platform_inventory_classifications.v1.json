@@ -1207,9 +1207,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "5d56b0a628e524549c7cce6d424c0b9a3c6a7605",
+    "blob_oid": "1816b2d67a16cac62ecd7a7d31dbf1b4fbebdc30",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the five-function LLM.ProviderCatalog discovery facade, three redacted OAuth login prompt data modules, the one-operation LLM.DirectCompletion facade, its Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include the five-function LLM.ProviderCatalog discovery facade, three redacted OAuth login prompt data modules, the one-operation LLM.DirectCompletion facade, the six-operation OpenCodeZen.Admission pure evidence facade, the Request and Response data modules, the two-function LLM.Fallback facade, host-configured LLM.Dispatcher port, one-operation LLM.ToolLoop entry point, Message and ContentPart data modules, typed RequestTimeoutError, and the optional LLM.Eval.Subject alongside the public LLM and contract surfaces. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1555,9 +1555,15 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen.ex",
-    "blob_oid": "34e1413fbf1681f1463a4379c0d7bd1756977a12",
+    "blob_oid": "46b4f151ee94cdd7671edc03dee98a7b4cde8586",
     "class": "optional_extension",
     "rationale": "Arbor.LLM.OpenCodeZen.provider/0 (opencode_zen.ex:50) is the keyless provider id opencode_zen, and base_url/0 (56) is https://opencode.ai/zen/v1. ensure_acknowledged/0 (71) delegates to Disclosure.ensure/0. The moduledoc (30-35) says dispatch refuses an id that is not in the eval admission file. Current owner is arbor_llm. This is one optional provider. Its disclosure check is not the platform Sensitivity gate. Class optional_extension."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/admission.ex",
+    "blob_oid": "6613ed28ac0b86bfe28e2e51cc56ef2eb7c1f007",
+    "class": "optional_extension",
+    "rationale": "Public six-operation OpenCode Zen evaluation facade delegates new/1, admitted_ids/1, rejected/1, record/2, well_formed_tool_call?/1 and show/1 to unchanged pure AdmissionCore. It projects recorded quality evidence and builds eval rows; it does not load or persist the catalog or acknowledgement, send requests, grant egress, or replace the host Sensitivity gate."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/admission_core.ex",
