@@ -3,6 +3,8 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
 
   alias Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer, as: Authorizer
   alias Arbor.Contracts.Security.SignedRequest
+  alias Arbor.LLM.Deadline
+  alias Arbor.LLM.OpenCodeZen.{ProbeAuthorization, ProbeSessions}
   alias Arbor.Security
 
   @moduletag :security_regression
@@ -104,11 +106,158 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
     cap = grant!(@probe_uri, human.principal)
     evidence = evidence!(human, @ids)
 
-    assert {:ok, %{ttl_ms: @ttl_ms}} =
+    assert {:ok, %{ttl_ms: @ttl_ms, liveness_pin: pin}} =
              Authorizer.authorize_probe_session(self(), @ids, evidence)
+
+    assert %{
+             principal_id: principal_id,
+             capability_id: capability_id,
+             capability_digest: <<_::256>>,
+             public_key_digest: <<_::256>>
+           } = pin
+
+    assert principal_id == human.principal
+    assert capability_id == cap.id
+    refute Map.has_key?(pin, :authority)
+    refute Map.has_key?(pin, :signed_request)
+    assert :ok = Authorizer.probe_session_live?(pin)
 
     assert {:error, _} = Authorizer.authorize_probe_session(self(), @ids, evidence)
     assert cap.resource_uri == @probe_uri
+  end
+
+  test "a finite-use exact grant cannot open a reusable probe session" do
+    human = human_fixture!()
+    cap = grant!(@probe_uri, human.principal, max_uses: 2)
+    assert cap.max_uses == 2
+
+    assert {:error, :probe_capability_missing} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
+  end
+
+  test "a constrained exact grant cannot open a reusable probe session" do
+    human = human_fixture!()
+    cap = grant!(@probe_uri, human.principal, constraints: %{rate_limit: 1})
+    assert cap.constraints == %{rate_limit: 1}
+
+    assert {:error, :probe_capability_missing} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
+  end
+
+  test "a delegated exact grant cannot open a reusable probe session" do
+    delegator = human_fixture!()
+    recipient = human_fixture!()
+    parent = grant!(@probe_uri, delegator.principal)
+
+    assert {:ok, child} =
+             Security.delegate(parent.id, recipient.principal,
+               actor_authority: delegator.authority,
+               delegator_private_key: delegator.private_key
+             )
+
+    on_exit(fn -> _ = Security.revoke_fixture(child.id) end)
+    assert child.parent_capability_id == parent.id
+    assert child.delegation_chain != []
+    assert child.max_uses == nil
+    assert child.constraints == %{}
+
+    assert {:error, :probe_capability_missing} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(recipient, @ids))
+  end
+
+  test "suspending the human identity invalidates an opened session" do
+    human = human_fixture!()
+    _cap = grant!(@probe_uri, human.principal)
+
+    assert {:ok, %{liveness_pin: pin}} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
+
+    assert :ok = Security.suspend_identity_fixture(human.principal)
+    assert {:error, :probe_session_revoked} = Authorizer.probe_session_live?(pin)
+  end
+
+  test "revoking or replacing the exact grant invalidates an opened session" do
+    human = human_fixture!()
+    cap = grant!(@probe_uri, human.principal)
+
+    assert {:ok, %{liveness_pin: pin}} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
+
+    assert :ok = Security.revoke_fixture(cap.id)
+    assert {:error, :probe_session_revoked} = Authorizer.probe_session_live?(pin)
+
+    replacement = grant!(@probe_uri, human.principal)
+    refute replacement.id == cap.id
+    assert {:error, :probe_session_revoked} = Authorizer.probe_session_live?(pin)
+  end
+
+  test "a changed key fingerprint or malformed pin cannot keep a session live" do
+    human = human_fixture!()
+    _cap = grant!(@probe_uri, human.principal)
+
+    assert {:ok, %{liveness_pin: pin}} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
+
+    assert {:error, :probe_session_revoked} =
+             Authorizer.probe_session_live?(%{
+               pin
+               | public_key_digest: :crypto.strong_rand_bytes(32)
+             })
+
+    assert {:error, :probe_session_revoked} = Authorizer.probe_session_live?(%{})
+  end
+
+  @tag timeout: 20_000
+  test "capability store unavailability refuses the next liveness check" do
+    human = human_fixture!()
+    _cap = grant!(@probe_uri, human.principal)
+
+    assert {:ok, %{liveness_pin: pin}} =
+             Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
+
+    store = Process.whereis(Arbor.Security.CapabilityStore)
+    assert is_pid(store)
+    assert :ok = :sys.suspend(store)
+
+    try do
+      assert {:error, :probe_session_revoked} = Authorizer.probe_session_live?(pin)
+    after
+      assert :ok = :sys.resume(store)
+    end
+  end
+
+  test "revoking the exact grant drops a real session before the next dispatch" do
+    human = human_fixture!()
+    cap = grant!(@probe_uri, human.principal)
+    id = "opencode-zen-free"
+
+    assert {:ok, handle} = ProbeAuthorization.open([id], evidence!(human, [id]))
+    assert {:ok, proof} = ProbeSessions.mint_dispatch(id, handle)
+    assert :ok = Security.revoke_fixture(cap.id)
+    assert {:ok, receipt} = Deadline.receipt(timeout_ms: 2_000)
+
+    assert {:error, :probe_session_revoked} =
+             Deadline.run(fn -> ProbeSessions.claim_dispatch(proof, id) end, receipt, :timeout)
+
+    assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
+    assert {:error, :invalid_probe_dispatch} = ProbeSessions.claim_dispatch(proof, id)
+  end
+
+  test "suspending the human key drops a real session before the next dispatch" do
+    human = human_fixture!()
+    _cap = grant!(@probe_uri, human.principal)
+    id = "opencode-zen-free"
+
+    assert {:ok, handle} = ProbeAuthorization.open([id], evidence!(human, [id]))
+    assert {:ok, proof} = ProbeSessions.mint_dispatch(id, handle)
+    assert :ok = Security.suspend_identity_fixture(human.principal)
+    assert {:ok, receipt} = Deadline.receipt(timeout_ms: 2_000)
+
+    assert {:error, :probe_session_revoked} =
+             Deadline.run(fn -> ProbeSessions.claim_dispatch(proof, id) end, receipt, :timeout)
+
+    assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
+    assert {:error, :invalid_probe_dispatch} = ProbeSessions.claim_dispatch(proof, id)
   end
 
   test "a covering grant or a scoped exact grant cannot stand in for an exact unscoped grant" do

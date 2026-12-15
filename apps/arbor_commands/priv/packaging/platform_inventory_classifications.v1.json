@@ -1243,9 +1243,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/adapter/req_llm.ex",
-    "blob_oid": "2fe7a4f4b49754a71280a0c045950f58cf2d1c96",
+    "blob_oid": "edd724f93f2dda68ff79d8cde39ef8d04aab6b07",
     "class": "system_extension",
-    "rationale": "This bundled ReqLLM transport wraps completion results with Boundary and performs provider dispatch. For OpenCode Zen probes it removes caller-supplied private options, obtains a model-bound dispatch proof from the private session store, and checks admission before egress. Transport orchestration consumes the admission gate; it does not own the host authorization decision."
+    "rationale": "This bundled ReqLLM transport wraps completion results with Boundary and performs provider dispatch. For live OpenCode Zen probes it strips caller private options, claims a model-bound dispatch proof with a fresh host liveness check before egress, and limits the authorized attempt to one by suppressing provider and same-path retries. Replay completion returns its local fixture without a dispatch claim; ordinary admitted calls keep their configured retries. The transport consumes admission but does not decide host authorization."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/adapter/req_llm/bounded_stream.ex",
@@ -1371,7 +1371,7 @@
     "path": "packages/arbor_llm/lib/arbor/llm/fallback.ex",
     "blob_oid": "2d649164707c9c520759e6c2bc05ca180ea24f09",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Fallback.run/3 delegates a caller-supplied attempt chain to the package-internal FallbackLoop; eligible?/1 exposes Retry’s default transient-error classifier. Callers supply execution and override callbacks, with optional eligibility and observation callbacks. This is LLM routing strategy and grants no credentials, admission or egress authority."
+    "rationale": "Arbor.LLM.Fallback.run/3 delegates a caller-supplied attempt chain to the package-internal FallbackLoop; eligible?/1 exposes Retry\u2019s default transient-error classifier. Callers supply execution and override callbacks, with optional eligibility and observation callbacks. This is LLM routing strategy and grants no credentials, admission or egress authority."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/fallback_loop.ex",
@@ -1591,15 +1591,15 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_authorization.ex",
-    "blob_oid": "c043b821f960ea7770dc5b6d89360d97d45a46d1",
+    "blob_oid": "f8dfa0b776cce06c4c611e50632c0555eee40122",
     "class": "trusted_host",
-    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. Client and ReqLLM use the private store for handoff and dispatch proofs. The facade does not auto-grant a capability or admit a candidate without a live session."
+    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. The host rechecks the opening human key and exact grant before each dispatch, and a failed check tears down the session. The facade does not auto-grant or admit a candidate without a live session."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_sessions.ex",
-    "blob_oid": "8e33141b5de7911d078ec66915a43c8091e5c6e9",
+    "blob_oid": "b053895045fc78c2de96f158c6d79127cee32afb",
     "class": "trusted_host",
-    "rationale": "Private supervised store for temporary OpenCode Zen live-probe admission. It protects candidate pins with a private owner-bound table, expiring session handles, one-use handoff tickets and model-bound dispatch proofs that stay bound to their first claiming worker until expiry or session teardown. It rejects stale, mismatched, unauthorized or restarted-session use before provider egress. It does not issue operator grants and requires a host authorization port to open a session."
+    "rationale": "Private supervised store for temporary OpenCode Zen live-probe admission. It protects owner-bound candidate pins in private ETS, with expiring session handles, one-use handoff tickets and model-bound dispatch proofs. A proof claim that passes local owner, session and worker checks invokes the configured host liveness callback before it is granted or reused; a failed callback drops the session and its artifacts. Bounded opening and dispatch waits give host security reads room to finish, but queueing or a slow host callback can still time out and fail closed. It issues no grants and refuses an absent host port."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/transport.ex",
@@ -1851,7 +1851,7 @@
     "path": "packages/arbor_historian/lib/arbor/historian/contracts/authority_source.ex",
     "blob_oid": "db5f8a75bdc84d4e8e7ee9647c80032378aaaff1",
     "class": "system_extension",
-    "rationale": "Defines Historian reconciliation, delivery-batch and acknowledgement callbacks for an authority mutation source. The contract keeps journal denials source-owned and requires calls in the actual puller process. It supplies the history provider’s delivery interface rather than implementing journal admission or retirement."
+    "rationale": "Defines Historian reconciliation, delivery-batch and acknowledgement callbacks for an authority mutation source. The contract keeps journal denials source-owned and requires calls in the actual puller process. It supplies the history provider\u2019s delivery interface rather than implementing journal admission or retirement."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/contracts/authorizer.ex",
@@ -1875,13 +1875,13 @@
     "path": "packages/arbor_historian/lib/arbor/historian/ports/authorizer.ex",
     "blob_oid": "3462dae7f9a608fde5fad35028a8a84e1efddd66",
     "class": "system_extension",
-    "rationale": "Dispatches Historian authorization and self-scoped authorization to a configured provider after checking both callbacks. It admits authorized, pending-approval and error replies and maps missing, exceptional or malformed providers to errors. It adapts the history provider’s read-authorization contract."
+    "rationale": "Dispatches Historian authorization and self-scoped authorization to a configured provider after checking both callbacks. It admits authorized, pending-approval and error replies and maps missing, exceptional or malformed providers to errors. It adapts the history provider\u2019s read-authorization contract."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/ports/observation.ex",
     "blob_oid": "48eead3cca804edc8ff3b9c255251568d41c8e1a",
     "class": "optional_extension",
-    "rationale": "Forwards Historian diagnostic emission to an optional configured provider and returns that provider’s result unchanged. An absent provider or exception returns :ok. Its declared observation contract treats these results as non-authoritative; this port contains no local authorization or durable-acknowledgement implementation."
+    "rationale": "Forwards Historian diagnostic emission to an optional configured provider and returns that provider\u2019s result unchanged. An absent provider or exception returns :ok. Its declared observation contract treats these results as non-authoritative; this port contains no local authorization or durable-acknowledgement implementation."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/security_invocation_sink.ex",
@@ -3115,9 +3115,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "e9f1a39a1c590eaac18787ed0ddc0ce994302728",
+    "blob_oid": "ba77bedc46ea199d2704ea52d965e6c3f88d6a42",
     "class": "trusted_host",
-    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations."
+    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/adapter.ex",

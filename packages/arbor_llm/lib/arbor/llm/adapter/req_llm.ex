@@ -198,7 +198,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
              messages,
              req_opts,
              usage_context,
-             single_attempt?,
+             single_attempt? or not is_nil(proof),
              fixture_scope,
              live_pipeline
            ),
@@ -388,7 +388,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
              :stream,
              {model_spec, messages, req_opts},
              usage_context,
-             single_attempt?
+             single_attempt? or not is_nil(proof)
            ),
          {:ok, %BoundedStream{} = stream_response} <-
            pipeline_call.result,
@@ -530,7 +530,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
       req_opts = Keyword.put(req_opts, :arbor_sensitivity, input)
 
-      case call_req_llm_embed(model_spec, texts, req_opts, usage_context) do
+      case call_req_llm_embed(model_spec, texts, req_opts, usage_context, not is_nil(proof)) do
         {:ok, indexed, usage} when is_list(indexed) ->
           case Boundary.embedding_response_with_indices(
                  %{indexed_embeddings: indexed, usage: usage || %{}},
@@ -596,13 +596,13 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   defp embed_http_options(options, receive_timeout) when is_map(options),
     do: Map.put(options, :receive_timeout, receive_timeout)
 
-  defp call_req_llm_embed(%LLMDB.Model{} = model, texts, opts, usage_context) do
-    run_pipeline(:embed_local, {model, texts, opts}, usage_context)
+  defp call_req_llm_embed(%LLMDB.Model{} = model, texts, opts, usage_context, single_attempt?) do
+    run_pipeline(:embed_local, {model, texts, opts}, usage_context, single_attempt?)
   end
 
-  defp call_req_llm_embed(model_spec, texts, opts, usage_context)
+  defp call_req_llm_embed(model_spec, texts, opts, usage_context, single_attempt?)
        when is_binary(model_spec) do
-    run_pipeline(:embed_cloud, {model_spec, texts, opts}, usage_context)
+    run_pipeline(:embed_cloud, {model_spec, texts, opts}, usage_context, single_attempt?)
   end
 
   defp dimensions_of([first | _]) when is_list(first), do: length(first)
@@ -1389,8 +1389,8 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   # no upstream plug short-circuited. The pipeline is configurable
   # so tests can swap in record-only, replay-only, or transparent
   # variants without touching the adapter.
-  defp run_pipeline(operation, request, usage_context) do
-    run_pipeline_call(operation, request, usage_context)
+  defp run_pipeline(operation, request, usage_context, single_attempt?) do
+    run_pipeline_call(operation, request, usage_context, single_attempt?)
     |> Map.fetch!(:result)
   end
 

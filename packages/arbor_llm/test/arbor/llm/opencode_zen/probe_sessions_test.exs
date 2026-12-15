@@ -12,12 +12,35 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
   defmodule HostAuthorizer do
     def authorize_probe_session(owner_pid, ids, evidence) do
       send(evidence.test_pid, {:host_authorized, owner_pid, ids})
+      Process.sleep(Map.get(evidence, :delay_ms, 0))
 
-      case evidence do
-        %{result: result} -> result
-        %{ttl_ms: ttl_ms} -> {:ok, %{ttl_ms: ttl_ms}}
-        _ -> {:ok, %{ttl_ms: 60_000}}
+      result =
+        case evidence do
+          %{result: result} -> result
+          %{ttl_ms: ttl_ms} -> {:ok, %{ttl_ms: ttl_ms}}
+          _ -> {:ok, %{ttl_ms: 60_000}}
+        end
+
+      case result do
+        {:ok, %{ttl_ms: _} = admission} ->
+          {:ok,
+           Map.put_new(
+             admission,
+             :liveness_pin,
+             Map.get(evidence, :liveness_pin, %{control: :always_live})
+           )}
+
+        other ->
+          other
       end
+    end
+
+    def probe_session_live?(%{control: :always_live}), do: :ok
+
+    def probe_session_live?(%{control: control}) do
+      if :atomics.get(control, 1) == 1,
+        do: :ok,
+        else: {:error, :probe_session_revoked}
     end
   end
 
@@ -58,6 +81,18 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
     assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
   end
 
+  @tag timeout: 12_000
+  test "session opening waits for a bounded host security lookup before storing its handle" do
+    install_authorizer()
+
+    assert {:ok, handle} =
+             ProbeAuthorization.open(["zen/a"], %{test_pid: self(), delay_ms: 5_100})
+
+    assert_receive {:host_authorized, owner_pid, ["zen/a"]}
+    assert owner_pid == self()
+    assert :ok = ProbeAuthorization.close(handle)
+  end
+
   test "invalid candidates and host TTL fail closed before a session exists" do
     install_authorizer()
 
@@ -84,6 +119,18 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
 
       assert_receive {:host_authorized, _, ["zen/a"]}
     end
+  end
+
+  test "a host without a usable liveness pin cannot open a session" do
+    install_authorizer()
+
+    assert {:error, :invalid_probe_authorization} =
+             ProbeAuthorization.open(["zen/a"], %{
+               test_pid: self(),
+               result: {:ok, %{ttl_ms: 60_000, liveness_pin: nil}}
+             })
+
+    assert_receive {:host_authorized, _, _}
   end
 
   test "a stolen handle cannot bind, validate, mint, or close a session" do
@@ -157,6 +204,66 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
 
     assert {:error, :invalid_probe_handoff} = ProbeSessions.claim_handoff(ticket, "zen/a")
     assert :ok = ProbeAuthorization.close(handle)
+  end
+
+  test "a revoked session denies a proof minted before revocation and drops every artifact" do
+    install_authorizer()
+    control = :atomics.new(1, [])
+    :ok = :atomics.put(control, 1, 1)
+
+    assert {:ok, handle} =
+             ProbeAuthorization.open(["zen/a"], %{
+               test_pid: self(),
+               liveness_pin: %{control: control}
+             })
+
+    assert_receive {:host_authorized, _, _}
+    assert {:ok, proof} = ProbeSessions.mint_dispatch("zen/a", handle)
+    :ok = :atomics.put(control, 1, 0)
+    assert {:ok, receipt} = Deadline.receipt(timeout_ms: 1_000)
+
+    assert {:error, :probe_session_revoked} =
+             Deadline.run(
+               fn -> ProbeSessions.claim_dispatch(proof, "zen/a") end,
+               receipt,
+               :timeout
+             )
+
+    assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
+    assert {:error, :invalid_probe_dispatch} = ProbeSessions.claim_dispatch(proof, "zen/a")
+    :ok = :atomics.put(control, 1, 1)
+    assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
+  end
+
+  test "the first claiming worker cannot reuse a dispatch proof after revocation" do
+    install_authorizer()
+    control = :atomics.new(1, [])
+    :ok = :atomics.put(control, 1, 1)
+
+    assert {:ok, handle} =
+             ProbeAuthorization.open(["zen/a"], %{
+               test_pid: self(),
+               liveness_pin: %{control: control}
+             })
+
+    assert_receive {:host_authorized, _, _}
+    assert {:ok, proof} = ProbeSessions.mint_dispatch("zen/a", handle)
+    assert {:ok, receipt} = Deadline.receipt(timeout_ms: 1_000)
+
+    assert {:error, :probe_session_revoked} =
+             Deadline.run(
+               fn ->
+                 :ok = ProbeSessions.claim_dispatch(proof, "zen/a")
+                 :ok = :atomics.put(control, 1, 0)
+                 ProbeSessions.claim_dispatch(proof, "zen/a")
+               end,
+               receipt,
+               :timeout
+             )
+
+    assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
+    :ok = :atomics.put(control, 1, 1)
+    assert {:error, :probe_session_expired} = ProbeAuthorization.validate(handle)
   end
 
   test "only the bound live service delegates a worker and unbind revokes it" do

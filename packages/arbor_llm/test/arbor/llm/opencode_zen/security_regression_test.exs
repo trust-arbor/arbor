@@ -20,6 +20,7 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
   @fixture_model "fixture-admitted-free"
 
   alias Arbor.LLM.Adapter.ReqLLM, as: Adapter
+  alias Arbor.LLM.Call
   alias Arbor.LLM.Client
   alias Arbor.LLM.DirectCompletion
   alias Arbor.LLM.Message
@@ -27,14 +28,29 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
   alias Arbor.LLM.Request
 
+  defmodule RetryProbeDispatch do
+    use Arbor.LLM.Plug
+
+    def call(%Call{} = call) do
+      send(Application.fetch_env!(:arbor_llm, :probe_retry_observer), {
+        :probe_retry_dispatch,
+        Map.get(call.assigns, :single_attempt, false)
+      })
+
+      %{call | result: {:error, :rate_limited}}
+    end
+  end
+
   defmodule ProbeHost do
     @moduledoc false
 
     def authorize_probe_session(owner, [_candidate], %{owner: claimed}) when owner == claimed,
-      do: {:ok, %{ttl_ms: 60_000}}
+      do: {:ok, %{ttl_ms: 60_000, liveness_pin: %{fixture: true}}}
 
     def authorize_probe_session(_owner, _ids, _evidence),
       do: {:error, :probe_authorization_denied}
+
+    def probe_session_live?(%{fixture: true}), do: :ok
   end
 
   setup do
@@ -389,6 +405,67 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
     refute match?({:error, {:opencode_zen_model_not_admitted, _}}, result)
     assert %{received?: true, request: request} = Task.await(server, 2_000)
     refute request =~ handle
+  end
+
+  test "security regression: a probe proof permits one dispatch while ordinary calls retain retry",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    previous =
+      Enum.map(
+        [
+          :pipeline,
+          :rate_limit_backoff_dispatch_fn,
+          :rate_limit_backoff_sleep_fn,
+          :probe_retry_observer
+        ],
+        &{&1, Application.fetch_env(:arbor_llm, &1)}
+      )
+
+    previous_backoff = Application.fetch_env(:arbor_llm, Arbor.LLM.Plugs.RateLimitBackoff)
+
+    on_exit(fn ->
+      Enum.each(previous, fn
+        {key, {:ok, value}} -> Application.put_env(:arbor_llm, key, value)
+        {key, :error} -> Application.delete_env(:arbor_llm, key)
+      end)
+
+      case previous_backoff do
+        {:ok, value} ->
+          Application.put_env(:arbor_llm, Arbor.LLM.Plugs.RateLimitBackoff, value)
+
+        :error ->
+          Application.delete_env(:arbor_llm, Arbor.LLM.Plugs.RateLimitBackoff)
+      end
+    end)
+
+    Application.put_env(:arbor_llm, :pipeline, [
+      RetryProbeDispatch,
+      Arbor.LLM.Plugs.RateLimitBackoff
+    ])
+
+    Application.put_env(:arbor_llm, :rate_limit_backoff_dispatch_fn, &RetryProbeDispatch.call/1)
+    Application.put_env(:arbor_llm, :rate_limit_backoff_sleep_fn, fn _ -> :ok end)
+    Application.put_env(:arbor_llm, Arbor.LLM.Plugs.RateLimitBackoff, max_retries: 1)
+    Application.put_env(:arbor_llm, :probe_retry_observer, self())
+
+    candidate = "unadmitted-single-attempt-probe"
+    handle = open_test_probe_session(candidate)
+
+    assert {:error, _} =
+             DirectCompletion.complete(
+               %{opencode_request() | model: candidate},
+               opencode_zen_probe_session: handle
+             )
+
+    assert_receive {:probe_retry_dispatch, true}
+    refute_receive {:probe_retry_dispatch, _}
+
+    assert {:error, _} = Adapter.complete(opencode_request())
+    assert_receive {:probe_retry_dispatch, false}
+    assert_receive {:probe_retry_dispatch, false}
+    refute_receive {:probe_retry_dispatch, _}
   end
 
   test "security regression: a probe session cannot defer HTTP until after session close",

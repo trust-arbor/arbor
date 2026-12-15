@@ -4,7 +4,9 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeAuthorization do
 
   The host decides whether the calling process may open a session and supplies
   its lifetime. Handles are opaque and are valid only for that process. Neither
-  authorization evidence nor probe handles are durable credentials.
+  authorization evidence nor probe handles are durable credentials. The host
+  rechecks its pinned identity and grant before each model dispatch. A failed
+  check drops the session before another provider request is sent.
   """
 
   alias Arbor.LLM.OpenCodeZen.ProbeSessions

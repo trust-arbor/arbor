@@ -19,7 +19,10 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
   alias Arbor.Orchestrator.PipelineStatus
 
   defmodule ProbeHost do
-    def authorize_probe_session(_owner, _ids, _evidence), do: {:ok, %{ttl_ms: 30_000}}
+    def authorize_probe_session(_owner, _ids, _evidence),
+      do: {:ok, %{ttl_ms: 30_000, liveness_pin: %{fixture: true}}}
+
+    def probe_session_live?(%{fixture: true}), do: :ok
   end
 
   @moduletag :fast

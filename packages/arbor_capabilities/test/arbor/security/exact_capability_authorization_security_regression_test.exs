@@ -399,4 +399,127 @@ defmodule Arbor.Security.ExactCapabilityAuthorizationSecurityRegressionTest do
                )
     end
   end
+
+  describe "read-only exact ordinary capability digest" do
+    test "returns only a digest for the live exact unscoped grant and never substitutes another" do
+      attrs = %{fixture() | session_id: nil, task_id: nil, principal_scope: nil}
+      intended = grant!(attrs)
+
+      expected = :crypto.hash(:sha256, Capability.signing_payload(intended))
+
+      assert {:ok, ^expected} =
+               Security.exact_ordinary_capability_digest(
+                 intended.id,
+                 attrs.principal,
+                 attrs.resource
+               )
+
+      assert byte_size(expected) == 32
+
+      assert {:error, :exact_capability_not_live} =
+               Security.exact_ordinary_capability_digest(
+                 intended.id,
+                 attrs.principal,
+                 attrs.resource <> "/other"
+               )
+
+      assert :ok = Security.revoke_fixture(intended.id)
+      substitute = grant!(attrs)
+
+      assert {:error, :exact_capability_not_live} =
+               Security.exact_ordinary_capability_digest(
+                 intended.id,
+                 attrs.principal,
+                 attrs.resource
+               )
+
+      assert {:ok, _} =
+               Security.exact_ordinary_capability_digest(
+                 substitute.id,
+                 attrs.principal,
+                 attrs.resource
+               )
+    end
+
+    test "rejects malformed identity and scoped, expired, unsigned, or tampered grants" do
+      attrs = %{fixture() | session_id: nil, task_id: nil, principal_scope: nil}
+      live = grant!(attrs)
+
+      scoped_attrs = %{
+        attrs
+        | resource: attrs.resource <> "/scoped",
+          session_id: "session_liveness"
+      }
+
+      scoped = grant!(scoped_attrs)
+
+      for args <- [
+            {"bad id", attrs.principal, attrs.resource},
+            {live.id, "bad\nprincipal", attrs.resource},
+            {live.id, attrs.principal, "bad\nresource"}
+          ] do
+        assert {:error, :invalid_request} =
+                 Security.exact_ordinary_capability_digest(
+                   elem(args, 0),
+                   elem(args, 1),
+                   elem(args, 2)
+                 )
+      end
+
+      assert {:error, :exact_capability_not_live} =
+               Security.exact_ordinary_capability_digest(
+                 scoped.id,
+                 attrs.principal,
+                 scoped_attrs.resource
+               )
+
+      now = DateTime.utc_now()
+      expired_resource = attrs.resource <> "/expired"
+
+      {:ok, expired} =
+        Capability.new(
+          resource_uri: expired_resource,
+          principal_id: attrs.principal,
+          granted_at: DateTime.add(now, -2, :second),
+          expires_at: DateTime.add(now, -1, :second)
+        )
+
+      {:ok, expired} = SystemAuthority.sign_capability_for_test(expired)
+      assert {:ok, :stored} = CapabilityStore.put_fixture(expired)
+      on_exit(fn -> _ = Security.revoke_fixture(expired.id) end)
+
+      assert {:error, :exact_capability_not_live} =
+               Security.exact_ordinary_capability_digest(
+                 expired.id,
+                 attrs.principal,
+                 expired_resource
+               )
+
+      unsigned_resource = attrs.resource <> "/unsigned"
+
+      {:ok, unsigned} =
+        Capability.new(resource_uri: unsigned_resource, principal_id: attrs.principal)
+
+      assert {:ok, :stored} = CapabilityStore.put_fixture(unsigned)
+      on_exit(fn -> _ = Security.revoke_fixture(unsigned.id) end)
+
+      assert {:error, :exact_capability_not_live} =
+               Security.exact_ordinary_capability_digest(
+                 unsigned.id,
+                 attrs.principal,
+                 unsigned_resource
+               )
+
+      assert :ok = Security.revoke_fixture(live.id)
+      tampered = %{live | resource_uri: attrs.resource <> "/tampered"}
+      assert {:ok, :stored} = CapabilityStore.put_fixture(tampered)
+
+      assert {:error, :exact_capability_not_live} =
+               Security.exact_ordinary_capability_digest(
+                 tampered.id,
+                 attrs.principal,
+                 tampered.resource_uri
+               )
+    end
+  end
 end

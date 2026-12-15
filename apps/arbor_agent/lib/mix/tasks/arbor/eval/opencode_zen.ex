@@ -18,7 +18,8 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
 
   Prints the data-disclosure warning. Live mode requires acknowledgement,
   OIDC authentication of a human operator, and that operator's explicit
-  `arbor://llm/opencode_zen/probe` execute grant.
+  direct `arbor://llm/opencode_zen/probe` execute grant with unlimited uses
+  and no constraints.
   """
 
   use Mix.Task

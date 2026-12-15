@@ -11,7 +11,10 @@ defmodule Arbor.Agent.Eval.TaskEvalCleanupTest do
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   defmodule ProbeHost do
-    def authorize_probe_session(_owner, _ids, _evidence), do: {:ok, %{ttl_ms: 30_000}}
+    def authorize_probe_session(_owner, _ids, _evidence),
+      do: {:ok, %{ttl_ms: 30_000, liveness_pin: %{fixture: true}}}
+
+    def probe_session_live?(%{fixture: true}), do: :ok
   end
 
   test "cleanup_eval_principal revokes the heartbeat worker binding" do

@@ -45,10 +45,14 @@ Direct persistence and the test-only prompt overrides stay private.
 `heartbeat_ready?/1`, `delegate_worker/2`, `close/1`, and `validate/1`.
 The host supplies `:arbor_llm, :opencode_zen_probe_authorizer` and decides
 whether the calling process may open a session and for how long. With no valid
-host port or lifetime, `open/2` refuses. A session pins only its named model
-IDs for its owner; heartbeat services and their workers require an explicit
-owner binding and ready transition. Handles expire and are dropped when the
-owner dies. The private session store and dispatch proofs are not public API.
+host port, lifetime, or liveness callback, `open/2` refuses. The host returns
+an opaque liveness pin and rechecks the active identity, exact grant, and
+public key before each model dispatch. A failed recheck drops the session and
+its proofs; a call already sent to the provider may finish. A session pins
+only its named model IDs for its owner; heartbeat services and their workers
+require an explicit owner binding and ready transition. Handles expire and
+are dropped when the owner dies. The private session store and dispatch proofs
+are not public API.
 
 `Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its seven public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,

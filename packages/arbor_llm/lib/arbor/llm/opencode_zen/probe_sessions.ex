@@ -205,7 +205,7 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
 
       true ->
         case authorize(caller, ids, evidence) do
-          {:ok, ttl_ms} ->
+          {:ok, ttl_ms, liveness} ->
             handle = mint_token(state.sessions)
             owner_ref = Process.monitor(caller)
 
@@ -213,6 +213,7 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
               owner: caller,
               owner_ref: owner_ref,
               ids: MapSet.new(ids),
+              liveness: liveness,
               expires_at: now_ms() + ttl_ms
             }
 
@@ -384,8 +385,8 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
 
   defp execute({:claim_dispatch, proof, model_id}, caller, state) do
     case Map.get(state.dispatches, proof) do
-      %{model: ^model_id, claim: ^caller} ->
-        {:ok, state}
+      %{model: ^model_id, claim: ^caller, handle: handle} ->
+        ensure_live_session(state, handle)
 
       %{model: ^model_id, claim: nil, origin: origin, handle: handle} = entry ->
         cond do
@@ -399,9 +400,22 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
             {{:error, :probe_dispatch_revoked}, drop_artifact(state, :dispatches, proof)}
 
           true ->
-            ref = Process.monitor(caller)
-            next = put_in(state, [:dispatches, proof], %{entry | claim: caller, claim_ref: ref})
-            {:ok, put_ref(next, ref, {:dispatch, proof})}
+            case ensure_live_session(state, handle) do
+              {:ok, live_state} ->
+                ref = Process.monitor(caller)
+
+                next =
+                  put_in(live_state, [:dispatches, proof], %{
+                    entry
+                    | claim: caller,
+                      claim_ref: ref
+                  })
+
+                {:ok, put_ref(next, ref, {:dispatch, proof})}
+
+              refusal ->
+                refusal
+            end
         end
 
       _ ->
@@ -414,6 +428,30 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
 
   defp normalize_execute_reply({:ok, state}), do: {:ok, state}
   defp normalize_execute_reply(other), do: other
+
+  # Recheck the pinned host grant and identity on every dispatch, including a
+  # second call by the worker that already claimed this proof. A failed check
+  # tears down the whole session, so a later regrant cannot revive old proofs.
+  defp ensure_live_session(state, handle) do
+    case Map.get(state.sessions, handle) do
+      %{liveness: {module, pin}} ->
+        if host_session_live?(module, pin),
+          do: {:ok, state},
+          else: {{:error, :probe_session_revoked}, drop_session(state, handle)}
+
+      _ ->
+        {{:error, :probe_session_expired}, drop_session(state, handle)}
+    end
+  end
+
+  defp host_session_live?(module, pin) do
+    Code.ensure_loaded?(module) and function_exported?(module, :probe_session_live?, 1) and
+      module.probe_session_live?(pin) == :ok
+  rescue
+    _ -> false
+  catch
+    _, _ -> false
+  end
 
   defp mint_artifact(kind, model_id, handle, caller, state) do
     with {:ok, session_handle, agent_id, source_kind} <-
@@ -543,11 +581,13 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
     module = Config.opencode_zen_probe_authorizer()
 
     if is_atom(module) and module not in [nil, true, false] and Code.ensure_loaded?(module) and
-         function_exported?(module, :authorize_probe_session, 3) do
+         function_exported?(module, :authorize_probe_session, 3) and
+         function_exported?(module, :probe_session_live?, 1) do
       case module.authorize_probe_session(caller, ids, evidence) do
-        {:ok, %{ttl_ms: ttl_ms}}
-        when is_integer(ttl_ms) and ttl_ms > 0 and ttl_ms <= @max_session_ttl_ms ->
-          {:ok, ttl_ms}
+        {:ok, %{ttl_ms: ttl_ms, liveness_pin: pin}}
+        when is_integer(ttl_ms) and ttl_ms > 0 and ttl_ms <= @max_session_ttl_ms and
+               is_map(pin) and map_size(pin) > 0 ->
+          {:ok, ttl_ms, {module, pin}}
 
         {:error, reason} ->
           {:error, reason}
@@ -589,7 +629,19 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
   defp valid_agent_id?(_), do: false
 
   defp call_store(server, request) do
-    GenServer.call(server, request)
+    # Opening makes serial security-store reads plus a broker call bounded at
+    # 30s; dispatch liveness makes five serial reads bounded at 5s each. Give
+    # these paths room to complete. Queueing or a configurable host callback
+    # can still exhaust the caller budget and fail closed. Other store
+    # operations keep 5s.
+    timeout =
+      case request do
+        {:open, _, _} -> 120_000
+        {:claim_dispatch, _, _} -> 30_000
+        _ -> 5_000
+      end
+
+    GenServer.call(server, request, timeout)
   catch
     :exit, _ -> {:error, :probe_sessions_unavailable}
   end

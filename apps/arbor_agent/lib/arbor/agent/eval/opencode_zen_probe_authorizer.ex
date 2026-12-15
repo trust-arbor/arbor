@@ -4,9 +4,11 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer do
 
   The caller supplies its own active human identity, caller-owned signing
   authority, and a fresh signed request. The request binds the caller process,
-  canonical candidate set, and the host's explicit session TTL. Only one live
-  ordinary capability for the literal probe URI can authorize it. No probe
-  capability is granted here.
+  canonical candidate set, and the host's explicit session TTL. Authorization
+  requires one live, direct, ordinary, unlimited, unconstrained capability for
+  the literal probe URI. No probe capability is granted here. A private pin
+  lets the host check the same human key and exact grant before each dispatch
+  without retaining the authority or signed request.
   """
 
   alias Arbor.Contracts.Security.{Capability, SignedRequest}
@@ -41,23 +43,38 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer do
   `Security.authorize/4`, including its replay check.
   """
   @spec authorize_probe_session(pid(), [binary()], term()) ::
-          {:ok, %{ttl_ms: pos_integer()}} | {:error, term()}
+          {:ok, %{ttl_ms: pos_integer(), liveness_pin: map()}} | {:error, term()}
   def authorize_probe_session(owner_pid, candidate_ids, evidence) do
     with {:ok, payload, ttl_ms} <- build_request(owner_pid, candidate_ids),
          {:ok, principal_id, authority, signed_request} <- parse_evidence(evidence, payload),
-         true <- Security.identity_active?(principal_id),
+         :ok <- require_active_identity(principal_id),
          :ok <- Security.validate_signing_authority_owner(authority, owner_pid, principal_id),
-         {:ok, cap_id} <- one_exact_capability(principal_id),
+         {:ok, %Capability{id: cap_id} = cap} <- one_exact_capability(principal_id),
+         {:ok, opening_public_key} <- Security.lookup_public_key(principal_id),
+         opening_capability_digest = digest(Capability.signing_payload(cap)),
+         opening_public_key_digest = digest(opening_public_key),
          {:ok, :authorized} <-
            Security.authorize(principal_id, @probe_uri, :execute,
              signed_request: signed_request,
              verify_identity: true,
              expected_resource: payload,
              exact_capability_id: cap_id
-           ) do
-      {:ok, %{ttl_ms: ttl_ms}}
+           ),
+         {:ok, current_capability_digest} <-
+           Security.exact_ordinary_capability_digest(cap_id, principal_id, @probe_uri),
+         :ok <- require_same_digest(current_capability_digest, opening_capability_digest),
+         {:ok, current_public_key} <- Security.lookup_public_key(principal_id),
+         :ok <- require_same_digest(digest(current_public_key), opening_public_key_digest),
+         :ok <- require_active_identity(principal_id) do
+      pin = %{
+        principal_id: principal_id,
+        capability_id: cap_id,
+        capability_digest: opening_capability_digest,
+        public_key_digest: opening_public_key_digest
+      }
+
+      {:ok, %{ttl_ms: ttl_ms, liveness_pin: pin}}
     else
-      false -> {:error, :probe_identity_inactive}
       {:error, _} = error -> error
       _ -> {:error, :probe_authorization_denied}
     end
@@ -65,6 +82,63 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer do
     _ -> {:error, :probe_authorization_unavailable}
   catch
     _, _ -> {:error, :probe_authorization_unavailable}
+  end
+
+  @doc """
+  Check the opening identity key and exact signed grant without authorizing
+  another use. Only a live, unchanged pin may dispatch; any lookup failure
+  refuses it. The LLM session store owns sticky teardown after a refusal.
+  """
+  @spec probe_session_live?(term()) :: :ok | {:error, :probe_session_revoked}
+  def probe_session_live?(
+        %{
+          principal_id: principal_id,
+          capability_id: cap_id,
+          capability_digest: capability_digest,
+          public_key_digest: public_key_digest
+        } = pin
+      )
+      when map_size(pin) == 4 and is_binary(principal_id) and is_binary(cap_id) and
+             is_binary(capability_digest) and byte_size(capability_digest) == 32 and
+             is_binary(public_key_digest) and byte_size(public_key_digest) == 32 do
+    with true <- human_principal?(principal_id),
+         :ok <- require_active_identity(principal_id),
+         {:ok, public_key} <- Security.lookup_public_key(principal_id),
+         :ok <- require_same_digest(digest(public_key), public_key_digest),
+         {:ok, current_capability_digest} <-
+           Security.exact_ordinary_capability_digest(cap_id, principal_id, @probe_uri),
+         :ok <- require_same_digest(current_capability_digest, capability_digest),
+         :ok <- require_active_identity(principal_id),
+         {:ok, public_key_after} <- Security.lookup_public_key(principal_id),
+         :ok <- require_same_digest(digest(public_key_after), public_key_digest) do
+      :ok
+    else
+      _ -> {:error, :probe_session_revoked}
+    end
+  rescue
+    _ -> {:error, :probe_session_revoked}
+  catch
+    _, _ -> {:error, :probe_session_revoked}
+  end
+
+  def probe_session_live?(_pin), do: {:error, :probe_session_revoked}
+
+  defp digest(binary) when is_binary(binary), do: :crypto.hash(:sha256, binary)
+
+  defp require_same_digest(actual, expected)
+       when is_binary(actual) and byte_size(actual) == 32 and is_binary(expected) and
+              byte_size(expected) == 32 do
+    if :crypto.hash_equals(actual, expected),
+      do: :ok,
+      else: {:error, :probe_authorization_changed}
+  end
+
+  defp require_same_digest(_, _), do: {:error, :probe_authorization_changed}
+
+  defp require_active_identity(principal_id) do
+    if Security.identity_active?(principal_id),
+      do: :ok,
+      else: {:error, :probe_identity_inactive}
   end
 
   defp build_request(owner_pid, candidate_ids) do
@@ -155,7 +229,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer do
   defp one_exact_capability(principal_id) do
     with {:ok, caps} when is_list(caps) <- Security.list_capabilities(principal_id) do
       case Enum.filter(caps, &exact_unscoped_capability?(&1, principal_id)) do
-        [%Capability{id: id}] -> {:ok, id}
+        [%Capability{} = cap] -> {:ok, cap}
         [] -> {:error, :probe_capability_missing}
         _ -> {:error, :probe_capability_ambiguous}
       end
@@ -166,7 +240,9 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer do
 
   defp exact_unscoped_capability?(%Capability{} = cap, principal_id) do
     cap.principal_id == principal_id and cap.resource_uri == @probe_uri and
-      is_nil(cap.session_id) and is_nil(cap.task_id) and is_nil(cap.principal_scope)
+      is_nil(cap.parent_capability_id) and cap.delegation_chain == [] and
+      is_nil(cap.session_id) and is_nil(cap.task_id) and is_nil(cap.principal_scope) and
+      is_nil(cap.max_uses) and is_map(cap.constraints) and map_size(cap.constraints) == 0
   end
 
   defp exact_unscoped_capability?(_cap, _principal_id), do: false

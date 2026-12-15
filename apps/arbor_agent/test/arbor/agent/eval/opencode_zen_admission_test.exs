@@ -291,6 +291,54 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     Process.delete(:session_open_count)
   end
 
+  test "tier 1 dispatch revocation aborts without dropping recorded models" do
+    parent = self()
+    kept = admitted_record("kept-free")
+    existing = Admission.new(%{"models" => [kept]})
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               served: [],
+               existing: existing,
+               open_session: fn _ -> {:ok, "tier1-handle"} end,
+               close_session: fn _ -> :ok end,
+               complete: fn _id, _handle -> {:error, :probe_session_revoked} end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    assert existing.models == [kept]
+    refute_received :persisted
+  end
+
+  test "tier 2 dispatch store failure aborts without rewriting the catalog" do
+    parent = self()
+    kept = admitted_record("kept-free")
+    existing = Admission.new(%{"models" => [kept]})
+    passing = %{content_parts: [%{kind: :tool_call, name: "ping", arguments: %{"ok" => true}}]}
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               served: [],
+               existing: existing,
+               open_session: fn _ -> {:ok, "tier-handle"} end,
+               close_session: fn _ -> :ok end,
+               complete: fn _id, _handle -> {:ok, passing} end,
+               eval_task: fn _id, _budget, _handle -> {:error, :probe_sessions_unavailable} end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    assert existing.models == [kept]
+    refute_received :persisted
+  end
+
   defp admitted_record(id) do
     OpenCodeZenAdmission.record(
       id,

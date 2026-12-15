@@ -17,6 +17,14 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   @default_max_heartbeats 3
+  @probe_dispatch_errors [
+    :probe_session_revoked,
+    :probe_sessions_unavailable,
+    :probe_session_expired,
+    :probe_session_unavailable,
+    :probe_dispatch_revoked,
+    :probe_handoff_revoked
+  ]
 
   @doc """
   Probe `opts[:ids]` and persist an updated catalog.
@@ -224,13 +232,13 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     end
   end
 
-  defp with_session(nil, _close_session, _id, run), do: run.(nil)
+  defp with_session(nil, _close_session, _id, run), do: normalize_probe_dispatch(run.(nil))
 
   defp with_session(open_session, close_session, id, run) do
     case open_session.(id) do
       {:ok, handle} when is_binary(handle) and handle != "" ->
         try do
-          run.(handle)
+          normalize_probe_dispatch(run.(handle))
         after
           _ = close_session.(handle)
         end
@@ -246,6 +254,11 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   catch
     :exit, _ -> {:probe_session_error, :unavailable}
   end
+
+  defp normalize_probe_dispatch({:error, reason}) when reason in @probe_dispatch_errors,
+    do: {:probe_session_error, :unavailable}
+
+  defp normalize_probe_dispatch(result), do: result
 
   defp invoke_complete(complete, id, handle) when is_function(complete, 2),
     do: complete.(id, handle)
@@ -377,30 +390,45 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   end
 
   defp default_eval_task(id, max_heartbeats, handle) do
-    case TaskEval.run(
-           variants: [:bare],
-           max_heartbeats: max_heartbeats,
-           reps: 1,
-           model: id,
-           provider: :opencode_zen,
-           bug: :glob_wildcard,
-           probe_session: handle
-         ) do
-      {:ok, summary} ->
-        if Map.get(summary, :failed_trials, 0) > 0 do
+    result =
+      TaskEval.run(
+        variants: [:bare],
+        max_heartbeats: max_heartbeats,
+        reps: 1,
+        model: id,
+        provider: :opencode_zen,
+        bug: :glob_wildcard,
+        probe_session: handle
+      )
+
+    with :ok <- validate_finished_probe_session(handle) do
+      case result do
+        {:ok, summary} ->
+          if Map.get(summary, :failed_trials, 0) > 0 do
+            {:error, :eval_infrastructure_failure}
+          else
+            stats = get_in(summary, [:variants, :bare]) || %{}
+            submitted? = Map.get(stats, :proposals_submitted, 0) > 0
+
+            %{
+              proposal_submitted: submitted?,
+              heartbeats_to_proposal:
+                if(submitted?, do: Map.get(stats, :avg_heartbeats), else: nil)
+            }
+          end
+
+        {:error, _reason} ->
           {:error, :eval_infrastructure_failure}
-        else
-          stats = get_in(summary, [:variants, :bare]) || %{}
-          submitted? = Map.get(stats, :proposals_submitted, 0) > 0
+      end
+    end
+  end
 
-          %{
-            proposal_submitted: submitted?,
-            heartbeats_to_proposal: if(submitted?, do: Map.get(stats, :avg_heartbeats), else: nil)
-          }
-        end
+  defp validate_finished_probe_session(nil), do: :ok
 
-      {:error, _reason} ->
-        {:error, :eval_infrastructure_failure}
+  defp validate_finished_probe_session(handle) do
+    case ProbeAuthorization.validate(handle) do
+      :ok -> :ok
+      _ -> {:probe_session_error, :unavailable}
     end
   end
 end

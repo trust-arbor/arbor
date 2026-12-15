@@ -861,6 +861,39 @@ defmodule Arbor.Security do
     _, _ -> {:error, :unauthorized}
   end
 
+  @doc """
+  Read a digest of one currently valid exact ordinary capability.
+
+  This is liveness evidence for a caller that already authorized an operation.
+  It rechecks the stored id, principal, literal resource, nil scopes, expiry,
+  signature, and delegation without returning the capability or mutating its
+  use count. It does not authorize any action or replace `authorize/4`.
+  Missing, invalid, revoked, or unavailable store records fail closed.
+  """
+  @spec exact_ordinary_capability_digest(String.t(), String.t(), String.t()) ::
+          {:ok, binary()} | {:error, :invalid_request | :exact_capability_not_live}
+  def exact_ordinary_capability_digest(capability_id, principal_id, resource_uri) do
+    with true <-
+           canonical_exact_capability_id?(capability_id) and
+             bounded_exact_scalar?(principal_id) and bounded_exact_scalar?(resource_uri),
+         {:ok, %Capability{} = cap} <-
+           CapabilityStore.get_valid_exact_ordinary(
+             capability_id,
+             principal_id,
+             resource_uri,
+             []
+           ) do
+      {:ok, :crypto.hash(:sha256, Capability.signing_payload(cap))}
+    else
+      false -> {:error, :invalid_request}
+      _ -> {:error, :exact_capability_not_live}
+    end
+  rescue
+    _ -> {:error, :exact_capability_not_live}
+  catch
+    _, _ -> {:error, :exact_capability_not_live}
+  end
+
   defp validate_exact_capability_request(
          principal_id,
          resource_uri,
