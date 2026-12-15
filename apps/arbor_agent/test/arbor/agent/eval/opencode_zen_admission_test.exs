@@ -55,7 +55,38 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
   @moduletag :fast
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, OpenCodeZenLive}
-  alias Arbor.LLM.OpenCodeZen.Admission
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
+
+  test "the default writer persists the probe result to the configured catalog" do
+    previous_path = Application.fetch_env(:arbor_llm, :opencode_zen_admission_path)
+
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "opencode-zen-live-catalog-#{System.unique_integer([:positive])}.json"
+      )
+
+    Application.put_env(:arbor_llm, :opencode_zen_admission_path, path)
+
+    on_exit(fn ->
+      case previous_path do
+        {:ok, value} -> Application.put_env(:arbor_llm, :opencode_zen_admission_path, value)
+        :error -> Application.delete_env(:arbor_llm, :opencode_zen_admission_path)
+      end
+
+      File.rm(path)
+    end)
+
+    assert {:ok, payload} =
+             OpenCodeZenLive.run(
+               ids: [],
+               existing: Admission.new(%{"models" => []}),
+               now: "2026-12-14"
+             )
+
+    assert File.read!(path) == JSON.encode!(payload) <> "\n"
+    assert Catalog.load() == Admission.new(payload)
+  end
 
   test "live probe runs both advertised tiers and updates the recorded catalog" do
     parent = self()

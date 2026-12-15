@@ -8,6 +8,9 @@ defmodule Arbor.LLM.OpenCodeZen.Catalog do
 
   `discover/0` asks the relay for current free-tier candidates. It does not
   source candidates from the local admission file that the evaluation writes.
+
+  `persist/1` writes new evaluation evidence to that configured file. The next
+  load or provider admission check reads it again.
   """
 
   alias Arbor.LLM.OpenCodeZen
@@ -20,4 +23,8 @@ defmodule Arbor.LLM.OpenCodeZen.Catalog do
   @doc "Discover free-tier candidates from the relay's model catalog."
   @spec discover() :: {:ok, [String.t()]} | {:error, term()}
   def discover, do: OpenCodeZen.discover_free_candidates()
+
+  @doc "Write admission evidence to the configured file."
+  @spec persist(map()) :: :ok | {:error, :opencode_zen_admission_unreadable}
+  def persist(payload), do: OpenCodeZen.persist_admission(payload)
 end

@@ -79,7 +79,8 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
 
     assert Enum.sort(Arbor.LLM.OpenCodeZen.Catalog.__info__(:functions)) == [
              discover: 0,
-             load: 0
+             load: 0,
+             persist: 1
            ]
 
     assert Arbor.LLM.OpenCodeZen.DisclosurePrompt.__info__(:functions) == [prompt: 0]

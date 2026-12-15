@@ -7,7 +7,13 @@ defmodule Arbor.RepoGuards.LlmOpenCodeZenAdmissionPublicSurfaceTest do
   @private Arbor.LLM.OpenCodeZen.AdmissionCore
   @catalog Arbor.LLM.OpenCodeZen.Catalog
   @private_catalog Arbor.LLM.OpenCodeZen
-  @private_catalog_calls [catalog: 0, admitted_ids: 0, listing: 0, discover_free_candidates: 0]
+  @private_catalog_calls [
+    catalog: 0,
+    admitted_ids: 0,
+    listing: 0,
+    discover_free_candidates: 0,
+    persist_admission: 1
+  ]
   @prompt Arbor.LLM.OpenCodeZen.DisclosurePrompt
   @private_disclosure Arbor.LLM.OpenCodeZen.Disclosure
   @prompt_expected %{
@@ -76,6 +82,26 @@ defmodule Arbor.RepoGuards.LlmOpenCodeZenAdmissionPublicSurfaceTest do
           do: {module, function, arity}
 
     assert bypasses == [], "production consumers bypass catalog I/O: #{inspect(bypasses)}"
+  end
+
+  test "the Agent probe defaults to the public catalog writer" do
+    source =
+      @root
+      |> Path.join("apps/arbor_agent/lib/arbor/agent/eval/opencode_zen_live.ex")
+      |> File.read!()
+      |> Code.string_to_quoted!()
+
+    {_ast, defaults} =
+      Macro.prewalk(source, [], fn
+        {{:., _, [{:__aliases__, _, [:Keyword]}, :get]}, _, [_opts, :persist, default]} = node,
+        acc ->
+          {node, [Macro.to_string(default) | acc]}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    assert defaults == ["&Catalog.persist/1"]
   end
 
   test "CLI consumers import only the public active disclosure prompt" do

@@ -52,6 +52,22 @@ defmodule Arbor.LLM.OpenCodeZen.CatalogPublicSurfaceTest do
              {:error, :opencode_zen_admission_unreadable}
   end
 
+  test "persist/1 writes admission evidence that load/0 rereads", %{path: path} do
+    recorded = payload("newly-admitted-free")
+
+    assert Catalog.persist(recorded) == :ok
+    assert File.read!(path) == JSON.encode!(recorded) <> "\n"
+    assert Catalog.load() == Admission.new(recorded)
+  end
+
+  test "persist/1 preserves the unreadable-write error", %{path: path} do
+    File.mkdir_p!(path)
+    on_exit(fn -> File.rm_rf!(path) end)
+
+    assert Catalog.persist(payload("unwritable-free")) ==
+             {:error, :opencode_zen_admission_unreadable}
+  end
+
   test "discover/0 reads the relay rather than local evidence and keeps honest request headers",
        %{path: path} do
     File.write!(path, JSON.encode!(payload("local-only-free")))
