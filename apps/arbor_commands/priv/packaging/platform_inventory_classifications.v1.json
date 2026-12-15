@@ -1207,9 +1207,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "1f68f5875041fb424e1f0a7f1ced2ec618545975",
+    "blob_oid": "a98528a7c9c9ffb279ca01981f4aca13df3e1580",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports add LLM.OpenCodeZen.Catalog beside LLM.OpenCodeZen.Admission; the other listed exports include LLM, ProviderCatalog, OAuth login prompt modules, DirectCompletion, Request and Response, Fallback, Dispatcher, ToolLoop, Message and ContentPart, RequestTimeoutError, Eval.Subject, Contracts, and historical helper modules. Catalog exposes only load/0 and discover/0. It names Arbor.Contracts among its dependencies. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include LLM.OpenCodeZen.Admission, Catalog and DisclosurePrompt; the other listed exports include LLM, ProviderCatalog, OAuth login prompt modules, DirectCompletion, Request and Response, Fallback, Dispatcher, ToolLoop, Message and ContentPart, RequestTimeoutError, Eval.Subject, Contracts, and historical helper modules. DisclosurePrompt exposes only prompt/0; its underlying Disclosure module remains private. It names Arbor.Contracts among its dependencies. This declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1582,6 +1582,12 @@
     "blob_oid": "f9acb46b185b90f35cad7b9c89f48937879c7ecb",
     "class": "optional_extension",
     "rationale": "Arbor.LLM.OpenCodeZen.Disclosure.ensure/0 (disclosure.ex:26) fails closed unless the persisted acknowledgement passes AdmissionCore.request_permitted?/1, and it does not auto-accept. prompt/1 (45-50) uses Config.disclosure_prompt/0, and do_prompt/1 (64-69) requires info/1 and yes?/1. persist/1 (33-38) writes the ack file only when called. Current owner is arbor_llm. This is OpenCode consent UX. Other providers do not pass through it. Class optional_extension."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/disclosure_prompt.ex",
+    "blob_oid": "f4570adc3ae3139a298fa1fc731407d8b7d0adc3",
+    "class": "optional_extension",
+    "rationale": "OpenCodeZen.DisclosurePrompt exports only prompt/0 and delegates to private Disclosure.prompt/0, which reuses a valid acknowledgement or asks the configured host prompt to show the disclosure and receive active yes before persisting a version-one acknowledgement. This facade exposes no direct persist/1, acknowledgement-path access or yes override. It does not perform transport or credential operations."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/transport.ex",
