@@ -195,9 +195,18 @@ defmodule Arbor.Commands.AppEnvReleaseProbe do
       )
 
     template = Path.join([root | @template_rel])
+
+    boot_profile_fixture =
+      Path.join(root, "packages/arbor_kernel/test/fixtures/extension_envelopes/v1")
+
     File.mkdir_p!(tmp)
     File.cp_r!(Path.join(template, "lib"), Path.join(tmp, "lib"))
     File.cp_r!(Path.join(template, "config"), Path.join(tmp, "config"))
+
+    for name <- ["boot_profile_manifest.json", "boot_profile_signature.json"] do
+      File.cp!(Path.join(boot_profile_fixture, name), Path.join([tmp, "config", name]))
+    end
+
     File.cp!(Path.join(root, "mix.lock"), Path.join(tmp, "mix.lock"))
     File.write!(Path.join(tmp, "mix.exs"), generated_mix_exs(root))
     {:ok, tmp}
@@ -245,6 +254,11 @@ defmodule Arbor.Commands.AppEnvReleaseProbe do
             applications: [
               arbor_kernel: :permanent,
               arbor_kernel_runtime: :permanent,
+              os_mon: :load,
+              recon: :load,
+              mint: :load,
+              finch: :load,
+              req: :load,
               arbor_kernel_app_env_probe: :permanent
             ]
           ]
