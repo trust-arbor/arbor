@@ -86,7 +86,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
     },
     Arbor.Signals => %{
       app: :arbor_signals,
-      deps: [Arbor.Contracts, Jason, Logger, TypedStruct],
+      deps: [Arbor.Contracts, Jason, Logger, {Mix, :compile}, TypedStruct],
       exports: [
         Adapters.CapabilityAuthorizer,
         Application,
