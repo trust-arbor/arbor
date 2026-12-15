@@ -120,8 +120,8 @@ defmodule Arbor.Signals do
   @spec start_children?() :: boolean() | nil
   def start_children?, do: Config.start_children?()
 
-  @doc "The configured durable sink module, or nil."
-  @spec durable_sink_module() :: module() | nil | term()
+  @doc "The raw durable sink configuration; a valid host supplies a module or nil."
+  @spec durable_sink_module() :: term()
   def durable_sink_module, do: Config.durable_sink_module()
 
   @doc "The configured subscription authorizer module."
