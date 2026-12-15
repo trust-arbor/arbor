@@ -82,7 +82,6 @@ defmodule Arbor.Signals do
         Contracts.Crypto,
         Contracts.DurableSink,
         Contracts.IdentityKeys,
-        Relay,
         Store,
         Taint
       ]
