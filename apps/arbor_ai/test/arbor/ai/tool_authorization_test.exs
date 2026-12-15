@@ -108,6 +108,7 @@ defmodule Arbor.AI.ToolAuthorizationTest do
     # reintroduce a module-presence guard that returns :authorized.
 
     test "arbor_security is a hard dep and authorize/4 is exported (compiler guard basis)" do
+      assert Code.ensure_loaded?(Arbor.Security)
       assert function_exported?(Arbor.Security, :authorize, 4)
     end
 
