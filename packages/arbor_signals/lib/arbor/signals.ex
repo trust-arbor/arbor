@@ -48,25 +48,46 @@ defmodule Arbor.Signals do
       end
   """
 
-  use Boundary,
-    top_level?: true,
-    deps: [Arbor.Contracts, Jason, Logger, TypedStruct],
-    exports: [
-      Adapters.CapabilityAuthorizer,
-      Application,
-      Bus,
-      Channels,
-      Config,
-      Contracts.Authorization,
-      Contracts.AuthorizationContext,
-      Contracts.Crypto,
-      Contracts.DurableSink,
-      Contracts.IdentityKeys,
-      Relay,
-      Store,
-      Taint,
-      TopicKeys
-    ]
+  if Mix.env() == :test do
+    use Boundary,
+      top_level?: true,
+      deps: [Arbor.Contracts, Jason, Logger, {Mix, :compile}, TypedStruct],
+      exports: [
+        Adapters.CapabilityAuthorizer,
+        Application,
+        Bus,
+        Channels,
+        Config,
+        Contracts.Authorization,
+        Contracts.AuthorizationContext,
+        Contracts.Crypto,
+        Contracts.DurableSink,
+        Contracts.IdentityKeys,
+        Relay,
+        Store,
+        Taint,
+        TopicKeys
+      ]
+  else
+    use Boundary,
+      top_level?: true,
+      deps: [Arbor.Contracts, Jason, Logger, {Mix, :compile}, TypedStruct],
+      exports: [
+        Adapters.CapabilityAuthorizer,
+        Application,
+        Bus,
+        Channels,
+        Contracts.Authorization,
+        Contracts.AuthorizationContext,
+        Contracts.Crypto,
+        Contracts.DurableSink,
+        Contracts.IdentityKeys,
+        Relay,
+        Store,
+        Taint,
+        TopicKeys
+      ]
+  end
 
   @behaviour Arbor.Signals.Contracts.API
 
@@ -94,6 +115,22 @@ defmodule Arbor.Signals do
   @doc "Return the currently configured topics that require authorization."
   @spec restricted_topics() :: [atom()]
   def restricted_topics, do: Config.restricted_topics()
+
+  @doc "Whether the configured host starts Signals runtime children."
+  @spec start_children?() :: boolean() | nil
+  def start_children?, do: Config.start_children?()
+
+  @doc "The configured durable sink module, or nil."
+  @spec durable_sink_module() :: module() | nil | term()
+  def durable_sink_module, do: Config.durable_sink_module()
+
+  @doc "The configured subscription authorizer module."
+  @spec authorizer() :: module()
+  def authorizer, do: Config.authorizer()
+
+  @doc "Whether the configured cross-node relay is enabled."
+  @spec relay_enabled?() :: boolean() | nil
+  def relay_enabled?, do: Config.relay_enabled?()
 
   # ===========================================================================
   # Public API

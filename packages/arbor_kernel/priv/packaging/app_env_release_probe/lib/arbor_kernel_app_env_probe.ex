@@ -13,10 +13,10 @@ defmodule ArborKernelAppEnvProbe do
         "tool_catalog_enabled" => Arbor.Common.Config.tool_catalog_enabled?()
       },
       "signals" => %{
-        "start_children" => Arbor.Signals.Config.start_children?(),
-        "durable_sink_module" => encode_term(Arbor.Signals.Config.durable_sink_module()),
-        "authorizer" => encode_term(Arbor.Signals.Config.authorizer()),
-        "relay_enabled" => Arbor.Signals.Config.relay_enabled?()
+        "start_children" => Arbor.Signals.start_children?(),
+        "durable_sink_module" => encode_term(Arbor.Signals.durable_sink_module()),
+        "authorizer" => encode_term(Arbor.Signals.authorizer()),
+        "relay_enabled" => Arbor.Signals.relay_enabled?()
       },
       "monitor" => %{
         "start_children" => Arbor.Monitor.Config.start_children?(),
