@@ -1573,9 +1573,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/catalog.ex",
-    "blob_oid": "9816d95d61c84c796695a7f0c2fbfd1f25c9d5a1",
+    "blob_oid": "0fe4821eee2c674b9696dd61a8f37f1e6f661a3e",
     "class": "optional_extension",
-    "rationale": "OpenCodeZen.Catalog.load/0 rereads configured local admission evidence through the provider and returns an empty Admission catalog on read or decode failure; provider dispatch separately fails closed. discover/0 delegates to the provider's relay-only model listing with honest attribution and returns candidate IDs or a tagged error. It does not send prompts, acknowledge disclosure, persist the catalog, or authorize model dispatch. This is the optional OpenCode provider's public I/O facade, not the platform Sensitivity gate."
+    "rationale": "OpenCodeZen.Catalog.load/0 rereads configured local admission evidence through the provider and returns an empty Admission catalog on read or decode failure; provider dispatch separately fails closed. discover/0 delegates to the provider's relay-only model listing with honest attribution and returns candidate IDs or a tagged error. persist/1 delegates to the existing provider writer, which stores JSON evidence at the configured admission path; the next load or dispatch check rereads it. The facade does not prompt, acknowledge disclosure, or itself authorize model dispatch. This is the optional OpenCode provider's public catalog I/O surface, not the platform Sensitivity gate."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/disclosure.ex",
