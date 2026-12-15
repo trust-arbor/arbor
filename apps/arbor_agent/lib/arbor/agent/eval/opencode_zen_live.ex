@@ -105,7 +105,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     end
   end
 
-  defp validate_candidate_ids(ids) when is_list(ids) do
+  defp validate_candidate_ids([_ | _] = ids) do
     if Enum.all?(ids, &valid_candidate_id?/1),
       do: :ok,
       else: {:error, :invalid_probe_candidate_ids}
@@ -119,7 +119,8 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   defp valid_candidate_id?(id) when is_binary(id) do
     id != "" and byte_size(id) <= 512 and String.valid?(id) and
       String.trim(id) == id and
-      not Enum.any?(:binary.bin_to_list(id), &(&1 <= 31 or &1 == 127))
+      not Enum.any?(:binary.bin_to_list(id), &(&1 <= 31 or &1 == 127)) and
+      not Regex.match?(~r/\R/u, id)
   end
 
   defp valid_candidate_id?(_), do: false

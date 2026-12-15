@@ -61,7 +61,17 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
   test "invalid candidates and host TTL fail closed before a session exists" do
     install_authorizer()
 
-    for ids <- [[], [""], [" bad"], ["bad\n"], [<<255>>], Enum.map(1..33, &"id/#{&1}")] do
+    for ids <- [
+          [],
+          [""],
+          [" bad"],
+          ["bad\n"],
+          ["bad\u0085id"],
+          ["bad\u2028id"],
+          ["bad\u2029id"],
+          [<<255>>],
+          Enum.map(1..33, &"id/#{&1}")
+        ] do
       assert {:error, :invalid_probe_candidate_ids} =
                ProbeAuthorization.open(ids, %{test_pid: self()})
     end

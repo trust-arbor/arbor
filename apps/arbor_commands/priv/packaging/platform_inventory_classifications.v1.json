@@ -1207,9 +1207,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "a98528a7c9c9ffb279ca01981f4aca13df3e1580",
+    "blob_oid": "f1fefdbe0fe3ab4d59121c6d16ceaf46c070eaeb",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under their historical namespaces. Its explicit exports include LLM.OpenCodeZen.Admission, Catalog and DisclosurePrompt; the other listed exports include LLM, ProviderCatalog, OAuth login prompt modules, DirectCompletion, Request and Response, Fallback, Dispatcher, ToolLoop, Message and ContentPart, RequestTimeoutError, Eval.Subject, Contracts, and historical helper modules. DisclosurePrompt exposes only prompt/0; its underlying Disclosure module remains private. It names Arbor.Contracts among its dependencies. This declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups modules compiled by arbor_llm under historical namespaces and explicitly exports the public LLM surface, including OpenCodeZen ProbeAuthorization. The private ProbeSessions store remains unexported. The declaration performs no runtime credential, egress, accounting or recovery operation."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1243,9 +1243,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/adapter/req_llm.ex",
-    "blob_oid": "8665a953d38c8cbfd9b47a9cdcd18eae6fc428a0",
+    "blob_oid": "2fe7a4f4b49754a71280a0c045950f58cf2d1c96",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Adapter.ReqLLM.complete/2 (adapter/req_llm.ex:140) is the bundled transport entry. runtime_contract/0 is at line 87, and validate_live_completion_pipeline/0 at line 130. The moduledoc (3-14) says one adapter delegates transport to upstream req_llm across that library providers. complete wraps the provider result with Boundary.completion/2 at lines 147 and 170. Current owner is arbor_llm. Defensive use of Boundary does not make this replaceable general transport the reference monitor. Class system_extension."
+    "rationale": "This bundled ReqLLM transport wraps completion results with Boundary and performs provider dispatch. For OpenCode Zen probes it removes caller-supplied private options, obtains a model-bound dispatch proof from the private session store, and checks admission before egress. Transport orchestration consumes the admission gate; it does not own the host authorization decision."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/adapter/req_llm/bounded_stream.ex",
@@ -1261,9 +1261,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/application.ex",
-    "blob_oid": "444c13c01268547f648d17a1146a00b3127c9487",
+    "blob_oid": "5ec4cb9ef7ce249031154637b02a7db9659d2de9",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Application.start/2 (application.ex:9-19) starts PendingStore, RecoveryProofStore, and LoopbackRootSupervisor under one :one_for_one supervisor and warms the LLMDB catalog without failing the supervisor on catalog error (26-45). Current owner is arbor_llm. Startup owns process lifetime for both the credential-recovery store and optional login listeners. Packaging and supervision are not the recovery decision; RecoveryProofStore remains that boundary. Class system_extension."
+    "rationale": "Starts the LLM supervision tree, including the private ProbeSessions process alongside existing recovery and loopback services, and warms the catalog. It owns process lifetime for these services; the session store and the host authorization port make the probe admission decisions."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/boundary.ex",
@@ -1279,15 +1279,15 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/client.ex",
-    "blob_oid": "a577786f20650606b67c26cb9ee4234c6a2ea90c",
+    "blob_oid": "14092844534db2a51dd439b1f19c2d6363ba0811",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Client.new/1 (client.ex:111) constructs the provider router, adapter map, and middleware. do_embed_batch/5 (653-667) calls Boundary.embedding_inputs/1 and Sensitivity.authorize/4 before adapter.embed/3, then Boundary.embedding_response_with_indices/2 on the result. The module comment at line 6 says it is the package-owned mechanism retaining the historical client identity, and it aliases ToolHooks. Current owner is arbor_llm. Routing and orchestration consume the gates; they are not the credential or egress boundary. Class system_extension."
+    "rationale": "Constructs the provider router and middleware and delegates transport to adapters. For probe calls it removes caller-supplied private options and uses one-use, model-bound handoff tickets for the trusted worker. The client consumes the private session gate without issuing operator grants or owning the host authorization decision."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/config.ex",
-    "blob_oid": "0e3c606178af5850766e1cf7255da019422b31c0",
+    "blob_oid": "41a947672a51f2443b9ed43114e3a97659483db4",
     "class": "system_extension",
-    "rationale": "Resolves the LLM tool invocation runner, host audit-policy provider, sensitivity policy and dispatcher from application configuration. It resolves the steering taint provider with Arbor.Contracts.Security.Taint as the default and filters the host external-adapter registry. Product preprocessor model selection now belongs to the Orchestrator host; this package config has no accessor for it. The module supplies configuration without admitting egress or holding credentials."
+    "rationale": "Resolves LLM host ports and policies from application configuration, including the OpenCode Zen probe authorizer, with a fail-closed absent-port result. It also resolves the tool runner, audit and sensitivity providers, steering taint provider, dispatcher and external-adapter registry. This configuration module does not issue grants or admit egress itself."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/configuration_error.ex",
@@ -1321,9 +1321,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/direct_completion.ex",
-    "blob_oid": "d1ace684d1011002f323169a4b64a74207638d8d",
+    "blob_oid": "205ef80e9c3f490088c8e14fd9e1e5e3fbf1277f",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.DirectCompletion.complete/1 forwards an existing Request unchanged to the bundled ReqLLM adapter without selecting the configured Client or its middleware. The adapter retains its deadline and response boundary; its default pipeline performs dispatch and sensitivity checks. This one-operation facade exposes an already-used direct path to consumers; it does not set product policy, create credentials, or replace the admission gates. Current owner is arbor_llm. Class system_extension."
+    "rationale": "Forwards an existing Request and caller options to the bundled ReqLLM adapter without selecting the configured Client or middleware. The adapter strips private probe options and enforces its deadline, response boundary and model admission checks. This one-operation facade does not issue grants or own the host authorization decision."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/dispatcher.ex",
@@ -1555,9 +1555,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen.ex",
-    "blob_oid": "46b4f151ee94cdd7671edc03dee98a7b4cde8586",
+    "blob_oid": "b6462e70dc590b33e853978541919b3be35d6bdd",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OpenCodeZen.provider/0 (opencode_zen.ex:50) is the keyless provider id opencode_zen, and base_url/0 (56) is https://opencode.ai/zen/v1. ensure_acknowledged/0 (71) delegates to Disclosure.ensure/0. The moduledoc (30-35) says dispatch refuses an id that is not in the eval admission file. Current owner is arbor_llm. This is one optional provider. Its disclosure check is not the platform Sensitivity gate. Class optional_extension."
+    "rationale": "Defines the optional keyless OpenCode Zen provider and its disclosure acknowledgement. Recorded catalog models are admitted normally; a live probe candidate requires a matching proof claimed through the private ProbeSessions store before dispatch. The prior public ETS and process-local model bypasses have been removed. This provider remains optional for boot and recovery."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/admission.ex",
@@ -1588,6 +1588,18 @@
     "blob_oid": "f4570adc3ae3139a298fa1fc731407d8b7d0adc3",
     "class": "optional_extension",
     "rationale": "OpenCodeZen.DisclosurePrompt exports only prompt/0 and delegates to private Disclosure.prompt/0, which reuses a valid acknowledgement or asks the configured host prompt to show the disclosure and receive active yes before persisting a version-one acknowledgement. This facade exposes no direct persist/1, acknowledgement-path access or yes override. It does not perform transport or credential operations."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_authorization.ex",
+    "blob_oid": "c043b821f960ea7770dc5b6d89360d97d45a46d1",
+    "class": "trusted_host",
+    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. Client and ReqLLM use the private store for handoff and dispatch proofs. The facade does not auto-grant a capability or admit a candidate without a live session."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_sessions.ex",
+    "blob_oid": "8e33141b5de7911d078ec66915a43c8091e5c6e9",
+    "class": "trusted_host",
+    "rationale": "Private supervised store for temporary OpenCode Zen live-probe admission. It protects candidate pins with a private owner-bound table, expiring session handles, one-use handoff tickets and model-bound dispatch proofs that stay bound to their first claiming worker until expiry or session teardown. It rejects stale, mismatched, unauthorized or restarted-session use before provider egress. It does not issue operator grants and requires a host authorization port to open a session."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/transport.ex",
@@ -2863,9 +2875,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/uri_registry.ex",
-    "blob_oid": "f89b8cd5c0cf518e298ee4f21f9dda5f91ad4605",
+    "blob_oid": "cf1b327d8a98c663a4066bbfa4e00e9abf5999c2",
     "class": "trusted_host",
-    "rationale": "Owns canonical and admitted runtime URI prefixes for authorization. It uses segment-aware registration checks, and gates runtime provider registration instead of accepting unproven prefixes from public or raw registration calls."
+    "rationale": "Owns canonical and admitted runtime URI prefixes for authorization. Segment-aware registration checks gate runtime provider registration instead of accepting unproven prefixes; the fixed arbor://llm/opencode_zen/probe prefix is admitted for the host-authorized live probe grant."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/session_registry.ex",

@@ -57,6 +57,15 @@ defmodule Arbor.Agent.Eval.OpenCodeZenAdmissionTest do
     assert {:error, _} = task.validate_max_heartbeats(0)
     assert {:error, _} = task.validate_max_heartbeats(-1)
   end
+
+  test "an explicitly malformed heartbeat option is refused before authentication" do
+    assert {:error, :invalid_max_heartbeats} =
+             Mix.Tasks.Arbor.Eval.OpencodeZen.parse_options([
+               "--live",
+               "--max-heartbeats",
+               "abc"
+             ])
+  end
 end
 
 defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
@@ -88,9 +97,12 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
 
     assert {:ok, payload} =
              OpenCodeZenLive.run(
-               ids: [],
+               ids: ["candidate-free"],
                existing: Admission.new(%{"models" => []}),
-               now: "2026-12-14"
+               now: "2026-12-14",
+               open_session: fn _id -> {:ok, "fixture-session"} end,
+               close_session: fn _handle -> :ok end,
+               complete: fn _id, _handle -> {:error, %{status: 429}} end
              )
 
     assert File.read!(path) == JSON.encode!(payload) <> "\n"
@@ -195,6 +207,20 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
              )
   end
 
+  test "an empty candidate list cannot rewrite a recorded catalog without authorization" do
+    kept = admitted_record("kept-free")
+
+    assert {:error, :invalid_probe_candidate_ids} =
+             OpenCodeZenLive.run(
+               ids: [],
+               served: [],
+               existing: Admission.new(%{"models" => [kept]}),
+               open_session: fn _ -> flunk("must not open") end,
+               log: fn _ -> flunk("must not log") end,
+               persist: fn _ -> flunk("must not persist") end
+             )
+  end
+
   test "a malformed successful session reply does not authorize a probe" do
     assert {:error, :probe_authorization_unavailable} =
              OpenCodeZenLive.run(
@@ -207,14 +233,16 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
   end
 
   test "candidate IDs with control characters are rejected before logging or persistence" do
-    assert {:error, :invalid_probe_candidate_ids} =
-             OpenCodeZenLive.run(
-               ids: ["candidate-free\nforged progress"],
-               existing: Admission.new(%{"models" => []}),
-               open_session: fn _ -> flunk("must not open") end,
-               log: fn _ -> flunk("must not log") end,
-               persist: fn _ -> flunk("must not persist") end
-             )
+    for separator <- ["\n", "\u0085", "\u2028", "\u2029"] do
+      assert {:error, :invalid_probe_candidate_ids} =
+               OpenCodeZenLive.run(
+                 ids: ["candidate-free#{separator}forged progress"],
+                 existing: Admission.new(%{"models" => []}),
+                 open_session: fn _ -> flunk("must not open") end,
+                 log: fn _ -> flunk("must not log") end,
+                 persist: fn _ -> flunk("must not persist") end
+               )
+    end
   end
 
   test "a direct live caller cannot record an evaluation with zero heartbeats" do

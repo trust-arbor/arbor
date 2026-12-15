@@ -35,7 +35,11 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
 
   @impl Mix.Task
   def run(args) do
-    {opts, _, _} = OptionParser.parse(args, switches: @switches)
+    opts =
+      case parse_options(args) do
+        {:ok, parsed} -> parsed
+        {:error, :invalid_max_heartbeats} -> Mix.raise("--max-heartbeats must be positive")
+      end
 
     Mix.shell().info("")
     Mix.shell().info(Admission.show(Catalog.load()))
@@ -46,6 +50,16 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
       Mix.shell().info("Derived from recorded evidence. Pass --live to re-probe.")
       Mix.shell().info("")
     end
+  end
+
+  @doc false
+  @spec parse_options([String.t()]) :: {:ok, keyword()} | {:error, :invalid_max_heartbeats}
+  def parse_options(args) do
+    {opts, _, invalid} = OptionParser.parse(args, switches: @switches)
+
+    if Enum.any?(invalid, fn {name, _value} -> name == "--max-heartbeats" end),
+      do: {:error, :invalid_max_heartbeats},
+      else: {:ok, opts}
   end
 
   defp run_live(opts) do

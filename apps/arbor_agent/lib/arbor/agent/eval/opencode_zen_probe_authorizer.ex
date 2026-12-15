@@ -116,7 +116,8 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer do
   defp valid_candidate_id?(id) when is_binary(id) do
     id != "" and byte_size(id) <= @max_candidate_id_bytes and String.valid?(id) and
       String.trim(id) == id and
-      not Enum.any?(:binary.bin_to_list(id), &(&1 <= 31 or &1 == 127))
+      not Enum.any?(:binary.bin_to_list(id), &(&1 <= 31 or &1 == 127)) and
+      not Regex.match?(~r/\R/u, id)
   end
 
   defp valid_candidate_id?(_id), do: false

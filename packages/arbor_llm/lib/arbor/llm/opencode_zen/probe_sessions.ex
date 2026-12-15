@@ -577,7 +577,7 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
 
   defp valid_id?(id) when is_binary(id) do
     id != "" and byte_size(id) <= @max_id_bytes and String.valid?(id) and
-      String.trim(id) == id and not Regex.match?(~r/[\x00-\x1F\x7F]/u, id)
+      String.trim(id) == id and not Regex.match?(~r/[\x00-\x1F\x7F]|\R/u, id)
   end
 
   defp valid_id?(_), do: false
