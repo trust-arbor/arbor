@@ -81,7 +81,8 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   @probe_private_opts [
     :opencode_zen_probe_session,
     :opencode_zen_probe_ids,
-    :opencode_zen_dispatch_proof
+    :opencode_zen_dispatch_proof,
+    :opencode_zen_probe_required
   ]
 
   # ── Behaviour callbacks ─────────────────────────────────────────────
@@ -1109,6 +1110,11 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   defp prepare_probe_dispatch(provider, model, opts) when is_list(opts) do
     if Keyword.keyword?(opts) do
       handles = Keyword.get_values(opts, :opencode_zen_probe_session)
+
+      probe_required? =
+        ProbeSessions.required_scope?() or
+          Keyword.has_key?(opts, :opencode_zen_probe_required) or handles != []
+
       clean_opts = Keyword.drop(opts, @probe_private_opts)
 
       cond do
@@ -1119,9 +1125,17 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
           handle = List.first(handles)
 
           case ProbeSessions.mint_dispatch(model, handle) do
-            {:ok, proof} -> {:ok, clean_opts, proof}
-            {:error, :not_a_probe} when is_nil(handle) -> {:ok, clean_opts, nil}
-            {:error, reason} -> {:error, reason}
+            {:ok, proof} ->
+              {:ok, clean_opts, proof}
+
+            {:error, :not_a_probe} when is_nil(handle) and probe_required? ->
+              {:error, :probe_session_unavailable}
+
+            {:error, :not_a_probe} when is_nil(handle) ->
+              {:ok, clean_opts, nil}
+
+            {:error, reason} ->
+              {:error, reason}
           end
 
         handles != [] ->
@@ -1131,11 +1145,17 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
           {:ok, clean_opts, nil}
       end
     else
-      {:ok, opts, nil}
+      if ProbeSessions.required_scope?(),
+        do: {:error, :invalid_probe_session},
+        else: {:ok, opts, nil}
     end
   end
 
-  defp prepare_probe_dispatch(_provider, _model, opts), do: {:ok, opts, nil}
+  defp prepare_probe_dispatch(_provider, _model, opts) do
+    if ProbeSessions.required_scope?(),
+      do: {:error, :invalid_probe_session},
+      else: {:ok, opts, nil}
+  end
 
   defp prepare_probe_embedding(model, opts) when is_list(opts) do
     provider = if Keyword.keyword?(opts), do: Keyword.get(opts, :provider), else: nil
@@ -1151,6 +1171,11 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   defp prepare_probe_stream(provider, model, opts) when is_list(opts) do
     if Keyword.keyword?(opts) do
       handles = Keyword.get_values(opts, :opencode_zen_probe_session)
+
+      probe_required? =
+        ProbeSessions.required_scope?() or
+          Keyword.has_key?(opts, :opencode_zen_probe_required) or handles != []
+
       clean_opts = Keyword.drop(opts, @probe_private_opts)
 
       cond do
@@ -1159,6 +1184,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
         OpenCodeZen.provider?(provider) ->
           case ProbeSessions.stream_admission(model, List.first(handles)) do
+            :ordinary when probe_required? -> {:error, :probe_session_unavailable}
             :ordinary -> {:ok, clean_opts}
             :probe -> {:error, {:stream_not_supported, __MODULE__}}
             {:error, reason} -> {:error, reason}
@@ -1171,11 +1197,17 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
           {:ok, clean_opts}
       end
     else
-      {:ok, opts}
+      if ProbeSessions.required_scope?(),
+        do: {:error, :invalid_probe_session},
+        else: {:ok, opts}
     end
   end
 
-  defp prepare_probe_stream(_provider, _model, opts), do: {:ok, opts}
+  defp prepare_probe_stream(_provider, _model, opts) do
+    if ProbeSessions.required_scope?(),
+      do: {:error, :invalid_probe_session},
+      else: {:ok, opts}
+  end
 
   defp maybe_mark_anonymous(opts, provider) do
     if is_binary(provider) and ProviderRegistry.keyless?(provider) do

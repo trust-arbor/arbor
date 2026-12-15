@@ -34,6 +34,10 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeAuthorization do
   def delegate_worker(agent_id, worker_pid),
     do: ProbeSessions.delegate_worker(agent_id, worker_pid)
 
+  @doc "Run an authorized probe heartbeat with ordinary model admission disabled."
+  @spec with_required_scope((-> term())) :: term()
+  def with_required_scope(fun), do: ProbeSessions.with_required_scope(fun)
+
   @spec close(String.t()) :: :ok | {:error, term()}
   def close(handle), do: ProbeSessions.close(handle)
 

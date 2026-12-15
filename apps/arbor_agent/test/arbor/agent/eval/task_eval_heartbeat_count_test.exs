@@ -111,7 +111,7 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
     assert TaskEval.poll_heartbeat(pid, nil) == :none
   end
 
-  test "a disabled heartbeat is infrastructure failure even after one completed beat" do
+  test "a disabled probe heartbeat preserves its delegation refusal" do
     {:ok, pid} =
       Owner.start_link(
         owner_state(@completed_at, @success_result)
@@ -120,7 +120,40 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
       )
 
     assert TaskEval.poll_heartbeat(pid, @completed_at) ==
+             {:error, :probe_session_unavailable}
+  end
+
+  test "a disabled ordinary heartbeat remains an infrastructure failure" do
+    {:ok, pid} =
+      Owner.start_link(
+        owner_state(@completed_at, @success_result)
+        |> Map.put(:heartbeat_disabled, true)
+        |> Map.put(:heartbeat_last_error, :heartbeat_task_unavailable)
+      )
+
+    assert TaskEval.poll_heartbeat(pid, @completed_at) ==
              {:error, :eval_infrastructure_unavailable}
+  end
+
+  test "a probe control refusal aborts the run instead of disappearing into a summary" do
+    failure = %{variant: :bare, rep: 1, error: :probe_session_unavailable}
+    service_lost = %{variant: :bare, rep: 1, error: :probe_heartbeat_service_unavailable}
+
+    assert TaskEval.finish_run_results([failure], [:bare], "probe-handle") ==
+             {:error, :probe_session_unavailable}
+
+    assert TaskEval.finish_run_results([service_lost], [:bare], "probe-handle") ==
+             {:error, :probe_session_unavailable}
+
+    assert {:ok, %{failed_trials: 1}} =
+             TaskEval.finish_run_results([failure], [:bare], nil)
+
+    assert {:ok, %{failed_trials: 1}} =
+             TaskEval.finish_run_results(
+               [%{variant: :bare, rep: 1, error: :eval_infrastructure_timeout}],
+               [:bare],
+               "probe-handle"
+             )
   end
 
   test "eval worktree grants are path-scoped read and list, not write" do

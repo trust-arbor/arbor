@@ -17,13 +17,33 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   @default_max_heartbeats 3
+  # A private probe authorization or routing failure is not model evidence.
   @probe_dispatch_errors [
+    :invalid_probe_model,
+    :invalid_probe_session,
+    :probe_session_provider_mismatch,
+    :probe_owner_not_authorized,
+    :probe_model_not_authorized,
+    :probe_artifacts_exhausted,
+    :probe_service_not_authorized,
+    :probe_session_required,
+    :invalid_probe_binding,
+    :probe_binding_not_found,
+    :probe_service_unavailable,
+    :probe_service_not_ready,
+    :probe_agent_already_bound,
+    :invalid_probe_worker,
+    :probe_heartbeat_service_unavailable,
     :probe_session_revoked,
     :probe_sessions_unavailable,
     :probe_session_expired,
     :probe_session_unavailable,
     :probe_dispatch_revoked,
-    :probe_handoff_revoked
+    :probe_handoff_revoked,
+    :invalid_probe_dispatch,
+    :invalid_probe_handoff,
+    :probe_dispatch_wrong_worker,
+    :probe_handoff_wrong_worker
   ]
 
   @doc """
@@ -33,8 +53,8 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
 
     * `:ids` — candidate model ids (required)
     * `:max_heartbeats` — TaskEval budget (default 3)
-    * `:complete` — `(id -> response)` tier-1 function
-    * `:eval_task` — `(id, max_heartbeats -> trial_map)` tier-2 function
+    * `:complete` — `(id, session_handle -> response)` tier-1 function
+    * `:eval_task` — `(id, max_heartbeats, session_handle -> trial_map)` tier-2 function
     * `:persist` — `(payload -> :ok | {:error, term()})`
     * `:existing` — current catalog state
     * `:served` — the relay's full served list when `:ids` came from
@@ -42,8 +62,9 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
       (measured failures are kept)
     * `:now` — recorded_at stamp
     * `:log` — `(binary -> any())` progress callback
-    * `:open_session` — host-authorized `(id -> {:ok, handle} | {:error, reason})`
-      callback; each tier opens and closes a fresh session
+    * `:open_session` — required host-authorized
+      `(id -> {:ok, handle} | {:error, reason})` callback; each tier opens
+      and closes a fresh session
   """
   @spec run(keyword()) :: {:ok, map()} | {:error, term()}
   def run(opts) when is_list(opts) do
@@ -51,8 +72,20 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     max_heartbeats = Keyword.get(opts, :max_heartbeats) || @default_max_heartbeats
 
     with :ok <- validate_candidate_ids(ids),
-         :ok <- validate_heartbeat_budget(max_heartbeats) do
+         :ok <- validate_heartbeat_budget(max_heartbeats),
+         :ok <- validate_live_callbacks(opts) do
       run_validated(opts, ids)
+    end
+  end
+
+  defp validate_live_callbacks(opts) do
+    if is_function(Keyword.get(opts, :open_session), 1) and
+         is_function(Keyword.get(opts, :close_session, &ProbeAuthorization.close/1), 1) and
+         is_function(Keyword.get(opts, :complete, &default_complete/2), 2) and
+         is_function(Keyword.get(opts, :eval_task, &default_eval_task/3), 3) do
+      :ok
+    else
+      {:error, :probe_authorization_unavailable}
     end
   end
 
@@ -232,7 +265,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     end
   end
 
-  defp with_session(nil, _close_session, _id, run), do: normalize_probe_dispatch(run.(nil))
+  defp with_session(nil, _close_session, _id, _run), do: {:probe_session_error, :unavailable}
 
   defp with_session(open_session, close_session, id, run) do
     case open_session.(id) do
@@ -260,19 +293,10 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
 
   defp normalize_probe_dispatch(result), do: result
 
-  defp invoke_complete(complete, id, handle) when is_function(complete, 2),
-    do: complete.(id, handle)
+  defp invoke_complete(complete, id, handle), do: complete.(id, handle)
 
-  defp invoke_complete(complete, id, _handle) when is_function(complete, 1),
-    do: complete.(id)
-
-  defp invoke_eval_task(eval_task, id, max_heartbeats, handle)
-       when is_function(eval_task, 3),
-       do: eval_task.(id, max_heartbeats, handle)
-
-  defp invoke_eval_task(eval_task, id, max_heartbeats, _handle)
-       when is_function(eval_task, 2),
-       do: eval_task.(id, max_heartbeats)
+  defp invoke_eval_task(eval_task, id, max_heartbeats, handle),
+    do: eval_task.(id, max_heartbeats, handle)
 
   # The relay answered about the model: a response, or a 4xx rejecting the
   # tool-call request itself (the model does not take tools). That is evidence.
@@ -417,13 +441,16 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
             }
           end
 
+        {:error, reason} = error when reason in @probe_dispatch_errors ->
+          error
+
         {:error, _reason} ->
           {:error, :eval_infrastructure_failure}
       end
     end
   end
 
-  defp validate_finished_probe_session(nil), do: :ok
+  defp validate_finished_probe_session(nil), do: {:probe_session_error, :unavailable}
 
   defp validate_finished_probe_session(handle) do
     case ProbeAuthorization.validate(handle) do

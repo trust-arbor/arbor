@@ -311,7 +311,8 @@ defmodule Arbor.LLM.Client do
   def complete(client, request, opts \\ [])
 
   def complete(%__MODULE__{} = client, %Request{} = request, opts) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+    with {:ok, opts, ticket} <-
+           prepare_probe_handoff(request.provider || client.default_provider, request.model, opts),
          {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -352,7 +353,8 @@ defmodule Arbor.LLM.Client do
   def complete_single_attempt(client, request, opts \\ [])
 
   def complete_single_attempt(%__MODULE__{} = client, %Request{} = request, opts) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+    with {:ok, opts, ticket} <-
+           prepare_probe_handoff(request.provider || client.default_provider, request.model, opts),
          {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       # Gate is owned by the invoking process so cleanup runs after Deadline.run/3
@@ -404,7 +406,8 @@ defmodule Arbor.LLM.Client do
   def stream(client, request, opts \\ [])
 
   def stream(%__MODULE__{} = client, %Request{} = request, opts) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+    with {:ok, opts, ticket} <-
+           prepare_probe_handoff(request.provider || client.default_provider, request.model, opts),
          {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -467,7 +470,8 @@ defmodule Arbor.LLM.Client do
 
   def complete_streaming(%__MODULE__{} = client, %Request{} = request, callback, opts)
       when is_function(callback, 1) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+    with {:ok, opts, ticket} <-
+           prepare_probe_handoff(request.provider || client.default_provider, request.model, opts),
          {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -539,7 +543,8 @@ defmodule Arbor.LLM.Client do
         opts
       )
       when is_function(callback, 1) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+    with {:ok, opts, ticket} <-
+           prepare_probe_handoff(request.provider || client.default_provider, request.model, opts),
          {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -619,7 +624,8 @@ defmodule Arbor.LLM.Client do
 
   def embed(%__MODULE__{} = client, provider, model, opts)
       when is_binary(provider) and is_binary(model) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(provider, model, opts),
+    with {:ok, opts} <- normalize_embedding_provider_option(provider, opts),
+         {:ok, opts, ticket} <- prepare_probe_handoff(provider, model, opts),
          {:ok, opts, _timeout} <- Deadline.normalize_options(opts, 30_000),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -652,7 +658,8 @@ defmodule Arbor.LLM.Client do
 
   def embed_batch(%__MODULE__{} = client, provider, model, texts, opts)
       when is_binary(provider) and is_binary(model) do
-    with {:ok, opts, ticket} <- prepare_probe_handoff(provider, model, opts),
+    with {:ok, opts} <- normalize_embedding_provider_option(provider, opts),
+         {:ok, opts, ticket} <- prepare_probe_handoff(provider, model, opts),
          {:ok, opts, _timeout} <- Deadline.normalize_options(opts, 30_000),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -669,6 +676,27 @@ defmodule Arbor.LLM.Client do
 
   def embed_batch(_client, _provider, _model, _texts, _opts),
     do: {:error, :invalid_embedding_request}
+
+  # The explicit provider controls both probe admission and adapter selection.
+  # A duplicate option must not silently send the request to another provider.
+  defp normalize_embedding_provider_option(provider, opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      canonical = ProviderRegistry.normalize(provider)
+
+      if Enum.all?(Keyword.get_values(opts, :provider), fn value ->
+           (is_atom(value) or is_binary(value)) and
+             ProviderRegistry.normalize(value) == canonical
+         end) do
+        {:ok, Keyword.delete(opts, :provider)}
+      else
+        {:error, :embedding_provider_mismatch}
+      end
+    else
+      {:ok, opts}
+    end
+  end
+
+  defp normalize_embedding_provider_option(_provider, opts), do: {:ok, opts}
 
   defp do_embed_batch(client, provider, model, texts, opts) do
     canonical = ProviderRegistry.normalize(provider)
@@ -726,11 +754,16 @@ defmodule Arbor.LLM.Client do
     if Keyword.keyword?(opts) do
       handles = Keyword.get_values(opts, :opencode_zen_probe_session)
 
+      probe_required? =
+        ProbeSessions.required_scope?() or
+          Keyword.has_key?(opts, :opencode_zen_probe_required) or handles != []
+
       clean_opts =
         Keyword.drop(opts, [
           :opencode_zen_probe_session,
           :opencode_zen_probe_ids,
-          :opencode_zen_dispatch_proof
+          :opencode_zen_dispatch_proof,
+          :opencode_zen_probe_required
         ])
 
       cond do
@@ -740,10 +773,23 @@ defmodule Arbor.LLM.Client do
         OpenCodeZen.provider?(provider) ->
           handle = List.first(handles)
 
+          adapter_opts =
+            if probe_required?,
+              do: Keyword.put(clean_opts, :opencode_zen_probe_required, true),
+              else: clean_opts
+
           case ProbeSessions.mint_handoff(model, handle) do
-            {:ok, ticket} -> {:ok, clean_opts, ticket}
-            {:error, :not_a_probe} when is_nil(handle) -> {:ok, clean_opts, nil}
-            {:error, reason} -> {:error, reason}
+            {:ok, ticket} ->
+              {:ok, adapter_opts, ticket}
+
+            {:error, :not_a_probe} when is_nil(handle) and probe_required? ->
+              {:error, :probe_session_unavailable}
+
+            {:error, :not_a_probe} when is_nil(handle) ->
+              {:ok, clean_opts, nil}
+
+            {:error, reason} ->
+              {:error, reason}
           end
 
         handles != [] ->
@@ -753,11 +799,17 @@ defmodule Arbor.LLM.Client do
           {:ok, clean_opts, nil}
       end
     else
-      {:ok, opts, nil}
+      if ProbeSessions.required_scope?(),
+        do: {:error, :invalid_probe_session},
+        else: {:ok, opts, nil}
     end
   end
 
-  defp prepare_probe_handoff(_provider, _model, opts), do: {:ok, opts, nil}
+  defp prepare_probe_handoff(_provider, _model, opts) do
+    if ProbeSessions.required_scope?(),
+      do: {:error, :invalid_probe_session},
+      else: {:ok, opts, nil}
+  end
 
   defp claim_probe_handoff(nil, _model), do: :ok
   defp claim_probe_handoff(ticket, model), do: ProbeSessions.claim_handoff(ticket, model)

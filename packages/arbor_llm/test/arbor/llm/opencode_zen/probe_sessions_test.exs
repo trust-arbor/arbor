@@ -56,6 +56,32 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
     :ok
   end
 
+  test "required probe scope is nested and restored after failure" do
+    refute ProbeSessions.required_scope?()
+
+    assert :outer =
+             ProbeAuthorization.with_required_scope(fn ->
+               assert ProbeSessions.required_scope?()
+
+               assert :inner =
+                        ProbeAuthorization.with_required_scope(fn ->
+                          assert ProbeSessions.required_scope?()
+                          :inner
+                        end)
+
+               assert ProbeSessions.required_scope?()
+               :outer
+             end)
+
+    refute ProbeSessions.required_scope?()
+
+    assert_raise RuntimeError, fn ->
+      ProbeAuthorization.with_required_scope(fn -> raise "scope failure" end)
+    end
+
+    refute ProbeSessions.required_scope?()
+  end
+
   test "standalone LLM cannot open a probe session without a host authorizer" do
     Application.delete_env(:arbor_llm, :opencode_zen_probe_authorizer)
 

@@ -1243,9 +1243,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/adapter/req_llm.ex",
-    "blob_oid": "edd724f93f2dda68ff79d8cde39ef8d04aab6b07",
+    "blob_oid": "9e72943710c73f94d46ca3781d2f2336b55057a5",
     "class": "system_extension",
-    "rationale": "This bundled ReqLLM transport wraps completion results with Boundary and performs provider dispatch. For live OpenCode Zen probes it strips caller private options, claims a model-bound dispatch proof with a fresh host liveness check before egress, and limits the authorized attempt to one by suppressing provider and same-path retries. Replay completion returns its local fixture without a dispatch claim; ordinary admitted calls keep their configured retries. The transport consumes admission but does not decide host authorization."
+    "rationale": "This bundled ReqLLM transport wraps completion results with Boundary and performs provider dispatch. Live OpenCode Zen probes strip caller private options, claim a model-bound dispatch proof with a fresh host liveness check before egress, and suppress provider and same-path retries after a proof. A denial-only probe scope refuses ordinary OpenCode Zen fallback after lost session state, including direct adapter, streaming, and embedding paths; the scope marker is removed before provider options. Replay completion returns its local fixture without a dispatch claim, and ordinary admitted calls retain their configured retries."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/adapter/req_llm/bounded_stream.ex",
@@ -1279,9 +1279,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/client.ex",
-    "blob_oid": "14092844534db2a51dd439b1f19c2d6363ba0811",
+    "blob_oid": "92e16e6cef98bd389ef094d950169f6b13f0da4e",
     "class": "system_extension",
-    "rationale": "Constructs the provider router and middleware and delegates transport to adapters. For probe calls it removes caller-supplied private options and uses one-use, model-bound handoff tickets for the trusted worker. The client consumes the private session gate without issuing operator grants or owning the host authorization decision."
+    "rationale": "Constructs the provider router and middleware and delegates transport to adapters. For OpenCode Zen probe calls it uses the effective provider, removes caller-supplied private options, and mints one-use model-bound handoff tickets for the trusted worker. A denial-only marker follows the Client deadline and middleware continuation so lost session state cannot become ordinary OpenCode Zen admission; unrelated providers without a probe handle remain ordinary. Embedding options cannot override the explicit provider argument. The client issues no operator grants and does not own host authorization."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/config.ex",
@@ -1591,15 +1591,15 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_authorization.ex",
-    "blob_oid": "f8dfa0b776cce06c4c611e50632c0555eee40122",
+    "blob_oid": "6309a4544f06d2e4765c7705e1d77ec5364a6f5c",
     "class": "trusted_host",
-    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. The host rechecks the opening human key and exact grant before each dispatch, and a failed check tears down the session. The facade does not auto-grant or admit a candidate without a live session."
+    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. It also provides a denial-only execution scope for probe heartbeat work so lost session state cannot fall back to ordinary OpenCode Zen admission. The host rechecks the opening human key and exact grant before each dispatch; a failed check tears down the session. The facade does not auto-grant a candidate."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_sessions.ex",
-    "blob_oid": "b053895045fc78c2de96f158c6d79127cee32afb",
+    "blob_oid": "412e90f31c7f3703c0d003cb170cc0dbc8f57b5b",
     "class": "trusted_host",
-    "rationale": "Private supervised store for temporary OpenCode Zen live-probe admission. It protects owner-bound candidate pins in private ETS, with expiring session handles, one-use handoff tickets and model-bound dispatch proofs. A proof claim that passes local owner, session and worker checks invokes the configured host liveness callback before it is granted or reused; a failed callback drops the session and its artifacts. Bounded opening and dispatch waits give host security reads room to finish, but queueing or a slow host callback can still time out and fail closed. It issues no grants and refuses an absent host port."
+    "rationale": "Private supervised store for temporary OpenCode Zen live-probe admission. It protects owner-bound candidate pins in private ETS, with expiring session handles, one-use handoff tickets and model-bound dispatch proofs. A proof claim that passes local owner, session and worker checks invokes the configured host liveness callback before it is granted or reused; a failed callback drops the session and its artifacts. A process-local denial-only scope survives a store restart for the executing worker and cannot itself authorize dispatch. Bounded opening and dispatch waits allow host security reads but queueing or a slow callback can still time out and fail closed. The store issues no grants and refuses an absent host port."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/transport.ex",

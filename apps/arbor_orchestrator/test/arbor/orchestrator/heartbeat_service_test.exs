@@ -120,7 +120,17 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
           defer_first_heartbeat: true,
           identity_checker: fn _ -> true end,
           engine_runner: fn _graph, _opts ->
-            send(parent, :deferred_heartbeat_ran)
+            send(parent, {:deferred_heartbeat_started, self()})
+
+            receive do
+              :continue_probe_heartbeat -> :ok
+            after
+              5_000 -> exit(:probe_heartbeat_test_release_timeout)
+            end
+
+            request = %Arbor.LLM.Request{provider: "opencode_zen", model: "candidate-free"}
+            result = Arbor.LLM.DirectCompletion.complete(request)
+            send(parent, {:deferred_heartbeat_ran, result})
             {:ok, %{final_outcome: %{status: :success}, context: %{}}}
           end
         )
@@ -130,7 +140,7 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
       assert HeartbeatService.get_state(pid).heartbeat_ref == nil
       send(pid, :heartbeat)
       send(pid, :probe_session_ready)
-      refute_receive :deferred_heartbeat_ran, 50
+      refute_receive {:deferred_heartbeat_ran, _}, 50
 
       assert :ok =
                Arbor.LLM.OpenCodeZen.ProbeAuthorization.bind_heartbeat(
@@ -146,8 +156,14 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
                )
 
       assert is_reference(HeartbeatService.get_state(pid).heartbeat_ref)
-      assert_receive :deferred_heartbeat_ran, 5_000
+
+      assert_receive {:deferred_heartbeat_started, worker}, 5_000
+
       assert :ok = Arbor.LLM.OpenCodeZen.ProbeAuthorization.close(handle)
+      send(worker, :continue_probe_heartbeat)
+
+      assert_receive {:deferred_heartbeat_ran, {:error, :probe_session_unavailable}},
+                     5_000
     end
 
     test "a deferred beat never releases its worker without a probe binding" do

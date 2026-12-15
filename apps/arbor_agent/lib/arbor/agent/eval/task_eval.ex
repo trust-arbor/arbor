@@ -97,8 +97,25 @@ defmodule Arbor.Agent.Eval.TaskEval do
         end
 
       cleanup_worktree(bug)
-      summary = build_summary(results, variants)
-      {:ok, summary}
+      finish_run_results(results, variants, Keyword.get(opts, :probe_session))
+    end
+  end
+
+  @doc false
+  @spec finish_run_results([map()], [atom()], term()) :: {:ok, map()} | {:error, atom()}
+  def finish_run_results(results, variants, probe_session) do
+    if is_binary(probe_session) and
+         Enum.any?(results, fn
+           %{error: reason}
+           when reason in [:probe_session_unavailable, :probe_heartbeat_service_unavailable] ->
+             true
+
+           _ ->
+             false
+         end) do
+      {:error, :probe_session_unavailable}
+    else
+      {:ok, build_summary(results, variants)}
     end
   end
 
@@ -304,7 +321,9 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   @doc false
   @spec poll_heartbeat(pid() | nil, DateTime.t() | nil) ::
-          {:ok, DateTime.t(), map()} | {:error, :eval_infrastructure_unavailable} | :none
+          {:ok, DateTime.t(), map()}
+          | {:error, :eval_infrastructure_unavailable | :probe_session_unavailable}
+          | :none
   def poll_heartbeat(nil, _last_seen), do: :none
 
   def poll_heartbeat(server, last_seen) when is_pid(server) do
@@ -312,6 +331,9 @@ defmodule Arbor.Agent.Eval.TaskEval do
     # Call the contract directly so arbor_agent tests can use a stub owner
     # without depending on arbor_orchestrator.
     case GenServer.call(server, :get_state, 1_000) do
+      %{heartbeat_disabled: true, heartbeat_last_error: {:probe_worker_delegation_failed, _}} ->
+        {:error, :probe_session_unavailable}
+
       %{heartbeat_disabled: true} ->
         {:error, :eval_infrastructure_unavailable}
 
@@ -454,12 +476,16 @@ defmodule Arbor.Agent.Eval.TaskEval do
       pid when is_pid(pid) ->
         case ProbeAuthorization.bind_heartbeat(handle, agent_id, pid) do
           :ok -> {:ok, pid}
-          {:error, _} = error -> error
+          _ -> {:error, :probe_session_unavailable}
         end
 
       _ ->
-        {:error, :probe_heartbeat_service_unavailable}
+        {:error, :probe_session_unavailable}
     end
+  rescue
+    _ -> {:error, :probe_session_unavailable}
+  catch
+    _, _ -> {:error, :probe_session_unavailable}
   end
 
   defp prepare_eval_agent(agent_id, bug, worktree_path, actor_authority) do
@@ -473,8 +499,16 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   defp activate_eval_heartbeat(_agent_id, [], nil), do: :ok
 
-  defp activate_eval_heartbeat(agent_id, [_ | _], handle),
-    do: ProbeAuthorization.activate_heartbeat(handle, agent_id)
+  defp activate_eval_heartbeat(agent_id, [_ | _], handle) do
+    case ProbeAuthorization.activate_heartbeat(handle, agent_id) do
+      :ok -> :ok
+      _ -> {:error, :probe_session_unavailable}
+    end
+  rescue
+    _ -> {:error, :probe_session_unavailable}
+  catch
+    _, _ -> {:error, :probe_session_unavailable}
+  end
 
   @doc false
   def wait_timeout_result(heartbeat_count)

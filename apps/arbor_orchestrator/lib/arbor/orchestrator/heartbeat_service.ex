@@ -56,6 +56,7 @@ defmodule Arbor.Orchestrator.HeartbeatService do
   alias Arbor.Orchestrator.Engine
   alias Arbor.Orchestrator.Graph
   alias Arbor.Orchestrator.PipelineStatus
+  alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   require Logger
 
@@ -476,6 +477,7 @@ defmodule Arbor.Orchestrator.HeartbeatService do
     notice_source = Arbor.Orchestrator.NativeNoticeWorker.open_source(signing_authority())
     heartbeat_graph = state.heartbeat_graph
     engine_runner = state.engine_runner
+    probe_required? = state.defer_first_heartbeat
 
     task_sup = Arbor.Orchestrator.Session.TaskSupervisor
 
@@ -484,7 +486,11 @@ defmodule Arbor.Orchestrator.HeartbeatService do
 
       result =
         try do
-          engine_runner.(heartbeat_graph, engine_opts)
+          run = fn -> engine_runner.(heartbeat_graph, engine_opts) end
+
+          if probe_required?,
+            do: ProbeAuthorization.with_required_scope(run),
+            else: run.()
         rescue
           e ->
             Logger.error(

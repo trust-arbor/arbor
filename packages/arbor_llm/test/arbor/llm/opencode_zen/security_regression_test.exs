@@ -26,6 +26,7 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
   alias Arbor.LLM.Message
   alias Arbor.LLM.OpenCodeZen
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
+  alias Arbor.LLM.OpenCodeZen.ProbeSessions
   alias Arbor.LLM.Request
 
   defmodule RetryProbeDispatch do
@@ -44,13 +45,18 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
   defmodule ProbeHost do
     @moduledoc false
 
-    def authorize_probe_session(owner, [_candidate], %{owner: claimed}) when owner == claimed,
-      do: {:ok, %{ttl_ms: 60_000, liveness_pin: %{fixture: true}}}
+    def authorize_probe_session(owner, [_candidate], %{owner: claimed} = evidence)
+        when owner == claimed,
+        do: {:ok, %{ttl_ms: 60_000, liveness_pin: Map.get(evidence, :pin, %{fixture: true})}}
 
     def authorize_probe_session(_owner, _ids, _evidence),
       do: {:error, :probe_authorization_denied}
 
     def probe_session_live?(%{fixture: true}), do: :ok
+
+    def probe_session_live?(%{control: control}) do
+      if :atomics.get(control, 1) == 1, do: :ok, else: {:error, :probe_session_revoked}
+    end
   end
 
   setup do
@@ -526,7 +532,14 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
     worker =
       Task.async(fn ->
         receive do
-          :start -> Client.complete(client, request, base_url: url, receive_timeout: 2_000)
+          :start ->
+            ProbeAuthorization.with_required_scope(fn ->
+              Client.complete(client, request,
+                opencode_zen_probe_required: false,
+                base_url: url,
+                receive_timeout: 2_000
+              )
+            end)
         end
       end)
 
@@ -538,6 +551,168 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
     refute match?({:error, {:opencode_zen_model_not_admitted, _}}, result)
     assert %{received?: true, request: raw_request} = Task.await(server, 2_000)
     refute raw_request =~ handle
+    refute raw_request =~ "opencode_zen_probe_required"
+  end
+
+  test "security regression: required scope rejects direct adapter fallback and malformed options",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    {url, server} = start_capture_server()
+
+    TransportContract.setup([
+      TransportContract.route("opencode_zen", @fixture_model, :public, url)
+    ])
+
+    client = Client.new(adapters: %{"opencode_zen" => Adapter})
+    request = opencode_request()
+
+    ProbeAuthorization.with_required_scope(fn ->
+      assert {:error, :probe_session_unavailable} =
+               Adapter.complete(request, base_url: url, receive_timeout: 2_000)
+
+      assert {:error, :probe_session_unavailable} =
+               Adapter.stream(request, base_url: url, receive_timeout: 2_000)
+
+      assert {:error, :invalid_probe_session} = Client.complete(client, request, %{})
+      assert {:error, :invalid_probe_session} = Client.complete(client, request, [:invalid])
+      assert {:error, :invalid_probe_session} = Adapter.complete(request, %{})
+      assert {:error, :invalid_probe_session} = Adapter.stream(request, [:invalid])
+    end)
+
+    assert %{received?: false} = Task.await(server, 2_000)
+  end
+
+  test "security regression: a Zen default provider cannot bypass required probe admission",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    {url, server} = start_capture_server()
+
+    TransportContract.setup([
+      TransportContract.route("opencode_zen", @fixture_model, :public, url)
+    ])
+
+    client = Client.new(adapters: %{"opencode_zen" => Adapter}, default_provider: "opencode_zen")
+    request = %{opencode_request() | provider: nil}
+
+    assert {:error, :probe_session_unavailable} =
+             ProbeAuthorization.with_required_scope(fn ->
+               Client.complete(client, request, base_url: url, receive_timeout: 2_000)
+             end)
+
+    assert %{received?: false} = Task.await(server, 2_000)
+  end
+
+  test "security regression: required probe scope leaves unrelated provider calls ordinary" do
+    {url, server} = start_capture_server("openai")
+
+    TransportContract.setup([
+      TransportContract.route("openai", "gpt-4o-mini", :public, url)
+    ])
+
+    result =
+      ProbeAuthorization.with_required_scope(fn ->
+        DirectCompletion.complete(openai_request(),
+          base_url: url,
+          api_key: "sk-test-auxiliary",
+          receive_timeout: 2_000
+        )
+      end)
+
+    refute match?({:error, :probe_session_provider_mismatch}, result)
+    assert %{received?: true} = Task.await(server, 2_000)
+  end
+
+  test "security regression: embedding provider options cannot override probe admission" do
+    client = Client.new(adapters: %{"openai" => Adapter, "opencode_zen" => Adapter})
+
+    ProbeAuthorization.with_required_scope(fn ->
+      assert {:error, :embedding_provider_mismatch} =
+               Client.embed(client, "openai", "embedding-model",
+                 provider: "opencode_zen",
+                 texts: ["hello"]
+               )
+
+      assert {:error, :embedding_provider_mismatch} =
+               Client.embed_batch(client, "opencode_zen", "embedding-model", ["hello"],
+                 provider: "openai"
+               )
+
+      assert {:error, :embedding_provider_mismatch} =
+               Client.embed(client, "openai", "embedding-model",
+                 provider: "openai",
+                 texts: ["hello"],
+                 provider: "opencode_zen"
+               )
+
+      assert {:error, :probe_session_unavailable} =
+               Client.embed(client, "opencode-zen", "embedding-model",
+                 provider: :opencode_zen,
+                 texts: ["hello"]
+               )
+    end)
+
+    assert {:error, :invalid_embedding_request} =
+             Client.embed(client, nil, "embedding-model", texts: ["hello"])
+  end
+
+  test "security regression: a revoked delegated worker cannot fall back to ordinary admission",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    control = :atomics.new(1, [])
+    :ok = :atomics.put(control, 1, 1)
+    handle = open_test_probe_session(@fixture_model, pin: %{control: control})
+    {url, server} = start_capture_server()
+
+    TransportContract.setup([
+      TransportContract.route("opencode_zen", @fixture_model, :public, url)
+    ])
+
+    worker = start_delegated_client_worker(handle, @fixture_model, url)
+
+    :ok = :atomics.put(control, 1, 0)
+    send(worker, {:complete, :first})
+    assert_receive {:probe_client_result, :first, {:error, :probe_session_revoked}}, 4_000
+
+    send(worker, {:complete, :second})
+    assert_receive {:probe_client_result, :second, {:error, :probe_session_unavailable}}, 4_000
+    assert %{received?: false} = Task.await(server, 2_000)
+  end
+
+  test "security regression: a store restart cannot turn a delegated probe into ordinary admission",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    handle = open_test_probe_session(@fixture_model)
+    {url, server} = start_capture_server()
+
+    TransportContract.setup([
+      TransportContract.route("opencode_zen", @fixture_model, :public, url)
+    ])
+
+    worker = start_delegated_client_worker(handle, @fixture_model, url)
+
+    old_store = Process.whereis(ProbeSessions)
+    Process.exit(old_store, :kill)
+
+    assert Enum.any?(1..100, fn _ ->
+             Process.sleep(10)
+             new_store = Process.whereis(ProbeSessions)
+             is_pid(new_store) and new_store != old_store
+           end)
+
+    send(worker, {:complete, :after_restart})
+
+    assert_receive {:probe_client_result, :after_restart, {:error, :probe_session_unavailable}},
+                   4_000
+
+    assert %{received?: false} = Task.await(server, 2_000)
   end
 
   test "security regression: caller-supplied probe ids do not admit an unadmitted model", %{
@@ -668,7 +843,7 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
     }
   end
 
-  defp open_test_probe_session(candidate) do
+  defp open_test_probe_session(candidate, evidence \\ []) do
     previous = Application.fetch_env(:arbor_llm, :opencode_zen_probe_authorizer)
     Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, ProbeHost)
 
@@ -679,8 +854,61 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
       end
     end)
 
-    assert {:ok, handle} = ProbeAuthorization.open([candidate], %{owner: self()})
+    assert {:ok, handle} =
+             ProbeAuthorization.open([candidate], Map.new(evidence) |> Map.put(:owner, self()))
+
     handle
+  end
+
+  defp start_delegated_client_worker(handle, candidate, url) do
+    parent = self()
+    agent_id = "agent_probe_sticky_#{System.unique_integer([:positive])}"
+
+    service =
+      spawn(fn ->
+        receive do
+          {:delegate, worker} ->
+            send(parent, {:delegated, ProbeAuthorization.delegate_worker(agent_id, worker)})
+
+            receive do
+              :done -> :ok
+            end
+        end
+      end)
+
+    on_exit(fn -> send(service, :done) end)
+    assert :ok = ProbeAuthorization.bind_heartbeat(handle, agent_id, service)
+    assert :ok = ProbeAuthorization.activate_heartbeat(handle, agent_id)
+
+    client = Client.new(adapters: %{"opencode_zen" => Adapter})
+    request = %{opencode_request() | model: candidate}
+
+    worker =
+      spawn(fn ->
+        ProbeAuthorization.with_required_scope(fn ->
+          delegated_client_loop(parent, client, request, url)
+        end)
+      end)
+
+    on_exit(fn -> Process.exit(worker, :kill) end)
+    send(service, {:delegate, worker})
+    assert_receive {:delegated, :ok}, 1_000
+    worker
+  end
+
+  defp delegated_client_loop(parent, client, request, url) do
+    receive do
+      {:complete, label} ->
+        result =
+          Client.complete(client, request,
+            opencode_zen_probe_required: false,
+            base_url: url,
+            receive_timeout: 2_000
+          )
+
+        send(parent, {:probe_client_result, label, result})
+        delegated_client_loop(parent, client, request, url)
+    end
   end
 
   defp openai_request do

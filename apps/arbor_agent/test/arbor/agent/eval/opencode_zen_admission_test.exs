@@ -122,7 +122,9 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
         max_heartbeats: 2,
         existing: Admission.new(%{"models" => []}),
         now: "2026-08-21",
-        complete: fn id ->
+        open_session: fn _id -> {:ok, "fixture-session"} end,
+        close_session: fn _handle -> :ok end,
+        complete: fn id, _handle ->
           send(parent, {:tier1, id})
 
           if id == "glm-4.6-flash" do
@@ -131,7 +133,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
             {:ok, %{content_parts: [%{kind: :text, text: "no tools"}]}}
           end
         end,
-        eval_task: fn id, max_heartbeats ->
+        eval_task: fn id, max_heartbeats, _handle ->
           send(parent, {:tier2, id, max_heartbeats})
           %{proposal_submitted: true, heartbeats_to_proposal: max_heartbeats}
         end,
@@ -207,6 +209,85 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
              )
   end
 
+  test "live catalog updates require a host session before a model dispatch" do
+    parent = self()
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["already-admitted-free"],
+               existing: Admission.new(%{"models" => [admitted_record("already-admitted-free")]}),
+               complete: fn _id, _handle ->
+                 send(parent, :dispatched)
+                 {:error, %{status: 429}}
+               end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    refute_received :dispatched
+    refute_received :persisted
+  end
+
+  test "a completion callback that ignores the session handle is refused before opening" do
+    parent = self()
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               existing: Admission.new(%{"models" => []}),
+               open_session: fn _ ->
+                 send(parent, :opened)
+                 {:ok, "fixture-session"}
+               end,
+               complete: fn _id ->
+                 send(parent, :dispatched)
+                 {:error, %{status: 429}}
+               end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    refute_received :opened
+    refute_received :dispatched
+    refute_received :persisted
+  end
+
+  test "an eval callback that ignores the session handle is refused before tier 1" do
+    parent = self()
+    passing = %{content_parts: [%{kind: :tool_call, name: "ping", arguments: %{"ok" => true}}]}
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               existing: Admission.new(%{"models" => []}),
+               open_session: fn _ ->
+                 send(parent, :opened)
+                 {:ok, "fixture-session"}
+               end,
+               complete: fn _id, _handle ->
+                 send(parent, :dispatched)
+                 {:ok, passing}
+               end,
+               eval_task: fn _id, _budget ->
+                 send(parent, :evaluated)
+                 %{proposal_submitted: true, heartbeats_to_proposal: 1}
+               end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    refute_received :opened
+    refute_received :dispatched
+    refute_received :evaluated
+    refute_received :persisted
+  end
+
   test "an empty candidate list cannot rewrite a recorded catalog without authorization" do
     kept = admitted_record("kept-free")
 
@@ -251,7 +332,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
                ids: ["candidate-free"],
                max_heartbeats: 0,
                existing: Admission.new(%{"models" => []}),
-               complete: fn _ -> flunk("must not call model") end,
+               complete: fn _, _ -> flunk("must not call model") end,
                persist: fn _ -> flunk("must not persist") end
              )
   end
@@ -314,6 +395,41 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     refute_received :persisted
   end
 
+  test "a lost tier 1 dispatch proof aborts without replacing the catalog" do
+    parent = self()
+    kept = admitted_record("kept-free")
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               served: [],
+               existing: Admission.new(%{"models" => [kept]}),
+               open_session: fn _ -> {:ok, "tier1-handle"} end,
+               close_session: fn _ -> :ok end,
+               complete: fn _id, _handle -> {:error, :invalid_probe_dispatch} end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    refute_received :persisted
+  end
+
+  test "probe worker and model refusals abort a tier 1 catalog update" do
+    for reason <- [:probe_dispatch_wrong_worker, :probe_model_not_authorized] do
+      assert {:error, :probe_authorization_unavailable} =
+               OpenCodeZenLive.run(
+                 ids: ["candidate-free"],
+                 existing: Admission.new(%{"models" => []}),
+                 open_session: fn _ -> {:ok, "fixture-session"} end,
+                 close_session: fn _ -> :ok end,
+                 complete: fn _id, _handle -> {:error, reason} end,
+                 persist: fn _ -> flunk("must not persist after #{reason}") end
+               )
+    end
+  end
+
   test "tier 2 dispatch store failure aborts without rewriting the catalog" do
     parent = self()
     kept = admitted_record("kept-free")
@@ -339,6 +455,49 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     refute_received :persisted
   end
 
+  test "a lost tier 2 handoff aborts without rewriting the catalog" do
+    parent = self()
+    passing = %{content_parts: [%{kind: :tool_call, name: "ping", arguments: %{"ok" => true}}]}
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               existing: Admission.new(%{"models" => [admitted_record("kept-free")]}),
+               open_session: fn _ -> {:ok, "tier-handle"} end,
+               close_session: fn _ -> :ok end,
+               complete: fn _id, _handle -> {:ok, passing} end,
+               eval_task: fn _id, _budget, _handle -> {:error, :invalid_probe_handoff} end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    refute_received :persisted
+  end
+
+  test "tier 2 probe control-plane failures abort the catalog update" do
+    passing = %{content_parts: [%{kind: :tool_call, name: "ping", arguments: %{"ok" => true}}]}
+
+    for reason <- [
+          :probe_handoff_wrong_worker,
+          :probe_service_unavailable,
+          :invalid_probe_worker,
+          :probe_heartbeat_service_unavailable
+        ] do
+      assert {:error, :probe_authorization_unavailable} =
+               OpenCodeZenLive.run(
+                 ids: ["candidate-free"],
+                 existing: Admission.new(%{"models" => []}),
+                 open_session: fn _ -> {:ok, "fixture-session"} end,
+                 close_session: fn _ -> :ok end,
+                 complete: fn _id, _handle -> {:ok, passing} end,
+                 eval_task: fn _id, _budget, _handle -> {:error, reason} end,
+                 persist: fn _ -> flunk("must not persist after #{reason}") end
+               )
+    end
+  end
+
   defp admitted_record(id) do
     OpenCodeZenAdmission.record(
       id,
@@ -353,7 +512,9 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
         [
           max_heartbeats: 1,
           now: "2026-11-14",
-          eval_task: fn _id, _hb -> flunk("tier 2 must not run") end,
+          open_session: fn _id -> {:ok, "fixture-session"} end,
+          close_session: fn _handle -> :ok end,
+          eval_task: fn _id, _hb, _handle -> flunk("tier 2 must not run") end,
           persist: fn _payload -> :ok end
         ],
         opts
@@ -369,7 +530,9 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
       run_quietly(
         ids: ["kept-free"],
         existing: Admission.new(%{"models" => [admitted_record("kept-free")]}),
-        complete: fn _id -> {:error, %{status: 429, message: "Free usage limit reached"}} end
+        complete: fn _id, _handle ->
+          {:error, %{status: 429, message: "Free usage limit reached"}}
+        end
       )
 
     catalog = Admission.new(payload)
@@ -385,8 +548,8 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
         ids: ["new-free", "down-free"],
         existing: Admission.new(%{"models" => []}),
         complete: fn
-          "new-free" -> {:error, %{status: 429}}
-          "down-free" -> {:error, :econnrefused}
+          "new-free", _handle -> {:error, %{status: 429}}
+          "down-free", _handle -> {:error, :econnrefused}
         end
       )
 
@@ -410,7 +573,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
       run_quietly(
         ids: ["no-tools-free"],
         existing: Admission.new(%{"models" => []}),
-        complete: fn _id -> {:error, %{status: 400, message: "tools not supported"}} end
+        complete: fn _id, _handle -> {:error, %{status: 400, message: "tools not supported"}} end
       )
 
     assert [%{"id" => "no-tools-free", "reason" => "tier1_no_tool_call"}] = payload["models"]
@@ -432,7 +595,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
           Admission.new(%{
             "models" => [admitted_record("gone-free"), admitted_record("kept-free"), failed]
           }),
-        complete: fn _id -> {:error, %{status: 429}} end
+        complete: fn _id, _handle -> {:error, %{status: 429}} end
       )
 
     assert Enum.map(payload["models"], & &1["id"]) == ["kept-free", "failed-free"]

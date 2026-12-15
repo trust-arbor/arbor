@@ -19,6 +19,27 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessions do
   @max_artifacts 512
   @artifact_ttl_ms 30_000
   @sweep_interval_ms 30_000
+  @required_scope_key {__MODULE__, :required_scope}
+
+  @doc false
+  # This scope denies ordinary admission for a probe heartbeat even if the
+  # session store restarts and loses its worker binding. It grants no access.
+  def with_required_scope(fun) when is_function(fun, 0) do
+    absent = make_ref()
+    previous = Process.get(@required_scope_key, absent)
+    Process.put(@required_scope_key, true)
+
+    try do
+      fun.()
+    after
+      if previous == absent,
+        do: Process.delete(@required_scope_key),
+        else: Process.put(@required_scope_key, previous)
+    end
+  end
+
+  @doc false
+  def required_scope?, do: Process.get(@required_scope_key) == true
 
   @doc false
   def child_spec(opts) do
