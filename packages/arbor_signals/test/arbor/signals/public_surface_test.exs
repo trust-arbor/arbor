@@ -49,7 +49,14 @@ defmodule Arbor.Signals.PublicSurfaceTest do
     %{test: test_exports, production: production_exports} = boundary_exports()
     assert "Config" in test_exports
     refute "Config" in production_exports
-    assert Enum.sort(test_exports) == Enum.sort(["Config" | production_exports])
+    assert Enum.sort(test_exports) == Enum.sort(["Config", "TopicKeys" | production_exports])
+  end
+
+  test "raw topic keys stay test-only at the Boundary" do
+    %{test: test_exports, production: production_exports} = boundary_exports()
+
+    assert "TopicKeys" in test_exports
+    refute "TopicKeys" in production_exports
   end
 
   defp boundary_exports do

@@ -84,8 +84,7 @@ defmodule Arbor.Signals do
         Contracts.IdentityKeys,
         Relay,
         Store,
-        Taint,
-        TopicKeys
+        Taint
       ]
   end
 
