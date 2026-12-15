@@ -35,6 +35,7 @@ defmodule Arbor do
       {LLM.OpenCodeZen.Admission, []},
       {LLM.OpenCodeZen.Catalog, []},
       {LLM.OpenCodeZen.DisclosurePrompt, []},
+      {LLM.OpenCodeZen.ProbeAuthorization, []},
       {LLM.Request, []},
       {LLM.Response, []},
       {LLM.Fallback, []},

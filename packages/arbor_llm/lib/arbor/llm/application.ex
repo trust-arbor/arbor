@@ -7,12 +7,12 @@ defmodule Arbor.LLM.Application do
 
   @impl true
   def start(_type, _args) do
-    _ = Arbor.LLM.OpenCodeZen.ensure_eval_probes_table()
     warm_model_catalog()
 
     children = [
       Arbor.LLM.OAuth.Login.PendingStore,
       Arbor.LLM.OAuth.RecoveryProofStore,
+      Arbor.LLM.OpenCodeZen.ProbeSessions,
       Arbor.LLM.OAuth.Login.LoopbackRootSupervisor
     ]
 

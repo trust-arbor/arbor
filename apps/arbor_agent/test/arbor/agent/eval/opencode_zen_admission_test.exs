@@ -48,6 +48,15 @@ defmodule Arbor.Agent.Eval.OpenCodeZenAdmissionTest do
 
     assert Enum.any?(rejected, &(&1["id"] == "laguna-s-2.1-free"))
   end
+
+  test "live preflight refuses nonpositive heartbeat budgets before authentication" do
+    task = Mix.Tasks.Arbor.Eval.OpencodeZen
+
+    assert {:ok, 3} = task.validate_max_heartbeats(nil)
+    assert {:ok, 1} = task.validate_max_heartbeats(1)
+    assert {:error, _} = task.validate_max_heartbeats(0)
+    assert {:error, _} = task.validate_max_heartbeats(-1)
+  end
 end
 
 defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
@@ -132,6 +141,126 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLiveTest do
     nano = Enum.find(Admission.rejected(catalog), &(&1["id"] == "nemotron-3-nano-free"))
     assert nano["reason"] == "tier1_no_tool_call"
     assert get_in(payload, ["eval", "tier2"]) =~ "--max-heartbeats 2"
+  end
+
+  test "live probe uses a fresh private session for each tier and closes both" do
+    parent = self()
+    passing = %{content_parts: [%{kind: :tool_call, name: "ping", arguments: %{"ok" => true}}]}
+
+    assert {:ok, _payload} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               existing: Admission.new(%{"models" => []}),
+               now: "2026-12-15",
+               open_session: fn id ->
+                 handle = Base.encode16(:crypto.strong_rand_bytes(16))
+                 send(parent, {:opened, id, handle})
+                 {:ok, handle}
+               end,
+               close_session: fn handle ->
+                 send(parent, {:closed, handle})
+                 :ok
+               end,
+               complete: fn id, handle ->
+                 send(parent, {:tier1_with_handle, id, handle})
+                 {:ok, passing}
+               end,
+               eval_task: fn id, _max_heartbeats, handle ->
+                 send(parent, {:tier2_with_handle, id, handle})
+                 %{proposal_submitted: true, heartbeats_to_proposal: 1}
+               end,
+               persist: fn _ -> :ok end
+             )
+
+    assert_receive {:opened, "candidate-free", first}
+    assert_receive {:tier1_with_handle, "candidate-free", ^first}
+    assert_receive {:closed, ^first}
+    assert_receive {:opened, "candidate-free", second}
+    refute first == second
+    assert_receive {:tier2_with_handle, "candidate-free", ^second}
+    assert_receive {:closed, ^second}
+  end
+
+  test "failed session authorization does not persist or change the catalog" do
+    kept = admitted_record("kept-free")
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["kept-free"],
+               existing: Admission.new(%{"models" => [kept]}),
+               now: "2026-12-15",
+               open_session: fn _ -> {:error, :probe_authorization_refused} end,
+               complete: fn _id, _handle -> flunk("must not reach the model") end,
+               persist: fn _ -> flunk("must not persist without authorization") end
+             )
+  end
+
+  test "a malformed successful session reply does not authorize a probe" do
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               existing: Admission.new(%{"models" => []}),
+               open_session: fn _ -> {:ok, nil} end,
+               complete: fn _id, _handle -> flunk("must not reach the model") end,
+               persist: fn _ -> flunk("must not persist") end
+             )
+  end
+
+  test "candidate IDs with control characters are rejected before logging or persistence" do
+    assert {:error, :invalid_probe_candidate_ids} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free\nforged progress"],
+               existing: Admission.new(%{"models" => []}),
+               open_session: fn _ -> flunk("must not open") end,
+               log: fn _ -> flunk("must not log") end,
+               persist: fn _ -> flunk("must not persist") end
+             )
+  end
+
+  test "a direct live caller cannot record an evaluation with zero heartbeats" do
+    assert {:error, :invalid_max_heartbeats} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               max_heartbeats: 0,
+               existing: Admission.new(%{"models" => []}),
+               complete: fn _ -> flunk("must not call model") end,
+               persist: fn _ -> flunk("must not persist") end
+             )
+  end
+
+  test "a later tier authorization failure aborts the entire catalog write" do
+    parent = self()
+
+    assert {:error, :probe_authorization_unavailable} =
+             OpenCodeZenLive.run(
+               ids: ["candidate-free"],
+               existing: Admission.new(%{"models" => []}),
+               open_session: fn _ ->
+                 case Process.get(:session_open_count, 0) do
+                   0 ->
+                     Process.put(:session_open_count, 1)
+                     {:ok, "first-handle"}
+
+                   _ ->
+                     {:error, :grant_revoked}
+                 end
+               end,
+               close_session: fn _ -> :ok end,
+               complete: fn _id, _handle ->
+                 {:ok,
+                  %{
+                    content_parts: [%{kind: :tool_call, name: "ping", arguments: %{"ok" => true}}]
+                  }}
+               end,
+               eval_task: fn _, _, _ -> flunk("tier 2 must not reach the model") end,
+               persist: fn _ ->
+                 send(parent, :persisted)
+                 :ok
+               end
+             )
+
+    refute_received :persisted
+    Process.delete(:session_open_count)
   end
 
   defp admitted_record(id) do

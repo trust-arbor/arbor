@@ -65,6 +65,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   alias Arbor.LLM.Call
   alias Arbor.LLM.Pipeline
   alias Arbor.LLM.OpenCodeZen
+  alias Arbor.LLM.OpenCodeZen.ProbeSessions
   alias Arbor.LLM.ProviderRegistry
   alias Arbor.LLM.Plugs.Usage
   alias Arbor.LLM.Request
@@ -77,6 +78,11 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   @max_embedding_input_bytes 4_194_304
   @max_embedding_text_bytes 2_097_152
   @max_model_bytes 512
+  @probe_private_opts [
+    :opencode_zen_probe_session,
+    :opencode_zen_probe_ids,
+    :opencode_zen_dispatch_proof
+  ]
 
   # ── Behaviour callbacks ─────────────────────────────────────────────
 
@@ -138,13 +144,12 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   def complete(request, opts \\ [])
 
   def complete(%Request{} = request, opts) do
-    opts = OpenCodeZen.carry_probe_authorization(opts)
-
-    with {:ok, opts, _timeout} <-
+    with {:ok, opts, proof} <- prepare_probe_dispatch(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <-
            Deadline.normalize_transport_options(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
-        fn -> do_complete(request, opts) |> Boundary.completion(opts) end,
+        fn -> do_complete(request, opts, proof) |> Boundary.completion(opts) end,
         receipt,
         RequestTimeoutError.exception(timeout_ms: receipt.timeout_ms)
       )
@@ -161,13 +166,12 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   def complete_single_attempt(request, opts \\ [])
 
   def complete_single_attempt(%Request{} = request, opts) do
-    opts = OpenCodeZen.carry_probe_authorization(opts)
-
-    with {:ok, opts, _timeout} <-
+    with {:ok, opts, proof} <- prepare_probe_dispatch(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <-
            Deadline.normalize_transport_options(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
-        fn -> do_complete(request, opts, true) |> Boundary.completion(opts) end,
+        fn -> do_complete(request, opts, proof, true) |> Boundary.completion(opts) end,
         receipt,
         RequestTimeoutError.exception(timeout_ms: receipt.timeout_ms)
       )
@@ -176,7 +180,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
   def complete_single_attempt(_request, _opts), do: {:error, :invalid_req_llm_completion_request}
 
-  defp do_complete(request, opts, single_attempt? \\ false) do
+  defp do_complete(request, opts, proof, single_attempt? \\ false) do
     {usage_context, opts} = pop_provider_usage_context(opts)
     {fixture_name, opts} = Keyword.pop(opts, :eval_fixture_set)
     {live_requirement, opts} = Keyword.pop(opts, :require_live_pipeline)
@@ -187,7 +191,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
          {:ok, fixture_scope} <- resolve_fixture_scope(fixture_name, request.provider),
          {:ok, model_spec} <- build_model_spec(request),
          messages <- translate_messages(request.messages),
-         {:ok, req_opts} <- completion_req_opts(request, opts, fixture_scope),
+         {:ok, req_opts} <- completion_req_opts(request, opts, fixture_scope, proof),
          {:ok, %ReqLLM.Response{} = resp} <-
            call_req_llm(
              model_spec,
@@ -249,9 +253,8 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   def stream(request, opts \\ [])
 
   def stream(%Request{} = request, opts) do
-    opts = OpenCodeZen.carry_probe_authorization(opts)
-
-    with {:ok, opts, _timeout} <-
+    with {:ok, opts} <- prepare_probe_stream(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <-
            Deadline.normalize_transport_options(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
@@ -260,7 +263,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
           with {:ok, model_spec} <- build_model_spec(request),
                messages <- translate_messages(request.messages),
-               {:ok, req_opts} <- validated_stream_opts(request, opts),
+               {:ok, req_opts} <- validated_stream_opts(request, opts, nil),
                pipeline_call =
                  run_pipeline_call(:stream, {model_spec, messages, req_opts}, usage_context),
                {:ok, %BoundedStream{stream: stream}} <- pipeline_call.result do
@@ -306,13 +309,12 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
   def complete_streaming(%Request{} = request, callback, opts)
       when is_function(callback, 1) do
-    opts = OpenCodeZen.carry_probe_authorization(opts)
-
-    with {:ok, opts, _timeout} <-
+    with {:ok, opts, proof} <- prepare_probe_dispatch(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <-
            Deadline.normalize_transport_options(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
-        fn -> complete_streaming_result(request, callback, opts) end,
+        fn -> complete_streaming_result(request, callback, opts, proof) end,
         receipt,
         RequestTimeoutError.exception(timeout_ms: receipt.timeout_ms)
       )
@@ -336,13 +338,12 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
   def complete_streaming_single_attempt(%Request{} = request, callback, opts)
       when is_function(callback, 1) do
-    opts = OpenCodeZen.carry_probe_authorization(opts)
-
-    with {:ok, opts, _timeout} <-
+    with {:ok, opts, proof} <- prepare_probe_dispatch(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <-
            Deadline.normalize_transport_options(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
-        fn -> complete_streaming_result(request, callback, opts, true) end,
+        fn -> complete_streaming_result(request, callback, opts, proof, true) end,
         receipt,
         RequestTimeoutError.exception(timeout_ms: receipt.timeout_ms)
       )
@@ -352,8 +353,8 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   def complete_streaming_single_attempt(_request, _callback, _opts),
     do: {:error, :invalid_req_llm_streaming_request}
 
-  defp complete_streaming_result(request, callback, opts, single_attempt? \\ false) do
-    case do_complete_streaming(request, callback, opts, single_attempt?) do
+  defp complete_streaming_result(request, callback, opts, proof, single_attempt? \\ false) do
+    case do_complete_streaming(request, callback, opts, proof, single_attempt?) do
       {:ok, response, provenance} ->
         case Boundary.completion({:ok, response}, opts) do
           {:ok, accepted} = result ->
@@ -369,7 +370,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
     end
   end
 
-  defp do_complete_streaming(request, callback, opts, single_attempt?) do
+  defp do_complete_streaming(request, callback, opts, proof, single_attempt?) do
     # Accumulate the thinking deltas: ReqLLM's process_stream forwards them to
     # on_thinking but does NOT retain the full chain-of-thought on the assembled
     # response (streaming captured only the first fragment, e.g. "Thinking"),
@@ -381,7 +382,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
 
     with {:ok, model_spec} <- build_model_spec(request),
          messages <- translate_messages(request.messages),
-         {:ok, req_opts} <- validated_stream_opts(request, opts),
+         {:ok, req_opts} <- validated_stream_opts(request, opts, proof),
          pipeline_call =
            run_pipeline_call(
              :stream,
@@ -449,16 +450,15 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   @spec embed(texts :: [String.t()], model :: String.t(), opts :: keyword()) ::
           {:ok, Arbor.LLM.ProviderAdapter.embed_batch_result()} | {:error, term()}
   def embed(texts, model, opts) do
-    opts = OpenCodeZen.carry_probe_authorization(opts)
-
-    with {:ok, opts, _timeout} <- Deadline.normalize_transport_options(opts),
+    with {:ok, opts, proof} <- prepare_probe_embedding(model, opts),
+         {:ok, opts, _timeout} <- Deadline.normalize_transport_options(opts),
          {:ok, receipt} <- Deadline.receipt(opts),
          {require_live, opts} = Keyword.pop(opts, :require_live_pipeline),
          {:ok, frozen_pipeline} <- admit_live_embedding_pipeline(require_live) do
       Deadline.run(
         fn ->
           with :ok <- Boundary.embedding_inputs(texts) do
-            do_embed_request(texts, model, opts, frozen_pipeline)
+            do_embed_request(texts, model, opts, frozen_pipeline, proof)
           end
         end,
         receipt,
@@ -467,7 +467,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
     end
   end
 
-  defp do_embed_request(texts, model, opts, frozen_pipeline) do
+  defp do_embed_request(texts, model, opts, frozen_pipeline, proof) do
     with :ok <- validate_embedding_ingress(texts, model, opts) do
       arbor_provider = resolve_embed_provider(opts, model)
 
@@ -478,7 +478,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
         true ->
           case build_embed_model_spec(arbor_provider, model) do
             {:ok, model_spec} ->
-              do_embed(arbor_provider, model_spec, texts, opts, model, frozen_pipeline)
+              do_embed(arbor_provider, model_spec, texts, opts, model, frozen_pipeline, proof)
 
             {:error, _} = err ->
               err
@@ -512,7 +512,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
     end
   end
 
-  defp do_embed(arbor_provider, model_spec, texts, opts, model, frozen_pipeline) do
+  defp do_embed(arbor_provider, model_spec, texts, opts, model, frozen_pipeline, proof) do
     {usage_context, opts} = pop_provider_usage_context(opts)
 
     usage_context =
@@ -520,7 +520,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
         do: Map.put(usage_context || %{}, :live_embedding_pipeline, frozen_pipeline),
         else: usage_context
 
-    with {:ok, req_opts} <- validated_embed_opts(arbor_provider, model, opts) do
+    with {:ok, req_opts} <- validated_embed_opts(arbor_provider, model, opts, proof) do
       input = %{
         provider: arbor_provider,
         model: model,
@@ -976,14 +976,15 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   # Replay is a closed local read: provider readiness is irrelevant, and both
   # a miss and an invalid fixture halt before Dispatch. Record retains all
   # ordinary provider admission and transport checks.
-  defp completion_req_opts(request, opts, %{mode: :replay}) do
+  defp completion_req_opts(request, opts, %{mode: :replay}, _proof) do
     request
     |> build_req_opts(opts)
     |> maybe_mark_anonymous(request.provider)
     |> validate_base_url_opt(request.provider)
   end
 
-  defp completion_req_opts(request, opts, _scope), do: validated_req_opts(request, opts)
+  defp completion_req_opts(request, opts, _scope, proof),
+    do: validated_req_opts(request, opts, proof)
 
   defp resolve_fixture_scope(nil, _provider), do: {:ok, nil}
 
@@ -994,13 +995,11 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
     end
   end
 
-  defp validated_req_opts(request, opts) do
+  defp validated_req_opts(request, opts, proof) do
     # Strip private attribution before any provider option assembly.
     opts = Keyword.delete(opts, :provider_usage_context)
 
-    with :ok <- ensure_keyless_ready(request.provider, request.model, opts) do
-      opts = Keyword.delete(opts, :opencode_zen_probe_ids)
-
+    with :ok <- ensure_keyless_ready(request.provider, request.model, proof) do
       request
       |> build_req_opts(opts)
       |> maybe_mark_anonymous(request.provider)
@@ -1008,8 +1007,8 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
     end
   end
 
-  defp validated_stream_opts(request, opts) do
-    with {:ok, req_opts} <- validated_req_opts(request, opts) do
+  defp validated_stream_opts(request, opts, proof) do
+    with {:ok, req_opts} <- validated_req_opts(request, opts, proof) do
       {:ok,
        req_opts
        |> maybe_merge(:max_stream_events, Keyword.get(opts, :max_stream_events))
@@ -1017,12 +1016,10 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
     end
   end
 
-  defp validated_embed_opts(arbor_provider, model, opts) do
+  defp validated_embed_opts(arbor_provider, model, opts, proof) do
     opts = Keyword.delete(opts, :provider_usage_context)
 
-    with :ok <- ensure_keyless_ready(arbor_provider, model, opts) do
-      opts = Keyword.delete(opts, :opencode_zen_probe_ids)
-
+    with :ok <- ensure_keyless_ready(arbor_provider, model, proof) do
       arbor_provider
       |> build_embed_opts(opts)
       |> maybe_mark_anonymous(arbor_provider)
@@ -1095,15 +1092,90 @@ defmodule Arbor.LLM.Adapter.ReqLLM do
   defp present_api_key?(key) when is_binary(key) and key != "", do: true
   defp present_api_key?(_), do: false
 
-  defp ensure_keyless_ready(provider, model, opts) do
+  defp ensure_keyless_ready(provider, model, proof) do
     if is_binary(provider) and ProviderRegistry.keyless?(provider) do
       with :ok <- OpenCodeZen.ensure_acknowledged() do
-        OpenCodeZen.admit_model(model, opts)
+        OpenCodeZen.admit_model_with_proof(model, proof)
       end
     else
       :ok
     end
   end
+
+  # A probe session is usable only by its owner or a specifically delegated
+  # worker. Remove every caller-supplied probe value before crossing Deadline;
+  # the store mints a model-bound proof from the actual ingress PID. The proof
+  # stays in the lexical closure, never in transport or Boundary options.
+  defp prepare_probe_dispatch(provider, model, opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      handles = Keyword.get_values(opts, :opencode_zen_probe_session)
+      clean_opts = Keyword.drop(opts, @probe_private_opts)
+
+      cond do
+        length(handles) > 1 ->
+          {:error, :invalid_probe_session}
+
+        OpenCodeZen.provider?(provider) ->
+          handle = List.first(handles)
+
+          case ProbeSessions.mint_dispatch(model, handle) do
+            {:ok, proof} -> {:ok, clean_opts, proof}
+            {:error, :not_a_probe} when is_nil(handle) -> {:ok, clean_opts, nil}
+            {:error, reason} -> {:error, reason}
+          end
+
+        handles != [] ->
+          {:error, :probe_session_provider_mismatch}
+
+        true ->
+          {:ok, clean_opts, nil}
+      end
+    else
+      {:ok, opts, nil}
+    end
+  end
+
+  defp prepare_probe_dispatch(_provider, _model, opts), do: {:ok, opts, nil}
+
+  defp prepare_probe_embedding(model, opts) when is_list(opts) do
+    provider = if Keyword.keyword?(opts), do: Keyword.get(opts, :provider), else: nil
+    prepare_probe_dispatch(provider, model, opts)
+  end
+
+  defp prepare_probe_embedding(_model, opts), do: {:ok, opts, nil}
+
+  # BoundedStream defers HTTP until a later consumer enumerates it. Ask the
+  # store whether the actual ingress caller has a live probe binding, without
+  # minting a proof that this lazy path cannot safely use. Runtime.Arbor falls
+  # back from stream-not-supported to eager Client.complete/3.
+  defp prepare_probe_stream(provider, model, opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      handles = Keyword.get_values(opts, :opencode_zen_probe_session)
+      clean_opts = Keyword.drop(opts, @probe_private_opts)
+
+      cond do
+        length(handles) > 1 ->
+          {:error, :invalid_probe_session}
+
+        OpenCodeZen.provider?(provider) ->
+          case ProbeSessions.stream_admission(model, List.first(handles)) do
+            :ordinary -> {:ok, clean_opts}
+            :probe -> {:error, {:stream_not_supported, __MODULE__}}
+            {:error, reason} -> {:error, reason}
+          end
+
+        handles != [] ->
+          {:error, :probe_session_provider_mismatch}
+
+        true ->
+          {:ok, clean_opts}
+      end
+    else
+      {:ok, opts}
+    end
+  end
+
+  defp prepare_probe_stream(_provider, _model, opts), do: {:ok, opts}
 
   defp maybe_mark_anonymous(opts, provider) do
     if is_binary(provider) and ProviderRegistry.keyless?(provider) do

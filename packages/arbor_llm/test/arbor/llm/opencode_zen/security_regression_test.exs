@@ -20,9 +20,22 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
   @fixture_model "fixture-admitted-free"
 
   alias Arbor.LLM.Adapter.ReqLLM, as: Adapter
+  alias Arbor.LLM.Client
+  alias Arbor.LLM.DirectCompletion
   alias Arbor.LLM.Message
   alias Arbor.LLM.OpenCodeZen
+  alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
   alias Arbor.LLM.Request
+
+  defmodule ProbeHost do
+    @moduledoc false
+
+    def authorize_probe_session(owner, [_candidate], %{owner: claimed}) when owner == claimed,
+      do: {:ok, %{ttl_ms: 60_000}}
+
+    def authorize_probe_session(_owner, _ids, _evidence),
+      do: {:error, :probe_authorization_denied}
+  end
 
   setup do
     previous_path = Application.get_env(:arbor_llm, :opencode_zen_acknowledgement_path)
@@ -302,91 +315,152 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
              {:error, {:opencode_zen_model_not_admitted, @fixture_model}}
   end
 
-  test "security regression: live evaluation does not open a VM-wide admission bypass for concurrent requests",
+  test "security regression: unrelated concurrent callers cannot admit an unrecorded model",
        %{ack_path: ack_path} do
     :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
     assert File.exists?(ack_path)
 
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "opencode-zen-admission-#{System.unique_integer([:positive])}.json"
-      )
-
-    File.write!(path, JSON.encode!(%{"version" => 1, "models" => []}) <> "\n")
-    on_exit(fn -> File.rm(path) end)
-    Application.put_env(:arbor_llm, :opencode_zen_admission_path, path)
-
     candidate = "unadmitted-concurrent-probe"
-
-    assert OpenCodeZen.admit_model(candidate) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    {ordinary_url, ordinary_server} = start_capture_server()
-
-    TransportContract.setup([
-      TransportContract.route(
-        "opencode_zen",
-        "unadmitted-concurrent-probe",
-        :public,
-        ordinary_url
-      )
-    ])
-
-    parent = self()
     request = %{opencode_request() | model: candidate}
+    {url, server} = start_capture_server()
 
-    evaluator =
+    task =
       Task.async(fn ->
-        OpenCodeZen.with_probe_models([candidate], fn ->
-          send(parent, {:probe_open, self()})
-
-          # Deadline.run/3 owns a worker that does not inherit this process
-          # dictionary. A child admit without carried opts must still deny.
-          child_admit =
-            Task.async(fn -> OpenCodeZen.admit_model(candidate) end)
-
-          receive do
-            {:run_probe, url} ->
-              complete =
-                Adapter.complete(request,
-                  base_url: url,
-                  receive_timeout: 2_000
-                )
-
-              {Task.await(child_admit, 2_000), complete}
-          after
-            10_000 ->
-              {:error, :evaluator_not_signaled}
-          end
-        end)
+        Adapter.complete(request,
+          base_url: url,
+          receive_timeout: 1_000
+        )
       end)
 
-    assert_receive {:probe_open, eval_pid}, 1_000
+    assert Task.await(task, 2_000) ==
+             {:error, {:opencode_zen_model_not_admitted, candidate}}
 
-    ordinary =
-      Adapter.complete(request,
-        base_url: ordinary_url,
-        receive_timeout: 1_000
-      )
+    assert %{received?: false} = Task.await(server, 2_000)
+  end
 
-    assert ordinary == {:error, {:opencode_zen_model_not_admitted, candidate}}
-    assert %{received?: false} = Task.await(ordinary_server, 2_000)
+  test "security regression: raw probe bypass entry points are absent" do
+    refute function_exported?(OpenCodeZen, :with_probe_models, 2)
+    refute function_exported?(OpenCodeZen, :carry_probe_authorization, 1)
+    refute function_exported?(OpenCodeZen, :register_eval_probes, 2)
+    refute function_exported?(OpenCodeZen, :unregister_eval_probes, 1)
+    assert :ets.whereis(:arbor_llm_opencode_zen_eval_probes) == :undefined
+  end
 
-    {eval_url, eval_server} = start_capture_server()
+  test "security regression: a made-up probe session cannot dispatch through direct completion",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
 
-    TransportContract.allow([
-      TransportContract.route("opencode_zen", "unadmitted-concurrent-probe", :public, eval_url)
+    candidate = "unadmitted-direct-probe"
+    {url, server} = start_capture_server()
+
+    assert {:error, _reason} =
+             DirectCompletion.complete(
+               %{opencode_request() | model: candidate},
+               opencode_zen_probe_session: make_ref(),
+               base_url: url,
+               receive_timeout: 1_000
+             )
+
+    assert %{received?: false} = Task.await(server, 2_000)
+  end
+
+  test "security regression: an owner session reaches the direct Deadline worker only for its model",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    candidate = "unadmitted-direct-authorized"
+    handle = open_test_probe_session(candidate)
+    {url, server} = start_capture_server()
+
+    TransportContract.setup([
+      TransportContract.route("opencode_zen", candidate, :public, url)
     ])
 
-    send(eval_pid, {:run_probe, eval_url})
+    result =
+      DirectCompletion.complete(
+        %{opencode_request() | model: candidate},
+        opencode_zen_probe_session: handle,
+        base_url: url,
+        receive_timeout: 2_000
+      )
 
-    {child_admit, eval_result} = Task.await(evaluator, 5_000)
+    refute match?({:error, {:opencode_zen_model_not_admitted, _}}, result)
+    assert %{received?: true, request: request} = Task.await(server, 2_000)
+    refute request =~ handle
+  end
 
-    assert child_admit == {:error, {:opencode_zen_model_not_admitted, candidate}}
-    refute match?({:error, {:opencode_zen_model_not_admitted, _}}, eval_result)
-    refute eval_result == {:error, :opencode_zen_admission_unreadable}
-    assert %{received?: true} = Task.await(eval_server, 2_000)
+  test "security regression: a probe session cannot defer HTTP until after session close",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    candidate = "unadmitted-lazy-stream"
+    handle = open_test_probe_session(candidate)
+    {url, server} = start_capture_server()
+
+    assert Adapter.stream(
+             %{opencode_request() | model: candidate},
+             opencode_zen_probe_session: handle,
+             base_url: url,
+             receive_timeout: 1_000
+           ) == {:error, {:stream_not_supported, Adapter}}
+
+    assert :ok = ProbeAuthorization.close(handle)
+    assert %{received?: false} = Task.await(server, 2_000)
+  end
+
+  test "security regression: delegated task crosses Client and ReqLLM Deadline workers",
+       %{ack_path: ack_path} do
+    :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
+    assert File.exists?(ack_path)
+
+    candidate = "unadmitted-delegated-authorized"
+    handle = open_test_probe_session(candidate)
+    agent_id = "agent_probe_#{System.unique_integer([:positive])}"
+    parent = self()
+
+    service =
+      spawn(fn ->
+        receive do
+          {:delegate, worker} ->
+            send(parent, {:delegated, ProbeAuthorization.delegate_worker(agent_id, worker)})
+
+            receive do
+              :done -> :ok
+            end
+        end
+      end)
+
+    on_exit(fn -> send(service, :done) end)
+    assert :ok = ProbeAuthorization.bind_heartbeat(handle, agent_id, service)
+    assert :ok = ProbeAuthorization.activate_heartbeat(handle, agent_id)
+
+    {url, server} = start_capture_server()
+
+    TransportContract.setup([
+      TransportContract.route("opencode_zen", candidate, :public, url)
+    ])
+
+    client = Client.new(adapters: %{"opencode_zen" => Adapter})
+    request = %{opencode_request() | model: candidate}
+
+    worker =
+      Task.async(fn ->
+        receive do
+          :start -> Client.complete(client, request, base_url: url, receive_timeout: 2_000)
+        end
+      end)
+
+    send(service, {:delegate, worker.pid})
+    assert_receive {:delegated, :ok}, 1_000
+    send(worker.pid, :start)
+
+    result = Task.await(worker, 4_000)
+    refute match?({:error, {:opencode_zen_model_not_admitted, _}}, result)
+    assert %{received?: true, request: raw_request} = Task.await(server, 2_000)
+    refute raw_request =~ handle
   end
 
   test "security regression: caller-supplied probe ids do not admit an unadmitted model", %{
@@ -420,119 +494,34 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
     assert %{received?: false} = Task.await(server, 2_000)
   end
 
-  test "security regression: eval probe pin is agent-keyed, not Application env or VM-global",
+  test "security regression: forged agent id and old public ETS pin cannot admit a model",
        %{ack_path: ack_path} do
     :ok = OpenCodeZen.Disclosure.persist("2026-08-21T00:00:00Z")
     assert File.exists?(ack_path)
 
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "opencode-zen-admission-#{System.unique_integer([:positive])}.json"
-      )
-
-    File.write!(path, JSON.encode!(%{"version" => 1, "models" => []}) <> "\n")
-    on_exit(fn -> File.rm(path) end)
-    Application.put_env(:arbor_llm, :opencode_zen_admission_path, path)
-
     candidate = "unadmitted-eval-pin"
-    other = "unadmitted-eval-pin-other"
-    eval_agent = "agent_eval_zen_pin_#{System.unique_integer([:positive])}"
-    other_agent = "agent_eval_zen_other_#{System.unique_integer([:positive])}"
+    agent_id = "agent_eval_zen_pin_#{System.unique_integer([:positive])}"
 
-    on_exit(fn ->
-      OpenCodeZen.unregister_eval_probes(eval_agent)
-      OpenCodeZen.unregister_eval_probes(other_agent)
-    end)
-
-    assert OpenCodeZen.admit_model(candidate) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    prior = Application.fetch_env(:arbor_llm, :eval_opencode_zen_probe_ids)
-
-    on_exit(fn ->
-      case prior do
-        {:ok, value} -> Application.put_env(:arbor_llm, :eval_opencode_zen_probe_ids, value)
-        :error -> Application.delete_env(:arbor_llm, :eval_opencode_zen_probe_ids)
-      end
-    end)
-
-    Application.put_env(:arbor_llm, :eval_opencode_zen_probe_ids, [candidate])
-
-    assert OpenCodeZen.admit_model(candidate) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    assert OpenCodeZen.admit_model(candidate, agent_id: eval_agent) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    assert :ok = OpenCodeZen.register_eval_probes(eval_agent, [candidate])
-    assert OpenCodeZen.admit_model(candidate, agent_id: eval_agent) == :ok
-
-    assert OpenCodeZen.admit_model(candidate) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    assert OpenCodeZen.admit_model(candidate, agent_id: other_agent) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    assert OpenCodeZen.admit_model(other, agent_id: eval_agent) ==
-             {:error, {:opencode_zen_model_not_admitted, other}}
-
-    child =
-      Task.async(fn ->
-        OpenCodeZen.admit_model(candidate, agent_id: eval_agent)
-      end)
-
-    assert Task.await(child, 2_000) == :ok
-
-    child_without_principal =
-      Task.async(fn -> OpenCodeZen.admit_model(candidate) end)
-
-    assert Task.await(child_without_principal, 2_000) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    {denied_url, denied_server} = start_capture_server()
-
-    TransportContract.setup([
-      TransportContract.route("opencode_zen", "unadmitted-eval-pin", :public, denied_url)
-    ])
-
-    request = %{opencode_request() | model: candidate}
-
-    denied =
-      Adapter.complete(request,
-        base_url: denied_url,
-        receive_timeout: 1_000
-      )
-
-    assert denied == {:error, {:opencode_zen_model_not_admitted, candidate}}
-    assert %{received?: false} = Task.await(denied_server, 2_000)
+    # A former public table let any BEAM process write a candidate pin. A
+    # forged agent_id on Adapter opts then admitted it. Neither is authority.
+    case :ets.whereis(:arbor_llm_opencode_zen_eval_probes) do
+      :undefined -> :ok
+      table -> :ets.insert(table, {agent_id, [candidate]})
+    end
 
     {url, server} = start_capture_server()
 
-    TransportContract.allow([
-      TransportContract.route("opencode_zen", "unadmitted-eval-pin", :public, url)
-    ])
-
     result =
-      Adapter.complete(request,
-        agent_id: eval_agent,
+      Adapter.complete(%{opencode_request() | model: candidate},
+        agent_id: agent_id,
+        opencode_zen_probe_ids: [candidate],
+        opencode_zen_dispatch_proof: make_ref(),
         base_url: url,
-        receive_timeout: 2_000
+        receive_timeout: 1_000
       )
 
-    refute match?({:error, {:opencode_zen_model_not_admitted, _}}, result)
-    assert %{received?: true} = Task.await(server, 2_000)
-
-    assert :ok = OpenCodeZen.unregister_eval_probes(eval_agent)
-
-    assert OpenCodeZen.admit_model(candidate, agent_id: eval_agent) ==
-             {:error, {:opencode_zen_model_not_admitted, candidate}}
-
-    assert OpenCodeZen.register_eval_probes("system", [candidate]) ==
-             {:error, :invalid_eval_probe_registration}
-
-    assert OpenCodeZen.register_eval_probes("", [candidate]) ==
-             {:error, :invalid_eval_probe_registration}
+    assert result == {:error, {:opencode_zen_model_not_admitted, candidate}}
+    assert %{received?: false} = Task.await(server, 2_000)
   end
 
   test "unreadable admission catalog fails closed with a named error", %{ack_path: ack_path} do
@@ -600,6 +589,21 @@ defmodule Arbor.LLM.OpenCodeZen.SecurityRegressionTest do
       model: @fixture_model,
       messages: [%Message{role: :user, content: "hello"}]
     }
+  end
+
+  defp open_test_probe_session(candidate) do
+    previous = Application.fetch_env(:arbor_llm, :opencode_zen_probe_authorizer)
+    Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, ProbeHost)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, module} -> Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, module)
+        :error -> Application.delete_env(:arbor_llm, :opencode_zen_probe_authorizer)
+      end
+    end)
+
+    assert {:ok, handle} = ProbeAuthorization.open([candidate], %{owner: self()})
+    handle
   end
 
   defp openai_request do

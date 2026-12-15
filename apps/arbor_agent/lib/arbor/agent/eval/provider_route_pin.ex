@@ -67,10 +67,9 @@ defmodule Arbor.Agent.Eval.ProviderRoutePin do
       catalog_overlays: %{
         model => %{provider: provider_id, auth: provider_auth(provider_id)}
       },
-      # Heartbeat LLM dispatch does not inherit Mix-task process dictionary,
-      # so `with_probe_models/2` never reaches admit. TaskEval registers
-      # these ids against the eval agent_id — measurement, not an
-      # admission.json write and not a VM-global Application env pin.
+      # The live eval uses these IDs to request an owner-bound probe session.
+      # TaskEval binds that session to its heartbeat service before the first
+      # beat; this is neither an admission.json write nor a global pin.
       probe_ids: probe_ids(provider_id, model)
     }
   end

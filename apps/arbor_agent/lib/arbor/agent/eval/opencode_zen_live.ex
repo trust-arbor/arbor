@@ -14,6 +14,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, TaskEval}
   alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
+  alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   @default_max_heartbeats 3
 
@@ -33,42 +34,95 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
       (measured failures are kept)
     * `:now` — recorded_at stamp
     * `:log` — `(binary -> any())` progress callback
+    * `:open_session` — host-authorized `(id -> {:ok, handle} | {:error, reason})`
+      callback; each tier opens and closes a fresh session
   """
   @spec run(keyword()) :: {:ok, map()} | {:error, term()}
   def run(opts) when is_list(opts) do
     ids = Keyword.fetch!(opts, :ids)
     max_heartbeats = Keyword.get(opts, :max_heartbeats) || @default_max_heartbeats
-    complete = Keyword.get(opts, :complete, &default_complete/1)
-    eval_task = Keyword.get(opts, :eval_task, &default_eval_task/2)
+
+    with :ok <- validate_candidate_ids(ids),
+         :ok <- validate_heartbeat_budget(max_heartbeats) do
+      run_validated(opts, ids)
+    end
+  end
+
+  defp run_validated(opts, ids) do
+    max_heartbeats = Keyword.get(opts, :max_heartbeats) || @default_max_heartbeats
+    complete = Keyword.get(opts, :complete, &default_complete/2)
+    eval_task = Keyword.get(opts, :eval_task, &default_eval_task/3)
+    open_session = Keyword.get(opts, :open_session)
+    close_session = Keyword.get(opts, :close_session, &ProbeAuthorization.close/1)
     persist = Keyword.get(opts, :persist, &Catalog.persist/1)
     existing = Keyword.get(opts, :existing, Catalog.load())
     now = Keyword.get(opts, :now, Date.utc_today() |> Date.to_iso8601())
     log = Keyword.get(opts, :log, fn _line -> :ok end)
     served = Keyword.get(opts, :served)
 
-    models =
-      Enum.reduce(ids, drop_unserved(existing.models, served, log), fn id, acc ->
-        record = probe_one(id, max_heartbeats, complete, eval_task, log, acc, now)
-        upsert_model(acc, record)
+    models_result =
+      Enum.reduce_while(ids, {:ok, drop_unserved(existing.models, served, log)}, fn id,
+                                                                                    {:ok, acc} ->
+        record =
+          probe_one(
+            id,
+            max_heartbeats,
+            complete,
+            eval_task,
+            open_session,
+            close_session,
+            log,
+            acc,
+            now
+          )
+
+        case record do
+          {:probe_session_error, _reason} ->
+            {:halt, {:error, :probe_authorization_unavailable}}
+
+          record ->
+            {:cont, {:ok, upsert_model(acc, record)}}
+        end
       end)
 
-    payload = %{
-      "version" => existing.version || 1,
-      "provider" => "opencode_zen",
-      "recorded_at" => now,
-      "eval" => %{
-        "tier1" => "mechanical_tool_call",
-        "tier2" =>
-          "mix arbor.eval.task --max-heartbeats #{max_heartbeats} --bug glob_wildcard --variants bare"
-      },
-      "models" => models
-    }
+    with {:ok, models} <- models_result do
+      payload = %{
+        "version" => existing.version || 1,
+        "provider" => "opencode_zen",
+        "recorded_at" => now,
+        "eval" => %{
+          "tier1" => "mechanical_tool_call",
+          "tier2" =>
+            "mix arbor.eval.task --max-heartbeats #{max_heartbeats} --bug glob_wildcard --variants bare"
+        },
+        "models" => models
+      }
 
-    case persist.(payload) do
-      :ok -> {:ok, payload}
-      {:error, reason} -> {:error, reason}
+      case persist.(payload) do
+        :ok -> {:ok, payload}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
+
+  defp validate_candidate_ids(ids) when is_list(ids) do
+    if Enum.all?(ids, &valid_candidate_id?/1),
+      do: :ok,
+      else: {:error, :invalid_probe_candidate_ids}
+  end
+
+  defp validate_candidate_ids(_), do: {:error, :invalid_probe_candidate_ids}
+
+  defp validate_heartbeat_budget(value) when is_integer(value) and value > 0, do: :ok
+  defp validate_heartbeat_budget(_), do: {:error, :invalid_max_heartbeats}
+
+  defp valid_candidate_id?(id) when is_binary(id) do
+    id != "" and byte_size(id) <= 512 and String.valid?(id) and
+      String.trim(id) == id and
+      not Enum.any?(:binary.bin_to_list(id), &(&1 <= 31 or &1 == 127))
+  end
+
+  defp valid_candidate_id?(_), do: false
 
   @doc false
   @spec tier1_request(String.t()) :: Arbor.LLM.Request.t()
@@ -102,15 +156,109 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     }
   end
 
-  defp probe_one(id, max_heartbeats, complete, eval_task, log, models, now) do
+  defp probe_one(
+         id,
+         max_heartbeats,
+         complete,
+         eval_task,
+         open_session,
+         close_session,
+         log,
+         models,
+         now
+       ) do
     log.("  tier 1 #{id}")
-    response = complete.(id)
 
-    case unreachable_reason(response) do
-      nil -> measured(id, response, max_heartbeats, eval_task, log)
-      reason -> unreachable(id, reason, models, now, log)
+    response =
+      with_session(open_session, close_session, id, fn handle ->
+        invoke_complete(complete, id, handle)
+      end)
+
+    case response do
+      {:probe_session_error, _reason} ->
+        response
+
+      response ->
+        probe_tier1_response(
+          id,
+          response,
+          max_heartbeats,
+          eval_task,
+          open_session,
+          close_session,
+          log,
+          models,
+          now
+        )
     end
   end
+
+  defp probe_tier1_response(
+         id,
+         response,
+         max_heartbeats,
+         eval_task,
+         open_session,
+         close_session,
+         log,
+         models,
+         now
+       ) do
+    case unreachable_reason(response) do
+      nil ->
+        measured(
+          id,
+          response,
+          max_heartbeats,
+          eval_task,
+          open_session,
+          close_session,
+          log,
+          models,
+          now
+        )
+
+      reason ->
+        unreachable(id, reason, models, now, log)
+    end
+  end
+
+  defp with_session(nil, _close_session, _id, run), do: run.(nil)
+
+  defp with_session(open_session, close_session, id, run) do
+    case open_session.(id) do
+      {:ok, handle} when is_binary(handle) and handle != "" ->
+        try do
+          run.(handle)
+        after
+          _ = close_session.(handle)
+        end
+
+      {:error, _reason} ->
+        {:probe_session_error, :unavailable}
+
+      _ ->
+        {:probe_session_error, :unavailable}
+    end
+  rescue
+    _ -> {:probe_session_error, :unavailable}
+  catch
+    :exit, _ -> {:probe_session_error, :unavailable}
+  end
+
+  defp invoke_complete(complete, id, handle) when is_function(complete, 2),
+    do: complete.(id, handle)
+
+  defp invoke_complete(complete, id, _handle) when is_function(complete, 1),
+    do: complete.(id)
+
+  defp invoke_eval_task(eval_task, id, max_heartbeats, handle)
+       when is_function(eval_task, 3),
+       do: eval_task.(id, max_heartbeats, handle)
+
+  defp invoke_eval_task(eval_task, id, max_heartbeats, _handle)
+       when is_function(eval_task, 2),
+       do: eval_task.(id, max_heartbeats)
 
   # The relay answered about the model: a response, or a 4xx rejecting the
   # tool-call request itself (the model does not take tools). That is evidence.
@@ -129,7 +277,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   defp unreachable_reason(_response), do: nil
 
   defp unreachable(id, reason, models, now, log) do
-    log.("  unreachable at tier 1 (#{reason}); no new evidence recorded")
+    log.("  unreachable (#{reason}); no new evidence recorded")
     note = %{"at" => now, "outcome" => reason}
 
     case Enum.find(models, &(Map.get(&1, "id") == id)) do
@@ -160,13 +308,43 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     end)
   end
 
-  defp measured(id, response, max_heartbeats, eval_task, log) do
+  defp measured(
+         id,
+         response,
+         max_heartbeats,
+         eval_task,
+         open_session,
+         close_session,
+         log,
+         models,
+         now
+       ) do
     tier1 = OpenCodeZenAdmission.tier1_from_response(unwrap_response(response))
 
     if tier1.passed do
       log.("  tier 2 #{id} (max-heartbeats #{max_heartbeats})")
-      trial = eval_task.(id, max_heartbeats)
-      OpenCodeZenAdmission.record(id, tier1, OpenCodeZenAdmission.tier2_from_trial(trial))
+
+      trial =
+        with_session(open_session, close_session, id, fn handle ->
+          invoke_eval_task(eval_task, id, max_heartbeats, handle)
+        end)
+
+      case trial do
+        {:probe_session_error, _reason} ->
+          trial
+
+        {:error, _reason} ->
+          unreachable(id, "unreachable_tier2_infrastructure", models, now, log)
+
+        %{error: _reason} ->
+          unreachable(id, "unreachable_tier2_infrastructure", models, now, log)
+
+        %{} ->
+          OpenCodeZenAdmission.record(id, tier1, OpenCodeZenAdmission.tier2_from_trial(trial))
+
+        _ ->
+          unreachable(id, "unreachable_tier2_infrastructure", models, now, log)
+      end
     else
       log.("  rejected at tier 1: #{tier1.reason}")
 
@@ -190,30 +368,38 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     end
   end
 
-  defp default_complete(id) do
-    Arbor.LLM.DirectCompletion.complete(tier1_request(id))
+  defp default_complete(id, handle) do
+    Arbor.LLM.DirectCompletion.complete(
+      tier1_request(id),
+      opencode_zen_probe_session: handle
+    )
   end
 
-  defp default_eval_task(id, max_heartbeats) do
+  defp default_eval_task(id, max_heartbeats, handle) do
     case TaskEval.run(
            variants: [:bare],
            max_heartbeats: max_heartbeats,
            reps: 1,
            model: id,
            provider: :opencode_zen,
-           bug: :glob_wildcard
+           bug: :glob_wildcard,
+           probe_session: handle
          ) do
       {:ok, summary} ->
-        stats = get_in(summary, [:variants, :bare]) || %{}
-        submitted? = Map.get(stats, :proposals_submitted, 0) > 0
+        if Map.get(summary, :failed_trials, 0) > 0 do
+          {:error, :eval_infrastructure_failure}
+        else
+          stats = get_in(summary, [:variants, :bare]) || %{}
+          submitted? = Map.get(stats, :proposals_submitted, 0) > 0
 
-        %{
-          proposal_submitted: submitted?,
-          heartbeats_to_proposal: if(submitted?, do: Map.get(stats, :avg_heartbeats), else: nil)
-        }
+          %{
+            proposal_submitted: submitted?,
+            heartbeats_to_proposal: if(submitted?, do: Map.get(stats, :avg_heartbeats), else: nil)
+          }
+        end
 
-      {:error, reason} ->
-        %{proposal_submitted: false, error: inspect(reason)}
+      {:error, _reason} ->
+        {:error, :eval_infrastructure_failure}
     end
   end
 end

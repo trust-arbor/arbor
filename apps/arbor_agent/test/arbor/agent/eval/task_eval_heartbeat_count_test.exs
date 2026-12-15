@@ -111,6 +111,18 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
     assert TaskEval.poll_heartbeat(pid, nil) == :none
   end
 
+  test "a disabled heartbeat is infrastructure failure even after one completed beat" do
+    {:ok, pid} =
+      Owner.start_link(
+        owner_state(@completed_at, @success_result)
+        |> Map.put(:heartbeat_disabled, true)
+        |> Map.put(:heartbeat_last_error, {:probe_worker_delegation_failed, :binding_lost})
+      )
+
+    assert TaskEval.poll_heartbeat(pid, @completed_at) ==
+             {:error, :eval_infrastructure_unavailable}
+  end
+
   test "eval worktree grants are path-scoped read and list, not write" do
     uris = TaskEval.worktree_fs_resources("/tmp/arbor_eval/worktree_glob_wildcard")
 

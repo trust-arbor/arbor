@@ -22,6 +22,9 @@ defmodule Arbor.LLM.Client do
 
   alias Arbor.LLM.OwnedStream
 
+  alias Arbor.LLM.OpenCodeZen
+  alias Arbor.LLM.OpenCodeZen.ProbeSessions
+
   alias Arbor.LLM.Request
 
   alias Arbor.LLM.ResponseBudget
@@ -308,11 +311,13 @@ defmodule Arbor.LLM.Client do
   def complete(client, request, opts \\ [])
 
   def complete(%__MODULE__{} = client, %Request{} = request, opts) do
-    with {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
         fn ->
-          with {:ok, adapter} <- resolve_adapter(client, request) do
+          with :ok <- claim_probe_handoff(ticket, request.model),
+               {:ok, adapter} <- resolve_adapter(client, request) do
             base = fn req ->
               with {:ok, admitted_opts} <- admit_sensitivity(client, request, req, opts, adapter),
                    do: adapter.complete(req, admitted_opts)
@@ -347,7 +352,8 @@ defmodule Arbor.LLM.Client do
   def complete_single_attempt(client, request, opts \\ [])
 
   def complete_single_attempt(%__MODULE__{} = client, %Request{} = request, opts) do
-    with {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       # Gate is owned by the invoking process so cleanup runs after Deadline.run/3
       # returns — including when Deadline kills its worker with untrappable :kill.
@@ -356,7 +362,8 @@ defmodule Arbor.LLM.Client do
       try do
         Deadline.run(
           fn ->
-            with {:ok, adapter} <- resolve_adapter(client, request) do
+            with :ok <- claim_probe_handoff(ticket, request.model),
+                 {:ok, adapter} <- resolve_adapter(client, request) do
               if adapter_exports?(adapter, :complete_single_attempt, 2) do
                 base = fn req ->
                   case single_attempt_gate_claim(gate) do
@@ -397,11 +404,13 @@ defmodule Arbor.LLM.Client do
   def stream(client, request, opts \\ [])
 
   def stream(%__MODULE__{} = client, %Request{} = request, opts) do
-    with {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
         fn ->
-          with {:ok, adapter} <- resolve_adapter(client, request),
+          with :ok <- claim_probe_handoff(ticket, request.model),
+               {:ok, adapter} <- resolve_adapter(client, request),
                :ok <- ensure_stream_supported(adapter),
                {:ok, tracker} <- Boundary.stream_tracker(opts),
                {:ok, max_events} <- Boundary.stream_event_limit(opts) do
@@ -458,11 +467,13 @@ defmodule Arbor.LLM.Client do
 
   def complete_streaming(%__MODULE__{} = client, %Request{} = request, callback, opts)
       when is_function(callback, 1) do
-    with {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
         fn ->
-          with {:ok, adapter} <- resolve_adapter(client, request),
+          with :ok <- claim_probe_handoff(ticket, request.model),
+               {:ok, adapter} <- resolve_adapter(client, request),
                {:ok, admitted_opts} <-
                  admit_sensitivity(client, request, request, opts, adapter) do
             if adapter_exports?(adapter, :complete_streaming, 3) do
@@ -528,11 +539,13 @@ defmodule Arbor.LLM.Client do
         opts
       )
       when is_function(callback, 1) do
-    with {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(request.provider, request.model, opts),
+         {:ok, opts, _timeout} <- normalize_client_deadline(opts, request.receive_timeout),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
         fn ->
-          with {:ok, adapter} <- resolve_adapter(client, request),
+          with :ok <- claim_probe_handoff(ticket, request.model),
+               {:ok, adapter} <- resolve_adapter(client, request),
                {:ok, admitted_opts} <-
                  admit_sensitivity(client, request, request, opts, adapter) do
             attested? = adapter_exports?(adapter, :complete_streaming_single_attempt, 3)
@@ -606,11 +619,13 @@ defmodule Arbor.LLM.Client do
 
   def embed(%__MODULE__{} = client, provider, model, opts)
       when is_binary(provider) and is_binary(model) do
-    with {:ok, opts, _timeout} <- Deadline.normalize_options(opts, 30_000),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(provider, model, opts),
+         {:ok, opts, _timeout} <- Deadline.normalize_options(opts, 30_000),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
         fn ->
-          with {:ok, texts} <- embed_texts_option(opts),
+          with :ok <- claim_probe_handoff(ticket, model),
+               {:ok, texts} <- embed_texts_option(opts),
                [text | _rest] <- texts do
             do_embed_batch(client, provider, model, [text], opts)
           else
@@ -637,10 +652,15 @@ defmodule Arbor.LLM.Client do
 
   def embed_batch(%__MODULE__{} = client, provider, model, texts, opts)
       when is_binary(provider) and is_binary(model) do
-    with {:ok, opts, _timeout} <- Deadline.normalize_options(opts, 30_000),
+    with {:ok, opts, ticket} <- prepare_probe_handoff(provider, model, opts),
+         {:ok, opts, _timeout} <- Deadline.normalize_options(opts, 30_000),
          {:ok, receipt} <- Deadline.receipt(opts) do
       Deadline.run(
-        fn -> do_embed_batch(client, provider, model, texts, opts) end,
+        fn ->
+          with :ok <- claim_probe_handoff(ticket, model) do
+            do_embed_batch(client, provider, model, texts, opts)
+          end
+        end,
         receipt,
         RequestTimeoutError.exception(timeout_ms: receipt.timeout_ms)
       )
@@ -697,6 +717,50 @@ defmodule Arbor.LLM.Client do
   defp normalize_client_deadline(opts, fallback) do
     Deadline.normalize_transport_options(opts, fallback)
   end
+
+  # Client owns an outer Deadline worker. A HeartbeatService delegates its
+  # Engine task, which mints this ticket before that worker exists. The worker
+  # claims it before middleware or adapter code runs. Neither the session
+  # handle nor ticket enters normalized, middleware, or provider options.
+  defp prepare_probe_handoff(provider, model, opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      handles = Keyword.get_values(opts, :opencode_zen_probe_session)
+
+      clean_opts =
+        Keyword.drop(opts, [
+          :opencode_zen_probe_session,
+          :opencode_zen_probe_ids,
+          :opencode_zen_dispatch_proof
+        ])
+
+      cond do
+        length(handles) > 1 ->
+          {:error, :invalid_probe_session}
+
+        OpenCodeZen.provider?(provider) ->
+          handle = List.first(handles)
+
+          case ProbeSessions.mint_handoff(model, handle) do
+            {:ok, ticket} -> {:ok, clean_opts, ticket}
+            {:error, :not_a_probe} when is_nil(handle) -> {:ok, clean_opts, nil}
+            {:error, reason} -> {:error, reason}
+          end
+
+        handles != [] ->
+          {:error, :probe_session_provider_mismatch}
+
+        true ->
+          {:ok, clean_opts, nil}
+      end
+    else
+      {:ok, opts, nil}
+    end
+  end
+
+  defp prepare_probe_handoff(_provider, _model, opts), do: {:ok, opts, nil}
+
+  defp claim_probe_handoff(nil, _model), do: :ok
+  defp claim_probe_handoff(ticket, model), do: ProbeSessions.claim_handoff(ticket, model)
 
   @doc false
   def authorize_adapter_sensitivity(adapter, provider, model, content, opts) do

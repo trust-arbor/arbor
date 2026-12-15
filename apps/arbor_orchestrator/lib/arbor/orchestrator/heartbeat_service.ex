@@ -139,6 +139,7 @@ defmodule Arbor.Orchestrator.HeartbeatService do
 
   defp init_with_authority(opts, agent_id) do
     heartbeat_config = Keyword.get(opts, :heartbeat_config, %{})
+    deferred? = Keyword.get(opts, :defer_first_heartbeat, false)
     interval = Map.get(heartbeat_config, :interval, @default_interval)
     graph_path = Map.get(heartbeat_config, :graph)
 
@@ -151,6 +152,8 @@ defmodule Arbor.Orchestrator.HeartbeatService do
         heartbeat_dot_path: dot_path,
         heartbeat_interval: interval,
         heartbeat_ref: nil,
+        defer_first_heartbeat: deferred?,
+        heartbeat_activated: not deferred?,
         heartbeat_in_flight: false,
         heartbeat_task_pid: nil,
         heartbeat_task_ref: nil,
@@ -182,7 +185,11 @@ defmodule Arbor.Orchestrator.HeartbeatService do
       # A5: fire the first beat soon (short jittered delay), not a full interval
       # later — autonomous activity should begin right after boot, before any user
       # message. Subsequent beats use the configured interval.
-      {:ok, schedule_heartbeat(state, first_beat_delay())}
+      if deferred? do
+        {:ok, state}
+      else
+        {:ok, schedule_heartbeat(state, first_beat_delay())}
+      end
     end
   end
 
@@ -229,6 +236,9 @@ defmodule Arbor.Orchestrator.HeartbeatService do
     {:reply, %{state | signer: nil, signing_authority: nil}, state}
   end
 
+  def handle_call(:activate, _from, state),
+    do: {:reply, {:error, :probe_activation_requires_session}, state}
+
   @impl true
   def handle_cast(:reload_dot, state) do
     case reload_graph(state.heartbeat_dot_path) do
@@ -243,6 +253,22 @@ defmodule Arbor.Orchestrator.HeartbeatService do
   end
 
   @impl true
+  def handle_info(:probe_session_ready, %{defer_first_heartbeat: true} = state) do
+    if not state.heartbeat_activated and not state.heartbeat_disabled and
+         Arbor.LLM.OpenCodeZen.ProbeAuthorization.heartbeat_ready?(state.agent_id) == :ready do
+      next =
+        state |> Map.put(:heartbeat_activated, true) |> schedule_heartbeat(first_beat_delay())
+
+      {:noreply, next}
+    else
+      {:noreply, state}
+    end
+  end
+
+  def handle_info(:probe_session_ready, state), do: {:noreply, state}
+
+  def handle_info(:heartbeat, %{heartbeat_activated: false} = state), do: {:noreply, state}
+
   def handle_info(:heartbeat, %{heartbeat_disabled: true} = state) do
     # Heartbeat was disabled after a terminal/repeated failure — do not run or reschedule.
     {:noreply, state}
@@ -483,19 +509,32 @@ defmodule Arbor.Orchestrator.HeartbeatService do
 
     case task_result do
       {:ok, pid} ->
-        Arbor.Orchestrator.NativeNoticeWorker.release(pid, notice_worker_ref, notice_source)
-        ref = Process.monitor(pid)
+        case delegate_probe_worker(state, pid) do
+          :ok ->
+            Arbor.Orchestrator.NativeNoticeWorker.release(pid, notice_worker_ref, notice_source)
+            ref = Process.monitor(pid)
 
-        %{
-          state
-          | heartbeat_in_flight: true,
-            heartbeat_task_pid: pid,
-            heartbeat_task_ref: ref
-        }
+            %{
+              state
+              | heartbeat_in_flight: true,
+                heartbeat_task_pid: pid,
+                heartbeat_task_ref: ref
+            }
+
+          {:error, reason} ->
+            Process.exit(pid, :kill)
+            record_heartbeat_failure(state, {:probe_worker_delegation_failed, reason})
+        end
 
       {:error, reason} ->
         record_heartbeat_failure(state, {:heartbeat_task_start_failed, reason})
     end
+  end
+
+  defp delegate_probe_worker(%{defer_first_heartbeat: false}, _pid), do: :ok
+
+  defp delegate_probe_worker(%{agent_id: agent_id}, pid) do
+    Arbor.LLM.OpenCodeZen.ProbeAuthorization.delegate_worker(agent_id, pid)
   end
 
   # ===========================================================================
@@ -563,6 +602,8 @@ defmodule Arbor.Orchestrator.HeartbeatService do
   # A heartbeat that fails on identity/authorization will fail identically forever: the agent has
   # no registered identity (`:unknown_identity`) or lacks a required capability (`:unauthorized`) —
   # neither is fixed by retrying. Treat these as terminal so the loop stops instead of flooding.
+  defp terminal_heartbeat_error?({:probe_worker_delegation_failed, _reason}), do: true
+
   defp terminal_heartbeat_error?(reason) do
     s = inspect(reason)
     String.contains?(s, "unknown_identity") or String.contains?(s, ":unauthorized")

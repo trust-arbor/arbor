@@ -16,15 +16,16 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
     * Tier 1 — mechanical well-formed tool call (cheap, per candidate)
     * Tier 2 — `mix arbor.eval.task` with a small `--max-heartbeats`
 
-  Prints the data-disclosure warning. Live mode refuses to probe until
-  the warning is acknowledged.
+  Prints the data-disclosure warning. Live mode requires acknowledgement,
+  OIDC authentication of a human operator, and that operator's explicit
+  `arbor://llm/opencode_zen/probe` execute grant.
   """
 
   use Mix.Task
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, OpenCodeZenLive}
-  alias Arbor.LLM.OpenCodeZen
   alias Arbor.LLM.OpenCodeZen.{Admission, Catalog, DisclosurePrompt}
+  alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   @switches [
     live: :boolean,
@@ -50,36 +51,56 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
   defp run_live(opts) do
     case DisclosurePrompt.prompt() do
       :ok ->
-        start_live_apps()
-        {ids, served} = live_ids(opts)
-        max_heartbeats = opts[:max_heartbeats] || 3
+        max_heartbeats =
+          case validate_max_heartbeats(opts[:max_heartbeats]) do
+            {:ok, value} -> value
+            {:error, reason} -> Mix.raise("Live probe refused: #{reason}")
+          end
 
-        Mix.shell().info("Live probe of #{length(ids)} candidate(s). Tier 1 is mechanical;")
-        Mix.shell().info("tier 2 is mix arbor.eval.task. A model that cannot tool-call")
-        Mix.shell().info("never reaches a proposal and is rejected.")
-        Mix.shell().info("")
+        start_auth_apps()
 
-        result =
-          OpenCodeZen.with_probe_models(ids, fn ->
-            OpenCodeZenLive.run(
-              ids: ids,
-              served: served,
-              max_heartbeats: max_heartbeats,
-              log: fn line -> Mix.shell().info(line) end
-            )
-          end)
+        case Arbor.Security.OIDC.authenticate_device_flow() do
+          {:ok, principal_id, authority} ->
+            try do
+              start_live_apps()
+              {ids, served} = live_ids(opts)
 
-        case result do
-          {:ok, _payload} ->
-            Mix.shell().info("")
-            Mix.shell().info(Admission.show(Catalog.load()))
+              Mix.shell().info("Live probe of #{length(ids)} candidate(s). Tier 1 is mechanical;")
+              Mix.shell().info("tier 2 is mix arbor.eval.task. A model that cannot tool-call")
+              Mix.shell().info("never reaches a proposal and is rejected.")
+              Mix.shell().info("")
 
-            Mix.shell().info(
-              "Recording lives in apps/arbor_llm/priv/opencode_zen/admission.json."
-            )
+              result =
+                OpenCodeZenLive.run(
+                  ids: ids,
+                  served: served,
+                  max_heartbeats: max_heartbeats,
+                  open_session: fn id -> open_probe_session(id, principal_id, authority) end,
+                  log: fn line -> Mix.shell().info(line) end
+                )
+
+              case result do
+                {:ok, _payload} ->
+                  Mix.shell().info("")
+                  Mix.shell().info(Admission.show(Catalog.load()))
+
+                  Mix.shell().info(
+                    "Recording lives in apps/arbor_llm/priv/opencode_zen/admission.json."
+                  )
+
+                {:error, reason} ->
+                  Mix.shell().error("Live probe failed: #{inspect(reason)}")
+                  exit({:shutdown, 1})
+              end
+            after
+              _ = Arbor.Security.close_signing_authority(authority)
+            end
 
           {:error, reason} ->
-            Mix.shell().error("Live probe failed: #{inspect(reason)}")
+            Mix.shell().error(
+              "Live probe refused: OIDC authentication failed (#{inspect(reason)})."
+            )
+
             exit({:shutdown, 1})
         end
 
@@ -89,7 +110,15 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
     end
   end
 
-  defp start_live_apps do
+  @doc false
+  def validate_max_heartbeats(nil), do: {:ok, 3}
+
+  def validate_max_heartbeats(value) when is_integer(value) and value > 0,
+    do: {:ok, value}
+
+  def validate_max_heartbeats(_), do: {:error, "--max-heartbeats must be positive"}
+
+  defp start_auth_apps do
     # Load runtime config (and with it `.env`) the way `app.start` would;
     # without it Security refuses to start with :session_token_secret_missing.
     Mix.Task.run("app.config")
@@ -97,12 +126,31 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
     # runtime starts :os_mon as a provider, so without this the task dies on
     # a fresh core build with `{~c"no such file or directory", ~c"os_mon.app"}`.
     Mix.ensure_application!(:os_mon)
+    {:ok, _} = Application.ensure_all_started(:arbor_security)
+    :ok
+  end
+
+  defp start_live_apps do
     {:ok, _} = Application.ensure_all_started(:arbor_memory)
     {:ok, _} = Application.ensure_all_started(:arbor_ai)
     {:ok, _} = Application.ensure_all_started(:arbor_orchestrator)
     {:ok, _} = Application.ensure_all_started(:arbor_agent)
     _ = Application.ensure_all_started(:arbor_persistence_eventstore)
     :ok
+  end
+
+  defp open_probe_session(id, principal_id, authority) do
+    ids = [id]
+
+    with {:ok, payload} <-
+           Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer.request_payload(self(), ids),
+         {:ok, signed_request} <- Arbor.Security.sign_with_authority(authority, payload) do
+      ProbeAuthorization.open(ids, %{
+        principal_id: principal_id,
+        authority: authority,
+        signed_request: signed_request
+      })
+    end
   end
 
   defp live_ids(opts) do

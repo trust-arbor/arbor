@@ -18,6 +18,7 @@ defmodule Arbor.Agent.RuntimeAdmission.Opts do
                   :tenant_context,
                   :start_session,
                   :start_heartbeat,
+                  :defer_first_heartbeat,
                   :model,
                   :provider,
                   :runtime,
@@ -172,6 +173,8 @@ defmodule Arbor.Agent.RuntimeAdmission.Opts do
          {:ok, sandbox} <- project_sandbox(Keyword.get(opts, :sandbox_level)),
          {:ok, start_session} <- require_bool_default(opts, :start_session, true),
          {:ok, start_heartbeat} <- require_bool_default(opts, :start_heartbeat, true),
+         {:ok, defer_first_heartbeat} <-
+           require_bool_default(opts, :defer_first_heartbeat, false),
          {:ok, recover_session} <- require_bool_default(opts, :recover_session, true) do
       proj =
         %{}
@@ -179,6 +182,10 @@ defmodule Arbor.Agent.RuntimeAdmission.Opts do
         |> put_present("tenant_context", tenant)
         |> Map.put("start_session", start_session)
         |> Map.put("start_heartbeat", start_heartbeat)
+        |> put_present(
+          "defer_first_heartbeat",
+          if(Keyword.has_key?(opts, :defer_first_heartbeat), do: defer_first_heartbeat)
+        )
         |> put_present("model", model)
         |> put_present("provider", provider)
         # Omitted runtime stays absent so Lifecycle can resolve profile/template ACP.
@@ -576,6 +583,7 @@ defmodule Arbor.Agent.RuntimeAdmission.Opts do
         |> maybe_kw_tenant(Map.get(proj, "tenant_context"))
         |> Keyword.put(:start_session, Map.get(proj, "start_session", true))
         |> Keyword.put(:start_heartbeat, Map.get(proj, "start_heartbeat", true))
+        |> maybe_kw(:defer_first_heartbeat, Map.get(proj, "defer_first_heartbeat"))
         |> maybe_kw(:model, Map.get(proj, "model"))
         |> maybe_kw_provider(Map.get(proj, "provider"))
         # Only put :runtime when explicitly projected — never invent :arbor.

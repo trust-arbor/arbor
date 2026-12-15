@@ -12,6 +12,6 @@ defmodule Arbor.LLM.DirectCompletion do
   alias Arbor.LLM.Response
 
   @doc "Complete a request using the direct adapter path."
-  @spec complete(Request.t()) :: {:ok, Response.t()} | {:error, term()}
-  def complete(request), do: Arbor.LLM.Adapter.ReqLLM.complete(request)
+  @spec complete(Request.t(), keyword()) :: {:ok, Response.t()} | {:error, term()}
+  def complete(request, opts \\ []), do: Arbor.LLM.Adapter.ReqLLM.complete(request, opts)
 end

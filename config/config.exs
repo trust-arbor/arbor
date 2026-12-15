@@ -14,6 +14,7 @@ config :arbor_llm,
   steering_taint_provider: Arbor.Signals.Taint,
   telemetry_store: Arbor.LLM.Host.Telemetry,
   disclosure_prompt: Arbor.Commands.LLM.DisclosurePrompt,
+  opencode_zen_probe_authorizer: Arbor.Agent.Eval.OpenCodeZenProbeAuthorizer,
   sensitivity_guarded_adapters: [
     Arbor.LLM.Adapter.ReqLLM,
     Arbor.LLM.Adapter.OAuthResponses,
@@ -24,6 +25,10 @@ config :arbor_llm,
 
 # Product-owned tool discovery keeps both historical definition lookup and formatting.
 config :arbor_actions, llm_tool_adapter: Arbor.LLM.ArborActionsExecutor
+
+# Live OpenCode Zen evaluation opens a fresh, nonrenewing session for each
+# candidate tier. Three default heartbeat waits allow up to 36 minutes.
+config :arbor_agent, opencode_zen_probe_session_ttl_ms: 3_600_000
 
 config :arbor_cartographer, signal_module: Arbor.Signals
 

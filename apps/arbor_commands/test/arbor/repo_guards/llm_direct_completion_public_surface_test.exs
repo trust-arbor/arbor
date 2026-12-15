@@ -4,7 +4,7 @@ defmodule Arbor.RepoGuards.LlmDirectCompletionPublicSurfaceTest do
   @moduletag :fast
   @root Path.expand("../../../../..", __DIR__)
   @consumer Arbor.Agent.Eval.OpenCodeZenLive
-  @public_call {Arbor.LLM.DirectCompletion, :complete, 1}
+  @public_call {Arbor.LLM.DirectCompletion, :complete, 2}
   @private_calls [
     {Arbor.LLM.Adapter.ReqLLM, :complete, 1},
     {Arbor.LLM.Adapter.ReqLLM, :complete, 2}

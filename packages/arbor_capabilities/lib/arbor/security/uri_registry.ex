@@ -176,6 +176,10 @@ defmodule Arbor.Security.UriRegistry do
     "arbor://ai/generate",
     "arbor://ai/request",
 
+    # Host-authorized OpenCode Zen evaluation session. The authorizer requires
+    # an ordinary capability for this literal URI, never a covering grant.
+    "arbor://llm/opencode_zen/probe",
+
     # Network operations
     "arbor://net/http",
     "arbor://net/search",

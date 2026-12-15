@@ -8,7 +8,8 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 ```
 
 The public facades are `Arbor.LLM`, `Arbor.LLM.ProviderCatalog`,
-`Arbor.LLM.Fallback`, and `Arbor.LLM.DirectCompletion`; the public
+`Arbor.LLM.Fallback`, `Arbor.LLM.DirectCompletion`, and
+`Arbor.LLM.OpenCodeZen.ProbeAuthorization`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
 entry point is `Arbor.LLM.ToolLoop.run/2,3`. Existing
 `Arbor.LLM.Request`, `Arbor.LLM.Response`, `Arbor.LLM.Message`, and
@@ -38,6 +39,16 @@ acknowledgement. It uses the configured host prompt to show the disclosure and
 requires an active yes before saving the version-one acknowledgement. With no
 prior valid acknowledgement, a missing or invalid host prompt fails closed.
 Direct persistence and the test-only prompt overrides stay private.
+
+`Arbor.LLM.OpenCodeZen.ProbeAuthorization` has eight operations:
+`open/2`, `bind_heartbeat/3`, `unbind_heartbeat/2`, `activate_heartbeat/2`,
+`heartbeat_ready?/1`, `delegate_worker/2`, `close/1`, and `validate/1`.
+The host supplies `:arbor_llm, :opencode_zen_probe_authorizer` and decides
+whether the calling process may open a session and for how long. With no valid
+host port or lifetime, `open/2` refuses. A session pins only its named model
+IDs for its owner; heartbeat services and their workers require an explicit
+owner binding and ready transition. Handles expire and are dropped when the
+owner dies. The private session store and dispatch proofs are not public API.
 
 `Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its seven public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,
@@ -75,13 +86,15 @@ stop the chain, and skipped overrides do not call the provider. The facade has
 exactly these two functions. `FallbackLoop` and `Retry` remain package-internal
 implementation modules.
 
-`Arbor.LLM.DirectCompletion.complete/1` takes an `Arbor.LLM.Request` and
+`Arbor.LLM.DirectCompletion.complete/1,2` takes an `Arbor.LLM.Request` and
 returns `{:ok, %Arbor.LLM.Response{}}` or `{:error, reason}`. It forwards
 unchanged to the library's ReqLLM adapter without selecting a configured Client
 or its middleware. The adapter retains its deadline and response boundary; its
 default pipeline performs dispatch and sensitivity checks. The caller supplies
 the provider, model, messages, and any tool data in the request. A host still
 supplies the egress and sensitivity policy required for a real transport.
+The optional second argument carries an owner-bound OpenCode Zen probe session
+for host-authorized evaluation; ordinary calls use `complete/1`.
 
 `Arbor.LLM.Dispatcher` defines `dispatch/2` for a host implementation and
 exposes `impl/0` and `dispatch/1,2` to callers. The host selects the

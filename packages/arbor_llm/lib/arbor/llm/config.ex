@@ -16,6 +16,10 @@ defmodule Arbor.LLM.Config do
   def tool_executor, do: Application.get_env(:arbor_llm, :tool_executor)
   def signal_module, do: Application.get_env(:arbor_llm, :signal_module)
 
+  @doc "Host authorization port for temporary OpenCode Zen probe sessions."
+  def opencode_zen_probe_authorizer,
+    do: Application.get_env(:arbor_llm, :opencode_zen_probe_authorizer)
+
   @doc "Trusted steering taint provider implementing for_llm_output/1 and propagate_taint/1."
   def steering_taint_provider do
     Application.get_env(

@@ -115,6 +115,13 @@ defmodule Arbor.Security.UriRegistryTest do
       refute UriRegistry.registered?("arbor://sandbox/evaluate")
       refute UriRegistry.registered?("arbor://sandbox/eval_code")
     end
+
+    test "OpenCode Zen probe namespace is narrow and segment-aware" do
+      assert "arbor://llm/opencode_zen/probe" in UriRegistry.canonical_prefixes()
+      assert UriRegistry.registered?("arbor://llm/opencode_zen/probe")
+      refute UriRegistry.registered?("arbor://llm/opencode_zen/prober")
+      refute UriRegistry.registered?("arbor://llm/opencode_zen_other/probe")
+    end
   end
 
   describe "Arbor.Security URI admission predicate" do

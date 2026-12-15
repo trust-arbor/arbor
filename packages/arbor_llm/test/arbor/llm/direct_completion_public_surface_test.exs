@@ -8,14 +8,14 @@ defmodule Arbor.LLM.DirectCompletionPublicSurfaceTest do
 
   test "direct completion exposes one operation and keeps the adapter path" do
     assert Code.ensure_loaded?(DirectCompletion)
-    assert DirectCompletion.__info__(:functions) == [complete: 1]
+    assert DirectCompletion.__info__(:functions) == [complete: 1, complete: 2]
 
     {:ok, {DirectCompletion, [imports: imports]}} =
       DirectCompletion
       |> :code.which()
       |> :beam_lib.chunks([:imports])
 
-    assert {Arbor.LLM.Adapter.ReqLLM, :complete, 1} in imports
+    assert {Arbor.LLM.Adapter.ReqLLM, :complete, 2} in imports
     refute Enum.any?(imports, fn {module, _, _} -> module == Arbor.LLM.Client end)
   end
 

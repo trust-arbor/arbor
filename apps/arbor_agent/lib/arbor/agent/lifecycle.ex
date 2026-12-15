@@ -1264,6 +1264,7 @@ defmodule Arbor.Agent.Lifecycle do
           agent_id: agent_id,
           signing_authority_bootstrap: heartbeat_bootstrap,
           heartbeat_config: heartbeat_config,
+          defer_first_heartbeat: Keyword.get(opts, :defer_first_heartbeat, false),
           heartbeat_dot: Keyword.get(session_opts, :heartbeat_dot),
           config: Keyword.get(session_opts, :config, %{}),
           tenant_context: Keyword.get(session_opts, :tenant_context)

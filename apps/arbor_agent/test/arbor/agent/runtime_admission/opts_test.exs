@@ -24,6 +24,16 @@ defmodule Arbor.Agent.RuntimeAdmission.OptsTest do
     assert {:error, :invalid_start_opts} = Opts.project(recover_session: nil)
   end
 
+  test "deferred first heartbeat is fingerprinted and survives worker projection" do
+    assert {:ok, ordinary} = Opts.project([])
+    assert {:ok, deferred} = Opts.project(defer_first_heartbeat: true)
+
+    assert deferred.projection["defer_first_heartbeat"] == true
+    assert deferred.keyword[:defer_first_heartbeat] == true
+    refute deferred.fingerprint == ordinary.fingerprint
+    assert {:error, :invalid_start_opts} = Opts.project(defer_first_heartbeat: "true")
+  end
+
   test "Manager create-only passthrough keys are stripped, not rejected" do
     assert {:ok, r} =
              Opts.project(

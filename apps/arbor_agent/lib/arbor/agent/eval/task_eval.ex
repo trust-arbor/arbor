@@ -20,7 +20,7 @@ defmodule Arbor.Agent.Eval.TaskEval do
   alias Arbor.Agent.Lifecycle
   alias Arbor.Agent.Manager
   alias Arbor.Contracts.Session.HeartbeatResult
-  alias Arbor.LLM.OpenCodeZen
+  alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   require Logger
 
@@ -111,6 +111,8 @@ defmodule Arbor.Agent.Eval.TaskEval do
     provider = Keyword.get(opts, :provider, @default_provider)
     council? = Keyword.get(opts, :council, false)
     actor_authority = Keyword.get(opts, :actor_authority)
+    probe_session = Keyword.get(opts, :probe_session)
+    probe_ids = ProviderRoutePin.build(model, provider).probe_ids
 
     dot_path = resolve_dot_path(variant)
     directive = build_directive(bug, worktree_path)
@@ -120,54 +122,46 @@ defmodule Arbor.Agent.Eval.TaskEval do
     # Use Process dictionary to track agent_id across try/after boundary
     Process.put(:eval_agent_id, nil)
 
-    try do
-      # Start a real diagnostician agent with variant DOT
-      {:ok, agent_id, _pid} =
-        start_eval_agent(model, provider, dot_path, directive, actor_authority)
+    with :ok <- validate_probe_scope(probe_ids, probe_session) do
+      try do
+        # Start a real diagnostician agent with variant DOT
+        {:ok, agent_id, _pid} =
+          start_eval_agent(model, provider, dot_path, directive, actor_authority, probe_ids != [])
 
-      Process.put(:eval_agent_id, agent_id)
-      Process.put(:eval_actor_authority, actor_authority)
-      Logger.info("[TaskEval] Agent #{agent_id} started for variant #{variant}")
+        Process.put(:eval_agent_id, agent_id)
+        Process.put(:eval_actor_authority, actor_authority)
+        Logger.info("[TaskEval] Agent #{agent_id} started for variant #{variant}")
 
-      register_eval_zen_probes!(agent_id, model, provider)
+        with {:ok, service_pid} <- bind_eval_zen_probe(agent_id, probe_ids, probe_session),
+             :ok <- prepare_eval_agent(agent_id, bug, worktree_path, actor_authority),
+             :ok <- activate_eval_heartbeat(agent_id, probe_ids, probe_session) do
+          case heartbeat_loop(agent_id, bug, max_heartbeats, council?, probe_session, service_pid) do
+            {:error, reason} ->
+              {:error, reason}
 
-      # Diagnostician has no fs/read. The glob bug lives in the eval worktree;
-      # without a path-scoped grant, file.read is unauthorized even after the
-      # JSON-params execute_batch fix.
-      grant_eval_worktree_access!(agent_id, worktree_path, actor_authority)
+            result when is_map(result) ->
+              elapsed = System.monotonic_time(:millisecond) - trial_start
 
-      # Diagnostician baseline is :ask. Heartbeat exec nodes (prune_stale_intents)
-      # then wait 60s for a human and the beat is counted as a failure.
-      relax_eval_trust!(agent_id)
+              {:ok,
+               Map.merge(result, %{
+                 variant: variant,
+                 agent_id: agent_id,
+                 duration_ms: elapsed,
+                 model: model,
+                 provider: provider
+               })}
+          end
+        end
+      after
+        cleanup_id = Process.get(:eval_agent_id)
 
-      # Seed the bug goal
-      seed_bug_goal(agent_id, bug)
+        if cleanup_id do
+          cleanup_eval_principal(cleanup_id, Process.get(:eval_actor_authority), probe_session)
+        end
 
-      case heartbeat_loop(agent_id, bug, max_heartbeats, council?) do
-        {:error, reason} ->
-          {:error, reason}
-
-        result when is_map(result) ->
-          elapsed = System.monotonic_time(:millisecond) - trial_start
-
-          {:ok,
-           Map.merge(result, %{
-             variant: variant,
-             agent_id: agent_id,
-             duration_ms: elapsed,
-             model: model,
-             provider: provider
-           })}
+        Process.delete(:eval_agent_id)
+        Process.delete(:eval_actor_authority)
       end
-    after
-      cleanup_id = Process.get(:eval_agent_id)
-
-      if cleanup_id do
-        cleanup_eval_principal(cleanup_id, Process.get(:eval_actor_authority))
-      end
-
-      Process.delete(:eval_agent_id)
-      Process.delete(:eval_actor_authority)
     end
   rescue
     e ->
@@ -177,9 +171,11 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   # -- Heartbeat Loop --
 
-  defp heartbeat_loop(agent_id, bug, max_heartbeats, council?) do
+  defp heartbeat_loop(agent_id, bug, max_heartbeats, council?, probe_session, service_pid) do
     do_heartbeat_loop(agent_id, bug, max_heartbeats, council?, %{
       agent_id: agent_id,
+      probe_session: probe_session,
+      probe_service_pid: service_pid,
       heartbeat_count: 0,
       heartbeats: [],
       proposal_submitted: false,
@@ -201,29 +197,60 @@ defmodule Arbor.Agent.Eval.TaskEval do
   end
 
   defp do_heartbeat_loop(agent_id, bug, max, council?, state) do
-    remaining = state.wait_deadline_ms - System.monotonic_time(:millisecond)
+    with :ok <- validate_live_probe(state.probe_session),
+         :ok <-
+           validate_probe_service(state.agent_id, state.probe_session, state.probe_service_pid) do
+      remaining = state.wait_deadline_ms - System.monotonic_time(:millisecond)
 
-    if remaining <= 0 do
-      Logger.warning("[TaskEval] Heartbeat timeout after 12 minutes")
+      if remaining <= 0 do
+        Logger.warning("[TaskEval] Heartbeat timeout after 12 minutes")
 
-      case wait_timeout_result(state.heartbeat_count) do
-        {:error, reason} = error ->
-          Logger.error("[TaskEval] Infrastructure failure: #{inspect(reason)}")
-          error
+        case wait_timeout_result(state.heartbeat_count) do
+          {:error, reason} = error ->
+            Logger.error("[TaskEval] Infrastructure failure: #{inspect(reason)}")
+            error
 
-        :finalize ->
-          finalize_trial(state, bug)
-      end
-    else
-      case poll_heartbeat(heartbeat_service_pid(agent_id), state.last_completed_at) do
-        {:ok, completed_at, hb_data} ->
-          admit_observed_heartbeat(agent_id, bug, max, council?, state, completed_at, hb_data)
+          :finalize ->
+            finalize_trial(state, bug)
+        end
+      else
+        case poll_heartbeat(heartbeat_service_pid(agent_id), state.last_completed_at) do
+          {:error, reason} ->
+            {:error, reason}
 
-        :none ->
-          Process.sleep(min(@heartbeat_poll_ms, remaining))
-          do_heartbeat_loop(agent_id, bug, max, council?, state)
+          {:ok, completed_at, hb_data} ->
+            admit_observed_heartbeat(agent_id, bug, max, council?, state, completed_at, hb_data)
+
+          :none ->
+            Process.sleep(min(@heartbeat_poll_ms, remaining))
+            do_heartbeat_loop(agent_id, bug, max, council?, state)
+        end
       end
     end
+  end
+
+  defp validate_live_probe(nil), do: :ok
+
+  defp validate_live_probe(handle) do
+    case ProbeAuthorization.validate(handle) do
+      :ok -> :ok
+      {:error, _reason} -> {:error, :probe_session_unavailable}
+    end
+  end
+
+  defp validate_probe_service(_agent_id, nil, _service_pid), do: :ok
+
+  defp validate_probe_service(agent_id, _handle, service_pid) do
+    if is_pid(service_pid) and Process.alive?(service_pid) and
+         heartbeat_service_pid(agent_id) == service_pid do
+      :ok
+    else
+      {:error, :probe_heartbeat_service_unavailable}
+    end
+  rescue
+    _ -> {:error, :probe_heartbeat_service_unavailable}
+  catch
+    :exit, _ -> {:error, :probe_heartbeat_service_unavailable}
   end
 
   defp admit_observed_heartbeat(agent_id, bug, max, council?, state, completed_at, hb_data) do
@@ -277,7 +304,7 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   @doc false
   @spec poll_heartbeat(pid() | nil, DateTime.t() | nil) ::
-          {:ok, DateTime.t(), map()} | :none
+          {:ok, DateTime.t(), map()} | {:error, :eval_infrastructure_unavailable} | :none
   def poll_heartbeat(nil, _last_seen), do: :none
 
   def poll_heartbeat(server, last_seen) when is_pid(server) do
@@ -285,6 +312,9 @@ defmodule Arbor.Agent.Eval.TaskEval do
     # Call the contract directly so arbor_agent tests can use a stub owner
     # without depending on arbor_orchestrator.
     case GenServer.call(server, :get_state, 1_000) do
+      %{heartbeat_disabled: true} ->
+        {:error, :eval_infrastructure_unavailable}
+
       %{heartbeat_last_completed_at: %DateTime{} = at} = hb_state ->
         if at != last_seen do
           {:ok, at, heartbeat_payload(hb_state)}
@@ -385,7 +415,7 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   # -- Agent Lifecycle --
 
-  defp start_eval_agent(model, provider, dot_path, directive, actor_authority) do
+  defp start_eval_agent(model, provider, dot_path, directive, actor_authority, defer_heartbeat?) do
     model_config = %{
       id: model,
       provider: provider,
@@ -404,21 +434,47 @@ defmodule Arbor.Agent.Eval.TaskEval do
       actor_authority: actor_authority
     ]
 
+    opts = if defer_heartbeat?, do: Keyword.put(opts, :defer_first_heartbeat, true), else: opts
+
     Manager.start_agent(model_config, opts)
   end
 
-  defp register_eval_zen_probes!(agent_id, model, provider) do
-    ids = ProviderRoutePin.build(model, provider).probe_ids
+  defp validate_probe_scope([], nil), do: :ok
 
-    case OpenCodeZen.register_eval_probes(agent_id, ids) do
-      :ok ->
-        :ok
+  defp validate_probe_scope([_ | _], handle) when is_binary(handle),
+    do: validate_live_probe(handle)
 
-      {:error, reason} ->
-        Logger.warning("[TaskEval] could not register zen probes: #{inspect(reason)}")
-        :ok
+  defp validate_probe_scope([_ | _], _), do: {:error, :probe_session_required}
+  defp validate_probe_scope([], _), do: {:error, :probe_session_provider_mismatch}
+
+  defp bind_eval_zen_probe(_agent_id, [], nil), do: {:ok, nil}
+
+  defp bind_eval_zen_probe(agent_id, [_ | _], handle) do
+    case heartbeat_service_pid(agent_id) do
+      pid when is_pid(pid) ->
+        case ProbeAuthorization.bind_heartbeat(handle, agent_id, pid) do
+          :ok -> {:ok, pid}
+          {:error, _} = error -> error
+        end
+
+      _ ->
+        {:error, :probe_heartbeat_service_unavailable}
     end
   end
+
+  defp prepare_eval_agent(agent_id, bug, worktree_path, actor_authority) do
+    # The worktree grant, trust adjustment, and goal must be ready before the
+    # deferred first beat is activated.
+    grant_eval_worktree_access!(agent_id, worktree_path, actor_authority)
+    relax_eval_trust!(agent_id)
+    seed_bug_goal(agent_id, bug)
+    :ok
+  end
+
+  defp activate_eval_heartbeat(_agent_id, [], nil), do: :ok
+
+  defp activate_eval_heartbeat(agent_id, [_ | _], handle),
+    do: ProbeAuthorization.activate_heartbeat(handle, agent_id)
 
   @doc false
   def wait_timeout_result(heartbeat_count)
@@ -432,12 +488,17 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   @doc false
   def cleanup_eval_principal(agent_id) when is_binary(agent_id) do
-    cleanup_eval_principal(agent_id, nil)
+    cleanup_eval_principal(agent_id, nil, nil)
   end
 
   @doc false
   def cleanup_eval_principal(agent_id, actor_authority) when is_binary(agent_id) do
-    _ = OpenCodeZen.unregister_eval_probes(agent_id)
+    cleanup_eval_principal(agent_id, actor_authority, nil)
+  end
+
+  @doc false
+  def cleanup_eval_principal(agent_id, actor_authority, probe_session) when is_binary(agent_id) do
+    if is_binary(probe_session), do: ProbeAuthorization.unbind_heartbeat(probe_session, agent_id)
     revoke_eval_grants(actor_authority)
     destroy_eval_agent(agent_id, actor_authority)
     safe_cleanup_memory(agent_id)

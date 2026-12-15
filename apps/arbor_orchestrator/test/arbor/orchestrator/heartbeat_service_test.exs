@@ -18,6 +18,10 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
   alias Arbor.Orchestrator.HeartbeatService
   alias Arbor.Orchestrator.PipelineStatus
 
+  defmodule ProbeHost do
+    def authorize_probe_session(_owner, _ids, _evidence), do: {:ok, %{ttl_ms: 30_000}}
+  end
+
   @moduletag :fast
 
   setup do
@@ -91,6 +95,79 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
       assert is_reference(state.heartbeat_ref)
 
       GenServer.stop(pid)
+    end
+
+    test "an explicitly deferred first beat waits for activation after probe binding" do
+      parent = self()
+      previous = Application.fetch_env(:arbor_llm, :opencode_zen_probe_authorizer)
+      Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, ProbeHost)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, value)
+          :error -> Application.delete_env(:arbor_llm, :opencode_zen_probe_authorizer)
+        end
+      end)
+
+      {:ok, handle} =
+        Arbor.LLM.OpenCodeZen.ProbeAuthorization.open(["candidate-free"], %{})
+
+      {:ok, pid} =
+        start_test_service(
+          defer_first_heartbeat: true,
+          identity_checker: fn _ -> true end,
+          engine_runner: fn _graph, _opts ->
+            send(parent, :deferred_heartbeat_ran)
+            {:ok, %{final_outcome: %{status: :success}, context: %{}}}
+          end
+        )
+
+      on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+
+      assert HeartbeatService.get_state(pid).heartbeat_ref == nil
+      send(pid, :heartbeat)
+      send(pid, :probe_session_ready)
+      refute_receive :deferred_heartbeat_ran, 50
+
+      assert :ok =
+               Arbor.LLM.OpenCodeZen.ProbeAuthorization.bind_heartbeat(
+                 handle,
+                 "agent_test_heartbeat",
+                 pid
+               )
+
+      assert :ok =
+               Arbor.LLM.OpenCodeZen.ProbeAuthorization.activate_heartbeat(
+                 handle,
+                 "agent_test_heartbeat"
+               )
+
+      assert is_reference(HeartbeatService.get_state(pid).heartbeat_ref)
+      assert_receive :deferred_heartbeat_ran, 5_000
+      assert :ok = Arbor.LLM.OpenCodeZen.ProbeAuthorization.close(handle)
+    end
+
+    test "a deferred beat never releases its worker without a probe binding" do
+      parent = self()
+
+      {:ok, pid} =
+        start_test_service(
+          defer_first_heartbeat: true,
+          identity_checker: fn _ -> true end,
+          engine_runner: fn _graph, _opts ->
+            send(parent, :unbound_probe_engine_ran)
+            {:ok, %{final_outcome: %{status: :success}, context: %{}}}
+          end
+        )
+
+      on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+
+      assert {:error, :probe_activation_requires_session} = GenServer.call(pid, :activate)
+      send(pid, :probe_session_ready)
+      send(pid, :heartbeat)
+      Process.sleep(50)
+      assert HeartbeatService.get_state(pid).heartbeat_ref == nil
+      refute_received :unbound_probe_engine_ran
     end
   end
 
