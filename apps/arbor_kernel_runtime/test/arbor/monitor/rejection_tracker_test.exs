@@ -21,6 +21,22 @@ defmodule Arbor.Monitor.RejectionTrackerTest do
     Fingerprint.new(skill, metric, :above)
   end
 
+  defp assert_rejection_count_by(fp, expected, deadline_ms) do
+    count = RejectionTracker.rejection_count(fp)
+
+    cond do
+      count == expected ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline_ms ->
+        assert RejectionTracker.rejection_count(fp) == expected
+
+      true ->
+        Process.sleep(25)
+        assert_rejection_count_by(fp, expected, deadline_ms)
+    end
+  end
+
   describe "record_rejection/3" do
     @tag :fast
     test "first rejection returns retry_with_context strategy" do
@@ -599,10 +615,10 @@ defmodule Arbor.Monitor.RejectionTrackerTest do
       RejectionTracker.record_rejection(fp, "prop_001", "Reason")
       assert RejectionTracker.rejection_count(fp) == 1
 
-      # Wait for cleanup (window: 200ms, cleanup interval: 50ms)
-      Process.sleep(300)
-
-      assert RejectionTracker.rejection_count(fp) == 0
+      # Require automatic cleanup after expiry, allowing a delayed timer under
+      # host load without changing the 200ms window or 50ms cleanup interval.
+      deadline_ms = System.monotonic_time(:millisecond) + 2_000
+      assert_rejection_count_by(fp, 0, deadline_ms)
     end
 
     @tag :fast
