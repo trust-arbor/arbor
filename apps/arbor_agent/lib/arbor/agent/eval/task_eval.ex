@@ -331,6 +331,9 @@ defmodule Arbor.Agent.Eval.TaskEval do
     # Call the contract directly so arbor_agent tests can use a stub owner
     # without depending on arbor_orchestrator.
     case GenServer.call(server, :get_state, 1_000) do
+      %{defer_first_heartbeat: true, heartbeat_last_error: :probe_session_unavailable} ->
+        {:error, :probe_session_unavailable}
+
       %{heartbeat_disabled: true, heartbeat_last_error: {:probe_worker_delegation_failed, _}} ->
         {:error, :probe_session_unavailable}
 

@@ -166,6 +166,77 @@ defmodule Arbor.Orchestrator.HeartbeatServiceTest do
                      5_000
     end
 
+    test "a live probe session preserves an engine LLM dispatch refusal" do
+      previous = Application.fetch_env(:arbor_llm, :opencode_zen_probe_authorizer)
+      Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, ProbeHost)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:arbor_llm, :opencode_zen_probe_authorizer, value)
+          :error -> Application.delete_env(:arbor_llm, :opencode_zen_probe_authorizer)
+        end
+      end)
+
+      {:ok, handle} = Arbor.LLM.OpenCodeZen.ProbeAuthorization.open(["candidate-free"], %{})
+
+      {:ok, pid} =
+        start_test_service(
+          defer_first_heartbeat: true,
+          identity_checker: fn _ -> true end,
+          engine_runner: fn _graph, _opts ->
+            {:ok,
+             %{
+               # A later terminal node can succeed after the LLM node refused.
+               final_outcome: %{status: :success},
+               probe_control_failure: :probe_session_unavailable,
+               context: %{}
+             }}
+          end
+        )
+
+      on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+
+      assert :ok =
+               Arbor.LLM.OpenCodeZen.ProbeAuthorization.bind_heartbeat(
+                 handle,
+                 "agent_test_heartbeat",
+                 pid
+               )
+
+      assert :ok =
+               Arbor.LLM.OpenCodeZen.ProbeAuthorization.activate_heartbeat(
+                 handle,
+                 "agent_test_heartbeat"
+               )
+
+      assert eventually(
+               fn -> HeartbeatService.get_state(pid).heartbeat_last_error != nil end,
+               500
+             )
+
+      assert :ok = Arbor.LLM.OpenCodeZen.ProbeAuthorization.validate(handle)
+      assert HeartbeatService.get_state(pid).heartbeat_last_error == :probe_session_unavailable
+    end
+
+    test "a deferred heartbeat preserves a probe refusal through a later engine error" do
+      {:ok, pid} = start_test_service(defer_first_heartbeat: true)
+      on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+
+      caller = self()
+
+      :sys.replace_state(pid, fn state ->
+        %{state | heartbeat_task_pid: caller, heartbeat_in_flight: true}
+      end)
+
+      send(
+        pid,
+        {:heartbeat_result, caller, {:error, {:probe_session_unavailable, :max_steps_exceeded}}}
+      )
+
+      assert eventually(fn -> HeartbeatService.get_state(pid).heartbeat_disabled end)
+      assert HeartbeatService.get_state(pid).heartbeat_last_error == :probe_session_unavailable
+    end
+
     test "a deferred beat never releases its worker without a probe binding" do
       parent = self()
 

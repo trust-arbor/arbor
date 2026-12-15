@@ -11,6 +11,38 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeAuthorization do
 
   alias Arbor.LLM.OpenCodeZen.ProbeSessions
 
+  @control_refusals [
+    :invalid_probe_model,
+    :invalid_probe_session,
+    :probe_session_provider_mismatch,
+    :probe_owner_not_authorized,
+    :probe_model_not_authorized,
+    :probe_artifacts_exhausted,
+    :probe_service_not_authorized,
+    :probe_session_required,
+    :invalid_probe_binding,
+    :probe_binding_not_found,
+    :probe_service_unavailable,
+    :probe_service_not_ready,
+    :probe_agent_already_bound,
+    :invalid_probe_worker,
+    :probe_heartbeat_service_unavailable,
+    :probe_session_revoked,
+    :probe_sessions_unavailable,
+    :probe_session_expired,
+    :probe_session_unavailable,
+    :probe_dispatch_revoked,
+    :probe_handoff_revoked,
+    :invalid_probe_dispatch,
+    :invalid_probe_handoff,
+    :probe_dispatch_wrong_worker,
+    :probe_handoff_wrong_worker
+  ]
+
+  @doc "Whether a reason is a probe control refusal rather than model evidence."
+  @spec control_refusal?(term()) :: boolean()
+  def control_refusal?(reason), do: reason in @control_refusals
+
   @spec open([String.t()], term()) :: {:ok, String.t()} | {:error, term()}
   def open(candidate_ids, evidence), do: ProbeSessions.open(candidate_ids, evidence)
 

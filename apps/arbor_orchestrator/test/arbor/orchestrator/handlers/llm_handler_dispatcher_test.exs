@@ -38,12 +38,28 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerDispatcherTest do
     end
   end
 
+  defmodule RefusalDispatcher do
+    @moduledoc false
+    @behaviour Arbor.LLM.Dispatcher
+
+    @impl true
+    def dispatch(_request, _opts) do
+      if owner = Application.get_env(:arbor_orchestrator, :_test_probe_refusal_owner),
+        do: send(owner, :probe_refusal_dispatch)
+
+      Application.fetch_env!(:arbor_orchestrator, :_test_probe_refusal_result)
+    end
+  end
+
   setup do
     previous_dispatcher = Application.fetch_env(:arbor_llm, :llm_dispatcher)
     {:ok, _} = RecordingDispatcher.start_link()
     Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
 
     on_exit(fn ->
+      Application.delete_env(:arbor_orchestrator, :_test_probe_refusal_result)
+      Application.delete_env(:arbor_orchestrator, :_test_probe_refusal_owner)
+
       case previous_dispatcher do
         {:ok, dispatcher} -> Application.put_env(:arbor_llm, :llm_dispatcher, dispatcher)
         :error -> Application.delete_env(:arbor_llm, :llm_dispatcher)
@@ -71,6 +87,230 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerDispatcherTest do
   end
 
   describe "call_llm_direct path → Dispatcher" do
+    test "only closed probe control refusals set the engine marker" do
+      Application.put_env(:arbor_llm, :llm_dispatcher, RefusalDispatcher)
+
+      for reason <- [:probe_session_unavailable, :probe_dispatch_wrong_worker] do
+        Application.put_env(:arbor_orchestrator, :_test_probe_refusal_result, {:error, reason})
+
+        outcome = LlmHandler.execute(build_node(%{}), build_context(), build_graph(), [])
+        assert outcome.status == :fail
+        assert Arbor.Orchestrator.Engine.Outcome.probe_session_unavailable?(outcome)
+      end
+
+      for reason <- [{:http_status, 429}, {:http_status, 503}, ":probe_session_unavailable"] do
+        Application.put_env(:arbor_orchestrator, :_test_probe_refusal_result, {:error, reason})
+
+        outcome = LlmHandler.execute(build_node(%{}), build_context(), build_graph(), [])
+        assert outcome.status == :fail
+        refute Arbor.Orchestrator.Engine.Outcome.probe_session_unavailable?(outcome)
+      end
+    end
+
+    test "an LLM probe refusal survives a later overwrite and loop restart" do
+      Application.put_env(:arbor_llm, :llm_dispatcher, RefusalDispatcher)
+      Application.put_env(:arbor_orchestrator, :_test_probe_refusal_owner, self())
+
+      Application.put_env(
+        :arbor_orchestrator,
+        :_test_probe_refusal_result,
+        {:error, :probe_session_unavailable}
+      )
+
+      dot = """
+      digraph ProbeRefusal {
+        start [shape=Mdiamond]
+        llm_call [type="compute", purpose="llm", simulate="false", prompt="hi", auto_status="true", max_retries=2, retry_target="overwrite"]
+        overwrite [type="transform", transform="constant", expression="other", output_key="arbor.probe_failure_code"]
+        done [shape=Msquare]
+        start -> llm_call -> overwrite
+        overwrite -> done [loop_restart="true"]
+      }
+      """
+
+      initial_values = %{
+        "session.llm_provider" => "anthropic",
+        "session.llm_model" => "claude-opus-4-6",
+        "session.llm_runtime" => :arbor
+      }
+
+      assert {:ok, result} = Arbor.Orchestrator.run(dot, initial_values: initial_values)
+      assert result.final_outcome.status == :success
+      refute "overwrite" in result.completed_nodes
+      assert result.probe_control_failure == :probe_session_unavailable
+      assert result.context["arbor.probe_failure_code"] == "other"
+      assert_received :probe_refusal_dispatch
+      refute_received :probe_refusal_dispatch
+    end
+
+    test "preseeded and non-LLM context markers cannot forge a probe refusal" do
+      dot = """
+      digraph MarkerInput {
+        start [shape=Mdiamond]
+        llm_call [type="compute", purpose="llm", simulate="false", prompt="hi"]
+        done [shape=Msquare]
+        start -> llm_call -> done
+      }
+      """
+
+      initial_values =
+        Map.put(
+          %{
+            "session.llm_provider" => "anthropic",
+            "session.llm_model" => "claude-opus-4-6",
+            "session.llm_runtime" => :arbor
+          },
+          "arbor.probe_failure_code",
+          "session_unavailable"
+        )
+
+      assert {:ok, success} = Arbor.Orchestrator.run(dot, initial_values: initial_values)
+      assert success.final_outcome.status == :success
+      refute Map.has_key?(success, :probe_control_failure)
+
+      Application.put_env(:arbor_llm, :llm_dispatcher, RefusalDispatcher)
+
+      Application.put_env(
+        :arbor_orchestrator,
+        :_test_probe_refusal_result,
+        {:error, {:http_status, 503}}
+      )
+
+      assert {:ok, outage} = Arbor.Orchestrator.run(dot, initial_values: initial_values)
+      assert outage.final_outcome.status == :fail
+      refute Map.has_key?(outage, :probe_control_failure)
+
+      auto_status_dot =
+        String.replace(dot, "prompt=\"hi\"", "prompt=\"hi\", auto_status=\"true\"")
+
+      assert {:ok, ordinary_auto_status} =
+               Arbor.Orchestrator.run(auto_status_dot, initial_values: initial_values)
+
+      assert ordinary_auto_status.final_outcome.status == :success
+      refute Map.has_key?(ordinary_auto_status, :probe_control_failure)
+
+      transform_dot = """
+      digraph MarkerTransform {
+        start [shape=Mdiamond]
+        inject [type="transform", transform="constant", expression="session_unavailable", output_key="arbor.probe_failure_code"]
+        done [shape=Msquare]
+        start -> inject -> done
+      }
+      """
+
+      assert {:ok, transformed} = Arbor.Orchestrator.run(transform_dot)
+      assert transformed.context["arbor.probe_failure_code"] == "session_unavailable"
+      refute Map.has_key?(transformed, :probe_control_failure)
+    end
+
+    test "an engine failure after a probe refusal preserves the control error" do
+      Application.put_env(:arbor_llm, :llm_dispatcher, RefusalDispatcher)
+
+      dot = """
+      digraph ProbeMixedFailure {
+        start [shape=Mdiamond]
+        llm_call [type="compute", purpose="llm", simulate="false", prompt="hi", retry_target="repair"]
+        repair [type="transform", transform="constant", expression="repair", output_key="repair_status"]
+        done [shape=Msquare]
+        start -> llm_call -> repair -> done
+      }
+      """
+
+      initial_values = %{
+        "session.llm_provider" => "anthropic",
+        "session.llm_model" => "claude-opus-4-6",
+        "session.llm_runtime" => :arbor
+      }
+
+      Application.put_env(
+        :arbor_orchestrator,
+        :_test_probe_refusal_result,
+        {:error, :probe_session_unavailable}
+      )
+
+      assert {:error, {:probe_session_unavailable, :max_steps_exceeded}} =
+               Arbor.Orchestrator.run(dot, initial_values: initial_values, max_steps: 2)
+
+      Application.put_env(
+        :arbor_orchestrator,
+        :_test_probe_refusal_result,
+        {:error, {:http_status, 503}}
+      )
+
+      assert {:error, :max_steps_exceeded} =
+               Arbor.Orchestrator.run(dot, initial_values: initial_values, max_steps: 2)
+    end
+
+    test "a post-handler status write failure keeps a verified probe refusal" do
+      Application.put_env(:arbor_llm, :llm_dispatcher, RefusalDispatcher)
+
+      Application.put_env(
+        :arbor_orchestrator,
+        :_test_probe_refusal_result,
+        {:error, :probe_session_unavailable}
+      )
+
+      dot = """
+      digraph ProbeStatusFailure {
+        start [shape=Mdiamond]
+        llm_call [type="compute", purpose="llm", simulate="false", prompt="hi"]
+        done [shape=Msquare]
+        start -> llm_call -> done
+      }
+      """
+
+      root =
+        Path.join(System.tmp_dir!(), "probe_status_failure_#{System.unique_integer([:positive])}")
+
+      File.mkdir_p!(root)
+      File.write!(Path.join(root, "llm_call"), "occupied")
+      on_exit(fn -> File.rm_rf!(root) end)
+
+      initial_values = %{
+        "session.llm_provider" => "anthropic",
+        "session.llm_model" => "claude-opus-4-6",
+        "session.llm_runtime" => :arbor
+      }
+
+      assert {:error, {:probe_session_unavailable, {:engine_exception, message}}} =
+               Arbor.Orchestrator.run(dot,
+                 initial_values: initial_values,
+                 logs_root: root,
+                 resumable: false
+               )
+
+      assert is_binary(message)
+    end
+
+    test "a probe marker stays in signed outcome evidence but not public result context" do
+      Application.put_env(:arbor_llm, :llm_dispatcher, RefusalDispatcher)
+
+      Application.put_env(
+        :arbor_orchestrator,
+        :_test_probe_refusal_result,
+        {:error, :probe_session_unavailable}
+      )
+
+      dot = """
+      digraph ProbePrivateContext {
+        start [shape=Mdiamond]
+        llm_call [type="compute", purpose="llm", simulate="false", prompt="hi", retry_target="done"]
+        done [shape=Msquare]
+        start -> llm_call -> done
+      }
+      """
+
+      initial_values = %{
+        "session.llm_provider" => "anthropic",
+        "session.llm_model" => "claude-opus-4-6",
+        "session.llm_runtime" => :arbor
+      }
+
+      assert {:ok, result} = Arbor.Orchestrator.run(dot, initial_values: initial_values)
+      assert result.probe_control_failure == :probe_session_unavailable
+      refute Map.has_key?(result.context, "arbor.probe_failure_code")
+    end
+
     test "non-tools, non-streaming call invokes Dispatcher.dispatch" do
       outcome = LlmHandler.execute(build_node(%{}), build_context(), build_graph(), [])
 

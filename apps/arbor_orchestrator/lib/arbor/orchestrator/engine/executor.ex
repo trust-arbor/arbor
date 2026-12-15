@@ -31,6 +31,7 @@ defmodule Arbor.Orchestrator.Engine.Executor do
   alias Arbor.Orchestrator.Engine.Executor.AuthorizationProbe
   alias Arbor.Orchestrator.Event
   alias Arbor.Orchestrator.EventEmitter
+  alias Arbor.Orchestrator.Handlers.{ComputeHandler, LlmHandler}
   alias Arbor.Orchestrator.Handlers.Registry
 
   import Arbor.Orchestrator.Handlers.Helpers
@@ -269,7 +270,7 @@ defmodule Arbor.Orchestrator.Engine.Executor do
          attempt,
          max_attempts
        ) do
-    if attempt < max_attempts do
+    if attempt < max_attempts and not trusted_probe_refusal?(handler, node, outcome) do
       delay = retry_delay_ms(node, graph, attempt, opts)
 
       if status == :fail do
@@ -301,6 +302,17 @@ defmodule Arbor.Orchestrator.Engine.Executor do
       {terminal_outcome, retries}
     end
   end
+
+  defp trusted_probe_refusal?(ComputeHandler, node, %Outcome{status: :fail} = outcome) do
+    Outcome.probe_session_unavailable?(outcome) and
+      ComputeHandler.execution_delegates(node) == {:ok, [{"compute:llm", LlmHandler}]}
+  rescue
+    _ -> false
+  catch
+    _, _ -> false
+  end
+
+  defp trusted_probe_refusal?(_, _, _), do: false
 
   defp build_terminal_outcome(_outcome, :retry, node) do
     if truthy?(Map.get(node.attrs, "allow_partial", false)) do

@@ -1591,9 +1591,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_authorization.ex",
-    "blob_oid": "6309a4544f06d2e4765c7705e1d77ec5364a6f5c",
+    "blob_oid": "9b664c20e8a2827d3707d5ad8861eaaf0f574ce7",
     "class": "trusted_host",
-    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. It also provides a denial-only execution scope for probe heartbeat work so lost session state cannot fall back to ordinary OpenCode Zen admission. The host rechecks the opening human key and exact grant before each dispatch; a failed check tears down the session. The facade does not auto-grant a candidate."
+    "rationale": "Public bounded facade for host-authorized OpenCode Zen evaluation probes. It delegates session open, heartbeat binding and readiness, worker delegation, validation and close to the private ProbeSessions gate. It also provides a denial-only execution scope for probe heartbeat work so lost session state cannot fall back to ordinary OpenCode Zen admission. The host rechecks the opening human key and exact grant before each dispatch; a failed check tears down the session. The facade does not auto-grant a candidate. It exposes a closed classifier for probe control refusals so the host can abort evaluation without recording a rejected dispatch as model evidence."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/opencode_zen/probe_sessions.ex",

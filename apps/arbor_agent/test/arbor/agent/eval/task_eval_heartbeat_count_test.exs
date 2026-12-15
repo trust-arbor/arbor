@@ -123,6 +123,18 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
              {:error, :probe_session_unavailable}
   end
 
+  test "an enabled probe heartbeat exposes a denied LLM dispatch before counting a completion" do
+    {:ok, pid} =
+      Owner.start_link(
+        owner_state(@completed_at, @success_result)
+        |> Map.put(:defer_first_heartbeat, true)
+        |> Map.put(:heartbeat_last_error, :probe_session_unavailable)
+        |> Map.put(:heartbeat_disabled, false)
+      )
+
+    assert TaskEval.poll_heartbeat(pid, nil) == {:error, :probe_session_unavailable}
+  end
+
   test "a disabled ordinary heartbeat remains an infrastructure failure" do
     {:ok, pid} =
       Owner.start_link(

@@ -69,6 +69,82 @@ defmodule Arbor.Orchestrator.Engine.CheckpointTest do
   end
 
   describe "write + load (file)" do
+    test "probe control marker in a failed Outcome survives a signed checkpoint", %{tmp: tmp} do
+      outcome =
+        %Outcome{status: :fail, failure_reason: "LLM call failed"}
+        |> Outcome.mark_probe_session_unavailable()
+
+      checkpoint =
+        Checkpoint.from_state(
+          "llm_call",
+          ["start", "llm_call"],
+          %{},
+          Context.new(%{}),
+          %{"llm_call" => outcome},
+          run_id: "run_probe_refusal",
+          graph_hash: "probe_graph",
+          probe_control_failure: :probe_session_unavailable
+        )
+
+      assert :ok = Checkpoint.write(checkpoint, tmp, hmac_secret: @secret, store: nil)
+
+      assert {:ok, loaded} =
+               Checkpoint.load(Path.join(tmp, "checkpoint.json"),
+                 hmac_secret: @secret,
+                 run_id: "run_probe_refusal",
+                 store: nil
+               )
+
+      assert Outcome.probe_session_unavailable?(loaded.node_outcomes["llm_call"])
+      assert loaded.probe_control_failure == :probe_session_unavailable
+
+      path = Path.join(tmp, "checkpoint.json")
+      decoded = path |> File.read!() |> Jason.decode!()
+      assert decoded["probe_control_failure"] == "session_unavailable"
+
+      invalid =
+        decoded
+        |> Map.delete("__hmac")
+        |> Map.put("probe_control_failure", "unexpected_code")
+
+      signed =
+        Checkpoint.sign(invalid, @secret,
+          run_id: "run_probe_refusal",
+          current_node: "llm_call",
+          graph_hash: "probe_graph"
+        )
+
+      File.write!(path, Jason.encode!(signed))
+
+      assert {:error, :invalid_probe_control_failure} =
+               Checkpoint.load(path,
+                 hmac_secret: @secret,
+                 run_id: "run_probe_refusal",
+                 store: nil
+               )
+    end
+
+    test "ordinary checkpoints omit the optional probe control field", %{tmp: tmp} do
+      checkpoint =
+        Checkpoint.from_state("start", ["start"], %{}, Context.new(%{}), %{},
+          run_id: "run_ordinary_probe_compat",
+          graph_hash: "ordinary_graph"
+        )
+
+      assert :ok = Checkpoint.write(checkpoint, tmp, hmac_secret: @secret, store: nil)
+      path = Path.join(tmp, "checkpoint.json")
+      refute Map.has_key?(path |> File.read!() |> Jason.decode!(), "probe_control_failure")
+
+      assert {:ok, loaded} =
+               Checkpoint.load(path,
+                 hmac_secret: @secret,
+                 run_id: "run_ordinary_probe_compat",
+                 store: nil
+               )
+
+      assert loaded.probe_control_failure == nil
+    end
+
     test "round-trips checkpoint data through file", %{tmp: tmp} do
       ctx = Context.new(%{"key" => "value", "count" => 42})
 

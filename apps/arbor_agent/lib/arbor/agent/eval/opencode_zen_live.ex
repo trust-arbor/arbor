@@ -17,34 +17,6 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
 
   @default_max_heartbeats 3
-  # A private probe authorization or routing failure is not model evidence.
-  @probe_dispatch_errors [
-    :invalid_probe_model,
-    :invalid_probe_session,
-    :probe_session_provider_mismatch,
-    :probe_owner_not_authorized,
-    :probe_model_not_authorized,
-    :probe_artifacts_exhausted,
-    :probe_service_not_authorized,
-    :probe_session_required,
-    :invalid_probe_binding,
-    :probe_binding_not_found,
-    :probe_service_unavailable,
-    :probe_service_not_ready,
-    :probe_agent_already_bound,
-    :invalid_probe_worker,
-    :probe_heartbeat_service_unavailable,
-    :probe_session_revoked,
-    :probe_sessions_unavailable,
-    :probe_session_expired,
-    :probe_session_unavailable,
-    :probe_dispatch_revoked,
-    :probe_handoff_revoked,
-    :invalid_probe_dispatch,
-    :invalid_probe_handoff,
-    :probe_dispatch_wrong_worker,
-    :probe_handoff_wrong_worker
-  ]
 
   @doc """
   Probe `opts[:ids]` and persist an updated catalog.
@@ -288,8 +260,11 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
     :exit, _ -> {:probe_session_error, :unavailable}
   end
 
-  defp normalize_probe_dispatch({:error, reason}) when reason in @probe_dispatch_errors,
-    do: {:probe_session_error, :unavailable}
+  defp normalize_probe_dispatch({:error, reason} = result) do
+    if ProbeAuthorization.control_refusal?(reason),
+      do: {:probe_session_error, :unavailable},
+      else: result
+  end
 
   defp normalize_probe_dispatch(result), do: result
 
@@ -441,11 +416,10 @@ defmodule Arbor.Agent.Eval.OpenCodeZenLive do
             }
           end
 
-        {:error, reason} = error when reason in @probe_dispatch_errors ->
-          error
-
-        {:error, _reason} ->
-          {:error, :eval_infrastructure_failure}
+        {:error, reason} = error ->
+          if ProbeAuthorization.control_refusal?(reason),
+            do: error,
+            else: {:error, :eval_infrastructure_failure}
       end
     end
   end

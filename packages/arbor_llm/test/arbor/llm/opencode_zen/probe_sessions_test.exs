@@ -56,6 +56,17 @@ defmodule Arbor.LLM.OpenCodeZen.ProbeSessionsTest do
     :ok
   end
 
+  test "probe control refusal classification excludes provider and network responses" do
+    assert ProbeAuthorization.control_refusal?(:probe_session_revoked)
+    assert ProbeAuthorization.control_refusal?(:invalid_probe_dispatch)
+    assert ProbeAuthorization.control_refusal?(:probe_heartbeat_service_unavailable)
+
+    refute ProbeAuthorization.control_refusal?({:http_status, 429})
+    refute ProbeAuthorization.control_refusal?(%{status: 503})
+    refute ProbeAuthorization.control_refusal?(:network_error)
+    refute ProbeAuthorization.control_refusal?(":probe_session_unavailable")
+  end
+
   test "required probe scope is nested and restored after failure" do
     refute ProbeSessions.required_scope?()
 

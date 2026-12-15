@@ -344,14 +344,23 @@ defmodule Arbor.Orchestrator.HeartbeatService do
   def handle_info(_msg, state), do: {:noreply, state}
 
   defp handle_heartbeat_result({:ok, result}, state) do
-    case admit_heartbeat_result(result) do
-      {:ok, admitted} -> handle_heartbeat_success(state, admitted)
-      {:error, reason} -> {:noreply, record_heartbeat_failure(state, reason)}
+    if state.defer_first_heartbeat and is_map(result) and
+         Map.get(result, :probe_control_failure) == :probe_session_unavailable do
+      {:noreply, record_heartbeat_failure(state, :probe_session_unavailable)}
+    else
+      case admit_heartbeat_result(result) do
+        {:ok, admitted} -> handle_heartbeat_success(state, admitted)
+        {:error, reason} -> {:noreply, record_heartbeat_failure(state, reason)}
+      end
     end
   end
 
   defp handle_heartbeat_result({:error, reason}, state) do
-    {:noreply, record_heartbeat_failure(state, reason)}
+    if state.defer_first_heartbeat and match?({:probe_session_unavailable, _}, reason) do
+      {:noreply, record_heartbeat_failure(state, :probe_session_unavailable)}
+    else
+      {:noreply, record_heartbeat_failure(state, reason)}
+    end
   end
 
   defp handle_heartbeat_result(other, state) do
@@ -609,6 +618,7 @@ defmodule Arbor.Orchestrator.HeartbeatService do
   # no registered identity (`:unknown_identity`) or lacks a required capability (`:unauthorized`) —
   # neither is fixed by retrying. Treat these as terminal so the loop stops instead of flooding.
   defp terminal_heartbeat_error?({:probe_worker_delegation_failed, _reason}), do: true
+  defp terminal_heartbeat_error?(:probe_session_unavailable), do: true
 
   defp terminal_heartbeat_error?(reason) do
     s = inspect(reason)

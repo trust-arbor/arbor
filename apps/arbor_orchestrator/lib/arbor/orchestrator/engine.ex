@@ -33,6 +33,7 @@ defmodule Arbor.Orchestrator.Engine do
   alias Arbor.Orchestrator.EventEmitter
   alias Arbor.Orchestrator.Graph
   alias Arbor.Orchestrator.Graph.Node
+  alias Arbor.Orchestrator.Handlers.{ComputeHandler, LlmHandler}
   alias Arbor.Orchestrator.Handlers.Handler
   alias Arbor.Orchestrator.JsonSafe
   alias Arbor.Orchestrator.PipelineStatus
@@ -43,6 +44,7 @@ defmodule Arbor.Orchestrator.Engine do
   @type event :: map()
 
   @type run_result :: %{
+          optional(:probe_control_failure) => :probe_session_unavailable,
           run_id: String.t(),
           final_outcome: Outcome.t() | nil,
           completed_nodes: [String.t()],
@@ -411,7 +413,8 @@ defmodule Arbor.Orchestrator.Engine do
        )
 
   defp after_canonical_recovery(
-         %{next_node_id: nil, context: context, completed_nodes: completed, outcomes: outcomes},
+         %{next_node_id: nil, context: context, completed_nodes: completed, outcomes: outcomes} =
+           state,
          run_state,
          _graph,
          _run_authorization,
@@ -442,19 +445,21 @@ defmodule Arbor.Orchestrator.Engine do
       :ok ->
         Checkpoint.cleanup(run_id, checkpoint_call_opts(opts))
 
-        {:ok,
-         %{
-           run_id: run_id,
-           final_outcome: final_outcome,
-           completed_nodes: completed,
-           context: Context.snapshot(context),
-           taint: Context.taint_map(context),
-           node_durations: %{},
-           node_failure_reasons: node_failure_reasons(outcomes)
-         }}
+        result =
+          %{
+            run_id: run_id,
+            final_outcome: final_outcome,
+            completed_nodes: completed,
+            context: Context.snapshot(context),
+            taint: Context.taint_map(context),
+            node_durations: %{},
+            node_failure_reasons: node_failure_reasons(outcomes)
+          }
+
+        {:ok, maybe_put_probe_control_failure(result, Map.get(state, :probe_control_failure))}
 
       {:error, reason} ->
-        {:error, {:lifecycle_finalize_failed, reason}}
+        probe_error(state, {:lifecycle_finalize_failed, reason})
     end
   end
 
@@ -489,6 +494,7 @@ defmodule Arbor.Orchestrator.Engine do
       completed: Enum.reverse(state.completed_nodes || []),
       retries: state.retries,
       outcomes: state.outcomes,
+      probe_control_failure: Map.get(state, :probe_control_failure),
       pending: [],
       opts: opts,
       pipeline_started_at: pipeline_started_at,
@@ -562,8 +568,11 @@ defmodule Arbor.Orchestrator.Engine do
            state.opts,
            lifecycle_meta_from_state(state)
          ) do
-      :ok -> {:error, reason}
-      {:error, finalize_reason} -> {:error, {:lifecycle_finalize_failed, finalize_reason}}
+      :ok ->
+        probe_error(state, reason)
+
+      {:error, finalize_reason} ->
+        probe_error(state, {:lifecycle_finalize_failed, finalize_reason})
     end
   end
 
@@ -664,7 +673,8 @@ defmodule Arbor.Orchestrator.Engine do
            context: context,
            completed_nodes: [],
            retries: %{},
-           outcomes: %{}
+           outcomes: %{},
+           probe_control_failure: nil
          }}
       end
     end
@@ -699,7 +709,8 @@ defmodule Arbor.Orchestrator.Engine do
              context: context,
              completed_nodes: completed,
              retries: retries,
-             outcomes: outcomes
+             outcomes: outcomes,
+             probe_control_failure: checkpoint.probe_control_failure
            }}
         end
 
@@ -719,7 +730,8 @@ defmodule Arbor.Orchestrator.Engine do
                  context: context,
                  completed_nodes: completed,
                  retries: retries,
-                 outcomes: outcomes
+                 outcomes: outcomes,
+                 probe_control_failure: checkpoint.probe_control_failure
                }}
 
             {:ok, retry_target} ->
@@ -729,7 +741,8 @@ defmodule Arbor.Orchestrator.Engine do
                  context: context,
                  completed_nodes: completed,
                  retries: retries,
-                 outcomes: outcomes
+                 outcomes: outcomes,
+                 probe_control_failure: checkpoint.probe_control_failure
                }}
 
             {:error, reason} ->
@@ -744,7 +757,8 @@ defmodule Arbor.Orchestrator.Engine do
              context: context,
              completed_nodes: completed,
              retries: retries,
-             outcomes: outcomes
+             outcomes: outcomes,
+             probe_control_failure: checkpoint.probe_control_failure
            }}
         end
     end
@@ -789,8 +803,8 @@ defmodule Arbor.Orchestrator.Engine do
            opts,
            lifecycle_meta_from_state(state)
          ) do
-      :ok -> {:error, :max_steps_exceeded}
-      {:error, reason} -> {:error, {:lifecycle_finalize_failed, reason}}
+      :ok -> probe_error(state, :max_steps_exceeded)
+      {:error, reason} -> probe_error(state, {:lifecycle_finalize_failed, reason})
     end
   end
 
@@ -901,16 +915,21 @@ defmodule Arbor.Orchestrator.Engine do
 
     # Restore the previous outcome if available, otherwise success.
     outcome = Map.get(state.outcomes, node.id, %Outcome{status: :skipped})
+    context_outcome = context_outcome(node, outcome)
+
+    probe_control_failure =
+      next_probe_control_failure(state.probe_control_failure, node, outcome)
+
     completed = [node.id | state.completed]
 
     # Skipping the work must still reproduce its context effects.
-    input_context = record_scanned_inputs(context, outcome)
+    input_context = record_scanned_inputs(context, context_outcome)
 
     context =
       input_context
-      |> Context.apply_updates(outcome.context_updates || %{}, node.id, step_now)
-      |> record_node_taint(node, outcome, input_context)
-      |> apply_taint_reductions(node, outcome)
+      |> Context.apply_updates(context_outcome.context_updates || %{}, node.id, step_now)
+      |> record_node_taint(node, context_outcome, input_context)
+      |> apply_taint_reductions(node, context_outcome)
       |> Context.set("outcome", to_string(outcome.status), node.id, step_now)
       |> Context.set("__completed_nodes__", completed, node.id, step_now)
 
@@ -931,6 +950,7 @@ defmodule Arbor.Orchestrator.Engine do
           graph_hash: Keyword.get(state.opts, :graph_hash),
           pending_intents: state.tracking.pending_intents,
           execution_digests: state.tracking.execution_digests,
+          probe_control_failure: probe_control_failure,
           pipeline_started_at: Context.pipeline_started_at(context),
           run_authorization: RunAuthorization.projection(state.run_authorization)
         )
@@ -945,7 +965,13 @@ defmodule Arbor.Orchestrator.Engine do
         )
     end
 
-    updated_state = %{state | context: context, completed: completed, tracking: tracking}
+    updated_state = %{
+      state
+      | context: context,
+        completed: completed,
+        tracking: tracking,
+        probe_control_failure: probe_control_failure
+    }
 
     if Router.terminal?(node) do
       handle_terminal(node, outcome, updated_state)
@@ -1058,25 +1084,58 @@ defmodule Arbor.Orchestrator.Engine do
               end)
 
             outcome = maybe_auto_status(outcome, node)
+
+            probe_control_failure =
+              next_probe_control_failure(state.probe_control_failure, node, outcome)
+
             stage_duration = System.monotonic_time(:millisecond) - stage_started_at
 
-            post_execute_visit(
-              node,
-              outcome,
-              retries,
-              context,
-              computed_hash,
-              step_now,
-              stage_duration,
-              run_state,
-              tracking,
-              effect_ctx,
-              journaled?,
-              %{state | run_state: run_state}
+            marked_state = %{
+              state
+              | run_state: run_state,
+                probe_control_failure: probe_control_failure
+            }
+
+            run_post_execute_visit(
+              fn ->
+                post_execute_visit(
+                  node,
+                  outcome,
+                  retries,
+                  context,
+                  computed_hash,
+                  step_now,
+                  stage_duration,
+                  run_state,
+                  tracking,
+                  effect_ctx,
+                  journaled?,
+                  marked_state
+                )
+              end,
+              marked_state
             )
         end
     end
   end
+
+  # The outer safe_loop rescue closes over the pre-node State. Once an LLM
+  # refusal is verified, late status/journal failures must keep its private bit.
+  defp run_post_execute_visit(
+         fun,
+         %State{probe_control_failure: :probe_session_unavailable} = state
+       ) do
+    try do
+      fun.()
+    rescue
+      error -> fail_from_engine_state(state, {:engine_exception, Exception.message(error)})
+    catch
+      :throw, value -> fail_from_engine_state(state, {:engine_throw, inspect(value)})
+      :exit, reason -> fail_from_engine_state(state, {:engine_exit, classify_exit_reason(reason)})
+    end
+  end
+
+  defp run_post_execute_visit(fun, %State{}), do: fun.()
 
   defp handler_dispatch_evidence(handler) when is_atom(handler) do
     evidence = %{handler_module: inspect(handler)}
@@ -1352,6 +1411,7 @@ defmodule Arbor.Orchestrator.Engine do
                     completed: applied.completed,
                     retries: applied.retries,
                     outcomes: applied.outcomes,
+                    probe_control_failure: applied.probe_control_failure,
                     tracking: applied.tracking,
                     run_state: applied.run_state
                 }
@@ -1518,19 +1578,23 @@ defmodule Arbor.Orchestrator.Engine do
        ) do
     completed = [node.id | state.completed]
     outcomes = Map.put(state.outcomes, node.id, outcome)
+    context_outcome = context_outcome(node, outcome)
+
+    probe_control_failure =
+      next_probe_control_failure(state.probe_control_failure, node, outcome)
 
     tracking =
       tracking
       |> put_in([:node_durations, node.id], stage_duration)
       |> put_in([:content_hashes, node.id], computed_hash)
 
-    input_context = record_scanned_inputs(context, outcome)
+    input_context = record_scanned_inputs(context, context_outcome)
 
     context =
       input_context
-      |> Context.apply_updates(outcome.context_updates || %{}, node.id, step_now)
-      |> record_node_taint(node, outcome, input_context)
-      |> apply_taint_reductions(node, outcome)
+      |> Context.apply_updates(context_outcome.context_updates || %{}, node.id, step_now)
+      |> record_node_taint(node, context_outcome, input_context)
+      |> apply_taint_reductions(node, context_outcome)
       |> Context.set("outcome", to_string(outcome.status), node.id, step_now)
       |> Context.set("__completed_nodes__", completed, node.id, step_now)
       |> maybe_set_preferred_label(outcome, node.id, step_now)
@@ -1543,6 +1607,7 @@ defmodule Arbor.Orchestrator.Engine do
       completed: completed,
       retries: retries,
       outcomes: outcomes,
+      probe_control_failure: probe_control_failure,
       tracking: tracking,
       run_state: run_state
     }
@@ -1555,6 +1620,7 @@ defmodule Arbor.Orchestrator.Engine do
         completed: completed,
         retries: retries,
         outcomes: outcomes,
+        probe_control_failure: probe_control_failure,
         tracking: tracking,
         run_state: run_state
     }
@@ -1569,6 +1635,7 @@ defmodule Arbor.Orchestrator.Engine do
           # current-visit recovery marker written after effect receipt.
           pending_intents: tracking.pending_intents,
           execution_digests: tracking.execution_digests,
+          probe_control_failure: probe_control_failure,
           pipeline_started_at: Context.pipeline_started_at(context),
           run_authorization: RunAuthorization.projection(state.run_authorization)
         )
@@ -1695,8 +1762,11 @@ defmodule Arbor.Orchestrator.Engine do
                state.opts,
                lifecycle_meta_from_state(state)
              ) do
-          :ok -> {:error, reason}
-          {:error, finalize_reason} -> {:error, {:lifecycle_finalize_failed, finalize_reason}}
+          :ok ->
+            probe_error(state, reason)
+
+          {:error, finalize_reason} ->
+            probe_error(state, {:lifecycle_finalize_failed, finalize_reason})
         end
     end
   end
@@ -1720,19 +1790,21 @@ defmodule Arbor.Orchestrator.Engine do
         # Clean up checkpoint from configured store (no longer needed)
         if run_id, do: Checkpoint.cleanup(run_id, checkpoint_call_opts(state.opts))
 
-        {:ok,
-         %{
-           run_id: run_id,
-           final_outcome: outcome,
-           completed_nodes: ordered,
-           context: Context.snapshot(state.context),
-           taint: Context.taint_map(state.context),
-           node_durations: state.tracking.node_durations,
-           node_failure_reasons: node_failure_reasons(state.outcomes)
-         }}
+        result =
+          %{
+            run_id: run_id,
+            final_outcome: outcome,
+            completed_nodes: ordered,
+            context: Context.snapshot(state.context),
+            taint: Context.taint_map(state.context),
+            node_durations: state.tracking.node_durations,
+            node_failure_reasons: node_failure_reasons(state.outcomes)
+          }
+
+        {:ok, maybe_put_probe_control_failure(result, state.probe_control_failure)}
 
       {:error, reason} ->
-        {:error, {:lifecycle_finalize_failed, reason}}
+        probe_error(state, {:lifecycle_finalize_failed, reason})
     end
   end
 
@@ -1760,6 +1832,53 @@ defmodule Arbor.Orchestrator.Engine do
   end
 
   defp node_failure_reasons(_outcomes), do: %{}
+
+  defp maybe_put_probe_control_failure(result, :probe_session_unavailable),
+    do: Map.put(result, :probe_control_failure, :probe_session_unavailable)
+
+  defp maybe_put_probe_control_failure(result, nil), do: result
+
+  defp probe_error(%{probe_control_failure: :probe_session_unavailable}, reason),
+    do: {:error, {:probe_session_unavailable, reason}}
+
+  defp probe_error(_, reason), do: {:error, reason}
+
+  defp next_probe_control_failure(:probe_session_unavailable, _node, _outcome),
+    do: :probe_session_unavailable
+
+  defp next_probe_control_failure(
+         nil,
+         %Node{} = node,
+         %Outcome{status: :fail} = outcome
+       ) do
+    if Outcome.probe_session_unavailable?(outcome) and trusted_llm_node?(node),
+      do: :probe_session_unavailable
+  end
+
+  defp next_probe_control_failure(_, _, _), do: nil
+
+  defp context_outcome(%Node{} = node, %Outcome{} = outcome) do
+    if Outcome.probe_session_unavailable?(outcome) and trusted_llm_node?(node),
+      do: Outcome.without_probe_control_marker(outcome),
+      else: outcome
+  end
+
+  defp trusted_llm_node?(%Node{} = node) do
+    case Executor.resolve_handler(node) do
+      {ComputeHandler, resolved_node} ->
+        ComputeHandler.execution_delegates(resolved_node) ==
+          {:ok, [{"compute:llm", LlmHandler}]}
+
+      _ ->
+        false
+    end
+  rescue
+    _ -> false
+  catch
+    _, _ -> false
+  end
+
+  defp trusted_llm_node?(_), do: false
 
   defp bounded_node_failure(node_id, reason)
        when is_binary(node_id) and is_binary(reason) do
@@ -1812,7 +1931,10 @@ defmodule Arbor.Orchestrator.Engine do
 
   defp maybe_auto_status(%Outcome{status: status} = outcome, node)
        when status in [:fail, :retry] do
-    if Map.get(node.attrs, "auto_status") in [true, "true"] do
+    probe_refusal? = Outcome.probe_session_unavailable?(outcome) and trusted_llm_node?(node)
+
+    if not probe_refusal? and
+         Map.get(node.attrs, "auto_status") in [true, "true"] do
       %Outcome{
         status: :success,
         notes: "auto-status: handler completed without writing status",
@@ -3299,7 +3421,7 @@ defmodule Arbor.Orchestrator.Engine do
   end
 
   # Internal context keys that contain non-JSON-serializable values (e.g., %Graph{}).
-  @internal_context_keys ~w(__adapted_graph__ __completed_nodes__)
+  @internal_context_keys ~w(__adapted_graph__ __completed_nodes__ arbor.probe_failure_code)
 
   defp write_node_status(node_id, %Outcome{} = outcome, logs_root) do
     node_dir = Path.join(logs_root, node_id)

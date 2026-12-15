@@ -22,6 +22,8 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
 
   alias Arbor.LLM.Message
 
+  alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
+
   alias Arbor.LLM.Request
 
   alias Arbor.LLM.StreamEvent
@@ -634,11 +636,15 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
           use_tools: use_tools
         })
 
-        %Outcome{
+        outcome = %Outcome{
           status: :fail,
           failure_reason: "LLM call failed: #{error_info.message}",
           context_updates: Map.put(base_updates, "last_response", nil)
         }
+
+        if ProbeAuthorization.control_refusal?(reason),
+          do: Outcome.mark_probe_session_unavailable(outcome),
+          else: outcome
     end
   end
 

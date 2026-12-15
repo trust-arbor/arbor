@@ -60,6 +60,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
           context_values: map(),
           context_taint: map(),
           node_outcomes: %{String.t() => Arbor.Orchestrator.Engine.Outcome.t()},
+          probe_control_failure: :probe_session_unavailable | nil,
           context_lineage: map(),
           pipeline_started_at: DateTime.t() | nil,
           content_hashes: map(),
@@ -116,6 +117,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
             context_values: %{},
             context_taint: %{},
             node_outcomes: %{},
+            probe_control_failure: nil,
             context_lineage: %{},
             pipeline_started_at: nil,
             content_hashes: %{},
@@ -142,6 +144,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
       context_values: Context.snapshot(context),
       context_taint: Keyword.get(opts, :context_taint, Context.taint_map(context)),
       node_outcomes: node_outcomes,
+      probe_control_failure: Keyword.get(opts, :probe_control_failure),
       context_lineage: Keyword.get(opts, :context_lineage, Context.lineage(context)),
       pipeline_started_at:
         Keyword.get(opts, :pipeline_started_at, Context.pipeline_started_at(context)),
@@ -691,6 +694,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
       serialized =
         checkpoint
         |> Map.from_struct()
+        |> encode_probe_control_failure()
         |> Map.put(:node_outcomes, encoded_outcomes)
         |> Map.put(:context_values, context_values)
         |> Map.put(:context_taint, context_taint)
@@ -704,6 +708,17 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   catch
     _, _ -> {:error, :invalid_checkpoint}
   end
+
+  # Omit nil entirely so existing ordinary checkpoint JSON/HMAC bytes stay stable.
+  defp encode_probe_control_failure(%{probe_control_failure: nil} = payload),
+    do: Map.delete(payload, :probe_control_failure)
+
+  defp encode_probe_control_failure(
+         %{probe_control_failure: :probe_session_unavailable} = payload
+       ),
+       do: Map.put(payload, :probe_control_failure, "session_unavailable")
+
+  defp encode_probe_control_failure(_), do: raise(ArgumentError, "invalid probe control failure")
 
   defp serialize_context_values(values) when is_map(values) and not is_struct(values) do
     values = drop_internal_context_keys(values)
@@ -1321,7 +1336,9 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
              Map.get(decoded, "context_taint", %{}),
              context_values,
              context_value_digests
-           ) do
+           ),
+         {:ok, probe_control_failure} <-
+           decode_probe_control_failure(Map.fetch(decoded, "probe_control_failure")) do
       outcomes =
         decoded
         |> Map.get("node_outcomes", %{})
@@ -1358,6 +1375,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
          context_values: context_values,
          context_taint: context_taint,
          node_outcomes: outcomes,
+         probe_control_failure: probe_control_failure,
          context_lineage: deserialize_lineage(Map.get(decoded, "context_lineage", %{})),
          pipeline_started_at: parse_optional_datetime(Map.get(decoded, "pipeline_started_at")),
          content_hashes: Map.get(decoded, "content_hashes", %{}),
@@ -1372,6 +1390,13 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   end
 
   defp deserialize(_decoded), do: {:error, :invalid_checkpoint_payload}
+
+  defp decode_probe_control_failure(:error), do: {:ok, nil}
+
+  defp decode_probe_control_failure({:ok, "session_unavailable"}),
+    do: {:ok, :probe_session_unavailable}
+
+  defp decode_probe_control_failure(_), do: {:error, :invalid_probe_control_failure}
 
   defp deserialize_context_values(values) when is_map(values) and not is_struct(values) do
     with :ok <- validate_context_keys(values, :invalid_context_key),

@@ -34,4 +34,24 @@ defmodule Arbor.Orchestrator.Engine.Outcome do
             output_taint: nil,
             input_taint: %{},
             taint_reductions: []
+
+  @probe_failure_key "arbor.probe_failure_code"
+  @probe_failure_value "session_unavailable"
+
+  @doc false
+  def mark_probe_session_unavailable(%__MODULE__{} = outcome) do
+    updates = Map.put(outcome.context_updates || %{}, @probe_failure_key, @probe_failure_value)
+    %{outcome | context_updates: updates}
+  end
+
+  @doc false
+  def probe_session_unavailable?(%__MODULE__{context_updates: updates}) when is_map(updates),
+    do: Map.get(updates, @probe_failure_key) == @probe_failure_value
+
+  def probe_session_unavailable?(_), do: false
+
+  @doc false
+  def without_probe_control_marker(%__MODULE__{context_updates: updates} = outcome)
+      when is_map(updates),
+      do: %{outcome | context_updates: Map.delete(updates, @probe_failure_key)}
 end
