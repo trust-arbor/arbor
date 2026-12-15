@@ -31,6 +31,12 @@ cannot be read; provider dispatch still fails closed. `discover/0` asks the
 relay for its current free-tier candidates instead of reading the local file.
 Callers use `Admission.admitted_ids/1` or `Admission.show/1` on the loaded view.
 
+`Arbor.LLM.OpenCodeZen.DisclosurePrompt.prompt/0` is the public CLI path for
+acknowledgement. It uses the configured host prompt to show the disclosure and
+requires an active yes before saving the version-one acknowledgement. With no
+prior valid acknowledgement, a missing or invalid host prompt fails closed.
+Direct persistence and the test-only prompt overrides stay private.
+
 `Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its seven public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,
 `capabilities/1`, `loaded_models/2`, `classify/3`, and `refresh/0`. `available` returns

@@ -52,6 +52,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM.DirectCompletion, []},
              {LLM.OpenCodeZen.Admission, []},
              {LLM.OpenCodeZen.Catalog, []},
+             {LLM.OpenCodeZen.DisclosurePrompt, []},
              {LLM.Request, []},
              {LLM.Response, []},
              {LLM.Fallback, []},
@@ -80,6 +81,8 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              discover: 0,
              load: 0
            ]
+
+    assert Arbor.LLM.OpenCodeZen.DisclosurePrompt.__info__(:functions) == [prompt: 0]
 
     assert Enum.sort(Arbor.LLM.ProviderCatalog.__info__(:functions)) == [
              all: 0,

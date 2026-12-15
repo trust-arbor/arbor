@@ -820,7 +820,7 @@ defmodule Mix.Tasks.Arbor.Agent do
   end
 
   defp maybe_acknowledge_keyless(:opencode_zen),
-    do: Arbor.LLM.OpenCodeZen.prompt_acknowledgement()
+    do: Arbor.LLM.OpenCodeZen.DisclosurePrompt.prompt()
 
   defp maybe_acknowledge_keyless(_provider), do: :ok
 

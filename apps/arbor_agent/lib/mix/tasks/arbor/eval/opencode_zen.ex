@@ -24,7 +24,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
 
   alias Arbor.Agent.Eval.{OpenCodeZenAdmission, OpenCodeZenLive}
   alias Arbor.LLM.OpenCodeZen
-  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog, DisclosurePrompt}
 
   @switches [
     live: :boolean,
@@ -48,7 +48,7 @@ defmodule Mix.Tasks.Arbor.Eval.OpencodeZen do
   end
 
   defp run_live(opts) do
-    case OpenCodeZen.prompt_acknowledgement() do
+    case DisclosurePrompt.prompt() do
       :ok ->
         start_live_apps()
         {ids, served} = live_ids(opts)

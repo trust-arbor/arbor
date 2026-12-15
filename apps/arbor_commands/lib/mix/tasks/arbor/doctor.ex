@@ -76,8 +76,7 @@ defmodule Mix.Tasks.Arbor.Doctor do
   """
   use Mix.Task
 
-  alias Arbor.LLM.OpenCodeZen
-  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog}
+  alias Arbor.LLM.OpenCodeZen.{Admission, Catalog, DisclosurePrompt}
   alias Mix.Tasks.Arbor.Helpers, as: ArborConfig
 
   # Provider priority order for --configure: free / local / ACP before paid APIs.
@@ -903,7 +902,7 @@ defmodule Mix.Tasks.Arbor.Doctor do
   end
 
   defp maybe_acknowledge_keyless(:opencode_zen),
-    do: OpenCodeZen.prompt_acknowledgement()
+    do: DisclosurePrompt.prompt()
 
   defp maybe_acknowledge_keyless(_provider), do: :ok
 

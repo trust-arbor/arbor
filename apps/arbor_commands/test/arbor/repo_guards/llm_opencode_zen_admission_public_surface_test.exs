@@ -8,6 +8,13 @@ defmodule Arbor.RepoGuards.LlmOpenCodeZenAdmissionPublicSurfaceTest do
   @catalog Arbor.LLM.OpenCodeZen.Catalog
   @private_catalog Arbor.LLM.OpenCodeZen
   @private_catalog_calls [catalog: 0, admitted_ids: 0, listing: 0, discover_free_candidates: 0]
+  @prompt Arbor.LLM.OpenCodeZen.DisclosurePrompt
+  @private_disclosure Arbor.LLM.OpenCodeZen.Disclosure
+  @prompt_expected %{
+    Mix.Tasks.Arbor.Agent => [prompt: 0],
+    Mix.Tasks.Arbor.Eval.OpencodeZen => [prompt: 0],
+    Mix.Tasks.Arbor.Doctor => [prompt: 0]
+  }
   @catalog_expected %{
     Arbor.Agent.Eval.OpenCodeZenLive => [load: 0],
     Mix.Tasks.Arbor.Eval.OpencodeZen => [load: 0, discover: 0],
@@ -69,6 +76,32 @@ defmodule Arbor.RepoGuards.LlmOpenCodeZenAdmissionPublicSurfaceTest do
           do: {module, function, arity}
 
     assert bypasses == [], "production consumers bypass catalog I/O: #{inspect(bypasses)}"
+  end
+
+  test "CLI consumers import only the public active disclosure prompt" do
+    imports = production_imports()
+
+    for {consumer, expected} <- @prompt_expected do
+      assert {^consumer, consumer_imports} =
+               Enum.find(imports, fn {module, _} -> module == consumer end)
+
+      public_calls =
+        for {@prompt, function, arity} <- consumer_imports,
+            do: {function, arity}
+
+      assert Enum.sort(public_calls) == Enum.sort(expected),
+             "#{inspect(consumer)} does not use the public disclosure prompt"
+    end
+
+    bypasses =
+      for {module, consumer_imports} <- imports,
+          {target, function, arity} <- consumer_imports,
+          (target == @private_catalog and function == :prompt_acknowledgement and arity in [0, 1]) or
+            (target == @private_disclosure and
+               {function, arity} in [prompt: 0, prompt: 1, persist: 1]),
+          do: {module, target, function, arity}
+
+    assert bypasses == [], "production consumers bypass active disclosure: #{inspect(bypasses)}"
   end
 
   defp production_imports do

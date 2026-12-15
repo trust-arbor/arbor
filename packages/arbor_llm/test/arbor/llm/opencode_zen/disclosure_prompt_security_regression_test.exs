@@ -5,6 +5,7 @@ defmodule Arbor.LLM.OpenCodeZen.DisclosurePromptSecurityRegressionTest do
 
   alias Arbor.LLM.OpenCodeZen
   alias Arbor.LLM.OpenCodeZen.Disclosure
+  alias Arbor.LLM.OpenCodeZen.DisclosurePrompt, as: PublicPrompt
 
   @moduletag :fast
   @moduletag :security_regression
@@ -196,6 +197,48 @@ defmodule Arbor.LLM.OpenCodeZen.DisclosurePromptSecurityRegressionTest do
     assert_receive :yes_override_called
     refute_receive {:prompt_question, _}
     assert File.regular?(ack_path)
+  end
+
+  test "the public prompt requires a configured host prompt", %{ack_path: ack_path} do
+    assert PublicPrompt.prompt() == {:error, :disclosure_not_acknowledged}
+    refute File.exists?(ack_path)
+  end
+
+  test "the public prompt refuses a host decline without writing an ACK", %{
+    ack_path: ack_path
+  } do
+    Application.put_env(:arbor_llm, :disclosure_prompt, NoPrompt)
+
+    assert PublicPrompt.prompt() == {:error, :disclosure_not_acknowledged}
+    assert_receive {:prompt_info, ""}
+    text = OpenCodeZen.disclosure_text()
+    assert_receive {:prompt_info, ^text}
+    assert_receive {:prompt_question, "Do you acknowledge this and want to continue?"}
+    refute File.exists?(ack_path)
+  end
+
+  test "the public prompt requires active yes before writing a version-one ACK", %{
+    ack_path: ack_path
+  } do
+    Application.put_env(:arbor_llm, :disclosure_prompt, YesPrompt)
+
+    assert PublicPrompt.prompt() == :ok
+    assert_receive {:prompt_info, ""}
+    text = OpenCodeZen.disclosure_text()
+    assert_receive {:prompt_info, ^text}
+    assert_receive {:prompt_question, "Do you acknowledge this and want to continue?"}
+
+    assert %{"acknowledged" => true, "at" => at, "version" => 1} =
+             JSON.decode!(File.read!(ack_path))
+
+    assert is_binary(at)
+
+    before = File.read!(ack_path)
+    Application.delete_env(:arbor_llm, :disclosure_prompt)
+    assert PublicPrompt.prompt() == :ok
+    assert File.read!(ack_path) == before
+    refute_received {:prompt_info, _}
+    refute_received {:prompt_question, _}
   end
 
   test "an existing valid ACK needs no prompt and is not rewritten", %{ack_path: ack_path} do
