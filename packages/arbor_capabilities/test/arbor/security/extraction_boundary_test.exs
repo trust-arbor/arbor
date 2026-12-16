@@ -162,6 +162,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(module, :revoke_by_session, 1)
     assert function_exported?(module, :revoke_by_task, 1)
 
+    assert Code.ensure_loaded?(Arbor.Security)
     refute function_exported?(Arbor.Security, :revoke_by_session_fixture, 1)
     refute function_exported?(Arbor.Security, :revoke_by_task_fixture, 1)
   end
