@@ -6,6 +6,7 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
 
   alias Arbor.LLM
   alias Arbor.LLM.Adapter.OAuthResponses
+  alias Arbor.LLM.Eval.ProviderResolver
 
   setup do
     previous = Application.fetch_env(:arbor_llm, :oauth_store_dir)
@@ -41,7 +42,7 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
               provider: "openai_oauth",
               source: :oauth,
               adapter_module: OAuthResponses
-            }} = LLM.resolve_eval_transport("openai_oauth")
+            }} = ProviderResolver.resolve_transport("openai_oauth")
 
     assert :ok = LLM.preflight_eval_provider("openai_oauth")
   end
@@ -50,7 +51,7 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
     expected =
       {:error, {:eval_provider_unavailable, "xai_oauth", {:oauth_status, "login_required"}}}
 
-    assert LLM.resolve_eval_transport("xai_oauth") == expected
+    assert ProviderResolver.resolve_transport("xai_oauth") == expected
     assert LLM.preflight_eval_provider("xai_oauth") == expected
   end
 
@@ -60,12 +61,12 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
               provider: "anthropic",
               source: :catalog,
               adapter_module: Arbor.LLM.Adapter.ReqLLM
-            }} = LLM.resolve_eval_transport("anthropic")
+            }} = ProviderResolver.resolve_transport("anthropic")
   end
 
   test "unknown providers include both catalog and exact OAuth route names" do
     assert {:error, {:unknown_eval_provider, "definitely_unknown", known}} =
-             LLM.resolve_eval_transport("definitely_unknown")
+             ProviderResolver.resolve_transport("definitely_unknown")
 
     assert "openai_oauth" in known
     assert "xai_oauth" in known

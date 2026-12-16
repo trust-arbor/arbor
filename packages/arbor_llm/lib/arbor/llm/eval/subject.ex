@@ -40,7 +40,7 @@ defmodule Arbor.LLM.Eval.Subject do
   }
 
   alias Arbor.LLM.Adapter.ReqLLM, as: ReqLLMAdapter
-  alias Arbor.LLM.Eval.FixtureSet
+  alias Arbor.LLM.Eval.{FixtureSet, ProviderResolver}
 
   @default_provider "lm_studio"
   @default_timeout 60_000
@@ -219,8 +219,8 @@ defmodule Arbor.LLM.Eval.Subject do
   defp resolve_default_transport(provider, fixture_set) do
     resolution =
       if fixture_set,
-        do: Arbor.LLM.resolve_eval_fixture_transport(provider),
-        else: Arbor.LLM.resolve_eval_transport(provider)
+        do: ProviderResolver.resolve_fixture_transport(provider),
+        else: ProviderResolver.resolve_transport(provider)
 
     case resolution do
       {:ok, %{adapter_module: adapter, provider: resolved_provider}} ->

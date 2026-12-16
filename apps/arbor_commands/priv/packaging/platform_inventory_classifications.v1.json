@@ -1219,7 +1219,7 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "400757ad568f1d81c8e3a4aa306e265448c9f275",
+    "blob_oid": "55c4464a2f34cdfaa86cc1bedad3f6f97871ac74",
     "class": "system_extension",
     "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. complete_with_fresh_client/2 selects Client.from_env([]) for each request instead of the configured default client, then calls Client.complete/3 with the caller timeout; the Client deadline, response and sensitivity gates still apply. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. inspect_external_reason/1 delegates to ExternalTerm.inspect/1 for bounded diagnostic text; it does not authorize or alter an outcome. run_with_deadline/3 obtains a bounded receipt and delegates operation execution to Deadline.run/3, inheriting any shorter active deadline. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. The OAuth completion methods accept redacted prompt values or legacy string handles and delegate both to the existing one-shot Login validation. Current owner is arbor_llm. Class system_extension."
   },
@@ -1351,7 +1351,7 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/eval/subject.ex",
-    "blob_oid": "ad9b733ee2886723275dd081f771cc76efd5156a",
+    "blob_oid": "4af37d2f992d59bc3d1f84fad10cb2779229cb7f",
     "class": "optional_extension",
     "rationale": "Arbor.LLM.Eval.Subject.run/1,2 sends a bounded eval prompt through a selected LLM provider or an explicitly named fixture set. The documented fixture path fails closed rather than falling through to a provider. The subject uses ResponseBudget to validate recorded responses and has an absolute timeout and output ceiling. Current owner is arbor_llm. Evaluation is optional; using a budget helper does not make the subject the budget or an egress admission authority. Class optional_extension."
   },

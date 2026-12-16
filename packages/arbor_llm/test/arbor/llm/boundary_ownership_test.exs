@@ -112,6 +112,18 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
            ]
   end
 
+  test "eval transport resolution stays inside the library" do
+    [definition] = Keyword.fetch!(Arbor.__info__(:attributes), Boundary)
+
+    assert {LLM.Eval.Subject, []} in definition.opts[:exports]
+    assert Code.ensure_loaded?(Arbor.LLM)
+    assert function_exported?(Arbor.LLM, :preflight_eval_provider, 1)
+    assert function_exported?(Arbor.LLM, :preflight_eval_provider, 2)
+
+    refute function_exported?(Arbor.LLM, :resolve_eval_transport, 1)
+    refute function_exported?(Arbor.LLM, :resolve_eval_fixture_transport, 1)
+  end
+
   test "the actual Boundary classifier never absorbs foreign application modules by prefix" do
     modules = Application.spec(:arbor_llm, :modules) || []
     assert modules != []

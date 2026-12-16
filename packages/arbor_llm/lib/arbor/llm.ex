@@ -211,26 +211,6 @@ defmodule Arbor.LLM do
   def eval_subject_names, do: Map.keys(@eval_subjects)
 
   @doc """
-  Resolves the transport for an eval provider without conflating API-key catalog
-  discovery with exact subscription-OAuth readiness.
-
-  OAuth routes must be locally `ready`; ordinary catalog providers retain their
-  existing lazy transport behavior. The result contains no credential material.
-  """
-  @spec resolve_eval_transport(String.t()) ::
-          {:ok, %{provider: String.t(), source: :oauth | :catalog, adapter_module: module()}}
-          | {:error, term()}
-  def resolve_eval_transport(provider),
-    do: ProviderResolver.resolve_transport(provider)
-
-  @doc "Resolve a supported named-fixture transport without availability probes."
-  @spec resolve_eval_fixture_transport(String.t()) ::
-          {:ok, %{provider: String.t(), source: :registry, adapter_module: module()}}
-          | {:error, term()}
-  def resolve_eval_fixture_transport(provider),
-    do: ProviderResolver.resolve_fixture_transport(provider)
-
-  @doc """
   Fails closed unless an eval provider is currently ready to create a persisted run.
 
   Exact OAuth routes use local OAuth health; ordinary providers use the runtime
