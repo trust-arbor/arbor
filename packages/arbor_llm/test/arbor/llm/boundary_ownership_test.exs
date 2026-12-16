@@ -124,6 +124,18 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     refute function_exported?(Arbor.LLM, :resolve_eval_fixture_transport, 1)
   end
 
+  test "exception sanitization stays private while public diagnostics remain available" do
+    [definition] = Keyword.fetch!(Arbor.__info__(:attributes), Boundary)
+
+    assert Code.ensure_loaded?(Arbor.LLM)
+    assert function_exported?(Arbor.LLM, :sanitize_external_reason, 1)
+    assert function_exported?(Arbor.LLM, :external_exception_message, 1)
+    assert function_exported?(Arbor.LLM, :inspect_external_reason, 1)
+
+    refute function_exported?(Arbor.LLM, :sanitize_external_exception, 1)
+    refute {LLM.ExternalTerm, []} in definition.opts[:exports]
+  end
+
   test "the actual Boundary classifier never absorbs foreign application modules by prefix" do
     modules = Application.spec(:arbor_llm, :modules) || []
     assert modules != []

@@ -1501,7 +1501,7 @@ defmodule Arbor.LLM.Plugs.Fixture do
 
   defp fixture_error(reason), do: {:error, {:invalid_fixture, external_reason(reason)}}
   defp external_reason(reason), do: Arbor.LLM.sanitize_external_reason(reason)
-  defp external_exception(exception), do: Arbor.LLM.sanitize_external_exception(exception)
+  defp external_exception(exception), do: Arbor.LLM.ExternalTerm.exception(exception)
 
   # ── Request summaries (informational only) ─────────────────────────
 

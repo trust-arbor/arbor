@@ -952,7 +952,7 @@ defmodule Arbor.LLM.HighLevelApiTest do
     huge = :erlang.bsl(1, 1_000_000)
     fake = %{__struct__: %{"module" => huge}, message: "bad", nested: [huge]}
 
-    bounded_exception = Arbor.LLM.sanitize_external_exception(fake)
+    bounded_exception = Arbor.LLM.ExternalTerm.exception(fake)
     assert byte_size(Arbor.LLM.inspect_external_reason(bounded_exception)) < 1_024
 
     bounded_term = Arbor.LLM.sanitize_external_reason(fake)

@@ -1881,9 +1881,6 @@ defmodule Arbor.LLM do
   def sanitize_external_reason(reason), do: Arbor.LLM.ExternalTerm.sanitize(reason)
 
   @doc false
-  def sanitize_external_exception(exception), do: Arbor.LLM.ExternalTerm.exception(exception)
-
-  @doc false
   def external_exception_message(exception),
     do: Arbor.LLM.ExternalTerm.exception_message(exception)
 

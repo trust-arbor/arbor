@@ -1219,7 +1219,7 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "55c4464a2f34cdfaa86cc1bedad3f6f97871ac74",
+    "blob_oid": "e905b1c988990ac085a440d321ad269663220713",
     "class": "system_extension",
     "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. complete_with_fresh_client/2 selects Client.from_env([]) for each request instead of the configured default client, then calls Client.complete/3 with the caller timeout; the Client deadline, response and sensitivity gates still apply. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. inspect_external_reason/1 delegates to ExternalTerm.inspect/1 for bounded diagnostic text; it does not authorize or alter an outcome. run_with_deadline/3 obtains a bounded receipt and delegates operation execution to Deadline.run/3, inheriting any shorter active deadline. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. The OAuth completion methods accept redacted prompt values or legacy string handles and delegate both to the existing one-shot Login validation. Current owner is arbor_llm. Class system_extension."
   },
@@ -1645,7 +1645,7 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/plugs/fixture.ex",
-    "blob_oid": "3218592d39ebfd8087f834ff8c2050ae73f60e0e",
+    "blob_oid": "6d139db877062190d826f232d97b6bef7e7d696d",
     "class": "optional_extension",
     "rationale": "Arbor.LLM.Plugs.Fixture.path_for/1 (plugs/fixture.ex:143) and fixtures_root/0 (152) address the record/replay fixture store. Publication goes through FileReceipt.publish/4 at line 369. Current owner is arbor_llm. Fixture hashing and publication are developer tooling, not required for credential custody or live egress admission. Class optional_extension."
   },
