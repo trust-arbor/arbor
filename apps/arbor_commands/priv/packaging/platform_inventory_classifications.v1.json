@@ -199,7 +199,7 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence.ex",
-    "blob_oid": "a4b9de37331342636da0ffeca51433d471cfec0f",
+    "blob_oid": "4df6eac19418ec44791d941b62c406844419c540",
     "class": "system_extension",
     "rationale": "This public facade dispatches normal-profile key-value, event, vector, session, relationship, telemetry, and Ecto operations to concrete Persistence implementations. Its authorization and durability-reporting clauses are mixed into a provider-facing facade and must split into the future host admission and invocation boundary rather than making the whole file trusted host."
   },
@@ -2065,7 +2065,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
-    "blob_oid": "6650d0d2229fdac0865cdccb067a11df01721e1b",
+    "blob_oid": "676c6625f5e00a4f0c9e27b71d065ae2ce5177f9",
     "class": "system_extension",
     "rationale": "Exposes generic key-value store APIs, durability inspection, and four agent-facing authorization wrappers for put, get, append and stream reads. The wrappers consult the configured fail-closed authorizer before effects; the event wrappers then call EventLog.Client. Ordinary store APIs use a caller-selected backend without caller authorization. These are normal storage mechanisms, not boot recovery or security audit authority."
   },
@@ -3403,9 +3403,15 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/queryable_store.ex",
-    "blob_oid": "087ef800b38af28335fee53a1be95539ed385efd",
+    "blob_oid": "7b837b6de7de718c9d2a056e9cb869cb7fd82586",
     "class": "system_extension",
-    "rationale": "Declares the named Agent and ETS queryable backends for standalone structured storage. This Boundary root does not start a backend or decide access authority."
+    "rationale": "Declares the structured query Client and named Agent and ETS backends for standalone structured storage. This Boundary root does not start a backend or decide access authority."
+  },
+  {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/queryable_store/client.ex",
+    "blob_oid": "820c7ebe9babbc2c9332a10cea95bd05d790409b",
+    "class": "system_extension",
+    "rationale": "Dispatches query, count and aggregate to a caller-selected structured backend with the selected store name. It admits Filter through the backend owner's binding for built-in stores or the configured contract provider for other backends. It does not authorize a caller, start a backend or decide host activation."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/store.ex",

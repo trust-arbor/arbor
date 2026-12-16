@@ -25,7 +25,7 @@ separate decision.
 
 | Owner | Responsibility |
 | --- | --- |
-| `packages/arbor_persistence` / `:arbor_persistence` | Generic Store/QueryableStore, BufferedStore, EventLog, projection, checkpoint and passive contracts; public generic facade `Arbor.Persistence.Core` |
+| `packages/arbor_persistence` / `:arbor_persistence` | Generic Store/QueryableStore, BufferedStore, EventLog, projection, checkpoint and passive contracts; public generic clients `Arbor.Persistence.Core`, `BufferedStore.Client`, `QueryableStore.Client`, and `EventLog.Client` |
 | `packages/arbor_persistence_sql` / `:arbor_persistence_sql` | Generic PostgreSQL/SQLite backends, schemas, protocol repair and busy-timeout helper; independent optional `Arbor.Persistence.SQL.Repo` |
 | `packages/arbor_persistence_eventstore` / `:arbor_persistence_eventstore` | EventStore adapter, keeping its public `Arbor.Persistence.Ecto.*` module names |
 | `apps/arbor_persistence_host` / `:arbor_persistence_host` | Product facade, Repo, native/vector integration, sessions, channels, conversations, notices, telemetry, evaluations, backup and full historical migrations |
@@ -113,8 +113,8 @@ select that owner's PID and actual owned ETS table; nested operations retain
 the same owner even if its registered name is rebound. SQL captures one exact
 binding per operation and inherits an enclosing owner scope. The selected
 Record/Revision pair therefore retains logical ID, timestamps, key binding,
-generation/revision CAS and delete/reinsert fencing. Facade query admission for
-Core-owned backends occurs inside their owner-bound Filter validation. These
+generation/revision CAS and delete/reinsert fencing. QueryableStore client
+admission for package-owned backends occurs inside their owner-bound Filter validation. These
 rules do not broadly convert foreign structs or maps into trusted Records or
 AppendOperations. EventLog operation validation recognizes and reconstructs
 through one provider snapshot. This is not a general contract hot-swap or

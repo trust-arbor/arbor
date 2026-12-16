@@ -9,25 +9,13 @@ defmodule Arbor.Persistence.Core do
   use Boundary,
     top_level?: true,
     deps: [
-      Arbor.Persistence.BufferedStore,
-      Arbor.Persistence.ContractProviders,
       Arbor.Persistence.Contracts,
       Arbor.Persistence.Event,
-      Arbor.Persistence.EventLog,
-      Arbor.Persistence.Filter,
-      Arbor.Persistence.QueryableStore,
-      Arbor.Persistence.Record
+      Arbor.Persistence.EventLog
     ],
     exports: []
 
-  alias Arbor.Persistence.{
-    BufferedStore,
-    ContractProviders,
-    Event,
-    EventLog,
-    Filter,
-    Record
-  }
+  alias Arbor.Persistence.{Event, EventLog}
 
   alias Arbor.Persistence.Core.Authorization
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
@@ -352,47 +340,6 @@ defmodule Arbor.Persistence.Core do
   end
 
   def supports_durability_class?(_backend), do: false
-
-  # ---------------------------------------------------------------
-  # QueryableStore operations
-  # ---------------------------------------------------------------
-
-  @doc "Query records using a Filter."
-  @spec query(atom(), module(), Filter.t(), keyword()) ::
-          {:ok, [Record.t()]} | {:error, term()}
-  def query(name, backend, filter, opts \\ []) do
-    if owner_validates_filter?(backend) or ContractProviders.filter?(filter),
-      do: backend.query(filter, Keyword.put(opts, :name, name)),
-      else: {:error, :invalid_filter}
-  end
-
-  @doc "Count records matching a Filter."
-  @spec count(atom(), module(), Filter.t(), keyword()) ::
-          {:ok, non_neg_integer()} | {:error, term()}
-  def count(name, backend, filter, opts \\ []) do
-    if owner_validates_filter?(backend) or ContractProviders.filter?(filter),
-      do: backend.count(filter, Keyword.put(opts, :name, name)),
-      else: {:error, :invalid_filter}
-  end
-
-  @doc "Aggregate a numeric field across matching records."
-  @spec aggregate(atom(), module(), Filter.t(), atom(), atom(), keyword()) ::
-          {:ok, number() | nil} | {:error, term()}
-  def aggregate(name, backend, filter, field, operation, opts \\ []) do
-    if owner_validates_filter?(backend) or ContractProviders.filter?(filter),
-      do: backend.aggregate(filter, field, operation, Keyword.put(opts, :name, name)),
-      else: {:error, :invalid_filter}
-  end
-
-  # These backends admit the exact Filter under their selected owner's binding.
-  # Avoid checking the current global composition before they can select that owner.
-  defp owner_validates_filter?(backend) do
-    backend in [
-      BufferedStore,
-      Arbor.Persistence.QueryableStore.Agent,
-      Arbor.Persistence.QueryableStore.ETS
-    ]
-  end
 
   defp normalize_authorization_opts(opts) do
     case EventLog.normalize_opts(opts) do

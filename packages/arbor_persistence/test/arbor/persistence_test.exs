@@ -10,6 +10,7 @@ defmodule Arbor.PersistenceTest do
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog
   alias Arbor.Persistence.QueryableStore
+  alias Arbor.Persistence.QueryableStore.Client, as: QueryableStoreClient
   alias Arbor.Persistence.Store
 
   defmodule CriticalFailingBackend do
@@ -1176,10 +1177,10 @@ defmodule Arbor.PersistenceTest do
       Persistence.put(name, backend, "b", r2)
 
       filter = Filter.new() |> Filter.where(:key, :eq, "a")
-      {:ok, results} = Persistence.query(name, backend, filter)
+      {:ok, results} = QueryableStoreClient.query(name, backend, filter)
       assert length(results) == 1
 
-      {:ok, count} = Persistence.count(name, backend, Filter.new())
+      {:ok, count} = QueryableStoreClient.count(name, backend, Filter.new())
       assert count == 2
     end
 
@@ -1209,7 +1210,7 @@ defmodule Arbor.PersistenceTest do
         Persistence.put(name, backend, key, record)
       end
 
-      {:ok, sum} = Persistence.aggregate(name, backend, Filter.new(), :score, :sum)
+      {:ok, sum} = QueryableStoreClient.aggregate(name, backend, Filter.new(), :score, :sum)
       assert sum == 30
     end
   end
@@ -1432,7 +1433,13 @@ defmodule Arbor.PersistenceTest do
        4}
     ]
 
-    exports = Persistence.__info__(:functions) ++ EventLogClient.__info__(:functions)
+    exports =
+      Persistence.__info__(:functions) ++
+        QueryableStoreClient.__info__(:functions) ++ EventLogClient.__info__(:functions)
+
+    for name <- [:query, :count, :aggregate], arity <- 3..6 do
+      refute {name, arity} in Persistence.__info__(:functions)
+    end
 
     for {legacy, canonical, arity} <- operations do
       refute {legacy, arity} in exports
@@ -1524,13 +1531,13 @@ defmodule Arbor.PersistenceTest do
       filter = Filter.new()
 
       assert {:ok, [_]} =
-               Persistence.query(name, backend, filter, [])
+               QueryableStoreClient.query(name, backend, filter, [])
 
       assert {:ok, 1} =
-               Persistence.count(name, backend, filter, [])
+               QueryableStoreClient.count(name, backend, filter, [])
 
       assert {:ok, 10} =
-               Persistence.aggregate(
+               QueryableStoreClient.aggregate(
                  name,
                  backend,
                  filter,

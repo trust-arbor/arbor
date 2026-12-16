@@ -29,6 +29,7 @@ defmodule Arbor.Persistence do
   alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
   alias Arbor.Persistence.Core
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
+  alias Arbor.Persistence.QueryableStore.Client, as: QueryableStoreClient
 
   alias Arbor.Persistence.{
     AgentTelemetry,
@@ -1255,21 +1256,21 @@ defmodule Arbor.Persistence do
   @spec query(atom(), module(), Filter.t(), keyword()) ::
           {:ok, [Record.t()]} | {:error, term()}
   def query(name, backend, %Filter{} = filter, opts \\ []) do
-    Core.query(name, backend, filter, opts)
+    QueryableStoreClient.query(name, backend, filter, opts)
   end
 
   @doc "Count records matching a Filter."
   @spec count(atom(), module(), Filter.t(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, term()}
   def count(name, backend, %Filter{} = filter, opts \\ []) do
-    Core.count(name, backend, filter, opts)
+    QueryableStoreClient.count(name, backend, filter, opts)
   end
 
   @doc "Aggregate a numeric field across matching records."
   @spec aggregate(atom(), module(), Filter.t(), atom(), atom(), keyword()) ::
           {:ok, number() | nil} | {:error, term()}
   def aggregate(name, backend, %Filter{} = filter, field, operation, opts \\ []) do
-    Core.aggregate(name, backend, filter, field, operation, opts)
+    QueryableStoreClient.aggregate(name, backend, filter, field, operation, opts)
   end
 
   # ---------------------------------------------------------------
@@ -1576,17 +1577,17 @@ defmodule Arbor.Persistence do
 
   @impl Arbor.Contracts.API.Persistence
   def query_records_by_filter_using_backend(name, backend, filter, opts) do
-    Core.query(name, backend, filter, opts)
+    QueryableStoreClient.query(name, backend, filter, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def count_records_by_filter_using_backend(name, backend, filter, opts) do
-    Core.count(name, backend, filter, opts)
+    QueryableStoreClient.count(name, backend, filter, opts)
   end
 
   @impl Arbor.Contracts.API.Persistence
   def aggregate_field_by_filter_using_backend(name, backend, filter, field, operation, opts) do
-    Core.aggregate(name, backend, filter, field, operation, opts)
+    QueryableStoreClient.aggregate(name, backend, filter, field, operation, opts)
   end
 
   # -- EventLog (optional) --

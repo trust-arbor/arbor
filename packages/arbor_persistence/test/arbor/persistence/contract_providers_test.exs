@@ -12,6 +12,7 @@ defmodule Arbor.Persistence.ContractProvidersTest do
 
   alias Arbor.Contracts.Persistence.{AppendOperation, Filter, Record, Revision}
   alias Arbor.Persistence.Contracts, as: LegacyContracts
+  alias Arbor.Persistence.QueryableStore.Client, as: QueryableStoreClient
 
   defmodule Lookalike do
     defstruct [:id, :key, :data, :metadata, :generation, :revision, :inserted_at, :updated_at]
@@ -183,7 +184,7 @@ defmodule Arbor.Persistence.ContractProvidersTest do
         {QueryableStore.Agent, :revision, 1},
         {QueryableStore.ETS, :revision, 1}
       ] do
-    test "Core query admission uses the existing #{inspect(backend)} owner's Filter" do
+    test "QueryableStore client uses the existing #{inspect(backend)} owner's Filter" do
       backend = unquote(backend)
       name = unique_name(:pinned_filter_store)
       start_supervised!({backend, name: name})
@@ -192,13 +193,15 @@ defmodule Arbor.Persistence.ContractProvidersTest do
       filter = Filter.new()
       Application.put_env(:arbor_persistence, :contract_modules, nil)
 
-      assert {:ok, [^stored]} = Core.query(name, backend, filter)
-      assert {:ok, 1} = Core.count(name, backend, filter)
+      assert {:ok, [^stored]} = QueryableStoreClient.query(name, backend, filter)
+      assert {:ok, 1} = QueryableStoreClient.count(name, backend, filter)
 
       assert {:ok, unquote(expected)} =
-               Core.aggregate(name, backend, filter, unquote(field), :sum)
+               QueryableStoreClient.aggregate(name, backend, filter, unquote(field), :sum)
 
-      assert {:error, :invalid_filter} = Core.query(name, backend, Map.from_struct(filter))
+      assert {:error, :invalid_filter} =
+               QueryableStoreClient.query(name, backend, Map.from_struct(filter))
+
       assert {:error, :invalid_contract_provider} = ContractProviders.capture()
     end
   end

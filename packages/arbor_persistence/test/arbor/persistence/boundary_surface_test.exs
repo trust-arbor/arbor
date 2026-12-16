@@ -30,6 +30,7 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
     Arbor.Persistence.Filter => [],
     Arbor.Persistence.QueryableStore => [
       Arbor.Persistence.QueryableStore.Agent,
+      Arbor.Persistence.QueryableStore.Client,
       Arbor.Persistence.QueryableStore.ETS
     ],
     Arbor.Persistence.Record => [],
@@ -96,5 +97,15 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
     refute Arbor.Persistence.EventLog.ProjectionCore in @expected_exports[
              Arbor.Persistence.EventLog
            ]
+  end
+
+  test "structured queries belong to the QueryableStore client" do
+    client = Arbor.Persistence.QueryableStore.Client
+
+    for {name, arities} <- [query: [3, 4], count: [3, 4], aggregate: [5, 6]],
+        arity <- arities do
+      assert function_exported?(client, name, arity)
+      refute function_exported?(Arbor.Persistence.Core, name, arity)
+    end
   end
 end

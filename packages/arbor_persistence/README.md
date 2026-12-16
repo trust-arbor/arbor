@@ -3,7 +3,8 @@
 Standalone storage mechanisms from the authoritative Arbor monorepo. The public
 client surfaces are `Arbor.Persistence.Core` for key-value and authorized
 operations, `Arbor.Persistence.BufferedStore.Client` for named buffered-store
-operations, and `Arbor.Persistence.EventLog.Client` for event-stream operations.
+operations, `Arbor.Persistence.QueryableStore.Client` for structured queries,
+and `Arbor.Persistence.EventLog.Client` for event-stream operations.
 The Arbor product retains its broader `Arbor.Persistence` facade in the host
 application.
 
@@ -15,6 +16,11 @@ EventLog or checkpoint resources under their own supervision trees.
 
 Use `Core.put/5`, `Core.get/4`, and `Core.list/3` for key-value storage.
 The store name selects the owner, and the backend supplies the implementation.
+Use `QueryableStore.Client.query/3,4`, `count/3,4`, and `aggregate/5,6`
+for structured queries against a selected backend. Standalone callers of the
+former `Core` query methods move to this client with the same arguments and
+results. The product host keeps its existing `Arbor.Persistence` methods and
+callbacks.
 Use `BufferedStore.Client` for authority and hydration status, authoritative
 reads, and backend-acknowledged writes on a named BufferedStore. The name is
 the first argument. The host keeps its existing `Arbor.Persistence.buffered_store_*`
@@ -46,7 +52,7 @@ migrated as a side effect of dependency adoption.
 The 12 strict Boundary roots are `Core`, `BufferedStore`, `Checkpoint`,
 `ContractProviders`, `Contracts`, `Event`, `EventLog`, `Filter`,
 `QueryableStore`, `Record`, `Revision`, and `Store` under `Arbor.Persistence`.
-Each root is implicitly exported. Their 20 named child exports are:
+Each root is implicitly exported. Their 21 named child exports are:
 
 | Root | Exported children | Use |
 | --- | --- | --- |
@@ -54,11 +60,12 @@ Each root is implicitly exported. Their 20 named child exports are:
 | `Checkpoint` | `Store.Agent`, `Store.ETS` | Composed checkpoint backends |
 | `Contracts` | `AppendOperation`, `Authorization`, `EventBus`, `Filter`, `Record`, `Revision`, `Store` | Core-owned authorization/event transport and legacy store contract identities retained for compatibility |
 | `EventLog` | `Agent`, `ETS`, `BoundedWorker`, `Client`, `EventRecords`, `Snapshots` | Event-stream client, backends, snapshot controls and adapter support |
-| `QueryableStore` | `Agent`, `ETS` | Structured in-process backends |
+| `QueryableStore` | `Agent`, `Client`, `ETS` | Structured query client and in-process backends |
 | `Store` | `Agent`, `ETS` | Key-value in-process backends |
 
-`Core` exposes 18 function names and 33 arities; `BufferedStore.Client` exposes
-10 names and 10 arities; `EventLog.Client` exposes 22 names and 41 arities.
+`Core` exposes 15 function names and 27 arities; `BufferedStore.Client` exposes
+10 names and 10 arities; `QueryableStore.Client` exposes 3 names and 6 arities;
+`EventLog.Client` exposes 22 names and 41 arities.
 The buffered-store methods formerly on `Core` keep their argument order on
 `BufferedStore.Client` and drop the `buffered_store_` prefix. Existing callers
 of `Core` event operations move to `EventLog.Client` with the same function
@@ -85,7 +92,7 @@ Boundary restricts module imports, not individual functions on an exported
 module. Existing direct consumer calls into `BufferedStore` and the adapter
 interfaces remain tracked for migration; their presence does not expand the
 intended client entry points beyond `Core`, `BufferedStore.Client` and
-`EventLog.Client`.
+`QueryableStore.Client` and `EventLog.Client`.
 
 ## Contracts and composition
 
