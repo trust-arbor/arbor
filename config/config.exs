@@ -809,6 +809,7 @@ config :arbor_trust,
     "forge" => :arbor_actions,
     "action" => :arbor_actions,
     "ai" => :arbor_ai,
+    "llm" => :arbor_llm,
     "net" => :arbor_actions,
     "eval" => :arbor_actions,
     "identity" => :arbor_agent,
@@ -822,9 +823,9 @@ config :arbor_trust,
     "handler" => :arbor_orchestrator
   }
 
-# Coverage annotation only: this exact interactive disclosure authority is
-# outside Trust standing and risk profiles. Issuance and enforcement remain in
-# Capabilities; see the referenced decision for the separate human gate.
+# Coverage annotations only: these exact authorities are outside Trust standing
+# and risk profiles. Capabilities enforces interactive disclosure; the Agent host
+# revalidates the direct human grant before each OpenCode Zen probe dispatch.
 config :arbor_trust,
   not_profileable_reasons: %{
     "arbor://egress/disclose" =>
@@ -832,7 +833,12 @@ config :arbor_trust,
         "exact interactive-disclosure authority bound to agent/session/turn/human " <>
         "principal and revalidated before every external effect. Trust standing " <>
         "cannot perform this override by design; see " <>
-        ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md"
+        ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md",
+    "arbor://llm/opencode_zen/probe" =>
+      "owned by arbor_llm; the exact OpenCode Zen probe URI requires an explicit " <>
+        "direct human :execute grant, with no Trust standing profile or automatic " <>
+        "grant; the Agent host revalidates the human key and grant before each " <>
+        "model dispatch"
   }
 
 # Feature ownership remains a separate passive host mapping.

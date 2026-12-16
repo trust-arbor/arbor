@@ -23,6 +23,7 @@ defmodule Arbor.Security.TrustCanonicalDomainOwnersConfigTest do
     "forge" => :arbor_actions,
     "action" => :arbor_actions,
     "ai" => :arbor_ai,
+    "llm" => :arbor_llm,
     "net" => :arbor_actions,
     "eval" => :arbor_actions,
     "identity" => :arbor_agent,

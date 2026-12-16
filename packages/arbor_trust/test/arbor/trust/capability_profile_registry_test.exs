@@ -6,6 +6,11 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
 
   @moduletag :fast
 
+  @probe_reason "owned by arbor_llm; the exact OpenCode Zen probe URI requires an explicit " <>
+                  "direct human :execute grant, with no Trust standing profile or automatic " <>
+                  "grant; the Agent host revalidates the human key and grant before each " <>
+                  "model dispatch"
+
   defmodule ActionProfileProvider do
     def action_namespace_capability_profiles do
       [
@@ -85,6 +90,16 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
     test "every canonical registered prefix has a profile or explicit owner/reason row" do
       assert CapabilityProfileRegistry.coverage_complete?()
       assert CapabilityProfileRegistry.coverage_gaps() == []
+    end
+
+    test "the exact OpenCode Zen probe has its library owner and no standing profile" do
+      rows = Map.new(CapabilityProfileRegistry.coverage_rows(), &{&1.uri_prefix, &1})
+
+      assert %{
+               owner: :arbor_llm,
+               profile: nil,
+               not_profileable_reason: @probe_reason
+             } = Map.fetch!(rows, "arbor://llm/opencode_zen/probe")
     end
 
     test "high-risk registered prefixes resolve to contract profiles" do

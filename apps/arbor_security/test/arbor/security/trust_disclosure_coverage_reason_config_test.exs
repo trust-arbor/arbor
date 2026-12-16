@@ -8,9 +8,15 @@ defmodule Arbor.Security.TrustDisclosureCoverageReasonConfigTest do
                      "cannot perform this override by design; see " <>
                      ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md"
 
-  test "product config preserves the disclosure coverage explanation exactly" do
+  @probe_reason "owned by arbor_llm; the exact OpenCode Zen probe URI requires an explicit " <>
+                  "direct human :execute grant, with no Trust standing profile or automatic " <>
+                  "grant; the Agent host revalidates the human key and grant before each " <>
+                  "model dispatch"
+
+  test "product config preserves the disclosure and probe coverage explanations exactly" do
     assert Application.fetch_env!(:arbor_trust, :not_profileable_reasons) == %{
-             "arbor://egress/disclose" => @expected_reason
+             "arbor://egress/disclose" => @expected_reason,
+             "arbor://llm/opencode_zen/probe" => @probe_reason
            }
   end
 end

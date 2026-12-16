@@ -219,6 +219,7 @@ config :arbor_trust,
     "forge" => :arbor_actions,
     "action" => :arbor_actions,
     "ai" => :arbor_ai,
+    "llm" => :arbor_llm,
     "net" => :arbor_actions,
     "eval" => :arbor_actions,
     "identity" => :arbor_agent,
@@ -237,7 +238,12 @@ config :arbor_trust,
         "exact interactive-disclosure authority bound to agent/session/turn/human " <>
         "principal and revalidated before every external effect. Trust standing " <>
         "cannot perform this override by design; see " <>
-        ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md"
+        ".arbor/decisions/2026-08-03-interactive-egress-disclosure-capability.md",
+    "arbor://llm/opencode_zen/probe" =>
+      "owned by arbor_llm; the exact OpenCode Zen probe URI requires an explicit " <>
+        "direct human :execute grant, with no Trust standing profile or automatic " <>
+        "grant; the Agent host revalidates the human key and grant before each " <>
+        "model dispatch"
   },
   profile_store: [mode: :memory],
   profile_sync_transport: nil,
