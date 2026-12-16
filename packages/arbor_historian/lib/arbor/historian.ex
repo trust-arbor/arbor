@@ -38,26 +38,48 @@ defmodule Arbor.Historian do
       stats = Arbor.Historian.stats()
   """
 
-  use Boundary,
-    top_level?: true,
-    deps: [
-      Arbor.Contracts.API.Historian,
-      Arbor.Common.SafeAtom,
-      Arbor.Contracts,
-      Arbor.Persistence.Core,
-      Arbor.Persistence.Event,
-      Arbor.Persistence.EventLog,
-      Jason,
-      Logger,
-      {Mix, :compile},
-      {TypedStruct, :compile}
-    ],
-    exports: [
-      Application,
-      Contracts.AuthoritySource,
-      Contracts.Authorizer,
-      Contracts.Observation
-    ]
+  if Mix.env() == :test do
+    use Boundary,
+      top_level?: true,
+      deps: [
+        Arbor.Contracts.API.Historian,
+        Arbor.Common.SafeAtom,
+        Arbor.Contracts,
+        Arbor.Persistence.Core,
+        Arbor.Persistence.Event,
+        Arbor.Persistence.EventLog,
+        Jason,
+        Logger,
+        {Mix, :compile},
+        {TypedStruct, :compile}
+      ],
+      exports: [
+        Application,
+        Contracts.AuthoritySource,
+        Contracts.Authorizer,
+        Contracts.Observation
+      ]
+  else
+    use Boundary,
+      top_level?: true,
+      deps: [
+        Arbor.Contracts.API.Historian,
+        Arbor.Common.SafeAtom,
+        Arbor.Contracts,
+        Arbor.Persistence.Core,
+        Arbor.Persistence.Event,
+        Arbor.Persistence.EventLog,
+        Jason,
+        Logger,
+        {Mix, :compile},
+        {TypedStruct, :compile}
+      ],
+      exports: [
+        Contracts.AuthoritySource,
+        Contracts.Authorizer,
+        Contracts.Observation
+      ]
+  end
 
   @behaviour Arbor.Contracts.API.Historian
 
