@@ -17,6 +17,7 @@ defmodule Arbor.Actions.ShellCapShellSecurityRegressionTest do
 
   alias Arbor.Actions.Shell
   alias Arbor.Common.SafePath
+  alias Arbor.Security.TestApprovalReceipts
 
   @unavailable_tuple {:error, {:compound_shell_unavailable, :security_boundary_incomplete}}
 
@@ -381,7 +382,7 @@ defmodule Arbor.Actions.ShellCapShellSecurityRegressionTest do
     {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(params)
 
     {:ok, receipt} =
-      Arbor.Security.issue_approval_receipt_fixture(
+      TestApprovalReceipts.issue(
         agent_id,
         "arbor://shell/exec/echo",
         :execute,

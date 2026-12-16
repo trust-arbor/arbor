@@ -3,6 +3,7 @@ defmodule Arbor.Trust.ApprovalGuardTest do
 
   @moduletag :fast
 
+  alias Arbor.Security.TestApprovalReceipts
   alias Arbor.Trust.ApprovalGuard
 
   defmodule AutoPolicy do
@@ -295,7 +296,7 @@ defmodule Arbor.Trust.ApprovalGuardTest do
     {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(%{})
 
     {:ok, receipt} =
-      Arbor.Security.issue_approval_receipt_fixture(
+      TestApprovalReceipts.issue(
         principal_id,
         resource_uri,
         :execute,
@@ -304,7 +305,7 @@ defmodule Arbor.Trust.ApprovalGuardTest do
       )
 
     :ok =
-      Arbor.Security.consume_approval_receipt_fixture(
+      TestApprovalReceipts.consume(
         receipt,
         principal_id,
         resource_uri,

@@ -5,12 +5,13 @@ defmodule Arbor.Actions.ShellTest do
   alias Arbor.Actions.Shell
   alias Arbor.Common.SafePath
   alias Arbor.Contracts.Security.SignedRequest
+  alias Arbor.Security.TestApprovalReceipts
 
   defp issued_shell_receipt(agent_id, resource_uri, arguments, request_id) do
     {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(arguments)
 
     {:ok, receipt} =
-      Arbor.Security.issue_approval_receipt_fixture(
+      TestApprovalReceipts.issue(
         agent_id,
         resource_uri,
         :execute,

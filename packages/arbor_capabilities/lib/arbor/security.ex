@@ -96,6 +96,7 @@ defmodule Arbor.Security do
         SigningAuthorityBroker,
         Store.JSONFile,
         SystemAuthority,
+        TestApprovalReceipts,
         TestAuditConsumer,
         TestCapabilityMutation,
         TestConversationSession,
@@ -4324,30 +4325,6 @@ defmodule Arbor.Security do
   end
 
   defp extract_session_token(opts), do: {:ok, @session_token_absent, opts}
-
-  if Mix.env() == :test do
-    @doc false
-    defdelegate issue_approval_receipt_fixture(
-                  principal_id,
-                  resource_uri,
-                  action,
-                  argument_digest,
-                  request_id
-                ),
-                to: ApprovalReceiptBroker,
-                as: :issue_for_test
-
-    @doc false
-    defdelegate consume_approval_receipt_fixture(
-                  receipt,
-                  principal_id,
-                  resource_uri,
-                  action,
-                  argument_digest
-                ),
-                to: ApprovalReceiptBroker,
-                as: :consume
-  end
 
   defp admit_approval_receipt(principal_id, resource_uri, action, opts) do
     receipts = Keyword.get_values(opts, :approved_invocation)

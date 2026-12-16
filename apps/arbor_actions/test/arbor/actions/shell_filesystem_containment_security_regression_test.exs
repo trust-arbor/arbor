@@ -7,6 +7,7 @@ defmodule Arbor.Actions.ShellFilesystemContainmentSecurityRegressionTest do
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Security
   alias Arbor.Security.ApprovalReceipts
+  alias Arbor.Security.TestApprovalReceipts
   alias Arbor.Trust
   alias Arbor.Trust.PolicyHost
   alias Arbor.Trust.Store
@@ -157,7 +158,7 @@ defmodule Arbor.Actions.ShellFilesystemContainmentSecurityRegressionTest do
     {:ok, digest} = ApprovalReceipts.argument_digest(params)
 
     {:ok, receipt} =
-      Security.issue_approval_receipt_fixture(
+      TestApprovalReceipts.issue(
         c.identity.agent_id,
         resource,
         :execute,

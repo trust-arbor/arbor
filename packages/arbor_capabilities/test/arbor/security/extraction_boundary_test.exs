@@ -470,6 +470,40 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "approval receipt fixtures are owned by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestApprovalReceipts
+
+    assert "TestApprovalReceipts" in test_exports
+    refute "TestApprovalReceipts" in production_exports
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_approval_receipts.ex"
+
+    assert function_exported?(module, :issue, 5)
+    assert function_exported?(module, :consume, 5)
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :issue_approval_receipt_fixture, 5)
+    refute function_exported?(Arbor.Security, :consume_approval_receipt_fixture, 5)
+
+    {:ok, digest} =
+      Arbor.Security.ApprovalReceipts.argument_digest(%{command: "echo fixture"})
+
+    principal = "agent_receipt_#{System.unique_integer([:positive])}"
+    resource = "arbor://shell/exec/echo"
+    request_id = "irq_receipt_#{System.unique_integer([:positive])}"
+
+    assert {:ok, receipt} = module.issue(principal, resource, :execute, digest, request_id)
+    assert :ok = module.consume(receipt, principal, resource, :execute, digest)
+
+    assert {:error, :invalid_approval_receipt} =
+             module.consume(receipt, principal, resource, :execute, digest)
+  end
+
   test "invocation provenance has one narrow public facade and a private implementation" do
     [test_exports, production_exports] = security_boundary_exports()
 
