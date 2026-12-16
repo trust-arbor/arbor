@@ -82,6 +82,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(module, :put_jwks, 3)
     assert function_exported?(module, :delete_jwks, 1)
 
+    assert Code.ensure_loaded?(Arbor.Security)
     refute function_exported?(Arbor.Security, :put_oidc_jwks_fixture, 2)
     refute function_exported?(Arbor.Security, :put_oidc_jwks_fixture, 3)
     refute function_exported?(Arbor.Security, :delete_oidc_jwks_fixture, 1)
