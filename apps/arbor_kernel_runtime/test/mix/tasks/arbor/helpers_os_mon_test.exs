@@ -8,13 +8,17 @@ defmodule Mix.Tasks.Arbor.HelpersOsMonTest do
   @moduletag :fast
 
   test "stop_os_mon is a no-op when os_mon is not started" do
+    was_started? = os_mon_started?()
+    on_exit(fn -> restore_os_mon(was_started?, []) end)
+
     _ = Application.stop(:os_mon)
     assert Helpers.stop_os_mon() == :ok
   end
 
   test "stop_os_mon stops a started os_mon without port-exit noise" do
+    was_started? = os_mon_started?()
     {:ok, started} = Application.ensure_all_started(:os_mon)
-    on_exit(fn -> Enum.each(Enum.reverse(started), &Application.stop/1) end)
+    on_exit(fn -> restore_os_mon(was_started?, started) end)
 
     output =
       capture_io(:stderr, fn ->
@@ -55,5 +59,19 @@ defmodule Mix.Tasks.Arbor.HelpersOsMonTest do
 
     assert source =~ "def rpc_result(node, mod, fun, args, timeout)"
     assert source =~ ":rpc.call(node, @remote_call, :apply_quiet, [mod, fun, args], timeout)"
+  end
+
+  defp restore_os_mon(was_started?, started) do
+    Enum.each(Enum.reverse(started), &Application.stop/1)
+
+    if was_started? do
+      assert {:ok, _} = Application.ensure_all_started(:os_mon)
+    end
+
+    assert os_mon_started?() == was_started?
+  end
+
+  defp os_mon_started? do
+    :os_mon in Enum.map(Application.started_applications(), &elem(&1, 0))
   end
 end
