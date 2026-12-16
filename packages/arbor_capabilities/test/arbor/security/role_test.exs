@@ -10,6 +10,7 @@ defmodule Arbor.Security.RoleTest do
   alias Arbor.Security
   alias Arbor.Security.Identity.Registry
   alias Arbor.Security.Role
+  alias Arbor.Security.TestCapabilityMutation
 
   setup do
     {:ok, identity} = Identity.generate(name: "role-test-human")
@@ -68,9 +69,9 @@ defmodule Arbor.Security.RoleTest do
     end
   end
 
-  describe "Security.assign_role/3" do
+  describe "role assignment fixture" do
     test "grants admin capabilities", %{agent_id: agent_id} do
-      {:ok, caps} = Security.assign_role_fixture(agent_id, :admin)
+      {:ok, caps} = TestCapabilityMutation.assign_role(agent_id, :admin)
       assert length(caps) >= 1
 
       admin_cap = Enum.find(caps, &(&1.resource_uri == "arbor://**"))
@@ -79,7 +80,7 @@ defmodule Arbor.Security.RoleTest do
     end
 
     test "admin role authorizes any resource", %{agent_id: agent_id} do
-      {:ok, _caps} = Security.assign_role_fixture(agent_id, :admin)
+      {:ok, _caps} = TestCapabilityMutation.assign_role(agent_id, :admin)
 
       assert {:ok, :authorized} =
                Security.authorize(agent_id, "arbor://fs/read/**", nil, verify_identity: false)
@@ -96,12 +97,12 @@ defmodule Arbor.Security.RoleTest do
     end
 
     test "returns error for unknown role", %{agent_id: agent_id} do
-      assert {:error, :unknown_role} = Security.assign_role_fixture(agent_id, :nonexistent)
+      assert {:error, :unknown_role} = TestCapabilityMutation.assign_role(agent_id, :nonexistent)
     end
 
     test "idempotent — second assign doesn't fail", %{agent_id: agent_id} do
-      {:ok, caps1} = Security.assign_role_fixture(agent_id, :admin)
-      {:ok, _caps2} = Security.assign_role_fixture(agent_id, :admin)
+      {:ok, caps1} = TestCapabilityMutation.assign_role(agent_id, :admin)
+      {:ok, _caps2} = TestCapabilityMutation.assign_role(agent_id, :admin)
 
       # Should still have the capabilities
       {:ok, all_caps} = Security.list_capabilities(agent_id)
@@ -109,7 +110,7 @@ defmodule Arbor.Security.RoleTest do
     end
 
     test "admin can delegate to agents", %{identity: identity, authority: authority} do
-      {:ok, _caps} = Security.assign_role_fixture(identity.agent_id, :admin)
+      {:ok, _caps} = TestCapabilityMutation.assign_role(identity.agent_id, :admin)
 
       {:ok, agent} = Identity.generate(name: "child-agent")
       :ok = Registry.register_fixture(agent)
@@ -127,7 +128,7 @@ defmodule Arbor.Security.RoleTest do
     test "external registrar authorizes a fixed profile but not generic creation", %{
       agent_id: agent_id
     } do
-      {:ok, _caps} = Security.assign_role_fixture(agent_id, :external_agent_registrar)
+      {:ok, _caps} = TestCapabilityMutation.assign_role(agent_id, :external_agent_registrar)
 
       assert {:ok, :authorized} =
                Security.authorize(
@@ -176,7 +177,7 @@ defmodule Arbor.Security.RoleTest do
     end
 
     test "custom role grants specific capabilities", %{agent_id: agent_id} do
-      {:ok, caps} = Security.assign_role_fixture(agent_id, :viewer)
+      {:ok, caps} = TestCapabilityMutation.assign_role(agent_id, :viewer)
       assert length(caps) == 2
     end
   end

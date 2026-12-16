@@ -121,7 +121,7 @@ if Mix.env() == :test do
     For a handle from `open/1`: close its authority and remove the actor's
     capabilities, key and identity. That revokes *every* capability the actor
     holds, including any a test added on top (e.g. a role via
-    `Arbor.Security.assign_role_fixture/2`). For a handle from `reopen/1`:
+    `Arbor.Security.TestCapabilityMutation.assign_role/2`). For a handle from `reopen/1`:
     close only its authority. Safe from any process. If the owning process has
     already exited, the broker has released the authority, and closing it again
     is a no-op.

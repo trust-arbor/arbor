@@ -363,7 +363,10 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
       caller_id = actor.actor_id
 
       assert {:ok, _capabilities} =
-               Arbor.Security.assign_role_fixture(caller_id, :external_agent_registrar)
+               Arbor.Security.TestCapabilityMutation.assign_role(
+                 caller_id,
+                 :external_agent_registrar
+               )
 
       assert {:ok, profile, identity} =
                Arbor.Agent.register_external_agent(

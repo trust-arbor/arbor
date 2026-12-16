@@ -1,13 +1,15 @@
 defmodule Arbor.Security.TestCapabilityMutation do
   @moduledoc """
-  Test-only helper for capability revocation and signed delegation mutations.
+  Test-only helper for capability revocation, signed delegation, and role assignment.
 
   This module compiles only in the Capabilities package's test build.
   """
 
   alias Arbor.Contracts.Security.Capability
+  alias Arbor.Security
   alias Arbor.Security.Capability.Signer
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.Role
   alias Arbor.Security.SystemAuthority
 
   @doc "Revoke every capability bound to a test session."
@@ -15,6 +17,27 @@ defmodule Arbor.Security.TestCapabilityMutation do
 
   @doc "Revoke every capability bound to a test task."
   def revoke_by_task(task_id), do: CapabilityStore.revoke_by_task_fixture(task_id)
+
+  @doc "Assign a configured role through test-only capability grants."
+  def assign_role(principal_id, role_name, opts \\ []) do
+    with {:ok, resources} <- Role.get(role_name) do
+      resources
+      |> Enum.reduce_while({:ok, []}, fn resource, {:ok, caps} ->
+        case Security.grant_fixture(
+               principal: principal_id,
+               resource: resource,
+               delegation_depth: Keyword.get(opts, :delegation_depth, 3)
+             ) do
+          {:ok, cap} -> {:cont, {:ok, [cap | caps]}}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+      end)
+      |> case do
+        {:ok, caps} -> {:ok, Enum.reverse(caps)}
+        error -> error
+      end
+    end
+  end
 
   def delegate(capability_id, new_principal_id, opts \\ []) do
     with {:ok, parent_cap} <- CapabilityStore.get(capability_id),

@@ -3139,29 +3139,6 @@ defmodule Arbor.Security do
 
     @doc false
     def revoke_all_fixture(principal_id), do: CapabilityStore.revoke_all_fixture(principal_id)
-
-    @doc false
-    def assign_role_fixture(principal_id, role_name, opts \\ []) do
-      alias Arbor.Security.Role
-
-      with {:ok, resources} <- Role.get(role_name) do
-        resources
-        |> Enum.reduce_while({:ok, []}, fn resource, {:ok, caps} ->
-          case grant_fixture(
-                 principal: principal_id,
-                 resource: resource,
-                 delegation_depth: Keyword.get(opts, :delegation_depth, 3)
-               ) do
-            {:ok, cap} -> {:cont, {:ok, [cap | caps]}}
-            {:error, reason} -> {:halt, {:error, reason}}
-          end
-        end)
-        |> case do
-          {:ok, caps} -> {:ok, Enum.reverse(caps)}
-          error -> error
-        end
-      end
-    end
   end
 
   @doc "List capabilities for an agent."
