@@ -6,6 +6,7 @@ defmodule Arbor.Orchestrator.Engine.NativeActionPreflightSecurityRegressionTest 
   alias Arbor.Orchestrator.Engine.{Authorization, Context, Outcome, RunAuthorization}
   alias Arbor.Orchestrator.Handlers.{ExecHandler, Registry}
   alias Arbor.Security
+  alias Arbor.Security.TestCapabilityMutation
 
   @action_uri "arbor://shell/exec/true"
 
@@ -48,8 +49,8 @@ defmodule Arbor.Orchestrator.Engine.NativeActionPreflightSecurityRegressionTest 
 
     on_exit(fn ->
       Registry.restore_fixtures(handlers)
-      _ = Security.revoke_by_task_fixture(task_id)
-      _ = Security.revoke_by_session_fixture(session_id)
+      _ = TestCapabilityMutation.revoke_by_task(task_id)
+      _ = TestCapabilityMutation.revoke_by_session(session_id)
     end)
 
     source = %{session_pid: self(), generation: make_ref(), handle: {self(), make_ref()}}

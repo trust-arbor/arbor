@@ -97,6 +97,7 @@ defmodule Arbor.Security do
         Store.JSONFile,
         SystemAuthority,
         TestAuditConsumer,
+        TestCapabilityMutation,
         TestConversationSession,
         TestOIDC,
         TestSecuritySync,
@@ -3138,13 +3139,6 @@ defmodule Arbor.Security do
 
     @doc false
     def revoke_all_fixture(principal_id), do: CapabilityStore.revoke_all_fixture(principal_id)
-
-    @doc false
-    def revoke_by_session_fixture(session_id),
-      do: CapabilityStore.revoke_by_session_fixture(session_id)
-
-    @doc false
-    def revoke_by_task_fixture(task_id), do: CapabilityStore.revoke_by_task_fixture(task_id)
 
     @doc false
     def assign_role_fixture(principal_id, role_name, opts \\ []) do

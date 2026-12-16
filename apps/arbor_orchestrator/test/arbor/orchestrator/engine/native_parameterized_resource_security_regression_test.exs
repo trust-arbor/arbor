@@ -7,6 +7,7 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Orchestrator.CodingPlan.ActionCatalog
   alias Arbor.Security
+  alias Arbor.Security.TestCapabilityMutation
 
   @action "native_resource_probe"
   @resource "arbor://action/test/native_resource_probe/allowed"
@@ -95,7 +96,7 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
     assert Arbor.Trust.effective_mode(principal, @resource) == :allow
 
     on_exit(fn ->
-      Security.revoke_by_task_fixture(task)
+      TestCapabilityMutation.revoke_by_task(task)
       Arbor.Trust.delete_trust_profile(principal)
       _ = Security.deregister_identity_fixture(principal)
     end)

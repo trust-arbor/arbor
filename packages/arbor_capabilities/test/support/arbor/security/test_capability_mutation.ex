@@ -1,6 +1,6 @@
 defmodule Arbor.Security.TestCapabilityMutation do
   @moduledoc """
-  Test-only helper for signed capability delegation mutations.
+  Test-only helper for capability revocation and signed delegation mutations.
 
   This module compiles only in the Capabilities package's test build.
   """
@@ -9,6 +9,12 @@ defmodule Arbor.Security.TestCapabilityMutation do
   alias Arbor.Security.Capability.Signer
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.SystemAuthority
+
+  @doc "Revoke every capability bound to a test session."
+  def revoke_by_session(session_id), do: CapabilityStore.revoke_by_session_fixture(session_id)
+
+  @doc "Revoke every capability bound to a test task."
+  def revoke_by_task(task_id), do: CapabilityStore.revoke_by_task_fixture(task_id)
 
   def delegate(capability_id, new_principal_id, opts \\ []) do
     with {:ok, parent_cap} <- CapabilityStore.get(capability_id),

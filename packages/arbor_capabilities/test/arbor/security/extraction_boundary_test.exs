@@ -146,6 +146,26 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :delegate_fixture, 3)
   end
 
+  test "scope revocation fixtures are owned by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestCapabilityMutation
+
+    assert "TestCapabilityMutation" in test_exports
+    refute "TestCapabilityMutation" in production_exports
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_capability_mutation.ex"
+
+    assert function_exported?(module, :revoke_by_session, 1)
+    assert function_exported?(module, :revoke_by_task, 1)
+
+    refute function_exported?(Arbor.Security, :revoke_by_session_fixture, 1)
+    refute function_exported?(Arbor.Security, :revoke_by_task_fixture, 1)
+  end
+
   test "capability-store outage fixture stays off the root facade" do
     assert Code.ensure_loaded?(Arbor.Security)
     refute function_exported?(Arbor.Security, :with_capability_store_unregistered_fixture, 1)
@@ -510,6 +530,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert "UriCatalog" in production_exports
     refute "UriRegistry" in production_exports
     assert Code.ensure_loaded?(Arbor.Security.UriCatalog)
+    assert Code.ensure_loaded?(Arbor.Security)
 
     for {old_name, new_name, arity} <- [
           {:canonical_uri_prefixes, :canonical_prefixes, 0},

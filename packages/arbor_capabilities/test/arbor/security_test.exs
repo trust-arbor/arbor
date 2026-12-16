@@ -10,6 +10,7 @@ defmodule Arbor.SecurityTest do
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.DisclosureCapability
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestCapabilityMutation
 
   setup do
     # Create a unique agent ID for each test
@@ -250,7 +251,7 @@ defmodule Arbor.SecurityTest do
       cap2 = issue_disclosure!(agent_id, session_id, "task_two_#{unique}")
       survivor = issue_disclosure!(agent_id, other_session_id, "task_three_#{unique}")
 
-      assert {:ok, 2} = Security.revoke_by_session_fixture(session_id)
+      assert {:ok, 2} = TestCapabilityMutation.revoke_by_session(session_id)
       assert {:error, :not_found} = CapabilityStore.get(cap1.id)
       assert {:error, :not_found} = CapabilityStore.get(cap2.id)
       assert {:ok, _cap} = CapabilityStore.get(survivor.id)
@@ -267,7 +268,7 @@ defmodule Arbor.SecurityTest do
       cap2 = issue_disclosure!(agent_id, "session_two_#{unique}", task_id)
       survivor = issue_disclosure!(agent_id, "session_three_#{unique}", other_task_id)
 
-      assert {:ok, 2} = Security.revoke_by_task_fixture(task_id)
+      assert {:ok, 2} = TestCapabilityMutation.revoke_by_task(task_id)
       assert {:error, :not_found} = CapabilityStore.get(cap1.id)
       assert {:error, :not_found} = CapabilityStore.get(cap2.id)
       assert {:ok, _cap} = CapabilityStore.get(survivor.id)
