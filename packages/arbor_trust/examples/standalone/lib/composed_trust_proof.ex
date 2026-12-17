@@ -23,7 +23,7 @@ defmodule ComposedTrustProof do
     :ok = Security.validate_signing_authority_owner(agent_authority, self(), agent)
 
     ensure(
-      Trust.Config.pubsub() == pubsub and not is_nil(pubsub),
+      Application.get_env(:arbor_trust, :pubsub) == pubsub and not is_nil(pubsub),
       "explicit private PubSub changed"
     )
 

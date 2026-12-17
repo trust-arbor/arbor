@@ -33,42 +33,77 @@ defmodule Arbor.Trust do
   - `Arbor.Trust.Manager` - Trust profiles and lifecycle
   - `Arbor.Trust.Store` - In-memory trust profile storage
   - `Arbor.Trust.EventStore` - Process-local event cache with optional append logging
-  - `Arbor.Trust.Config` - Configuration and capability baseline
+  - `Arbor.Trust.Config` (internal) - Configuration and capability baseline
   """
 
-  use Boundary,
-    top_level?: true,
-    deps: [
-      Arbor.Contracts.Security,
-      Arbor.Contracts.API.Trust,
-      Arbor.Contracts.Security.CapabilityProfile,
-      Arbor.Contracts.Security.TrustRule,
-      Arbor.Contracts.Trust,
-      {Mix, :compile},
-      Arbor.Contracts,
-      Arbor.Security,
-      Arbor.Common.SafeAtom,
-      Arbor.Common.Pagination.Cursor,
-      Arbor.Persistence.Event,
-      Jason,
-      Logger,
-      Phoenix.PubSub
-    ],
-    exports: [
-      Authority,
-      CapabilityGrantOwner,
-      Config,
-      Contracts.ApprovalEvidenceProvider,
-      Contracts.EventLog,
-      Contracts.Observation,
-      Contracts.ProfileBuffer,
-      Contracts.ProfileSync,
-      Contracts.RuntimeHost,
-      Manager,
-      Policy,
-      Store,
-      Supervisor
-    ]
+  if Mix.env() == :test do
+    use Boundary,
+      top_level?: true,
+      deps: [
+        Arbor.Contracts.Security,
+        Arbor.Contracts.API.Trust,
+        Arbor.Contracts.Security.CapabilityProfile,
+        Arbor.Contracts.Security.TrustRule,
+        Arbor.Contracts.Trust,
+        {Mix, :compile},
+        Arbor.Contracts,
+        Arbor.Security,
+        Arbor.Common.SafeAtom,
+        Arbor.Common.Pagination.Cursor,
+        Arbor.Persistence.Event,
+        Jason,
+        Logger,
+        Phoenix.PubSub
+      ],
+      exports: [
+        Authority,
+        CapabilityGrantOwner,
+        Config,
+        Contracts.ApprovalEvidenceProvider,
+        Contracts.EventLog,
+        Contracts.Observation,
+        Contracts.ProfileBuffer,
+        Contracts.ProfileSync,
+        Contracts.RuntimeHost,
+        Manager,
+        Policy,
+        Store,
+        Supervisor
+      ]
+  else
+    use Boundary,
+      top_level?: true,
+      deps: [
+        Arbor.Contracts.Security,
+        Arbor.Contracts.API.Trust,
+        Arbor.Contracts.Security.CapabilityProfile,
+        Arbor.Contracts.Security.TrustRule,
+        Arbor.Contracts.Trust,
+        {Mix, :compile},
+        Arbor.Contracts,
+        Arbor.Security,
+        Arbor.Common.SafeAtom,
+        Arbor.Common.Pagination.Cursor,
+        Arbor.Persistence.Event,
+        Jason,
+        Logger,
+        Phoenix.PubSub
+      ],
+      exports: [
+        Authority,
+        CapabilityGrantOwner,
+        Contracts.ApprovalEvidenceProvider,
+        Contracts.EventLog,
+        Contracts.Observation,
+        Contracts.ProfileBuffer,
+        Contracts.ProfileSync,
+        Contracts.RuntimeHost,
+        Manager,
+        Policy,
+        Store,
+        Supervisor
+      ]
+  end
 
   @behaviour Arbor.Contracts.API.Trust
 

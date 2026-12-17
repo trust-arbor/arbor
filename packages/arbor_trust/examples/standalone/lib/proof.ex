@@ -240,7 +240,7 @@ defmodule TrustStandaloneConsumer do
     )
 
     ensure(
-      Arbor.Trust.Config.pubsub() == TrustStandaloneConsumer.PubSub,
+      Application.get_env(:arbor_trust, :pubsub) == TrustStandaloneConsumer.PubSub,
       "leaf inherited a product PubSub"
     )
 
