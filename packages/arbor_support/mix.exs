@@ -96,8 +96,13 @@ defmodule Mix.Tasks.Compile.ArborSafePathReader do
   defp compile_and_embed! do
     compiler = System.find_executable("cc") || Mix.raise("C compiler not found")
     suffix = Integer.to_string(System.unique_integer([:positive, :monotonic]))
-    native_temp = native_target() <> ".tmp-" <> suffix
-    source_temp = generated_source() <> ".tmp-" <> suffix
+    temp_dir = Path.join(generated_dir(), ".tmp-#{System.pid()}-#{suffix}")
+
+    # macOS signs the executable using its output basename. Keep that basename
+    # stable while isolating concurrent compiler runs in separate directories.
+    native_temp = Path.join(temp_dir, "arbor_safe_path_reader.bin")
+    source_temp = Path.join(temp_dir, "native_reader_artifact.ex")
+    File.mkdir!(temp_dir)
 
     args = [
       "-std=c11",
@@ -113,9 +118,9 @@ defmodule Mix.Tasks.Compile.ArborSafePathReader do
       native_temp
     ]
 
-    case System.cmd(compiler, args, stderr_to_stdout: true) do
-      {output, 0} ->
-        try do
+    try do
+      case System.cmd(compiler, args, stderr_to_stdout: true) do
+        {output, 0} ->
           # This compiler output is data for Elixir compilation. It is never a
           # runtime executable, so leave it non-executable in the build tree.
           File.chmod!(native_temp, 0o600)
@@ -125,13 +130,12 @@ defmodule Mix.Tasks.Compile.ArborSafePathReader do
           File.rename!(source_temp, generated_source())
 
           if output != "", do: Mix.shell().info(output)
-        after
-          _ = File.rm(native_temp)
-          _ = File.rm(source_temp)
-        end
 
-      {output, _status} ->
-        Mix.raise("failed to compile arbor_safe_path_reader:\n#{output}")
+        {output, _status} ->
+          Mix.raise("failed to compile arbor_safe_path_reader:\n#{output}")
+      end
+    after
+      _ = File.rm_rf(temp_dir)
     end
   end
 
