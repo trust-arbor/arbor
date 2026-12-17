@@ -5,6 +5,7 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
   alias Arbor.Memory.{IntentStore, Provenance}
+  alias Arbor.Memory.TestSupport.PrivateSupervisedChild
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Signals, as: SignalBus
   alias Arbor.Signals.Signal
@@ -1597,6 +1598,9 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
     test_pid = self()
     original_state = :sys.get_state(IntentStore)
 
+    on_exit(fn -> restore_intent_store_state(original_state) end)
+    app_supervisor = PrivateSupervisedChild.transfer!(IntentStore)
+
     :sys.replace_state(IntentStore, fn state ->
       %{
         state
@@ -1609,8 +1613,6 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
           end
       }
     end)
-
-    on_exit(fn -> restore_intent_store_state(original_state) end)
 
     intent = Intent.think("owner dies after acknowledged CAS")
     supplied = taint(:hostile, :restricted, 0, :unverified, "owner_death")
@@ -1626,6 +1628,8 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
              replacement = Process.whereis(IntentStore)
              is_pid(replacement) and replacement != owner
            end)
+
+    assert Process.whereis(Arbor.Memory.Supervisor) == app_supervisor
 
     [persisted] = durable_record(agent_id).data["intents"]
     assert persisted["payload"]["id"] == intent.id

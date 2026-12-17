@@ -7,6 +7,7 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{Taint, TaintedValue, TaintEnvelope}
   alias Arbor.Memory.{DistributedSync, GoalStore, MemoryStore, Provenance}
+  alias Arbor.Memory.TestSupport.PrivateSupervisedChild
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Signals.Taint, as: TaintCodec
 
@@ -1494,6 +1495,7 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
   test "security regression: post-commit GoalStore death returns outcome unknown", %{
     agent_id: agent_id
   } do
+    app_supervisor = PrivateSupervisedChild.transfer!(GoalStore)
     backend = use_authoritative_backend!()
     goal = Goal.new("owner death after commit", id: goal_id("outcome-unknown"))
     taint = taint(:untrusted, :restricted, "owner_death")
@@ -1509,6 +1511,8 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
              owner = Process.whereis(GoalStore)
              is_pid(owner) and owner != old_owner
            end)
+
+    assert Process.whereis(Arbor.Memory.Supervisor) == app_supervisor
 
     assert eventually(fn ->
              case GoalStore.get_goal_tainted(agent_id, goal.id) do

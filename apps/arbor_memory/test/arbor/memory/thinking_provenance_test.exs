@@ -6,6 +6,7 @@ defmodule Arbor.Memory.ThinkingProvenanceTest do
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{Taint, TaintedValue, TaintEnvelope}
   alias Arbor.Memory.{MemoryStore, Provenance, Thinking, ThinkingCodec}
+  alias Arbor.Memory.TestSupport.PrivateSupervisedChild
   alias Arbor.Persistence.BufferedStore
 
   @moduletag :fast
@@ -1032,15 +1033,17 @@ defmodule Arbor.Memory.ThinkingProvenanceTest do
   } do
     label = %Taint{level: :hostile, sensitivity: :restricted, source: "owner_death"}
     provenance_owner = Process.whereis(Provenance)
-    thinking_owner = Process.whereis(Thinking)
     assert is_pid(provenance_owner)
-    assert is_pid(thinking_owner)
 
     on_exit(fn ->
       resume_if_suspended(provenance_owner)
       ensure_provenance_started()
       wait_until(fn -> is_pid(Process.whereis(Thinking)) end)
     end)
+
+    app_supervisor = PrivateSupervisedChild.transfer!(Thinking)
+    thinking_owner = Process.whereis(Thinking)
+    assert is_pid(thinking_owner)
 
     assert :ok = :sys.suspend(provenance_owner)
 
@@ -1072,6 +1075,8 @@ defmodule Arbor.Memory.ThinkingProvenanceTest do
                _ -> false
              end
            end)
+
+    assert Process.whereis(Arbor.Memory.Supervisor) == app_supervisor
 
     assert {:ok,
             [

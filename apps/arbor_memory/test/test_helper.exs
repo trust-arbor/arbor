@@ -35,6 +35,7 @@ Code.require_file("support/durable_event_log.ex", __DIR__)
 Code.require_file("support/mutation_admission_fake_backend.ex", __DIR__)
 Code.require_file("support/async_writer_hang_backend.ex", __DIR__)
 Code.require_file("support/signals_checkpoint_fake.ex", __DIR__)
+Code.require_file("support/private_supervised_child.ex", __DIR__)
 
 # Add children to the empty app supervisor (start_children: false leaves it empty)
 # Create ETS tables first (same as Application.start/2 does)

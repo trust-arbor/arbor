@@ -3,6 +3,7 @@ defmodule Arbor.Memory.ProposalOwnerLifecycleTest do
 
   alias Arbor.Memory.Proposal
   alias Arbor.Memory.Proposal.Store
+  alias Arbor.Memory.TestSupport.PrivateSupervisedChild
   alias Arbor.Persistence.BufferedStore
 
   @moduletag :fast
@@ -26,6 +27,8 @@ defmodule Arbor.Memory.ProposalOwnerLifecycleTest do
   test "owner restart clears ephemeral queue and does not resurrect legacy ETS", %{
     agent_id: agent_id
   } do
+    app_supervisor = PrivateSupervisedChild.transfer!(Store)
+
     {:ok, p} = Proposal.create(agent_id, :fact, %{content: "ephemeral"})
     assert {:ok, _} = Proposal.get(agent_id, p.id)
 
@@ -56,6 +59,8 @@ defmodule Arbor.Memory.ProposalOwnerLifecycleTest do
         _ -> false
       end
     end)
+
+    assert Process.whereis(Arbor.Memory.Supervisor) == app_supervisor
 
     assert {:error, :not_found} = Proposal.get(agent_id, p.id)
     assert Proposal.stats(agent_id).total == 0

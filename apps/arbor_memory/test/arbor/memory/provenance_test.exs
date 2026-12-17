@@ -3,6 +3,7 @@ defmodule Arbor.Memory.ProvenanceTest do
 
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
   alias Arbor.Memory.Provenance
+  alias Arbor.Memory.TestSupport.PrivateSupervisedChild
 
   @table :arbor_memory_provenance
 
@@ -117,6 +118,8 @@ defmodule Arbor.Memory.ProvenanceTest do
   end
 
   test "missing state and a crash restart resolve conservatively", %{agent_id: agent_id} do
+    app_supervisor = PrivateSupervisedChild.transfer!(Provenance)
+
     payload = %{"content" => "ephemeral"}
     taint = taint(:trusted, "live")
 
@@ -132,6 +135,7 @@ defmodule Arbor.Memory.ProvenanceTest do
     new_pid = wait_for_restart(old_pid)
     refute new_pid == old_pid
     refute :ets.whereis(@table) == old_table
+    assert Process.whereis(Arbor.Memory.Supervisor) == app_supervisor
     assert_missing(Provenance.resolve(:proposal, agent_id, "proposal-1", payload))
   end
 
