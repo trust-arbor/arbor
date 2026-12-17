@@ -176,7 +176,7 @@ defmodule Arbor.Security.PlatformActivationAuthorizationSecurityRegressionTest d
     end)
 
     {:ok, active} = open_authority(ctx, :platform_activation)
-    assert :ok = Security.suspend_identity_fixture(ctx.agent_id, reason: "test suspend")
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(ctx.agent_id, reason: "test suspend")
 
     assert {:error, :identity_suspended} =
              Security.issue_platform_activation_authorization(
@@ -185,8 +185,8 @@ defmodule Arbor.Security.PlatformActivationAuthorizationSecurityRegressionTest d
                ctx.context
              )
 
-    assert :ok = Security.resume_identity_fixture(ctx.agent_id)
-    assert :ok = Security.revoke_identity_fixture(ctx.agent_id, reason: "test revoke")
+    assert :ok = Arbor.Security.TestIdentityMutation.resume(ctx.agent_id)
+    assert :ok = Arbor.Security.TestIdentityMutation.revoke(ctx.agent_id, reason: "test revoke")
 
     assert {:error, :identity_revoked} =
              Security.issue_platform_activation_authorization(

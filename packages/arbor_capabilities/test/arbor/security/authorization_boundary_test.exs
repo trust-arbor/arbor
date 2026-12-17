@@ -385,14 +385,14 @@ defmodule Arbor.Security.AuthorizationBoundaryTest do
       assert {:ok, :authorized} = Security.authorize(agent_id, "arbor://fs/read/test.txt")
 
       # Suspend
-      :ok = Security.suspend_identity_fixture(agent_id, reason: "test suspension")
+      :ok = Arbor.Security.TestIdentityMutation.suspend(agent_id, reason: "test suspension")
 
       # Should now be denied
       result = Security.authorize(agent_id, "arbor://fs/read/test.txt")
       assert {:error, {:unauthorized, :identity_suspended}} = result
 
       # Resume
-      :ok = Security.resume_identity_fixture(agent_id)
+      :ok = Arbor.Security.TestIdentityMutation.resume(agent_id)
 
       # Should work again
       assert {:ok, :authorized} = Security.authorize(agent_id, "arbor://fs/read/test.txt")

@@ -237,7 +237,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
 
       case unquote(mutation) do
         :suspend ->
-          assert :ok = Security.suspend_identity_fixture(f.owner.identity.agent_id)
+          assert :ok = Arbor.Security.TestIdentityMutation.suspend(f.owner.identity.agent_id)
 
         :trust_ask ->
           selected = List.last(f.owner.caps)
@@ -300,7 +300,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
                    )
 
         :suspend ->
-          assert :ok = Security.suspend_identity_fixture(f.owner.identity.agent_id)
+          assert :ok = Arbor.Security.TestIdentityMutation.suspend(f.owner.identity.agent_id)
       end
 
       send(actor, {:continue_routine, marker})

@@ -63,15 +63,15 @@ defmodule Arbor.Security.ExactCapabilityExerciseTest do
     agent_id: agent_id
   } do
     capability_id = grant_route_capability(agent_id, @resource)
-    assert :ok = Security.suspend_identity_fixture(agent_id, reason: "test")
-    on_exit(fn -> Security.resume_identity_fixture(agent_id) end)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(agent_id, reason: "test")
+    on_exit(fn -> Arbor.Security.TestIdentityMutation.resume(agent_id) end)
 
     assert {:error, :unauthorized} = exercise(agent_id, capability_id)
   end
 
   test "revoked identity cannot exercise a capability", %{agent_id: agent_id} do
     capability_id = grant_route_capability(agent_id, @resource)
-    assert :ok = Security.revoke_identity_fixture(agent_id, reason: "test")
+    assert :ok = Arbor.Security.TestIdentityMutation.revoke(agent_id, reason: "test")
 
     assert {:error, :unauthorized} = exercise(agent_id, capability_id)
   end

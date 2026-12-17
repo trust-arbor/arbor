@@ -123,7 +123,10 @@ defmodule Arbor.Dashboard.Live.AgentsManagementSecurityRegressionTest do
     target = Fixture.target!()
     Fixture.grant!(ctx.human_id, :destroy, target.target)
     {:ok, view, _} = live(session(ctx), "/agents")
-    assert :ok = Security.revoke_identity_fixture(ctx.human_id, "private mounted fixture")
+
+    assert :ok =
+             Arbor.Security.TestIdentityMutation.revoke(ctx.human_id, "private mounted fixture")
+
     {html, effects} = click(view, "delete-agent", target.target)
     assert effects == []
     assert html =~ "Agent management was refused."

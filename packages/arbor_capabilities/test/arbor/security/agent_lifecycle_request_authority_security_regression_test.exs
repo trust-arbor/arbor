@@ -132,14 +132,17 @@ defmodule Arbor.Security.AgentLifecycleRequestAuthoritySecurityRegressionTest do
 
   test "security regression: suspended, revoked or unknown humans open nothing; a keyless one cannot sign" do
     suspended = registered_human_with_key!()
-    assert :ok = Security.suspend_identity_fixture(suspended.agent_id, "lifecycle probe")
+
+    assert :ok =
+             Arbor.Security.TestIdentityMutation.suspend(suspended.agent_id, "lifecycle probe")
+
     request = sign!(suspended, @payload)
 
     assert {:error, :identity_suspended} =
              Security.verify_request_and_open_agent_lifecycle_authority(request, @payload)
 
     revoked = registered_human_with_key!()
-    assert :ok = Security.revoke_identity_fixture(revoked.agent_id, "lifecycle probe")
+    assert :ok = Arbor.Security.TestIdentityMutation.revoke(revoked.agent_id, "lifecycle probe")
 
     assert {:error, :identity_revoked} =
              Security.verify_request_and_open_agent_lifecycle_authority(

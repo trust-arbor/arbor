@@ -117,7 +117,7 @@ defmodule Arbor.Signals.ClusterTestHelpers do
 
   @doc "Suspend an identity; the supervised Registry emits the restricted cluster signal."
   def suspend_security_identity(agent_id) do
-    apply(Arbor.Security, :suspend_identity_fixture, [agent_id, "distributed security sync"])
+    apply(Arbor.Security.TestIdentityMutation, :suspend, [agent_id, "distributed security sync"])
   end
 
   @doc "Read identity status through the public Security facade."

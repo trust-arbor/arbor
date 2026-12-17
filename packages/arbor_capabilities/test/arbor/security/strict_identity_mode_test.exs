@@ -87,7 +87,11 @@ defmodule Arbor.Security.StrictIdentityModeTest do
 
     uri = "arbor://historian/query/#{System.unique_integer([:positive])}"
     {:ok, _cap} = Security.grant_fixture(principal: identity.agent_id, resource: uri)
-    :ok = Security.suspend_identity_fixture(identity.agent_id, reason: "security regression")
+
+    :ok =
+      Arbor.Security.TestIdentityMutation.suspend(identity.agent_id,
+        reason: "security regression"
+      )
 
     assert {:error, {:unauthorized, :identity_suspended}} =
              Security.authorize(identity.agent_id, uri, :query,

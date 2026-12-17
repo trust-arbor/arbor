@@ -307,7 +307,10 @@ defmodule Arbor.Security.TerminalLoginSecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :terminal_test_aliases, %{})
     {_handle, session} = login!(c)
     claim!(session)
-    assert :ok = Security.suspend_identity_fixture(c.caller, "security regression fixture")
+
+    assert :ok =
+             Arbor.Security.TestIdentityMutation.suspend(c.caller, "security regression fixture")
+
     assert {:error, :unauthorized} = Security.verify_terminal_session(session.credential)
   end
 

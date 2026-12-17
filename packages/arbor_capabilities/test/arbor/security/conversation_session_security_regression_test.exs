@@ -212,7 +212,7 @@ defmodule Arbor.Security.ConversationSessionSecurityRegressionTest do
   test "security regression: suspended signer cannot exchange a session", c do
     grant(c)
     signed = sign(c)
-    assert :ok = Security.suspend_identity_fixture(c.caller)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(c.caller)
 
     assert {:error, :unauthorized} =
              Security.issue_signed_conversation_session(c.caller, c.target, signed)

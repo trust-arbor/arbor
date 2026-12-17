@@ -213,26 +213,26 @@ defmodule Arbor.Security.IdentityLifecycleTest do
   # Security Facade Functions
   # ===========================================================================
 
-  describe "Security.suspend_identity/2" do
-    test "suspends identity via facade", %{identity: identity} do
-      :ok = Security.suspend_identity_fixture(identity.agent_id, reason: "Facade test")
+  describe "TestIdentityMutation.suspend/2" do
+    test "suspends identity through test support", %{identity: identity} do
+      :ok = Arbor.Security.TestIdentityMutation.suspend(identity.agent_id, reason: "Facade test")
 
       assert {:ok, :suspended} = Security.identity_status(identity.agent_id)
     end
   end
 
-  describe "Security.resume_identity/1" do
-    test "resumes identity via facade", %{identity: identity} do
-      :ok = Security.suspend_identity_fixture(identity.agent_id)
-      :ok = Security.resume_identity_fixture(identity.agent_id)
+  describe "TestIdentityMutation.resume/1" do
+    test "resumes identity through test support", %{identity: identity} do
+      :ok = Arbor.Security.TestIdentityMutation.suspend(identity.agent_id)
+      :ok = Arbor.Security.TestIdentityMutation.resume(identity.agent_id)
 
       assert {:ok, :active} = Security.identity_status(identity.agent_id)
     end
   end
 
-  describe "Security.revoke_identity/2" do
-    test "revokes identity via facade", %{identity: identity} do
-      :ok = Security.revoke_identity_fixture(identity.agent_id, reason: "Facade test")
+  describe "TestIdentityMutation.revoke/2" do
+    test "revokes identity through test support", %{identity: identity} do
+      :ok = Arbor.Security.TestIdentityMutation.revoke(identity.agent_id, reason: "Facade test")
 
       assert {:ok, :revoked} = Security.identity_status(identity.agent_id)
     end
@@ -242,7 +242,7 @@ defmodule Arbor.Security.IdentityLifecycleTest do
     test "returns current status", %{identity: identity} do
       assert {:ok, :active} = Security.identity_status(identity.agent_id)
 
-      :ok = Security.suspend_identity_fixture(identity.agent_id)
+      :ok = Arbor.Security.TestIdentityMutation.suspend(identity.agent_id)
       assert {:ok, :suspended} = Security.identity_status(identity.agent_id)
     end
   end
@@ -251,13 +251,13 @@ defmodule Arbor.Security.IdentityLifecycleTest do
     test "returns correct boolean", %{identity: identity} do
       assert Security.identity_active?(identity.agent_id)
 
-      :ok = Security.suspend_identity_fixture(identity.agent_id)
+      :ok = Arbor.Security.TestIdentityMutation.suspend(identity.agent_id)
       refute Security.identity_active?(identity.agent_id)
 
-      :ok = Security.resume_identity_fixture(identity.agent_id)
+      :ok = Arbor.Security.TestIdentityMutation.resume(identity.agent_id)
       assert Security.identity_active?(identity.agent_id)
 
-      :ok = Security.revoke_identity_fixture(identity.agent_id)
+      :ok = Arbor.Security.TestIdentityMutation.revoke(identity.agent_id)
       refute Security.identity_active?(identity.agent_id)
     end
   end

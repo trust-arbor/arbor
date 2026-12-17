@@ -42,7 +42,9 @@ defmodule Arbor.Security.ApprovalAnswerSecurityRegressionTest do
     end
 
     assert :ok = Security.authorize_approval_answer(ctx.human_id, uri, ctx.token)
-    assert :ok = Security.suspend_identity_fixture(ctx.human_id, reason: "approval test")
+
+    assert :ok =
+             Arbor.Security.TestIdentityMutation.suspend(ctx.human_id, reason: "approval test")
 
     assert {:error, :approval_answer_required} =
              Security.authorize_approval_answer(ctx.human_id, uri, ctx.token)

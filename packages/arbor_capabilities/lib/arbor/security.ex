@@ -100,6 +100,7 @@ defmodule Arbor.Security do
         TestAuditConsumer,
         TestCapabilityMutation,
         TestConversationSession,
+        TestIdentityMutation,
         TestOIDC,
         TestSecuritySync,
         TestSigningKeys,
@@ -3268,13 +3269,6 @@ defmodule Arbor.Security do
     end
   end
 
-  if Mix.env() == :test do
-    defp normalize_fixture_reason(nil), do: nil
-    defp normalize_fixture_reason(reason) when is_binary(reason), do: reason
-    defp normalize_fixture_reason(reason) when is_atom(reason), do: Atom.to_string(reason)
-    defp normalize_fixture_reason(reason), do: inspect(reason)
-  end
-
   @doc """
   Register an agent identity using both target-key possession and an
   authenticated, currently authorized actor authority.
@@ -4000,46 +3994,6 @@ defmodule Arbor.Security do
 
   def revoke_identity(_agent_id, _opts),
     do: {:error, :identity_status_mutation_unauthorized}
-
-  if Mix.env() == :test do
-    @doc false
-    def suspend_identity_fixture(agent_id, reason \\ nil) do
-      case Registry.suspend_fixture(agent_id, normalize_fixture_reason(reason)) do
-        :ok ->
-          Events.record_identity_suspended(agent_id, normalize_fixture_reason(reason))
-          :ok
-
-        other ->
-          other
-      end
-    end
-
-    @doc false
-    def resume_identity_fixture(agent_id) do
-      case Registry.resume_fixture(agent_id) do
-        :ok ->
-          Events.record_identity_resumed(agent_id)
-          :ok
-
-        other ->
-          other
-      end
-    end
-
-    @doc false
-    def revoke_identity_fixture(agent_id, reason \\ nil) do
-      normalized = normalize_fixture_reason(reason)
-
-      case Registry.revoke_identity_fixture(agent_id, normalized) do
-        {:ok, cascade_count} ->
-          Events.record_identity_revoked(agent_id, normalized, cascade_count)
-          :ok
-
-        other ->
-          other
-      end
-    end
-  end
 
   @doc """
   Get the current status of an identity.

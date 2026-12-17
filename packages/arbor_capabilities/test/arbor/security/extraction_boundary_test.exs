@@ -221,6 +221,35 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :get_capability_fixture, 1)
   end
 
+  test "identity status fixtures are owned by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestIdentityMutation
+
+    assert "TestIdentityMutation" in test_exports
+    refute "TestIdentityMutation" in production_exports
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_identity_mutation.ex"
+
+    for {name, arity} <- [suspend: 1, suspend: 2, resume: 1, revoke: 1, revoke: 2] do
+      assert function_exported?(module, name, arity)
+    end
+
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {name, arity} <- [
+          suspend_identity_fixture: 1,
+          suspend_identity_fixture: 2,
+          resume_identity_fixture: 1,
+          revoke_identity_fixture: 1,
+          revoke_identity_fixture: 2
+        ] do
+      refute function_exported?(Arbor.Security, name, arity)
+    end
+  end
+
   test "capability write fixture is owned by package test support" do
     [test_exports, production_exports] = security_boundary_exports()
     module = Arbor.Security.TestCapabilityMutation

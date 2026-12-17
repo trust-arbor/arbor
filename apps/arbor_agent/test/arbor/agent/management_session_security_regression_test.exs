@@ -116,7 +116,10 @@ defmodule Arbor.Agent.ManagementSessionSecurityRegressionTest do
       end
 
       assert :ok =
-               Security.revoke_identity_fixture(ctx.human_id, "private management fixture")
+               Arbor.Security.TestIdentityMutation.revoke(
+                 ctx.human_id,
+                 "private management fixture"
+               )
 
       {result, effects} = observe(operation, ctx, target, Fixture.proof(ctx))
       assert {:error, {:unauthorized, _}} = result

@@ -542,15 +542,16 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
     test "identity suspension and revocation fail closed", ctx do
       {:ok, authority} = open_authority(ctx, purpose: :session)
 
-      assert :ok = Security.suspend_identity_fixture(ctx.agent_id, reason: "test suspend")
+      assert :ok =
+               Arbor.Security.TestIdentityMutation.suspend(ctx.agent_id, reason: "test suspend")
 
       assert {:error, :identity_suspended} =
                Security.sign_with_authority(authority, "arbor://test/signing/suspended")
 
-      assert :ok = Security.resume_identity_fixture(ctx.agent_id)
+      assert :ok = Arbor.Security.TestIdentityMutation.resume(ctx.agent_id)
       assert {:ok, _} = Security.sign_with_authority(authority, "arbor://test/signing/resumed")
 
-      assert :ok = Security.revoke_identity_fixture(ctx.agent_id, reason: "test revoke")
+      assert :ok = Arbor.Security.TestIdentityMutation.revoke(ctx.agent_id, reason: "test revoke")
 
       assert {:error, :identity_revoked} =
                Security.sign_with_authority(authority, "arbor://test/signing/revoked")

@@ -172,7 +172,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
     assert {:ok, %{liveness_pin: pin}} =
              Authorizer.authorize_probe_session(self(), @ids, evidence!(human, @ids))
 
-    assert :ok = Security.suspend_identity_fixture(human.principal)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(human.principal)
     assert {:error, :probe_session_revoked} = Authorizer.probe_session_live?(pin)
   end
 
@@ -250,7 +250,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
 
     assert {:ok, handle} = ProbeAuthorization.open([id], evidence!(human, [id]))
     assert {:ok, proof} = ProbeSessions.mint_dispatch(id, handle)
-    assert :ok = Security.suspend_identity_fixture(human.principal)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(human.principal)
     assert {:ok, receipt} = Deadline.receipt(timeout_ms: 2_000)
 
     assert {:error, :probe_session_revoked} =
@@ -333,7 +333,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
     _cap = grant!(@probe_uri, human.principal)
     evidence = evidence!(human, @ids)
 
-    assert :ok = Security.suspend_identity_fixture(human.principal)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(human.principal)
     assert {:error, _} = Authorizer.authorize_probe_session(self(), @ids, evidence)
   end
 

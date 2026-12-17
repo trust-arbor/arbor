@@ -176,7 +176,7 @@ defmodule Arbor.Security.DistributedSignalSubscriptionSecurityTest do
              Security.generate_identity(name: "resume-gate-#{System.unique_integer([:positive])}")
 
     assert :ok = Security.register_identity_fixture(identity)
-    assert :ok = Security.suspend_identity_fixture(identity.agent_id)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(identity.agent_id)
     assert {:ok, :suspended} = Security.identity_status(identity.agent_id)
 
     signal =

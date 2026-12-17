@@ -165,16 +165,16 @@ defmodule Arbor.Security.SelectedOrdinaryCapabilitySecurityRegressionTest do
     assert {:ok, :authorized} = exercise(owner, cap)
 
     assert :ok =
-             Security.suspend_identity_fixture(owner.agent_id,
+             Arbor.Security.TestIdentityMutation.suspend(owner.agent_id,
                reason: "selected-capability fixture"
              )
 
     assert {:error, :unauthorized} = exercise(owner, cap)
-    assert :ok = Security.resume_identity_fixture(owner.agent_id)
+    assert :ok = Arbor.Security.TestIdentityMutation.resume(owner.agent_id)
     assert {:ok, :authorized} = exercise(owner, cap)
 
     assert :ok =
-             Security.revoke_identity_fixture(owner.agent_id,
+             Arbor.Security.TestIdentityMutation.revoke(owner.agent_id,
                reason: "selected-capability fixture"
              )
 

@@ -269,7 +269,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
   test "security regression: suspended human loses a previously active admission", ctx do
     admission = active!(ctx)
     assert {:ok, _} = Security.authorize_private_memory_turn(admission, :read)
-    assert :ok = Security.suspend_identity_fixture(ctx.human.agent_id)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(ctx.human.agent_id)
 
     assert {:error, :invalid_memory_admission} =
              Security.authorize_private_memory_turn(admission, :read)

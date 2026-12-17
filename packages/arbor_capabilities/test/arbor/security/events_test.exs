@@ -21,10 +21,13 @@ defmodule Arbor.Security.EventsTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
+  alias Arbor.Contracts.Security.Identity
   alias Arbor.Security.Audit
   alias Arbor.Security.Events
   alias Arbor.Security.EventsAtomKeyAdapterFixture
   alias Arbor.Security.EventsRaisingAdapter
+  alias Arbor.Security.Identity.Registry
+  alias Arbor.Security.TestIdentityMutation
   alias Arbor.Security.TestSupport.RecordingEventLogAdapter
 
   setup do
@@ -181,6 +184,45 @@ defmodule Arbor.Security.EventsTest do
   end
 
   describe "identity events" do
+    test "test-only status mutations preserve registry transitions and audit reasons" do
+      {:ok, identity} = Identity.generate(name: "identity-status-audit-fixture")
+      :ok = Registry.register_fixture(identity)
+      assert invocations() == []
+
+      assert :ok = TestIdentityMutation.suspend(identity.agent_id, reason: "reviewed")
+      assert {:ok, :suspended} = Registry.identity_status(identity.agent_id)
+      assert :ok = TestIdentityMutation.resume(identity.agent_id)
+      assert {:ok, :active} = Registry.identity_status(identity.agent_id)
+      assert :ok = TestIdentityMutation.revoke(identity.agent_id, :compromised)
+      assert {:ok, :revoked} = Registry.identity_status(identity.agent_id)
+
+      assert [suspended, resumed, revoked] = invocations()
+
+      assert suspended ==
+               persist(:identity_suspended, %{
+                 agent_id: identity.agent_id,
+                 reason: "[reason: \"reviewed\"]"
+               })
+
+      assert resumed == persist(:identity_resumed, %{agent_id: identity.agent_id})
+
+      assert {:persist_security_event, :identity_revoked,
+              %{agent_id: agent_id, reason: "compromised", cascade_count: cascade_count}} =
+               revoked
+
+      assert agent_id == identity.agent_id
+      assert is_integer(cascade_count) and cascade_count >= 0
+    end
+
+    test "failed test-only status mutations do not emit identity events" do
+      unknown = "agent_missing_#{System.unique_integer([:positive])}"
+
+      assert {:error, :not_found} = TestIdentityMutation.suspend(unknown)
+      assert {:error, :not_found} = TestIdentityMutation.resume(unknown)
+      assert {:error, :not_found} = TestIdentityMutation.revoke(unknown)
+      assert invocations() == []
+    end
+
     test "records identity_registered" do
       assert :ok = Events.record_identity_registered("agent_new")
 

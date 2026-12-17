@@ -328,7 +328,7 @@ defmodule Arbor.Security.SessionTokenAuthorizationSecurityRegressionTest do
       grant!(human_id, resource)
       assert {:ok, token} = SessionToken.generate(human_id)
 
-      assert :ok = Security.suspend_identity_fixture(human_id, reason: "vp05a1")
+      assert :ok = Arbor.Security.TestIdentityMutation.suspend(human_id, reason: "vp05a1")
 
       assert {:error, {:unauthorized, :identity_suspended}} =
                Security.authorize(human_id, resource, :chat,
@@ -343,7 +343,7 @@ defmodule Arbor.Security.SessionTokenAuthorizationSecurityRegressionTest do
       grant!(human_id, resource)
       assert {:ok, token} = SessionToken.generate(human_id)
 
-      assert :ok = Security.revoke_identity_fixture(human_id, reason: "vp05a1")
+      assert :ok = Arbor.Security.TestIdentityMutation.revoke(human_id, reason: "vp05a1")
 
       assert {:error, {:unauthorized, :identity_revoked}} =
                Security.authorize(human_id, resource, :chat,
@@ -380,7 +380,7 @@ defmodule Arbor.Security.SessionTokenAuthorizationSecurityRegressionTest do
       resource = "arbor://test/vp05a1_status_first_#{System.unique_integer([:positive])}"
       grant!(human_id, resource)
       assert {:ok, token} = SessionToken.generate(human_id)
-      assert :ok = Security.suspend_identity_fixture(human_id, reason: "status-first")
+      assert :ok = Arbor.Security.TestIdentityMutation.suspend(human_id, reason: "status-first")
 
       dummy_sr = %{
         agent_id: human_id,

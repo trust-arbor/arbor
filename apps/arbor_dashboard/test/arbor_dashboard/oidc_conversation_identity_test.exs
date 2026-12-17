@@ -150,7 +150,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
     assert {:ok, identity, _} = IdentityStore.load_or_create_fixture(claims)
     assert :ok = Security.register_oidc_identity(identity, id_token, provider)
     assert callback().status == 302
-    assert :ok = Security.suspend_identity_fixture(subject)
+    assert :ok = Arbor.Security.TestIdentityMutation.suspend(subject)
 
     denied =
       callback(%{
