@@ -63,7 +63,7 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
 
   @doc false
   def forward_event(event, measurements, metadata, pid),
-    do: send(pid, {:audit_event, event, measurements, metadata})
+    do: send(pid, {:audit_event, self(), event, measurements, metadata})
 
   describe "T1 (boot)" do
     test "the live exhausted shape retires at boot and serves a full increase budget" do
@@ -369,19 +369,28 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
       paused_root = unique_root()
       write_journal(paused_root, terminals)
       plant_ledger(paused_root, "stale ledger bytes")
-      {paused, _pid} = start_owner(paused_root)
+      {paused, paused_pid} = start_owner(paused_root)
       before = status!(paused)
       assert {:error, :capacity_exhausted} = Owner.prepare(paused, revoke_intent(3, 1))
       assert status!(paused)["committed_frames"] == before["committed_frames"]
       assert status!(paused)["last_refusal"] == "capacity_exhausted"
-      assert [] = drain(@retired_event)
+
+      # A late publication from another owner must not count as this owner's retirement.
+      forward_event(
+        @retired_event,
+        %{count: 512, duration_ms: 0},
+        %{trigger: :acknowledge, ledger_state: :none, retired_total: 2560},
+        self()
+      )
+
+      assert [] = drain_from_owner(@retired_event, paused_pid)
 
       # The same bytes with a healthy ledger retire and admit the reduction.
       root = unique_root()
       write_journal(root, terminals)
-      {healthy, _pid} = start_owner(root)
+      {healthy, healthy_pid} = start_owner(root)
       assert {:ok, _, "prepared"} = Owner.prepare(healthy, revoke_intent(3, 1))
-      assert [{%{count: 511}, _}] = drain(@retired_event)
+      assert [{%{count: 511}, _}] = drain_from_owner(@retired_event, healthy_pid)
     end
   end
 
@@ -977,8 +986,17 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
 
   defp drain(event, acc \\ [], wait \\ 50) do
     receive do
-      {:audit_event, ^event, measurements, metadata} ->
+      {:audit_event, _source_pid, ^event, measurements, metadata} ->
         drain(event, [{measurements, metadata} | acc], 50)
+    after
+      wait -> Enum.reverse(acc)
+    end
+  end
+
+  defp drain_from_owner(event, owner_pid, acc \\ [], wait \\ 50) do
+    receive do
+      {:audit_event, ^owner_pid, ^event, measurements, metadata} ->
+        drain_from_owner(event, owner_pid, [{measurements, metadata} | acc], 50)
     after
       wait -> Enum.reverse(acc)
     end
