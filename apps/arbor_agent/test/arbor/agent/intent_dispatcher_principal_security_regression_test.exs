@@ -478,9 +478,15 @@ defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
       start_supervised!(Arbor.Common.ActionRegistry)
     end
 
-    unless Process.whereis(Arbor.Agent.ActionCycleRegistry) do
-      start_supervised!({Registry, keys: :unique, name: Arbor.Agent.ActionCycleRegistry})
-    end
+    assert [{Arbor.Agent.ActionCycleRegistry, registry, :supervisor, _}] =
+             Enum.filter(Supervisor.which_children(Arbor.Agent.AppSupervisor), fn
+               {Arbor.Agent.ActionCycleRegistry, _, _, _} -> true
+               _ -> false
+             end)
+
+    assert is_pid(registry)
+    assert registry == Process.whereis(Arbor.Agent.ActionCycleRegistry)
+    assert Process.alive?(registry)
 
     unless Process.whereis(Arbor.Agent.ActionCycleSupervisor) do
       start_supervised!(Arbor.Agent.ActionCycleSupervisor)

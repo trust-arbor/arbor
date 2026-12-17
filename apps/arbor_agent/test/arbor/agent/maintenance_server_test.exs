@@ -7,7 +7,7 @@ defmodule Arbor.Agent.MaintenanceServerTest do
 
   setup_all do
     ensure_registry(Arbor.Agent.MaintenanceRegistry)
-    ensure_registry(Arbor.Agent.ActionCycleRegistry)
+    assert_action_cycle_registry_owner!()
     :ok
   end
 
@@ -39,6 +39,18 @@ defmodule Arbor.Agent.MaintenanceServerTest do
     unless Process.whereis(name) do
       {:ok, _} = Registry.start_link(keys: :unique, name: name)
     end
+  end
+
+  defp assert_action_cycle_registry_owner! do
+    assert [{Arbor.Agent.ActionCycleRegistry, registry, :supervisor, _}] =
+             Enum.filter(Supervisor.which_children(Arbor.Agent.AppSupervisor), fn
+               {Arbor.Agent.ActionCycleRegistry, _, _, _} -> true
+               _ -> false
+             end)
+
+    assert is_pid(registry)
+    assert registry == Process.whereis(Arbor.Agent.ActionCycleRegistry)
+    assert Process.alive?(registry)
   end
 
   describe "start_link/1" do

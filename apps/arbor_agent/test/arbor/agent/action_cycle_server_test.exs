@@ -6,9 +6,25 @@ defmodule Arbor.Agent.ActionCycleServerTest do
 
   @moduletag :fast
 
+  test "action cycle registry is owned by the Agent app supervisor" do
+    assert_action_cycle_registry_owner!()
+  end
+
   setup_all do
-    ensure_registry(Arbor.Agent.ActionCycleRegistry)
+    assert_action_cycle_registry_owner!()
     :ok
+  end
+
+  defp assert_action_cycle_registry_owner! do
+    assert [{Arbor.Agent.ActionCycleRegistry, registry, :supervisor, _}] =
+             Enum.filter(Supervisor.which_children(Arbor.Agent.AppSupervisor), fn
+               {Arbor.Agent.ActionCycleRegistry, _, _, _} -> true
+               _ -> false
+             end)
+
+    assert is_pid(registry)
+    assert registry == Process.whereis(Arbor.Agent.ActionCycleRegistry)
+    assert Process.alive?(registry)
   end
 
   setup do
@@ -33,12 +49,6 @@ defmodule Arbor.Agent.ActionCycleServerTest do
     end)
 
     {:ok, agent_id: agent_id}
-  end
-
-  defp ensure_registry(name) do
-    unless Process.whereis(name) do
-      {:ok, _} = Registry.start_link(keys: :unique, name: name)
-    end
   end
 
   describe "start_link/1" do

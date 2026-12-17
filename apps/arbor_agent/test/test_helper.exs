@@ -66,6 +66,7 @@ Application.put_env(:arbor_agent, :activation_failure_principal_id, cleanup_iden
 children = [
   {Registry, keys: :unique, name: Arbor.Agent.ExecutorRegistry},
   {Registry, keys: :unique, name: Arbor.Agent.ReasoningLoopRegistry},
+  {Registry, keys: :unique, name: Arbor.Agent.ActionCycleRegistry},
   Arbor.Agent.ProfileAuthorityOwner,
   Arbor.Agent.Orchestration.LeaseGrantOwner,
   Arbor.Agent.Registry,
