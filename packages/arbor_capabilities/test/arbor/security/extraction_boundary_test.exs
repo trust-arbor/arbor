@@ -88,6 +88,24 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :delete_oidc_jwks_fixture, 1)
   end
 
+  test "signing keypair fixture is owned and exported only by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestSigningKeys
+
+    assert "TestSigningKeys" in test_exports
+    refute "TestSigningKeys" in production_exports
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_signing_keys.ex"
+    assert function_exported?(module, :put_keypair, 3)
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :store_signing_keypair_fixture, 3)
+  end
+
   test "conversation proof fixture is owned and exported only by package test support" do
     [test_exports, production_exports] = security_boundary_exports()
     module = Arbor.Security.TestConversationSession

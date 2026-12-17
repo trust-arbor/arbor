@@ -6,6 +6,7 @@ defmodule Arbor.Security.SubagentIsolationTest do
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.SubagentIsolation
+  alias Arbor.Security.TestSigningKeys
 
   @parent_key {__MODULE__, :parent_id}
   @worker_key {__MODULE__, :worker_id}
@@ -16,7 +17,7 @@ defmodule Arbor.Security.SubagentIsolationTest do
     :ok = Security.register_identity_fixture(Identity.public_only(parent))
 
     :ok =
-      Security.store_signing_keypair_fixture(
+      TestSigningKeys.put_keypair(
         parent.agent_id,
         parent.private_key,
         parent.encryption_private_key

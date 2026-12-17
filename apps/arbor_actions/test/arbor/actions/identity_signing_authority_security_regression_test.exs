@@ -5,6 +5,7 @@ defmodule Arbor.Actions.IdentitySigningAuthoritySecurityRegressionTest do
   alias Arbor.Actions.Identity.SignPublicKey
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
+  alias Arbor.Security.TestSigningKeys
 
   @moduletag :fast
 
@@ -19,7 +20,7 @@ defmodule Arbor.Actions.IdentitySigningAuthoritySecurityRegressionTest do
 
     Enum.each([signer, other], fn identity ->
       :ok =
-        Security.store_signing_keypair_fixture(
+        TestSigningKeys.put_keypair(
           identity.agent_id,
           identity.private_key,
           identity.encryption_private_key

@@ -102,6 +102,7 @@ defmodule Arbor.Security do
         TestConversationSession,
         TestOIDC,
         TestSecuritySync,
+        TestSigningKeys,
         UriCatalog,
         UriRegistry
       ]
@@ -5319,15 +5320,6 @@ defmodule Arbor.Security do
     defdelegate store_signing_key_fixture(agent_id, private_key),
       to: SigningKeyStore,
       as: :put_fixture
-
-    @doc false
-    defdelegate store_signing_keypair_fixture(
-                  agent_id,
-                  signing_private_key,
-                  encryption_private_key
-                ),
-                to: SigningKeyStore,
-                as: :put_keypair_fixture
 
     @doc false
     defdelegate delete_signing_key_fixture(agent_id),

@@ -7,6 +7,7 @@ defmodule Arbor.Security.SigningKeyStoreTest do
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.SigningKeyStore
   alias Arbor.Security.TestBootstrap
+  alias Arbor.Security.TestSigningKeys
 
   @test_agent_id "agent_test_signing_key_store_#{:erlang.unique_integer([:positive])}"
 
@@ -23,6 +24,24 @@ defmodule Arbor.Security.SigningKeyStoreTest do
     end)
 
     :ok
+  end
+
+  test "test support stores an encrypted signing and encryption keypair" do
+    {_signing_public, signing_private} = :crypto.generate_key(:eddsa, :ed25519)
+    {_encryption_public, encryption_private} = :crypto.generate_key(:ecdh, :x25519)
+
+    assert :ok = TestSigningKeys.put_keypair(@test_agent_id, signing_private, encryption_private)
+
+    assert {:ok, %{signing: ^signing_private, encryption: ^encryption_private}} =
+             SigningKeyStore.get_keypair_for_test(@test_agent_id)
+
+    assert {:ok, %Record{data: %{"v" => 2, "format" => "keypair"} = data}} =
+             AuthorityStore.authoritative_get(@test_agent_id,
+               name: :arbor_security_signing_keys
+             )
+
+    refute inspect(data) =~ Base.encode64(signing_private)
+    refute inspect(data) =~ Base.encode64(encryption_private)
   end
 
   # Security regression: every principal's key was encrypted under one master

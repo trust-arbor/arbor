@@ -5,6 +5,7 @@ defmodule Arbor.Actions.ChannelCryptoTest do
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
   alias Arbor.Security.Crypto
+  alias Arbor.Security.TestSigningKeys
 
   @moduletag :integration
 
@@ -15,7 +16,7 @@ defmodule Arbor.Actions.ChannelCryptoTest do
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
 
     :ok =
-      Security.store_signing_keypair_fixture(
+      TestSigningKeys.put_keypair(
         identity.agent_id,
         identity.private_key,
         identity.encryption_private_key

@@ -8,6 +8,7 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
   alias Arbor.Security.ChannelAuthorityBroker
+  alias Arbor.Security.TestSigningKeys
 
   setup do
     identities =
@@ -16,7 +17,7 @@ defmodule Arbor.Security.ChannelAuthoritySecurityRegressionTest do
         :ok = Security.register_identity_fixture(Identity.public_only(identity))
 
         :ok =
-          Security.store_signing_keypair_fixture(
+          TestSigningKeys.put_keypair(
             identity.agent_id,
             identity.private_key,
             identity.encryption_private_key

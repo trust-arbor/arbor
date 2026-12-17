@@ -11,6 +11,7 @@ defmodule Arbor.SecurityTest do
   alias Arbor.Security.DisclosureCapability
   alias Arbor.Security.SystemAuthority
   alias Arbor.Security.TestCapabilityMutation
+  alias Arbor.Security.TestSigningKeys
 
   setup do
     # Create a unique agent ID for each test
@@ -580,7 +581,7 @@ defmodule Arbor.SecurityTest do
       :ok = Security.register_identity_fixture(identity)
 
       :ok =
-        Security.store_signing_keypair_fixture(
+        TestSigningKeys.put_keypair(
           identity.agent_id,
           identity.private_key,
           identity.encryption_private_key
