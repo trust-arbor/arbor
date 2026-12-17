@@ -3042,7 +3042,14 @@ defmodule Arbor.Agent.OrchestrationTaskStoreTest do
 
     assert {:ok, second} = TaskStore.steer(task_id, "second", name: store)
     assert second["status"] == "queued"
-    refute_receive {:steer_task_called, _, _, _, _}, 20
+    first_id = first["control_id"]
+    second_id = second["control_id"]
+
+    # Reproduce a legitimate retry of the deferred head before cancellation.
+    send(store, {:retry_steer, task_id, first_id})
+    :sys.get_state(store)
+    assert_receive {:steer_task_called, "agent_1", %{"control_id" => ^first_id}, _, _}
+    refute_receive {:steer_task_called, _, %{"control_id" => ^second_id}, _, _}, 20
 
     assert {:ok, %{state: :cancelled}} = TaskStore.cancel(task_id, name: store)
     assert {:ok, status} = TaskStore.status(task_id, name: store)
