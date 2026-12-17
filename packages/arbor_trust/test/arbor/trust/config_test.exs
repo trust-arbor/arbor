@@ -153,6 +153,66 @@ defmodule Arbor.Trust.ConfigTest do
     end
   end
 
+  describe "infrastructure_auto_prefixes startup data" do
+    setup do
+      previous = Application.fetch_env(:arbor_trust, :infrastructure_auto_prefixes)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, value)
+          :error -> Application.delete_env(:arbor_trust, :infrastructure_auto_prefixes)
+        end
+      end)
+
+      :ok
+    end
+
+    test "both closed profiles require an explicit list and accept an intentional empty list" do
+      Application.delete_env(:arbor_trust, :infrastructure_auto_prefixes)
+
+      for profile <- [:full, :activation_only] do
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+
+      Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [])
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{infrastructure_auto_prefixes: []}} =
+                 Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles freeze the exact canonical host prefix list" do
+      prefixes = ["arbor://agent/discover_tools", "arbor://fixture/status"]
+      Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, prefixes)
+
+      for profile <- [:full, :activation_only] do
+        assert {:ok, %{infrastructure_auto_prefixes: ^prefixes}} =
+                 Config.startup_policy_snapshot(profile)
+      end
+    end
+
+    test "both closed profiles reject malformed, duplicate, or noncanonical prefix data" do
+      prefix = "arbor://agent/discover_tools"
+
+      for invalid <- [
+            nil,
+            %{},
+            [prefix | :improper_tail],
+            [prefix, prefix],
+            [nil],
+            [<<255>>],
+            ["agent/discover_tools"],
+            ["arbor://agent/discover_tools/*"],
+            ["arbor://agent/discover_tools/"]
+          ],
+          profile <- [:full, :activation_only] do
+        Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, invalid)
+        assert {:error, :malformed_policy_snapshot} = Config.startup_policy_snapshot(profile)
+      end
+    end
+  end
+
   describe "not_profileable_reasons startup data" do
     setup do
       previous = Application.fetch_env(:arbor_trust, :not_profileable_reasons)

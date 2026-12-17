@@ -3,6 +3,8 @@ defmodule Arbor.Trust.AuthorityTest do
 
   alias Arbor.Trust.Authority
 
+  @discover_tools "arbor://agent/discover_tools"
+
   describe "new_profile/1" do
     test "creates profile with default (cautious) preset" do
       profile = Authority.new_profile("agent_123")
@@ -39,20 +41,31 @@ defmodule Arbor.Trust.AuthorityTest do
       assert Authority.effective_mode(profile, "arbor://code/write/file.ex") == :ask
     end
 
-    test "arbor://agent/discover_tools is :auto even with an :ask baseline (agents must discover their own tools without an approval prompt)" do
-      # A bare profile: :ask baseline, no rules. Without the infra-auto default,
-      # discover_tools would fall to :ask → an approval request on every turn,
-      # blocking the agent from discovering its own tools.
+    test "a direct resolver has no product infrastructure-auto default" do
       profile = %{Authority.new_profile("agent_123") | baseline: :ask, rules: %{}}
-      assert Authority.effective_mode(profile, "arbor://agent/discover_tools") == :auto
+
+      assert Authority.effective_mode(profile, @discover_tools) == :ask
+      assert Authority.explain(profile, @discover_tools).user_mode == :ask
+
+      assert Authority.effective_mode(profile, @discover_tools, infrastructure_auto_prefixes: []) ==
+               :ask
+
+      opts = [infrastructure_auto_prefixes: [@discover_tools]]
+      assert Authority.effective_mode(profile, @discover_tools, opts) == :auto
+      assert Authority.explain(profile, @discover_tools, opts).user_mode == :auto
+
+      # This slice retains the existing String.starts_with?/2 matching rule.
+      assert Authority.effective_mode(profile, @discover_tools <> "_next", opts) == :auto
     end
 
-    test "an explicit profile rule still overrides the discover_tools infra-auto default" do
+    test "an explicit profile rule still overrides a supplied infrastructure-auto prefix" do
       profile =
         %{Authority.new_profile("agent_123") | baseline: :ask, rules: %{}}
-        |> Authority.set_rule("arbor://agent/discover_tools", :block)
+        |> Authority.set_rule(@discover_tools, :block)
 
-      assert Authority.effective_mode(profile, "arbor://agent/discover_tools") == :block
+      opts = [infrastructure_auto_prefixes: [@discover_tools]]
+      assert Authority.effective_mode(profile, @discover_tools, opts) == :block
+      assert Authority.explain(profile, @discover_tools, opts).effective_mode == :block
     end
 
     test "A1: proactive notify is allowed by default (cautious preset, no ceiling caps it)" do

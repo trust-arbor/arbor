@@ -58,6 +58,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     %{resource_uri: "arbor://agent/profile/self/*", constraints: %{}},
     %{resource_uri: "arbor://comms/notify/session", constraints: %{rate_limit: 30}}
   ]
+  @discover_tools "arbor://agent/discover_tools"
 
   defmodule MockConsensus do
     def healthy?, do: true
@@ -105,6 +106,8 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       feature_domain_owners: Application.fetch_env(:arbor_trust, :feature_domain_owners),
       passive_profile_specs: Application.fetch_env(:arbor_trust, :passive_profile_specs),
       base_capability_templates: Application.fetch_env(:arbor_trust, :base_capability_templates),
+      infrastructure_auto_prefixes:
+        Application.fetch_env(:arbor_trust, :infrastructure_auto_prefixes),
       not_profileable_reasons: Application.fetch_env(:arbor_trust, :not_profileable_reasons),
       capability_profile_overrides:
         Application.fetch_env(:arbor_trust, :capability_profile_overrides)
@@ -649,6 +652,101 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     assert Enum.all?(expanded, &(&1.metadata.source == :trust_baseline))
   end
 
+  test "both startup profiles refuse missing or malformed infrastructure-auto prefixes before providers" do
+    Application.put_env(:arbor_trust, :action_profile_provider, ActionProfileProvider)
+
+    for profile <- [:full, :activation_only],
+        data <- [
+          :missing,
+          nil,
+          %{},
+          [@discover_tools | :improper_tail],
+          [@discover_tools, @discover_tools]
+        ] do
+      Application.put_env(:arbor_trust, :start_children, true)
+      put_runtime(start_profile: profile)
+      _ = Application.stop(:arbor_trust)
+      maybe_release_claim()
+      :persistent_term.erase({ActionProfileProvider, :invoked})
+
+      case data do
+        :missing -> Application.delete_env(:arbor_trust, :infrastructure_auto_prefixes)
+        value -> Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, value)
+      end
+
+      assert {:error, _} = Application.ensure_all_started(:arbor_trust)
+      refute Process.whereis(Arbor.Trust.ApplicationSupervisor)
+      refute Process.whereis(PolicyHost)
+      refute_providers()
+      refute :persistent_term.get({ActionProfileProvider, :invoked}, false)
+
+      case :ets.whereis(:arbor_trust_policy_host_claim) do
+        :undefined -> :ok
+        table -> assert :ets.lookup(table, :claimed) == []
+      end
+    end
+  end
+
+  test "an explicit empty list denies infrastructure auto while a frozen host list preserves it" do
+    for profile <- [:full, :activation_only] do
+      Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [])
+      assert {:ok, _} = restart_trust!(profile, false)
+      assert {:ok, %{infrastructure_auto_prefixes: []} = empty_host} = PolicyHost.snapshot()
+      assert Policy.effective_mode("agent_empty_prefixes", @discover_tools) == :ask
+
+      Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [@discover_tools])
+      assert {:ok, ^empty_host} = PolicyHost.snapshot()
+
+      assert Policy.effective_mode("agent_empty_prefixes", @discover_tools,
+               infrastructure_auto_prefixes: [@discover_tools]
+             ) == :ask
+
+      assert Policy.effective_mode("agent_empty_prefixes", @discover_tools,
+               infrastructure_auto_prefixes: %{}
+             ) == :ask
+
+      assert {:ok, _} = restart_trust!(profile, false)
+
+      assert {:ok, %{infrastructure_auto_prefixes: [@discover_tools]} = granted_host} =
+               PolicyHost.snapshot()
+
+      assert Policy.effective_mode("agent_product_prefix", @discover_tools) == :auto
+
+      Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [])
+      assert {:ok, ^granted_host} = PolicyHost.snapshot()
+      assert Policy.effective_mode("agent_product_prefix", @discover_tools) == :auto
+    end
+  end
+
+  test "a retained claim without the new prefix field refuses live policy substitution" do
+    Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [])
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, original} = PolicyHost.snapshot()
+
+    legacy = Map.delete(original, :infrastructure_auto_prefixes)
+    table = :arbor_trust_policy_host_claim
+    assert true = :ets.insert(table, {:claimed, legacy})
+    Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [@discover_tools])
+
+    assert {:error, :unavailable} = PolicyHost.snapshot()
+    assert Policy.effective_mode("agent_old_prefix_claim", @discover_tools) == :block
+    assert :ets.lookup(table, :claimed) == [{:claimed, legacy}]
+  end
+
+  test "a malformed prefix field in a retained claim is unavailable" do
+    Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, [@discover_tools])
+    assert {:ok, _} = restart_trust!(:activation_only, false)
+    assert {:ok, original} = PolicyHost.snapshot()
+
+    for invalid <- [nil, [@discover_tools, @discover_tools], ["arbor://agent/discover_tools/*"]] do
+      corrupted = Map.put(original, :infrastructure_auto_prefixes, invalid)
+      assert true = :ets.insert(:arbor_trust_policy_host_claim, {:claimed, corrupted})
+      assert {:error, :unavailable} = PolicyHost.snapshot()
+      assert Policy.effective_mode("agent_bad_prefix_claim", @discover_tools) == :block
+      assert :ets.lookup(:arbor_trust_policy_host_claim, :claimed) == [{:claimed, corrupted}]
+    end
+  end
+
   test "both startup profiles reject malformed configured coverage reasons before claiming policy" do
     malformed = [nil, [], %{"arbor://egress/*" => "wildcard reason"}]
 
@@ -1137,6 +1235,11 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     case originals.base_capability_templates do
       {:ok, value} -> Application.put_env(:arbor_trust, :base_capability_templates, value)
       :error -> Application.delete_env(:arbor_trust, :base_capability_templates)
+    end
+
+    case originals.infrastructure_auto_prefixes do
+      {:ok, value} -> Application.put_env(:arbor_trust, :infrastructure_auto_prefixes, value)
+      :error -> Application.delete_env(:arbor_trust, :infrastructure_auto_prefixes)
     end
 
     case originals.not_profileable_reasons do

@@ -29,7 +29,11 @@ defmodule Arbor.Trust.GraduationCoreTest do
       profile: profile,
       capability: capability,
       entry: entry,
-      policy: %{security_ceilings: %{}, allow_permissive_baseline: false}
+      policy: %{
+        security_ceilings: %{},
+        allow_permissive_baseline: false,
+        infrastructure_auto_prefixes: []
+      }
     }
   end
 
@@ -88,6 +92,26 @@ defmodule Arbor.Trust.GraduationCoreTest do
 
     policy = %{ctx.policy | security_ceilings: %{"arbor://memory/read" => :ask}}
     assert eligible(%{ctx | policy: policy}).reason == :ceiling_restricted
+  end
+
+  test "graduation uses policy-supplied infrastructure auto prefixes", ctx do
+    uri = "arbor://memory/read"
+    profile = %{ctx.profile | rules: %{}}
+
+    without_prefix =
+      GraduationCore.eligibility(ctx.entry, uri, profile, ctx.policy, 0, 0, ctx.capability)
+
+    assert without_prefix.current_mode == :ask
+    refute without_prefix.reason == :already_automatic
+
+    policy = %{ctx.policy | infrastructure_auto_prefixes: [uri]}
+
+    with_prefix =
+      GraduationCore.eligibility(ctx.entry, uri, profile, policy, 0, 0, ctx.capability)
+
+    assert with_prefix.current_mode == :auto
+    assert with_prefix.reason == :already_automatic
+    refute with_prefix.eligible
   end
 
   defp eligible(ctx),
