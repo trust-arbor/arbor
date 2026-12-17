@@ -561,7 +561,7 @@ defmodule Arbor.Shell.AuthorizationE2ETest do
       metadata: %{test: true}
     }
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
     cap
   end
 

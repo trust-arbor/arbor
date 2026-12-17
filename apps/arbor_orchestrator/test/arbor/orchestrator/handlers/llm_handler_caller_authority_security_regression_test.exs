@@ -211,7 +211,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerCallerAuthoritySecurityRegressio
         metadata: %{test: true}
       )
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(capability)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(capability)
     capability
   end
 

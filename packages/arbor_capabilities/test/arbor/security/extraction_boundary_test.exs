@@ -203,6 +203,20 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :get_capability_fixture, 1)
   end
 
+  test "capability write fixture is owned by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestCapabilityMutation
+
+    assert "TestCapabilityMutation" in test_exports
+    refute "TestCapabilityMutation" in production_exports
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+    assert function_exported?(module, :put_capability, 1)
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :put_capability_fixture, 1)
+  end
+
   test "capability-store outage fixture stays off the root facade" do
     assert Code.ensure_loaded?(Arbor.Security)
     refute function_exported?(Arbor.Security, :with_capability_store_unregistered_fixture, 1)

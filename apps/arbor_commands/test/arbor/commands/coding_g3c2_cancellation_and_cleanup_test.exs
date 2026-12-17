@@ -1250,7 +1250,7 @@ defmodule Arbor.Commands.CodingG3C2CancellationAndCleanupTest do
         metadata: %{test: true}
       )
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
     :ok
   end
 

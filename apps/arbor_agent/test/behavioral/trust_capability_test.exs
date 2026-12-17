@@ -48,7 +48,7 @@ defmodule Arbor.Behavioral.TrustCapabilityTest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       result = Arbor.Security.authorize(agent_id, "arbor://test/expired")
       # Expired caps should not authorize

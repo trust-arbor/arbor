@@ -82,7 +82,7 @@ defmodule Arbor.Actions.MemoryTest do
       }
 
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+        {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
       end
     end
   end

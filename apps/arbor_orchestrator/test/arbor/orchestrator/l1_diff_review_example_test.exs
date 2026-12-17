@@ -141,7 +141,7 @@ defmodule Arbor.Orchestrator.L1DiffReviewExampleTest do
         metadata: %{test: true, source: "l1_diff_review_example_test"}
       )
 
-    Arbor.Security.put_capability_fixture(cap)
+    Arbor.Security.TestCapabilityMutation.put_capability(cap)
     :ok
   end
 end

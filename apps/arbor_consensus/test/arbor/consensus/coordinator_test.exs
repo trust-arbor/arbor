@@ -1378,7 +1378,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       metadata: %{"test" => true}
     }
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
   end
 
   defp ensure_authorization_request_topic! do

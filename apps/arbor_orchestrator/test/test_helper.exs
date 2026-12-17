@@ -83,7 +83,7 @@ if Code.ensure_loaded?(Arbor.Security.CapabilityStore) and
     )
 
   # Insert directly (unsigned — accepted because capability_signing_required: false)
-  Arbor.Security.put_capability_fixture(cap)
+  Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
   # Grant orchestrator execute for all test agent IDs used across the suite.
   # Session gate check (authorize/3) requires this capability for send_message
@@ -113,7 +113,7 @@ if Code.ensure_loaded?(Arbor.Security.CapabilityStore) and
         metadata: %{test: true}
       )
 
-    Arbor.Security.put_capability_fixture(agent_cap)
+    Arbor.Security.TestCapabilityMutation.put_capability(agent_cap)
   end
 end
 
@@ -138,7 +138,7 @@ defmodule Arbor.Orchestrator.TestCapabilities do
           metadata: %{test: true}
         )
 
-      Arbor.Security.put_capability_fixture(cap)
+      Arbor.Security.TestCapabilityMutation.put_capability(cap)
       :ok
     else
       :ok
@@ -163,7 +163,7 @@ defmodule Arbor.Orchestrator.TestCapabilities do
         metadata: %{test: true}
       )
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
     :ok
   end
 

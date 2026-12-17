@@ -208,7 +208,7 @@ defmodule Arbor.Orchestrator.HelloWorldExampleTest do
         metadata: %{test: true, source: "hello_world_example_test"}
       )
 
-    Arbor.Security.put_capability_fixture(cap)
+    Arbor.Security.TestCapabilityMutation.put_capability(cap)
     :ok
   end
 end

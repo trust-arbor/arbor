@@ -715,7 +715,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
       metadata: %{provenance: %{source: :caps_file, issuer_id: "agent_test_issuer"}}
     }
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
     cap
   end
 

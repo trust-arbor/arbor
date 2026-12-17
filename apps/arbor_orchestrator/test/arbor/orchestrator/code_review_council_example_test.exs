@@ -197,7 +197,7 @@ defmodule Arbor.Orchestrator.CodeReviewCouncilExampleTest do
           metadata: %{test: true}
         )
 
-      Arbor.Security.put_capability_fixture(cap)
+      Arbor.Security.TestCapabilityMutation.put_capability(cap)
     end)
   end
 

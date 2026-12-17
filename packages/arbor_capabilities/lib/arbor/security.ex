@@ -3098,11 +3098,6 @@ defmodule Arbor.Security do
     def grant_fixture(_opts), do: {:error, :invalid_request}
 
     @doc false
-    @spec put_capability_fixture(Capability.t()) :: {:ok, :stored} | {:error, term()}
-    def put_capability_fixture(%Capability{} = capability),
-      do: CapabilityStore.put_fixture(capability)
-
-    @doc false
     def acknowledged_grant_fixture(opts) when is_list(opts) do
       with {:ok, safe_opts} <- validate_acknowledged_grant_opts(opts),
            {:ok, cap} <- build_acknowledged_grant(safe_opts),

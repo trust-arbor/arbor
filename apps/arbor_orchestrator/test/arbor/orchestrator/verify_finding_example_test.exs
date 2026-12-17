@@ -132,7 +132,7 @@ defmodule Arbor.Orchestrator.VerifyFindingExampleTest do
         metadata: %{test: true, source: "verify_finding_example_test"}
       )
 
-    Arbor.Security.put_capability_fixture(cap)
+    Arbor.Security.TestCapabilityMutation.put_capability(cap)
     :ok
   end
 end

@@ -303,7 +303,7 @@ defmodule Arbor.Gateway.Memory.RouterTest do
           expires_at: DateTime.add(now, 3600, :second)
         }
 
-        Arbor.Security.put_capability_fixture(cap)
+        Arbor.Security.TestCapabilityMutation.put_capability(cap)
       end
 
       on_exit(fn ->

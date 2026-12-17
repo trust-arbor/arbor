@@ -135,7 +135,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       # Should fail because capability has expired
       assert {:error, :unauthorized} =
@@ -157,7 +157,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       assert {:ok, :authorized} =
                Security.authorize(agent_id, "arbor://test/future", :execute)
@@ -183,7 +183,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       # First use — should succeed
       assert {:ok, :authorized} =
@@ -234,7 +234,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       # Should fail because not_before is in the future
       # Capability.valid?/1 checks not_before_passed?, which causes
@@ -259,7 +259,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       assert {:ok, :authorized} =
                Security.authorize(agent_id, "arbor://test/past_start", :execute)
@@ -498,7 +498,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       # Authorized with matching session_id
       assert {:ok, :authorized} =
@@ -527,7 +527,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       # Should fail with wrong session
       assert {:error, :scope_mismatch} =
@@ -555,7 +555,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
         metadata: %{test: true}
       }
 
-      {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+      {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
 
       # No session_id in opts — should fail scope check
       assert {:error, :scope_mismatch} =
@@ -658,7 +658,7 @@ defmodule Arbor.Trust.CapabilityLifecycleE2ETest do
       metadata: %{test: true}
     }
 
-    {:ok, :stored} = Arbor.Security.put_capability_fixture(cap)
+    {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
     cap
   end
 

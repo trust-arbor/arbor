@@ -383,7 +383,9 @@ defmodule Arbor.Orchestrator.ActionReplayClassificationTest do
         metadata: %{test: true}
       )
 
-    assert {:ok, :stored} = Arbor.Security.put_capability_fixture(action_capability)
+    assert {:ok, :stored} =
+             Arbor.Security.TestCapabilityMutation.put_capability(action_capability)
+
     on_exit(fn -> Arbor.Orchestrator.TestCapabilities.revoke_all(agent_id) end)
 
     on_event = fn

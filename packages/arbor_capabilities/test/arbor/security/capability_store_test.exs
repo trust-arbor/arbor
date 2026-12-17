@@ -5,6 +5,7 @@ defmodule Arbor.Security.CapabilityStoreTest do
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestCapabilityMutation
 
   setup do
     # Create unique agent ID for each test
@@ -17,6 +18,13 @@ defmodule Arbor.Security.CapabilityStoreTest do
   # ===========================================================================
 
   describe "put/1 and get/1" do
+    test "test-only mutation facade preserves capability writes", %{agent_id: agent_id} do
+      {:ok, cap} = build_capability(agent_id, "arbor://fs/read/test-mutation-write")
+      assert {:ok, :stored} = TestCapabilityMutation.put_capability(cap)
+      assert {:ok, stored} = CapabilityStore.get(cap.id)
+      assert stored.id == cap.id
+    end
+
     test "stores and retrieves a capability", %{agent_id: agent_id} do
       {:ok, cap} = build_capability(agent_id, "arbor://fs/read/basic")
       assert {:ok, :stored} = CapabilityStore.put_fixture(cap)

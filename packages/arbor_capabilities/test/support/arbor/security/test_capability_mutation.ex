@@ -1,6 +1,6 @@
 defmodule Arbor.Security.TestCapabilityMutation do
   @moduledoc """
-  Test-only helper for capability lookup, revocation, signed delegation, and role assignment.
+  Test-only helper for capability lookup, writes, revocation, signed delegation, and role assignment.
 
   This module compiles only in the Capabilities package's test build.
   """
@@ -15,6 +15,10 @@ defmodule Arbor.Security.TestCapabilityMutation do
   @doc "Read a capability directly from the test store."
   @spec get_capability(String.t()) :: {:ok, Capability.t()} | {:error, term()}
   def get_capability(capability_id), do: CapabilityStore.get(capability_id)
+
+  @doc "Write a capability directly to the test store."
+  @spec put_capability(Capability.t()) :: {:ok, :stored} | {:error, term()}
+  def put_capability(%Capability{} = capability), do: CapabilityStore.put_fixture(capability)
 
   @doc "Revoke every capability bound to a test session."
   def revoke_by_session(session_id), do: CapabilityStore.revoke_by_session_fixture(session_id)

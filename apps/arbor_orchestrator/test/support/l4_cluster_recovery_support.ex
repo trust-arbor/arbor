@@ -695,7 +695,7 @@ defmodule Arbor.Orchestrator.L4ClusterRecoverySupport do
           metadata: %{test: true, l4_cluster: true}
         )
 
-      case Arbor.Security.put_capability_fixture(cap) do
+      case Arbor.Security.TestCapabilityMutation.put_capability(cap) do
         {:ok, _} -> :ok
         :ok -> :ok
         other -> other
@@ -846,7 +846,7 @@ defmodule Arbor.Orchestrator.L4ClusterRecoverySupport do
           metadata: %{test: true, design_checkpoint: true, task_id: task_id}
         )
 
-      case Arbor.Security.put_capability_fixture(cap) do
+      case Arbor.Security.TestCapabilityMutation.put_capability(cap) do
         {:ok, _} -> :ok
         :ok -> :ok
         other -> throw({:grant_failed, resource_uri, other})
