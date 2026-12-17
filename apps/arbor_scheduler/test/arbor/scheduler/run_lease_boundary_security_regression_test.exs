@@ -10,6 +10,7 @@ defmodule Arbor.Scheduler.RunLeaseBoundarySecurityRegressionTest do
   alias Arbor.Security
   alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
+  alias Arbor.Security.TestCapabilityMutation
   alias Arbor.Trust
 
   @envelope_uri "arbor://fs/write/reports/**"
@@ -268,7 +269,7 @@ defmodule Arbor.Scheduler.RunLeaseBoundarySecurityRegressionTest do
     assert :ok = RunLease.revoke(lease)
 
     assert_eventually(fn ->
-      match?({:error, _reason}, Security.get_capability_fixture(capability.id)) and
+      match?({:error, _reason}, TestCapabilityMutation.get_capability(capability.id)) and
         match?({:error, :not_found}, Security.lookup_public_key(identity.agent_id))
     end)
 

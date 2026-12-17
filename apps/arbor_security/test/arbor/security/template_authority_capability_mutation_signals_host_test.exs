@@ -29,6 +29,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
   alias Arbor.Security.CapabilityStore.Serializer
   alias Arbor.Security.Audit
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestCapabilityMutation
   alias Arbor.Security.TestBootstrap
   alias Arbor.Security.TestSupport.RecordingEventLogAdapter
   alias Arbor.Signals
@@ -644,7 +645,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     send(CapabilityStore, {:signal_received, add_signal})
     _ = :sys.get_state(CapabilityStore)
 
-    assert {:error, :not_found} = Security.get_capability_fixture(remote_id)
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(remote_id)
     assert {:ok, capabilities} = Security.list_capabilities(principal)
     refute Enum.any?(capabilities, &(&1.id == remote_id))
 
@@ -666,7 +667,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
     send(CapabilityStore, {:signal_received, revoke_signal})
     _ = :sys.get_state(CapabilityStore)
 
-    assert {:error, :not_found} = Security.get_capability_fixture(remote_id)
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(remote_id)
     assert {:ok, capabilities} = Security.list_capabilities(principal)
     refute Enum.any?(capabilities, &(&1.id == remote_id))
 

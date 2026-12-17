@@ -13,6 +13,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Contracts.Trust.Event
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.TestCapabilityMutation
   alias Arbor.Trust
   alias Arbor.Trust.EventStore
   alias Arbor.Trust.PolicyEnforcer
@@ -320,14 +321,14 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
         actor_authority: actor_authority
       )
 
-    assert {:ok, ^stale_cap} = Arbor.Security.get_capability_fixture(stale_cap.id)
+    assert {:ok, ^stale_cap} = TestCapabilityMutation.get_capability(stale_cap.id)
 
     {:ok, _profile} =
       Arbor.Trust.Store.update_profile(agent_id, fn profile ->
         %{profile | baseline: :ask}
       end)
 
-    assert {:ok, ^stale_cap} = Arbor.Security.get_capability_fixture(stale_cap.id)
+    assert {:ok, ^stale_cap} = TestCapabilityMutation.get_capability(stale_cap.id)
 
     # The profile write above asked the owner to sync. This grant is not the
     # owner's, so it stays; a status call orders this process behind that
@@ -339,7 +340,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
                actor_authority: actor_authority
              )
 
-    assert {:error, :not_found} = Arbor.Security.get_capability_fixture(stale_cap.id)
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(stale_cap.id)
   end
 
   # Until 2026-11-22 nothing called the sync above: a tightened profile left
@@ -383,8 +384,8 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     # process behind that cast.
     assert {:ok, 0} = Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_updated)
 
-    assert {:error, :not_found} = Arbor.Security.get_capability_fixture(minted.id)
-    assert {:ok, ^operator_cap} = Arbor.Security.get_capability_fixture(operator_cap.id)
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(minted.id)
+    assert {:ok, ^operator_cap} = TestCapabilityMutation.get_capability(operator_cap.id)
     assert {:error, _denied} = Arbor.Security.authorize(agent_id, uri, :read, direct_opts)
   end
 
@@ -513,7 +514,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
 
     set_profile_rules(agent_id, %{uri => :auto, "arbor://fs/read" => :allow})
     assert {:ok, 0} = Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_updated)
-    assert {:ok, ^clamped} = Arbor.Security.get_capability_fixture(clamped.id)
+    assert {:ok, ^clamped} = TestCapabilityMutation.get_capability(clamped.id)
   end
 
   test "security regression: deleting a profile revokes every grant the owner minted",
@@ -535,7 +536,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     :ok = Arbor.Trust.Store.delete_profile(agent_id)
     assert {:ok, 0} = Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_deleted)
 
-    assert {:error, :not_found} = Arbor.Security.get_capability_fixture(minted.id)
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(minted.id)
 
     # With the profile gone the owner must not mint again. Policy resolution
     # substitutes an :ask stub for a missing profile, and :ask is mintable.
@@ -589,8 +590,8 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
       end)
 
     assert log =~ "were not all revoked"
-    assert {:ok, ^foreign} = Arbor.Security.get_capability_fixture(foreign.id)
-    assert {:error, :not_found} = Arbor.Security.get_capability_fixture(own.id)
+    assert {:ok, ^foreign} = TestCapabilityMutation.get_capability(foreign.id)
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(own.id)
   end
 
   test "pre-approved bounded code/write cap bypasses the ceiling", %{agent_id: agent_id} do

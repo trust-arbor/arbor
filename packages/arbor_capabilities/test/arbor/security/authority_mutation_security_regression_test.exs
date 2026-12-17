@@ -11,6 +11,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
   alias Arbor.Security.Issuers
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestCapabilityMutation
 
   @tag spec: "SSEC-004,SSEC-013"
   test "security regression: unauthenticated grant and acknowledged grant fail closed" do
@@ -478,7 +479,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
       assert {:error, :capability_revocation_unauthorized} =
                Security.revoke(ctx.granted.id, actor_authority: ctx.granter_authority)
 
-      assert {:ok, _still_there} = Security.get_capability_fixture(ctx.granted.id)
+      assert {:ok, _still_there} = TestCapabilityMutation.get_capability(ctx.granted.id)
     end
 
     test "security regression: registering under the owner's name does not make a process the owner",
@@ -503,7 +504,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
           :ok
       end
 
-      assert {:ok, _still_there} = Security.get_capability_fixture(ctx.granted.id)
+      assert {:ok, _still_there} = TestCapabilityMutation.get_capability(ctx.granted.id)
     end
 
     test "security regression: nobody else gains the right, the holder included", ctx do
@@ -515,7 +516,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
                  Security.revoke(ctx.granted.id, actor_authority: authority)
       end
 
-      assert {:ok, _still_there} = Security.get_capability_fixture(ctx.granted.id)
+      assert {:ok, _still_there} = TestCapabilityMutation.get_capability(ctx.granted.id)
     end
 
     test "security regression: bulk, cascade and scope revocation stay refused", ctx do
@@ -535,7 +536,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
       assert {:error, :capability_revocation_unauthorized} =
                Security.cascade_revoke(ctx.granted.id, actor_authority: authority)
 
-      assert {:ok, _still_there} = Security.get_capability_fixture(ctx.granted.id)
+      assert {:ok, _still_there} = TestCapabilityMutation.get_capability(ctx.granted.id)
     end
   end
 
@@ -566,7 +567,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
       assert {:error, :capability_mutation_unauthorized} =
                Security.delegate(held.id, holder.agent_id, actor_authority: authority)
 
-      assert {:ok, ^held} = Security.get_capability_fixture(held.id)
+      assert {:ok, ^held} = TestCapabilityMutation.get_capability(held.id)
 
       # Delegating to someone else is unaffected.
       assert {:ok, delegated} =
@@ -632,8 +633,8 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
       {parent, child} = ctx.delegate.("arbor://fs/read/delegation-revoke", [])
 
       assert :ok = Security.revoke(parent.id, actor_authority: ctx.operator_authority)
-      assert {:error, :not_found} = Security.get_capability_fixture(parent.id)
-      assert {:error, :not_found} = Security.get_capability_fixture(child.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(parent.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(child.id)
     end
 
     test "security regression: revoking everything a principal holds revokes what it delegated",
@@ -643,8 +644,8 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
       assert {:ok, 2} =
                Security.revoke_all(ctx.holder.agent_id, actor_authority: ctx.operator_authority)
 
-      assert {:error, :not_found} = Security.get_capability_fixture(parent.id)
-      assert {:error, :not_found} = Security.get_capability_fixture(child.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(parent.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(child.id)
     end
 
     test "security regression: revoking a session or task scope revokes delegated copies outside it",
@@ -665,10 +666,10 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
                  actor_authority: ctx.operator_authority
                )
 
-      assert {:error, :not_found} = Security.get_capability_fixture(parent.id)
-      assert {:error, :not_found} = Security.get_capability_fixture(child.id)
-      assert {:ok, ^task_parent} = Security.get_capability_fixture(task_parent.id)
-      assert {:ok, ^task_child} = Security.get_capability_fixture(task_child.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(parent.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(child.id)
+      assert {:ok, ^task_parent} = TestCapabilityMutation.get_capability(task_parent.id)
+      assert {:ok, ^task_child} = TestCapabilityMutation.get_capability(task_child.id)
     end
 
     test "security regression: a two-hop delegation chain goes with its root, for revoke and cascade",
@@ -692,7 +693,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
         assert revoke.(parent.id, actor_authority: ctx.operator_authority) in [:ok, {:ok, 3}]
 
         for cap <- [parent, child, grandchild] do
-          assert {:error, :not_found} = Security.get_capability_fixture(cap.id)
+          assert {:error, :not_found} = TestCapabilityMutation.get_capability(cap.id)
         end
       end
     end
@@ -711,8 +712,8 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
         )
 
       assert replacement.id != parent.id
-      assert {:error, :not_found} = Security.get_capability_fixture(parent.id)
-      assert {:ok, ^child} = Security.get_capability_fixture(child.id)
+      assert {:error, :not_found} = TestCapabilityMutation.get_capability(parent.id)
+      assert {:ok, ^child} = TestCapabilityMutation.get_capability(child.id)
     end
 
     test "an unrelated capability of the same holder keeps its delegated copy", ctx do
@@ -720,8 +721,8 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
       {other_parent, other_child} = ctx.delegate.("arbor://fs/read/delegation-keep-b", [])
 
       assert :ok = Security.revoke(parent.id, actor_authority: ctx.operator_authority)
-      assert {:ok, ^other_parent} = Security.get_capability_fixture(other_parent.id)
-      assert {:ok, ^other_child} = Security.get_capability_fixture(other_child.id)
+      assert {:ok, ^other_parent} = TestCapabilityMutation.get_capability(other_parent.id)
+      assert {:ok, ^other_child} = TestCapabilityMutation.get_capability(other_child.id)
     end
   end
 

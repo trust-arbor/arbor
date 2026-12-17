@@ -10,6 +10,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
   alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.SigningKeyStore
+  alias Arbor.Security.TestCapabilityMutation
   alias Arbor.Trust
 
   defmodule Registration do
@@ -357,7 +358,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
     assert :ok = RunIdentity.revoke(handle)
 
     for cap_id <- handle.cap_ids do
-      case Security.get_capability_fixture(cap_id) do
+      case TestCapabilityMutation.get_capability(cap_id) do
         {:error, _reason} -> :ok
         {:ok, capability} -> assert Map.get(capability, :revoked, true)
       end
@@ -702,7 +703,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
 
       if stage == :grant do
         assert_eventually(fn ->
-          match?({:error, _reason}, Security.get_capability_fixture(artifact.id))
+          match?({:error, _reason}, TestCapabilityMutation.get_capability(artifact.id))
         end)
       end
 
@@ -786,7 +787,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
 
         :grant ->
           assert_eventually(fn ->
-            match?({:error, _reason}, Security.get_capability_fixture(artifact.id))
+            match?({:error, _reason}, TestCapabilityMutation.get_capability(artifact.id))
           end)
       end
 
@@ -851,7 +852,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
 
       case stage do
         :grant ->
-          assert {:error, _reason} = Security.get_capability_fixture(artifact.id)
+          assert {:error, _reason} = TestCapabilityMutation.get_capability(artifact.id)
 
         :authority ->
           assert {:error, :authority_not_found} =
@@ -1188,7 +1189,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
   end
 
   defp fetch_cap!(capability_id) do
-    assert {:ok, capability} = Security.get_capability_fixture(capability_id)
+    assert {:ok, capability} = TestCapabilityMutation.get_capability(capability_id)
     capability
   end
 
