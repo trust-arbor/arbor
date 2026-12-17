@@ -153,6 +153,29 @@ defmodule Arbor.Trust.Config do
 
   def admit_feature_domain_owners(_owners), do: {:error, :malformed_policy_snapshot}
 
+  @doc """
+  Required host-supplied URI prefixes whose unmatched standing defaults to auto.
+
+  An explicit empty list means the host grants no infrastructure-auto standing.
+  """
+  @spec infrastructure_auto_prefixes() :: term()
+  def infrastructure_auto_prefixes, do: get(:infrastructure_auto_prefixes, nil)
+
+  @doc false
+  @spec admit_infrastructure_auto_prefixes(term()) ::
+          {:ok, [String.t()]} | {:error, :malformed_policy_snapshot}
+  def admit_infrastructure_auto_prefixes(prefixes) when is_list(prefixes) do
+    if proper_list?(prefixes) and Enum.all?(prefixes, &canonical_reason_prefix?/1) and
+         length(Enum.uniq(prefixes)) == length(prefixes) do
+      {:ok, prefixes}
+    else
+      {:error, :malformed_policy_snapshot}
+    end
+  end
+
+  def admit_infrastructure_auto_prefixes(_prefixes),
+    do: {:error, :malformed_policy_snapshot}
+
   @doc false
   @spec admit_not_profileable_reasons(term()) ::
           {:ok, %{String.t() => String.t()}} | {:error, :malformed_policy_snapshot}
@@ -221,6 +244,8 @@ defmodule Arbor.Trust.Config do
            admit_canonical_domain_owners(canonical_domain_owners()),
          {:ok, base_capability_templates} <-
            admit_base_capability_templates(get(:base_capability_templates, nil)),
+         {:ok, infrastructure_auto_prefixes} <-
+           admit_infrastructure_auto_prefixes(infrastructure_auto_prefixes()),
          {:ok, passive_catalogue} <-
            CapabilityRiskProfiles.admit_passive_profile_specs(
              get(:passive_profile_specs, nil),
@@ -241,6 +266,7 @@ defmodule Arbor.Trust.Config do
          default_egress_modes: default_egress_modes,
          canonical_domain_owners: canonical_domain_owners,
          base_capability_templates: base_capability_templates,
+         infrastructure_auto_prefixes: infrastructure_auto_prefixes,
          feature_domain_owners: feature_domain_owners,
          not_profileable_reasons: not_profileable_reasons,
          passive_profile_catalogue: Map.take(passive_catalogue, [:high_risk, :low_friction]),

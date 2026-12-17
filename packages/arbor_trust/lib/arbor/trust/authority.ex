@@ -15,7 +15,7 @@ defmodule Arbor.Trust.Authority do
   """
 
   alias Arbor.Contracts.Trust.Profile
-  alias Arbor.Trust.TaintConjunct
+  alias Arbor.Trust.{Config, TaintConjunct}
 
   # ===========================================================================
   # Construct
@@ -122,14 +122,11 @@ defmodule Arbor.Trust.Authority do
   """
   @spec effective_mode(Profile.t(), String.t(), keyword()) :: :block | :ask | :allow | :auto
   def effective_mode(%Profile{} = profile, resource_uri, opts \\ []) do
-    # Layer 1: User preference. Infrastructure URIs (an agent discovering its OWN
-    # tools) default to :auto when the profile has no matching rule — listing tools
-    # grants no access (execution still needs caps), and requiring approval both
-    # spams the owner and blocks the agent from functioning. An explicit profile
-    # rule still overrides (resolve_prefix returns it); ceilings + model constraints
-    # below still apply (most-restrictive wins).
+    # Layer 1: User preference. Host-designated infrastructure prefixes default
+    # to :auto when no profile rule matches. Explicit rules, ceilings, and model
+    # constraints can still restrict the result.
     layer1_default =
-      if infrastructure_auto?(resource_uri),
+      if infrastructure_auto?(resource_uri, opts),
         do: :auto,
         else: constrain_baseline(profile.baseline, opts)
 
@@ -165,7 +162,7 @@ defmodule Arbor.Trust.Authority do
     model_class = Keyword.get(opts, :model_class)
 
     layer1_default =
-      if infrastructure_auto?(resource_uri),
+      if infrastructure_auto?(resource_uri, opts),
         do: :auto,
         else: constrain_baseline(profile.baseline, opts)
 
@@ -195,19 +192,24 @@ defmodule Arbor.Trust.Authority do
     }
   end
 
-  # URIs that are pure infrastructure for an agent's own operation — they grant no
-  # access on their own, so requiring approval only breaks the agent and spams the
-  # owner. These default to :auto (Layer 1) unless the profile sets an explicit
-  # rule. Discovering one's own tools is the canonical case (arbor://agent/
-  # discover_tools); execution of any discovered tool still requires its capability.
-  @infrastructure_auto_prefixes ["arbor://agent/discover_tools"]
+  # A host may explicitly supply URI prefixes for operations that only expose
+  # infrastructure. The pure resolver has no product-specific default. This
+  # preserves the existing String.starts_with?/2 matching rule; an explicit
+  # profile rule and the other decision layers can still restrict the mode.
+  @spec infrastructure_auto?(String.t(), keyword()) :: boolean()
+  defp infrastructure_auto?(resource_uri, opts) when is_binary(resource_uri) do
+    case Config.admit_infrastructure_auto_prefixes(
+           Keyword.get(opts, :infrastructure_auto_prefixes, [])
+         ) do
+      {:ok, prefixes} ->
+        Enum.any?(prefixes, &String.starts_with?(resource_uri, &1))
 
-  @spec infrastructure_auto?(String.t()) :: boolean()
-  defp infrastructure_auto?(resource_uri) when is_binary(resource_uri) do
-    Enum.any?(@infrastructure_auto_prefixes, &String.starts_with?(resource_uri, &1))
+      {:error, :malformed_policy_snapshot} ->
+        false
+    end
   end
 
-  defp infrastructure_auto?(_), do: false
+  defp infrastructure_auto?(_resource_uri, _opts), do: false
 
   @doc """
   Serialize a Profile to a JSON-safe map for persistence.

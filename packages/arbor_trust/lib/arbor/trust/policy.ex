@@ -451,6 +451,8 @@ defmodule Arbor.Trust.Policy do
     opts
     |> Keyword.delete(:security_ceilings)
     |> Keyword.put(:security_ceilings, snapshot.security_ceilings)
+    |> Keyword.delete(:infrastructure_auto_prefixes)
+    |> Keyword.put(:infrastructure_auto_prefixes, snapshot.infrastructure_auto_prefixes)
     |> Keyword.put(:allow_permissive_baseline, permissive_flag(opts, snapshot))
   end
 

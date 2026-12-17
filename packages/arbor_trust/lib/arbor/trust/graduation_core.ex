@@ -23,6 +23,7 @@ defmodule Arbor.Trust.GraduationCore do
     opts = [
       security_ceilings: policy.security_ceilings,
       allow_permissive_baseline: policy.allow_permissive_baseline,
+      infrastructure_auto_prefixes: policy.infrastructure_auto_prefixes,
       effect_class: capability.effect_class
     ]
 

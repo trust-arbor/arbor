@@ -661,6 +661,8 @@ config :arbor_historian,
   }
 
 config :arbor_trust, action_profile_provider: Arbor.Actions
+# Product policy for unmatched infrastructure lookups, frozen by Trust at startup.
+config :arbor_trust, infrastructure_auto_prefixes: ["arbor://agent/discover_tools"]
 # Product-owned universal grants, frozen by Trust in its startup policy claim.
 config :arbor_trust,
   base_capability_templates: [

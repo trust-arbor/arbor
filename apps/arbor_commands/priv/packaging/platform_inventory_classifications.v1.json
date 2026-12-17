@@ -1129,9 +1129,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/config.ex",
-    "blob_oid": "0fe67ccb0f2a4287198a4a499ea65521116ec546",
+    "blob_oid": "0dbac1cd14f35feb9d2145b75a7d16d3781523fa",
     "class": "system_extension",
-    "rationale": "This module reads Trust application settings, projects agent capability maps, and assembles startup profiles. Both closed profiles require validated nonempty host-supplied canonical owners, passive profile specs, and baseline capability templates. Template admission requires canonical distinct URIs and plain constraint maps, normalizes known string constraint keys, and rejects unknown keys or malformed supported shapes before startup; no baseline grant list is compiled into the library. Active grants and projections use frozen PolicyHost templates, while direct projection without a claim uses validated host data and an unavailable retained claim fails closed. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners and coverage reasons are admitted and frozen, and EventStore validates the optional event-log target."
+    "rationale": "This module reads Trust application settings, projects agent capability maps, and assembles startup profiles. Both closed profiles require validated nonempty host-supplied canonical owners, passive profile specs, and baseline capability templates, plus an explicit validated infrastructure-auto prefix list that may be empty. Template admission requires canonical distinct URIs and plain constraint maps, normalizes known string constraint keys, and rejects unknown keys or malformed supported shapes before startup; no baseline grant list is compiled into the library. Active grants and projections use frozen PolicyHost templates, while direct projection without a claim uses validated host data and an unavailable retained claim fails closed. One resolved passive list feeds startup ceilings and capability profiles; activation-only omits the Action provider. Optional feature owners and coverage reasons are admitted and frozen, and EventStore validates the optional event-log target."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
@@ -1159,9 +1159,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy.ex",
-    "blob_oid": "4b8a155c15b229c98d52cd7ff840093ddb6f46ad",
+    "blob_oid": "4448ffebb19c3e0e0397c0260cf70fc366d9a1fa",
     "class": "trusted_host",
-    "rationale": "This module reads PolicyHost snapshots, builds profile or stub inputs and snapshot-based options, and calls ProfileResolver for modes and explanations. It exposes confirmation, egress and preset APIs. Its baseline-grant path first requires available validated templates from Config, then requires a non-nil caller-owned actor_authority and forwards each grant to Security; unavailable templates fail closed before grants. Its bulk-revoke path also requires and forwards actor authority."
+    "rationale": "This module reads PolicyHost snapshots, builds profile or stub inputs and snapshot-based options (including the frozen infrastructure-auto prefixes that override caller input), and calls ProfileResolver for modes and explanations. It exposes confirmation, egress and preset APIs. Its baseline-grant path first requires available validated templates from Config, then requires a non-nil caller-owned actor_authority and forwards each grant to Security; unavailable templates fail closed before grants. Its bulk-revoke path also requires and forwards actor authority."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_enforcer.ex",
@@ -2677,9 +2677,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/authority.ex",
-    "blob_oid": "b55258514380dd709f9c079b84a63e1c0b66f424",
+    "blob_oid": "acb68d85faacfba737ad1347dd186371a0dbf6e0",
     "class": "trusted_host",
-    "rationale": "Resolves Trust standing through the longest explicit prefix rule. With no matching rule, the arbor://agent/discover_tools string-prefix branch selects the auto user layer for any baseline without reading the permissive-baseline flag. For other unmatched URIs, an auto baseline becomes block, and allow remains allow only with the flag exactly true. Ceilings, model constraints and the taint conjunct still combine with the user layer by choosing the most restrictive mode. The module also provides pure profile mutations and decision explanations."
+    "rationale": "Resolves Trust standing through the longest explicit prefix rule. With no matching rule, a validated host-supplied infrastructure-auto prefix selects the auto user layer for any baseline without reading the permissive-baseline flag; direct pure calls default to no prefixes. The existing String.starts_with? match is retained. For other unmatched URIs, an auto baseline becomes block, and allow remains allow only with the flag exactly true. Ceilings, model constraints and the taint conjunct still combine with the user layer by choosing the most restrictive mode. The module also provides pure profile mutations and decision explanations."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_grant_owner.ex",
@@ -2707,9 +2707,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/graduation_core.ex",
-    "blob_oid": "3b59edfd676d7f988346275a80e4964a726bda09",
+    "blob_oid": "048e025c8d3242fef7427991437db92caae46fbe",
     "class": "optional_extension",
-    "rationale": "Computes optional graduation eligibility and checks acceptance against the suggestion identity and profile revision. It emits a data result for the owner that authorizes the human decision and persists any affirmative rule."
+    "rationale": "Computes optional graduation eligibility from the host's frozen policy, including its infrastructure-auto prefixes, and checks acceptance against the suggestion identity and profile revision. It emits a data result for the owner that authorizes the human decision and persists any affirmative rule."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/manager.ex",
@@ -2719,9 +2719,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_host.ex",
-    "blob_oid": "bdaae56aaeffa77eeac565cafebca734423e6ff1",
+    "blob_oid": "94207260c287bd3ebfeb17e817d3edf5675db121",
     "class": "trusted_host",
-    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes required baseline capability templates alongside canonical owners, the resolved passive catalogue, security ceilings, baseline posture, egress settings and capability profiles; optional feature owners and coverage reasons are also admitted. Retained claims are revalidated from stored data without consulting live configuration. A missing optional reason map normalizes to empty, while malformed present data or a claim lacking required canonical owners, passive catalogue or baseline templates is unavailable rather than adopting live configuration."
+    "rationale": "Owns Trust's VM-lifetime policy claim and binds a ready process to the startup snapshot. It validates and freezes required baseline capability templates and an explicit infrastructure-auto prefix list (empty permitted) alongside canonical owners, the resolved passive catalogue, security ceilings, baseline posture, egress settings and capability profiles; optional feature owners and coverage reasons are also admitted. Retained claims are revalidated from stored data without consulting live configuration. A missing optional reason map normalizes to empty, while malformed present data or a claim lacking required canonical owners, passive catalogue, baseline templates or infrastructure-auto prefixes is unavailable rather than adopting live configuration."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_store.ex",

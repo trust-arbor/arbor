@@ -107,6 +107,7 @@ config :arbor_trust,
   profile_sync_transport: nil,
   pubsub: PairedStandaloneConsumer.PubSub,
   action_profile_provider: nil,
+  infrastructure_auto_prefixes: [],
   feature_domain_owners: %{},
   approval_evidence_provider: ComposedTrustProof.ApprovalOwner,
   profile_store: [

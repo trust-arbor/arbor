@@ -182,6 +182,7 @@ defmodule Arbor.Trust.TestSupport.GrantOwnerJSONPeer do
           runtime_host: nil,
           runtime: [start_profile: :full],
           start_children: true,
+          infrastructure_auto_prefixes: [],
           base_capability_templates: [
             %{resource_uri: "arbor://code/read/self/*", constraints: %{}},
             %{resource_uri: "arbor://consensus/propose/self", constraints: %{rate_limit: 10}},
