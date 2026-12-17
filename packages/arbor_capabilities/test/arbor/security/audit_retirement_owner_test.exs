@@ -521,7 +521,7 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
     @tag timeout: 600_000
     test "without acknowledgements pending grows until the entry clause refuses; acknowledging reopens admission" do
       root = unique_root()
-      {name, _pid} = start_owner(root)
+      {name, owner_pid} = start_owner(root)
       assert admission_open?(name)
 
       applied =
@@ -539,7 +539,17 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
         end)
 
       assert length(applied) in 1020..1025
-      assert [] = drain(@retired_event) ++ drain(@failed_event)
+      # A late acknowledgement from another owner must not satisfy this owner's event checks.
+      forward_event(
+        @retired_event,
+        %{count: 511, duration_ms: 0},
+        %{trigger: :acknowledge, retired_total: 511, ledger_frames: 0, ledger_state: :none},
+        self()
+      )
+
+      assert [] =
+               drain_from_owner(@retired_event, owner_pid) ++
+                 drain_from_owner(@failed_event, owner_pid)
 
       status = status!(name)
       assert status["last_refusal"] == "soft_capacity_exhausted"
@@ -568,7 +578,7 @@ defmodule Arbor.Security.AuditRetirementOwnerTest do
       assert Enum.all?(replies, &(&1 == {:ok, :committed}))
 
       assert [{%{count: 512, duration_ms: ms}, %{trigger: :acknowledge}}] =
-               drain(@retired_event, [], 30_000)
+               drain_from_owner(@retired_event, owner_pid, [], 30_000)
 
       IO.puts(
         "\n[audit retirement sink outage] pending=#{length(applied)} first T2 publication " <>
