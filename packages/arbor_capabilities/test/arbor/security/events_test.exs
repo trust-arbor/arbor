@@ -187,6 +187,7 @@ defmodule Arbor.Security.EventsTest do
     test "test-only status mutations preserve registry transitions and audit reasons" do
       {:ok, identity} = Identity.generate(name: "identity-status-audit-fixture")
       :ok = Registry.register_fixture(identity)
+      on_exit(fn -> Registry.deregister_fixture(identity.agent_id) end)
       assert invocations() == []
 
       assert :ok = TestIdentityMutation.suspend(identity.agent_id, reason: "reviewed")
