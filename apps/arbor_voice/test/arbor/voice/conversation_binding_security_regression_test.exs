@@ -130,6 +130,8 @@ defmodule Arbor.Voice.ConversationBindingSecurityRegressionTest do
 
     :ok = ensure_egress_grant_owner!()
 
+    :ok = Arbor.LLM.TestSupport.SensitivityFixture.register_guarded_adapters([CaptureProvider])
+
     previous = Arbor.LLM.Client.default_client()
 
     client =
