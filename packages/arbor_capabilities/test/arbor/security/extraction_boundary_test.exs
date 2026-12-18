@@ -152,6 +152,13 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :reopen_local_genesis_fixture, 0)
   end
 
+  test "endorsement verification has one public entry point" do
+    assert Code.ensure_loaded?(Arbor.Security)
+    assert Code.ensure_loaded?(Arbor.Security.SystemAuthority)
+    assert function_exported?(Arbor.Security.SystemAuthority, :verify_agent_endorsement, 1)
+    refute function_exported?(Arbor.Security, :verify_agent_endorsement, 1)
+  end
+
   test "delegation mutation fixture is owned by package test support" do
     module = Arbor.Security.TestCapabilityMutation
 
