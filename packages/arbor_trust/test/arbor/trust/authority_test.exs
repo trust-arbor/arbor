@@ -226,6 +226,25 @@ defmodule Arbor.Trust.AuthorityTest do
       assert explanation.ceiling_mode == :ask
       assert explanation.baseline == :ask
     end
+
+    test "reports the rule that wins a canonical bare/glob collision" do
+      uri = "arbor://fs/read/private/file"
+
+      profile = %{
+        Authority.new_profile("agent_explain_collision")
+        | baseline: :ask,
+          rules: %{
+            "arbor://fs/read/private" => :block,
+            "arbor://fs/read/private/**" => :auto
+          }
+      }
+
+      assert Authority.effective_mode(profile, uri, security_ceilings: %{}) == :block
+      explanation = Authority.explain(profile, uri, security_ceilings: %{})
+      assert explanation.user_mode == :block
+      assert explanation.effective_mode == :block
+      assert explanation.matching_rule == {"arbor://fs/read/private", :block}
+    end
   end
 
   describe "for_persistence/1 + from_persistence/1 round-trip" do

@@ -142,6 +142,18 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosureTest do
       refute "file_write" in tools
     end
 
+    test "hides a held tool when its permissive profile baseline is constrained", %{
+      agent_id: agent_id
+    } do
+      set_policy_enforcer_enabled(true)
+      create_profile_with_rules(agent_id, :allow, %{})
+      grant!(agent_id, "arbor://fs/read")
+
+      assert {:ok, tools} = ToolDisclosure.profile_tools(agent_id)
+      refute "file_read" in tools
+      assert "tool_find_tools" in tools
+    end
+
     test "discloses a tool held under an ancestor wildcard grant", %{agent_id: agent_id} do
       set_policy_enforcer_enabled(true)
       create_profile_with_rules(agent_id, :ask, %{})

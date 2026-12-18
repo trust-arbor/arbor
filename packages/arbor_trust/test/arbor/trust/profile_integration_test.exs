@@ -417,15 +417,15 @@ defmodule Arbor.Trust.ProfileIntegrationTest do
       assert explanation.effective_mode == :auto
     end
 
-    test "shows baseline when no rule matches" do
+    test "shows the constrained decision and preserves the stored baseline" do
       profile = build_profile(%{baseline: :allow, rules: %{}})
 
       explanation = ProfileResolver.explain(profile, @memory_read, security_ceilings: %{})
 
-      assert explanation.user_mode == :allow
+      assert explanation.user_mode == :block
       assert explanation.user_match == nil
       assert explanation.baseline == :allow
-      assert explanation.effective_mode == :allow
+      assert explanation.effective_mode == :block
     end
 
     test "shows ceiling overriding user preference" do

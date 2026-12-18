@@ -43,8 +43,6 @@ defmodule Arbor.Trust.ProfileResolver do
 
   @mode_order %{block: 0, ask: 1, allow: 2, auto: 3}
 
-  alias Arbor.Trust.TaintConjunct
-
   # ── Public API ──────────────────────────────────────────────────────
 
   @doc """
@@ -159,44 +157,26 @@ defmodule Arbor.Trust.ProfileResolver do
   """
   @spec explain(map(), String.t(), keyword()) :: map()
   def explain(profile, resource_uri, opts \\ []) do
-    rules = Map.get(profile, :rules, %{})
-    baseline = Map.get(profile, :baseline, :ask)
-    model_constraints = Map.get(profile, :model_constraints, %{})
+    opts = Keyword.put_new_lazy(opts, :security_ceilings, &security_ceilings/0)
 
-    ceilings = Keyword.get_lazy(opts, :security_ceilings, &security_ceilings/0)
-    model_class = Keyword.get(opts, :model_class)
-
-    user_mode = resolve_prefix(rules, resource_uri, baseline)
-    security_ceiling = resolve_prefix(ceilings, resource_uri, :auto)
-    model_ceiling = resolve_model_constraint(model_constraints, resource_uri, model_class)
-
-    taint = TaintConjunct.explain(resource_uri, opts)
-    effective = most_restrictive([user_mode, security_ceiling, model_ceiling, taint.taint_mode])
-
-    # Find which rule matched
-    user_match =
-      rules
-      |> Enum.filter(fn {prefix, _} -> prefix_matches?(resource_uri, prefix) end)
-      |> Enum.max_by(fn {prefix, _} -> byte_size(prefix) end, fn -> nil end)
-
-    ceiling_match =
-      ceilings
-      |> Enum.filter(fn {prefix, _} -> prefix_matches?(resource_uri, prefix) end)
-      |> Enum.max_by(fn {prefix, _} -> byte_size(prefix) end, fn -> nil end)
+    resolution =
+      profile
+      |> ensure_profile_struct()
+      |> Arbor.Trust.Authority.explain(resource_uri, opts)
 
     %{
       resource_uri: resource_uri,
-      user_mode: user_mode,
-      user_match: user_match,
-      baseline: baseline,
-      security_ceiling: security_ceiling,
-      ceiling_match: ceiling_match,
-      model_class: model_class,
-      model_ceiling: model_ceiling,
-      taint_mode: taint.taint_mode,
-      operation_taint: taint.operation_taint,
-      effect_class: taint.effect_class,
-      effective_mode: effective
+      user_mode: resolution.user_mode,
+      user_match: resolution.matching_rule,
+      baseline: resolution.baseline,
+      security_ceiling: resolution.ceiling_mode,
+      ceiling_match: resolution.ceiling_match,
+      model_class: Keyword.get(opts, :model_class),
+      model_ceiling: if(resolution.model_match, do: resolution.model_mode, else: nil),
+      taint_mode: resolution.taint_mode,
+      operation_taint: resolution.operation_taint,
+      effect_class: resolution.effect_class,
+      effective_mode: resolution.effective_mode
     }
   end
 
@@ -263,23 +243,6 @@ defmodule Arbor.Trust.ProfileResolver do
   end
 
   # ── Private ─────────────────────────────────────────────────────────
-
-  defp resolve_model_constraint(_constraints, _uri, nil), do: nil
-
-  defp resolve_model_constraint(constraints, uri, model_class) when is_map(constraints) do
-    # Model constraints are keyed by {model_class, uri_prefix}
-    constraints
-    |> Enum.filter(fn
-      {{mc, prefix}, _mode} -> mc == model_class and prefix_matches?(uri, prefix)
-      _ -> false
-    end)
-    |> case do
-      [] -> nil
-      matches -> matches |> Enum.max_by(fn {{_, prefix}, _} -> byte_size(prefix) end) |> elem(1)
-    end
-  end
-
-  defp resolve_model_constraint(_, _, _), do: nil
 
   defp prefix_matches?(uri, prefix) do
     uri == prefix or String.starts_with?(uri, prefix <> "/")

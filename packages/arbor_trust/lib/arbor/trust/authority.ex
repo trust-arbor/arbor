@@ -166,14 +166,20 @@ defmodule Arbor.Trust.Authority do
         do: :auto,
         else: constrain_baseline(profile.baseline, opts)
 
-    user_mode = resolve_prefix(profile.rules, resource_uri, layer1_default)
-    ceiling_mode = resolve_prefix(ceilings, resource_uri, :auto)
+    {user_mode, matching_rule} =
+      resolve_prefix_with_match(profile.rules, resource_uri, layer1_default)
 
-    model_mode =
+    {ceiling_mode, ceiling_match} = resolve_prefix_with_match(ceilings, resource_uri, :auto)
+
+    {model_mode, model_match} =
       if model_class do
-        resolve_model_constraint(profile.model_constraints || %{}, model_class, resource_uri)
+        resolve_model_constraint_with_match(
+          profile.model_constraints || %{},
+          model_class,
+          resource_uri
+        )
       else
-        :auto
+        {:auto, nil}
       end
 
     taint = TaintConjunct.explain(resource_uri, opts)
@@ -183,12 +189,14 @@ defmodule Arbor.Trust.Authority do
       effective_mode: most_restrictive([user_mode, ceiling_mode, model_mode, taint.taint_mode]),
       user_mode: user_mode,
       ceiling_mode: ceiling_mode,
+      ceiling_match: ceiling_match,
       model_mode: model_mode,
+      model_match: model_match,
       taint_mode: taint.taint_mode,
       operation_taint: taint.operation_taint,
       effect_class: taint.effect_class,
       baseline: profile.baseline,
-      matching_rule: find_matching_rule(profile.rules, resource_uri)
+      matching_rule: matching_rule
     }
   end
 
@@ -330,7 +338,12 @@ defmodule Arbor.Trust.Authority do
   # Private
   # ===========================================================================
 
-  defp resolve_prefix(rules, uri, baseline) when is_map(rules) do
+  defp resolve_prefix(rules, uri, baseline) do
+    {mode, _match} = resolve_prefix_with_match(rules, uri, baseline)
+    mode
+  end
+
+  defp resolve_prefix_with_match(rules, uri, baseline) when is_map(rules) do
     # Longest prefix match
     matching =
       rules
@@ -340,14 +353,19 @@ defmodule Arbor.Trust.Authority do
       end)
 
     case matching do
-      [{_prefix, mode} | _] -> mode
-      [] -> baseline
+      [{prefix, mode} | _] -> {mode, {prefix, mode}}
+      [] -> {baseline, nil}
     end
   end
 
-  defp resolve_prefix(_, _, baseline), do: baseline
+  defp resolve_prefix_with_match(_, _, baseline), do: {baseline, nil}
 
   defp resolve_model_constraint(constraints, model_class, uri) do
+    {mode, _match} = resolve_model_constraint_with_match(constraints, model_class, uri)
+    mode
+  end
+
+  defp resolve_model_constraint_with_match(constraints, model_class, uri) do
     matching =
       constraints
       |> Enum.filter(fn
@@ -360,16 +378,9 @@ defmodule Arbor.Trust.Authority do
       |> Enum.sort_by(fn {{_, prefix}, _} -> -String.length(prefix) end)
 
     case matching do
-      [{{_, _}, mode} | _] -> mode
-      [] -> :auto
+      [{{_, _}, mode} = match | _] -> {mode, match}
+      [] -> {:auto, nil}
     end
-  end
-
-  defp find_matching_rule(rules, uri) do
-    rules
-    |> Enum.filter(fn {prefix, _} -> prefix_matches?(uri, prefix) end)
-    |> Enum.sort_by(fn {prefix, _} -> -String.length(prefix) end)
-    |> List.first()
   end
 
   # Trust rules match by URI PREFIX, not glob. A trailing "/**" or "/*" is natural to write

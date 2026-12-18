@@ -87,6 +87,17 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
                inspect(modules)
     end
 
+    test "hides a held action when its permissive profile baseline is constrained", %{
+      agent_id: agent_id
+    } do
+      start_trust_infrastructure()
+      set_policy_enforcer_enabled(false)
+      create_profile_with_rules(agent_id, :allow, %{})
+      {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read")
+
+      refute Arbor.Actions.File.Read in Arbor.Actions.tool_modules_for_agent(agent_id)
+    end
+
     test "excludes actions whose URI was not granted", %{agent_id: agent_id} do
       {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read")
 

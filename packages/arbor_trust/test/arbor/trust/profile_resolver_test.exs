@@ -248,6 +248,54 @@ defmodule Arbor.Trust.ProfileResolverTest do
   end
 
   describe "explain/3" do
+    test "reports the canonical decision for host infrastructure and constrained baselines" do
+      discover = "arbor://agent/discover_tools"
+      ordinary = "arbor://test/unlisted"
+
+      for baseline <- [:ask, :block] do
+        profile = %{baseline: baseline, rules: %{}}
+        opts = [security_ceilings: %{}, infrastructure_auto_prefixes: [discover]]
+        explanation = ProfileResolver.explain(profile, discover, opts)
+
+        assert explanation.baseline == baseline
+        assert explanation.user_mode == :auto
+        assert explanation.user_match == nil
+
+        assert explanation.effective_mode ==
+                 ProfileResolver.effective_mode(profile, discover, opts)
+      end
+
+      for baseline <- [:auto, :allow] do
+        profile = %{baseline: baseline, rules: %{}}
+        opts = [security_ceilings: %{}]
+        explanation = ProfileResolver.explain(profile, ordinary, opts)
+
+        assert explanation.baseline == baseline
+        assert explanation.user_mode == :block
+
+        assert explanation.effective_mode ==
+                 ProfileResolver.effective_mode(profile, ordinary, opts)
+      end
+    end
+
+    test "reports the effective legacy-glob rule and leaves unmatched model ceilings nil" do
+      uri = "arbor://fs/read/private/file"
+
+      profile = %{
+        baseline: :ask,
+        rules: %{"arbor://fs/read/private/**" => :block},
+        model_constraints: %{{:local, "arbor://unrelated"} => :ask}
+      }
+
+      opts = [security_ceilings: %{}, model_class: :local]
+      explanation = ProfileResolver.explain(profile, uri, opts)
+
+      assert explanation.user_mode == :block
+      assert explanation.user_match == {"arbor://fs/read/private/**", :block}
+      assert explanation.model_ceiling == nil
+      assert explanation.effective_mode == ProfileResolver.effective_mode(profile, uri, opts)
+    end
+
     test "returns full resolution chain" do
       profile = %{
         rules: %{"arbor://shell" => :allow, "arbor://shell/exec/git" => :auto},
@@ -293,11 +341,11 @@ defmodule Arbor.Trust.ProfileResolverTest do
           security_ceilings: %{"arbor://shell" => :ask}
         )
 
-      assert result.user_mode == :auto
+      assert result.user_mode == :block
       assert result.user_match == nil
       assert result.security_ceiling == :auto
       assert result.ceiling_match == nil
-      assert result.effective_mode == :auto
+      assert result.effective_mode == :block
     end
 
     test "shows boundary-aware behavior for model constraints" do
@@ -320,7 +368,7 @@ defmodule Arbor.Trust.ProfileResolverTest do
         )
 
       assert sibling.model_ceiling == nil
-      assert sibling.effective_mode == :auto
+      assert sibling.effective_mode == :block
       assert child.model_ceiling == :block
       assert child.effective_mode == :block
     end

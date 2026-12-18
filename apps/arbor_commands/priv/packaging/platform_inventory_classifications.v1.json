@@ -1183,7 +1183,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/profile_resolver.ex",
-    "blob_oid": "b98758a6cd0ddc60306830dac4ed16b523096a9b",
+    "blob_oid": "cc687d94b8d98a1446c097b6c8f372cd5c8c1d41",
     "class": "trusted_host",
     "rationale": "This resolver performs segment-aware longest-prefix evaluation and takes the most restrictive result across user policy, system ceilings, model constraints, and taint. That deterministic conjunction is the host mechanism, though mutable ceiling overrides must be restricted to tightening boot-bound policy."
   },
@@ -2677,7 +2677,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/authority.ex",
-    "blob_oid": "acb68d85faacfba737ad1347dd186371a0dbf6e0",
+    "blob_oid": "3e9c3962f38a14d6c4b034e9115c7a5789fc13a4",
     "class": "trusted_host",
     "rationale": "Resolves Trust standing through the longest explicit prefix rule. With no matching rule, a validated host-supplied infrastructure-auto prefix selects the auto user layer for any baseline without reading the permissive-baseline flag; direct pure calls default to no prefixes. The existing String.starts_with? match is retained. For other unmatched URIs, an auto baseline becomes block, and allow remains allow only with the flag exactly true. Ceilings, model constraints and the taint conjunct still combine with the user layer by choosing the most restrictive mode. The module also provides pure profile mutations and decision explanations."
   },

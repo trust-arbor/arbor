@@ -350,6 +350,35 @@ defmodule Arbor.Trust.PolicyTest do
   describe "explain/3" do
     setup :start_infrastructure
 
+    test "public explanation reports the host infrastructure decision and caller ceiling", %{
+      agent_id: agent_id
+    } do
+      uri = "arbor://agent/discover_tools"
+      create_profile_with_rules(agent_id, :block, %{})
+
+      explanation = Policy.explain(agent_id, uri)
+      assert explanation.baseline == :block
+      assert explanation.user_mode == :auto
+      assert explanation.effective_mode == Policy.effective_mode(agent_id, uri)
+
+      opts = [security_ceilings: %{uri => :block}]
+      restricted = Policy.explain(agent_id, uri, opts)
+      assert restricted.user_mode == :auto
+      assert restricted.security_ceiling == :block
+      assert restricted.ceiling_match == nil
+      assert restricted.effective_mode == Policy.effective_mode(agent_id, uri, opts)
+    end
+
+    test "public explanation reports a constrained permissive baseline", %{agent_id: agent_id} do
+      uri = "arbor://test/unlisted"
+      create_profile_with_rules(agent_id, :allow, %{})
+
+      explanation = Policy.explain(agent_id, uri)
+      assert explanation.baseline == :allow
+      assert explanation.user_mode == :block
+      assert explanation.effective_mode == Policy.effective_mode(agent_id, uri)
+    end
+
     test "returns resolution chain", %{agent_id: agent_id} do
       create_profile_with_preset(agent_id, :balanced)
       result = Policy.explain(agent_id, "arbor://shell/exec/git")

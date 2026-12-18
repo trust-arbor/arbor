@@ -12,6 +12,44 @@ defmodule Arbor.Trust.AuthorityEnumerationTest do
   setup :start_infrastructure
 
   describe "enumerate_authority/3" do
+    test "reports a held infrastructure URI with the canonical host default", %{
+      agent_id: agent_id,
+      actor_authority: actor_authority
+    } do
+      uri = "arbor://agent/discover_tools"
+      create_profile_with_rules(agent_id, :block, %{})
+
+      assert {:ok, _capability} =
+               Arbor.Security.grant(
+                 principal: agent_id,
+                 resource: uri,
+                 actor_authority: actor_authority
+               )
+
+      assert {:ok, snapshot} = Arbor.Trust.enumerate_authority(agent_id, [uri])
+      assert entry(snapshot, uri).mode == :auto
+      assert snapshot.effective_uris == [uri]
+    end
+
+    test "hides a held URI when its permissive profile baseline is constrained", %{
+      agent_id: agent_id,
+      actor_authority: actor_authority
+    } do
+      uri = "arbor://fs/read"
+      create_profile_with_rules(agent_id, :allow, %{})
+
+      assert {:ok, _capability} =
+               Arbor.Security.grant(
+                 principal: agent_id,
+                 resource: uri,
+                 actor_authority: actor_authority
+               )
+
+      assert {:ok, snapshot} = Arbor.Trust.enumerate_authority(agent_id, [uri])
+      assert entry(snapshot, uri).mode == :block
+      assert snapshot.effective_uris == []
+    end
+
     test "returns held caps plus profile-mintable candidate URIs without minting", %{
       agent_id: agent_id,
       actor_authority: actor_authority
