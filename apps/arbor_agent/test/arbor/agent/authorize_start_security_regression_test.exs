@@ -220,11 +220,11 @@ defmodule Arbor.Agent.AuthorizeStartSecurityRegressionTest do
     oidc = OIDCTestHelper.issue_identity()
     human_id = oidc.identity.agent_id
     assert :ok = Security.register_oidc_identity(oidc.identity, oidc.id_token, oidc.provider)
-    assert :ok = Security.store_signing_key_fixture(human_id, oidc.identity.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(human_id, oidc.identity.private_key)
 
     on_exit(fn ->
       oidc.cleanup.()
-      _ = Security.delete_signing_key_fixture(human_id)
+      _ = Arbor.Security.TestSigningKeys.delete(human_id)
       _ = Security.deregister_identity_fixture(human_id)
     end)
 

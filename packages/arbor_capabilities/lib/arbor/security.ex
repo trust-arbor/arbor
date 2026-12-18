@@ -5252,18 +5252,6 @@ defmodule Arbor.Security do
   def store_signing_keypair(agent_id, signing_private_key, encryption_private_key),
     do: SigningKeyStore.put_keypair(agent_id, signing_private_key, encryption_private_key)
 
-  if Mix.env() == :test do
-    @doc false
-    defdelegate store_signing_key_fixture(agent_id, private_key),
-      to: SigningKeyStore,
-      as: :put_fixture
-
-    @doc false
-    defdelegate delete_signing_key_fixture(agent_id),
-      to: SigningKeyStore,
-      as: :delete_fixture
-  end
-
   @doc """
   Retired raw-key API.
 

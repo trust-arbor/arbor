@@ -378,5 +378,11 @@ stores and `Arbor.Security.TestOIDC.put_jwks/2` and `delete_jwks/1` to seed
 and clear verifier keys. These helpers compile only in test builds.
 `Arbor.Security.TestConversationSession.issue/2` supplies an exact-target chat
 proof for negative authorization tests and also compiles only in test builds.
+`Arbor.Security.TestSigningKeys.store/2` and `delete/1` seed or remove one
+principal's signing key in tests. They replace the test-only root methods
+`store_signing_key_fixture/2` and `delete_signing_key_fixture/1` without
+changing the owned signing-key store. `put_keypair/3` remains available for
+tests that need both signing and encryption keys. These helpers are absent
+from production builds.
 See `ADOPTION.md` and `ADOPTION_SOURCE_MAP.json` in the repository for the bounded
 source relocation record.

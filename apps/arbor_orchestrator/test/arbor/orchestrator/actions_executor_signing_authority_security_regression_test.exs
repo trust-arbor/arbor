@@ -42,7 +42,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorSigningAuthoritySecurityRegressionTe
     {:ok, identity} = Identity.generate(name: "actions-executor-authority")
     public_identity = Identity.public_only(identity)
     :ok = Security.register_identity_fixture(public_identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     tmp_root = Path.join(System.tmp_dir!(), "actions-authority-#{System.unique_integer()}")
     File.mkdir_p!(tmp_root)
@@ -84,7 +84,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorSigningAuthoritySecurityRegressionTe
       _ = Arbor.Orchestrator.TestCapabilities.revoke_all(identity.agent_id)
       _ = Arbor.Trust.delete_trust_profile(identity.agent_id)
 
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
       File.rm_rf(root)
       restore_env(:arbor_capabilities, :identity_verification, previous.identity_verification)

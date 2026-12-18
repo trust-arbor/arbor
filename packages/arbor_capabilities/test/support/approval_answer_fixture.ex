@@ -54,12 +54,12 @@ defmodule Arbor.Security.TestSupport.ApprovalAnswerFixture do
     # caller that will exercise them deposits the fixture key.
     if Keyword.get(opts, :store_signing_key, false) do
       assert :ok =
-               Security.store_signing_key_fixture(
+               Arbor.Security.TestSigningKeys.store(
                  oidc.identity.agent_id,
                  oidc.identity.private_key
                )
 
-      on_exit(fn -> Security.delete_signing_key_fixture(oidc.identity.agent_id) end)
+      on_exit(fn -> Arbor.Security.TestSigningKeys.delete(oidc.identity.agent_id) end)
     end
 
     on_exit(fn ->

@@ -34,7 +34,7 @@ defmodule Arbor.Orchestrator.NativeNoticeWorkerSecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :native_notice_source_authorizer, SourceAuthority)
     {:ok, identity} = Identity.generate(name: "native-handoff")
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
       case previous do
@@ -45,7 +45,7 @@ defmodule Arbor.Orchestrator.NativeNoticeWorkerSecurityRegressionTest do
           Application.delete_env(:arbor_capabilities, :native_notice_source_authorizer)
       end
 
-      Security.delete_signing_key_fixture(identity.agent_id)
+      Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
     end)
 

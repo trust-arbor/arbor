@@ -354,7 +354,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
     assert {:ok, _identity, :created} =
              Security.register_local_human_identity(public_key, registration_proof, claims)
 
-    :ok = Security.store_signing_key_fixture(principal, private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(principal, private_key)
 
     {:ok, acquisition_proof} =
       Security.build_signing_authority_acquisition_proof(
@@ -367,7 +367,7 @@ defmodule Arbor.Agent.Eval.OpenCodeZenProbeAuthorizerTest do
 
     on_exit(fn ->
       _ = Security.close_signing_authority(authority)
-      _ = Security.delete_signing_key_fixture(principal)
+      _ = Arbor.Security.TestSigningKeys.delete(principal)
       _ = Security.deregister_identity_fixture(principal)
     end)
 

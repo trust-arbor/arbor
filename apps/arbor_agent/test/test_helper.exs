@@ -34,7 +34,7 @@ Arbor.LLM.Client.set_default_client(offline_client)
 :ok = Arbor.Security.register_identity_fixture(lease_grant_identity)
 
 :ok =
-  Arbor.Security.store_signing_key_fixture(
+  Arbor.Security.TestSigningKeys.store(
     lease_grant_identity.agent_id,
     lease_grant_identity.private_key
   )
@@ -50,7 +50,7 @@ Application.put_env(:arbor_agent, :lease_grant_principal_id, lease_grant_identit
 :ok = Arbor.Security.register_identity_fixture(cleanup_identity)
 
 :ok =
-  Arbor.Security.store_signing_key_fixture(
+  Arbor.Security.TestSigningKeys.store(
     cleanup_identity.agent_id,
     cleanup_identity.private_key
   )

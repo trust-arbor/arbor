@@ -444,8 +444,8 @@ defmodule Arbor.Gateway.Chat.LifecycleAuthoritySecurityRegressionTest do
 
   defp human_with_key! do
     human = registered_human!()
-    assert :ok = Security.store_signing_key_fixture(human.agent_id, human.private_key)
-    on_exit(fn -> Security.delete_signing_key_fixture(human.agent_id) end)
+    assert :ok = Arbor.Security.TestSigningKeys.store(human.agent_id, human.private_key)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(human.agent_id) end)
     human
   end
 

@@ -261,7 +261,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
 
     {:ok, identity} = Identity.generate(name: "Native notice Branch owner")
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
     chat_cap = Humans.grant!(human.human_id, "arbor://chat/agent/" <> identity.agent_id)
 
     assert {:ok, _} =
@@ -390,7 +390,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
         state
       end)
 
-      Security.delete_signing_key_fixture(identity.agent_id)
+      Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
       Arbor.Trust.delete_trust_profile(identity.agent_id)
     end)

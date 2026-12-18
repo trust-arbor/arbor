@@ -236,7 +236,7 @@ defmodule Arbor.Orchestrator.EngineResumeAuthorizationSecurityRegressionTest do
         Arbor.Contracts.Security.Identity.public_only(identity)
       )
 
-    :ok = Arbor.Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
     :ok = TestCapabilities.grant_orchestrator_access(identity.agent_id)
 
     {:ok, proof} =
@@ -255,7 +255,7 @@ defmodule Arbor.Orchestrator.EngineResumeAuthorizationSecurityRegressionTest do
     on_exit(fn ->
       _ = Arbor.Security.close_signing_authority(authority)
       _ = TestCapabilities.revoke_all(identity.agent_id)
-      _ = Arbor.Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(identity.agent_id)
       File.rm_rf(root)
 

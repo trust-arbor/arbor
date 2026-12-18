@@ -142,7 +142,7 @@ defmodule Arbor.Security.OIDCTest do
 
       on_exit(fn ->
         oidc.cleanup.()
-        _ = Arbor.Security.delete_signing_key_fixture(human_id)
+        _ = Arbor.Security.TestSigningKeys.delete(human_id)
 
         case Supervisor.restart_child(Arbor.Security.Supervisor, Registry) do
           {:ok, _pid} -> :ok
@@ -187,11 +187,11 @@ defmodule Arbor.Security.OIDCTest do
                  oidc.provider
                )
 
-      assert :ok = Arbor.Security.store_signing_key_fixture(human_id, oidc.identity.private_key)
+      assert :ok = Arbor.Security.TestSigningKeys.store(human_id, oidc.identity.private_key)
 
       on_exit(fn ->
         oidc.cleanup.()
-        _ = Arbor.Security.delete_signing_key_fixture(human_id)
+        _ = Arbor.Security.TestSigningKeys.delete(human_id)
         _ = Arbor.Security.deregister_identity_fixture(human_id)
       end)
 
@@ -218,11 +218,11 @@ defmodule Arbor.Security.OIDCTest do
                  oidc.provider
                )
 
-      assert :ok = Arbor.Security.store_signing_key_fixture(human_id, oidc.identity.private_key)
+      assert :ok = Arbor.Security.TestSigningKeys.store(human_id, oidc.identity.private_key)
 
       on_exit(fn ->
         oidc.cleanup.()
-        _ = Arbor.Security.delete_signing_key_fixture(human_id)
+        _ = Arbor.Security.TestSigningKeys.delete(human_id)
         _ = Arbor.Security.deregister_identity_fixture(human_id)
       end)
 

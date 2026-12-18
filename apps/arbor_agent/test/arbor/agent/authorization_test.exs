@@ -79,10 +79,10 @@ defmodule Arbor.Agent.AuthorizationTest do
     Application.put_env(:arbor_agent, :legacy_agents_dir, dir)
     {:ok, identity} = Security.generate_identity()
     :ok = Security.register_identity_fixture(identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
       Enum.each(old, fn {app, key, previous} -> restore_env(app, key, previous) end)
       restore_env(:arbor_agent, :legacy_agents_dir, legacy)

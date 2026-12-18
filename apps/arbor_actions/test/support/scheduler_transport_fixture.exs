@@ -105,7 +105,7 @@ defmodule Arbor.Actions.SchedulerTransportFixture do
   def identity! do
     {:ok, identity} = Security.generate_identity()
     :ok = Security.register_identity_fixture(identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     caps =
       for module <- [
@@ -136,7 +136,7 @@ defmodule Arbor.Actions.SchedulerTransportFixture do
     ExUnit.Callbacks.on_exit(fn ->
       Security.close_signing_authority(authority)
       for cap <- caps, do: Security.revoke_fixture(cap.id)
-      Security.delete_signing_key_fixture(identity.agent_id)
+      Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
     end)
 

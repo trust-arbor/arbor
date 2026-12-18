@@ -66,7 +66,7 @@ defmodule Arbor.Security.SubagentIsolationTest do
     on_exit(fn ->
       CapabilityStore.revoke_all_fixture(parent.agent_id)
       CapabilityStore.revoke_all_fixture(worker_id)
-      Security.delete_signing_key_fixture(parent.agent_id)
+      Arbor.Security.TestSigningKeys.delete(parent.agent_id)
       Security.deregister_identity_fixture(parent.agent_id)
     end)
 

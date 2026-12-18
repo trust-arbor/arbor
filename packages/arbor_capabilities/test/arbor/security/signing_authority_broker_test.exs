@@ -19,10 +19,10 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
     # Strip private keys before registry; store signing key separately.
     public_identity = Identity.public_only(identity)
     :ok = Security.register_identity_fixture(public_identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
       ensure_broker_started()
     end)
@@ -295,10 +295,10 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
       {:ok, other} = Identity.generate(name: "other-principal")
       public_other = Identity.public_only(other)
       :ok = Security.register_identity_fixture(public_other)
-      :ok = Security.store_signing_key_fixture(other.agent_id, other.private_key)
+      :ok = Arbor.Security.TestSigningKeys.store(other.agent_id, other.private_key)
 
       on_exit(fn ->
-        _ = Security.delete_signing_key_fixture(other.agent_id)
+        _ = Arbor.Security.TestSigningKeys.delete(other.agent_id)
         _ = Security.deregister_identity_fixture(other.agent_id)
       end)
 
@@ -489,7 +489,7 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
     test "key deletion fails subsequent sign/derive", ctx do
       {:ok, authority} = open_authority(ctx, purpose: :session)
 
-      assert :ok = Security.delete_signing_key_fixture(ctx.agent_id)
+      assert :ok = Arbor.Security.TestSigningKeys.delete(ctx.agent_id)
 
       assert {:error, :no_signing_key} =
                Security.sign_with_authority(authority, "arbor://test/signing/no-key")
@@ -505,7 +505,7 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
 
       # Correct length, structurally invalid Ed25519 material.
       malformed_key = <<0::size(64 * 8)>>
-      assert :ok = Security.store_signing_key_fixture(ctx.agent_id, malformed_key)
+      assert :ok = Arbor.Security.TestSigningKeys.store(ctx.agent_id, malformed_key)
 
       assert {:error, :signing_key_invalid} =
                Security.sign_with_authority(authority, "arbor://test/signing/must-not-sign")
@@ -528,7 +528,7 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
                Security.sign_with_authority(authority, "arbor://test/signing/still-must-not-sign")
 
       {:ok, other_identity} = Identity.generate(name: "wrong-persistent-key")
-      assert :ok = Security.store_signing_key_fixture(ctx.agent_id, other_identity.private_key)
+      assert :ok = Arbor.Security.TestSigningKeys.store(ctx.agent_id, other_identity.private_key)
 
       assert {:error, :signing_key_mismatch} =
                Security.sign_with_authority(authority, "arbor://test/signing/wrong-identity-key")
@@ -733,7 +733,7 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
     end
 
     test "rejects open when signing key missing", ctx do
-      :ok = Security.delete_signing_key_fixture(ctx.agent_id)
+      :ok = Arbor.Security.TestSigningKeys.delete(ctx.agent_id)
 
       assert {:ok, proof} =
                Security.build_signing_authority_acquisition_proof(
@@ -1277,11 +1277,11 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
       human_id = oidc.identity.agent_id
 
       :ok = Security.register_oidc_identity(oidc.identity, oidc.id_token, oidc.provider)
-      :ok = Security.store_signing_key_fixture(human_id, oidc.identity.private_key)
+      :ok = Arbor.Security.TestSigningKeys.store(human_id, oidc.identity.private_key)
 
       on_exit(fn ->
         oidc.cleanup.()
-        _ = Security.delete_signing_key_fixture(human_id)
+        _ = Arbor.Security.TestSigningKeys.delete(human_id)
         _ = Security.deregister_identity_fixture(human_id)
       end)
 
@@ -1953,7 +1953,7 @@ defmodule Arbor.Security.SigningAuthorityBrokerTest do
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

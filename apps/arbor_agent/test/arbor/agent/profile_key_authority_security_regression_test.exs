@@ -15,7 +15,7 @@ defmodule Arbor.Agent.ProfileKeyAuthoritySecurityRegressionTest do
 
     :ok = Security.register_identity_fixture(Identity.public_only(actor))
     :ok = Security.register_identity_fixture(Identity.public_only(target))
-    :ok = Security.store_signing_key_fixture(actor.agent_id, actor.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(actor.agent_id, actor.private_key)
 
     {:ok, proof} =
       Security.build_signing_authority_acquisition_proof(
@@ -28,8 +28,8 @@ defmodule Arbor.Agent.ProfileKeyAuthoritySecurityRegressionTest do
     {:ok, actor_authority} = Security.open_signing_authority(proof)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(actor.agent_id)
-      _ = Security.delete_signing_key_fixture(target.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(actor.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(target.agent_id)
       _ = Security.deregister_identity_fixture(actor.agent_id)
       _ = Security.deregister_identity_fixture(target.agent_id)
     end)

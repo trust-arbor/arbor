@@ -381,7 +381,7 @@ defmodule Arbor.Orchestrator.EngineDiskNodeRecoverySupport do
 
   defp authority!(identity, disk_root) do
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     file_resource =
       Security.authorization_resource_uri("arbor://fs/write",

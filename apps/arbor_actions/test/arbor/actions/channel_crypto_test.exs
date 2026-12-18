@@ -35,7 +35,7 @@ defmodule Arbor.Actions.ChannelCryptoTest do
       )
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

@@ -895,7 +895,7 @@ defmodule Arbor.Voice.ConversationBindingSecurityRegressionTest do
       _ ->
         {:ok, identity} = Security.generate_identity()
         :ok = Security.register_identity_fixture(identity)
-        :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+        :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
         for resource <- ["arbor://security/grant/**", "arbor://security/revoke/**"] do
           {:ok, _capability} =

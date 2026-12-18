@@ -179,7 +179,7 @@ defmodule Arbor.Agent.LifecycleStartSessionFalseTest do
     :ok = Arbor.Security.register_identity_fixture(cleanup_identity)
 
     :ok =
-      Arbor.Security.store_signing_key_fixture(
+      Arbor.Security.TestSigningKeys.store(
         cleanup_identity.agent_id,
         cleanup_identity.private_key
       )
@@ -215,7 +215,7 @@ defmodule Arbor.Agent.LifecycleStartSessionFalseTest do
       end
 
       _ = Arbor.Security.TestCapabilityMutation.revoke_all(cleanup_identity.agent_id)
-      _ = Arbor.Security.delete_signing_key_fixture(cleanup_identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(cleanup_identity.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(cleanup_identity.agent_id)
     end)
 

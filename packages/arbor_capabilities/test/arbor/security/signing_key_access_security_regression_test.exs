@@ -18,9 +18,9 @@ defmodule Arbor.Security.SigningKeyAccessSecurityRegressionTest do
   @tag spec: "SSEC-002,SSEC-014"
   test "security regression: an arbitrary caller cannot load another principal's private key" do
     assert {:ok, identity} = Identity.generate(name: "private-key-boundary")
-    assert :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
-    on_exit(fn -> Security.delete_signing_key_fixture(identity.agent_id) end)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(identity.agent_id) end)
 
     assert {:ok, :available} = Security.signing_key_status(identity.agent_id)
     assert {:error, :unauthorized} = Security.load_signing_key(identity.agent_id)
@@ -61,16 +61,16 @@ defmodule Arbor.Security.SigningKeyAccessSecurityRegressionTest do
     assert results.encrypt == {:error, :master_key_access_unauthorized}
     assert results.decrypt == {:error, :master_key_access_unauthorized}
 
-    assert :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
     assert {:ok, :available} = Security.signing_key_status(identity.agent_id)
-    assert :ok = Security.delete_signing_key_fixture(identity.agent_id)
+    assert :ok = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
   end
 
   test "security regression: forged privileged from PID cannot read or mutate signing keys" do
     assert {:ok, identity} = Identity.generate(name: "raw-key-owner-forgery")
-    assert :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
-    on_exit(fn -> Security.delete_signing_key_fixture(identity.agent_id) end)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(identity.agent_id) end)
 
     owner = Process.whereis(Owner)
     root = Process.whereis(Arbor.Security.SystemAuthority)
@@ -88,9 +88,9 @@ defmodule Arbor.Security.SigningKeyAccessSecurityRegressionTest do
 
   test "security regression: state replacement cannot seize signing-key owner roles" do
     assert {:ok, identity} = Identity.generate(name: "key-owner-state-replacement")
-    assert :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
-    on_exit(fn -> Security.delete_signing_key_fixture(identity.agent_id) end)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(identity.agent_id) end)
 
     owner = Process.whereis(Owner)
     attacker = self()
@@ -140,7 +140,7 @@ defmodule Arbor.Security.SigningKeyAccessSecurityRegressionTest do
       :ets.delete(hostile)
     end
 
-    assert :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
     assert {:ok, :available} = Security.signing_key_status(identity.agent_id)
     assert Process.alive?(owner)
   end

@@ -153,7 +153,7 @@ defmodule Arbor.Orchestrator.CodingRunRecoverySecurityRegressionTest do
     {:ok, identity} = Identity.generate(name: "g3b-normal-owner")
     public_identity = Identity.public_only(identity)
     :ok = Security.register_identity_fixture(public_identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     Application.put_env(
       :arbor_orchestrator,
@@ -162,7 +162,7 @@ defmodule Arbor.Orchestrator.CodingRunRecoverySecurityRegressionTest do
     )
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 
@@ -181,7 +181,7 @@ defmodule Arbor.Orchestrator.CodingRunRecoverySecurityRegressionTest do
     {:ok, identity} = Identity.generate(name: "g3b-kill-owner")
     public_identity = Identity.public_only(identity)
     :ok = Security.register_identity_fixture(public_identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     Application.put_env(
       :arbor_orchestrator,
@@ -190,7 +190,7 @@ defmodule Arbor.Orchestrator.CodingRunRecoverySecurityRegressionTest do
     )
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

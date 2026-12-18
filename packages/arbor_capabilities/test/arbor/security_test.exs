@@ -589,7 +589,7 @@ defmodule Arbor.SecurityTest do
 
       on_exit(fn ->
         CapabilityStore.revoke_all_fixture(identity.agent_id)
-        Security.delete_signing_key_fixture(identity.agent_id)
+        Arbor.Security.TestSigningKeys.delete(identity.agent_id)
         Security.deregister_identity_fixture(identity.agent_id)
       end)
 

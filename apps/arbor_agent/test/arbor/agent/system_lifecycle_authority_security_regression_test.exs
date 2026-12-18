@@ -349,7 +349,7 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
     end
 
     # The broker loads the key from the signing-key store when it opens.
-    :ok = Arbor.Security.store_signing_key_fixture(actor.agent_id, actor.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(actor.agent_id, actor.private_key)
 
     {:ok, proof} =
       Arbor.Security.build_signing_authority_acquisition_proof(
@@ -363,7 +363,7 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
 
     on_exit(fn ->
       _ = Arbor.Security.TestCapabilityMutation.revoke_all(actor.agent_id)
-      _ = Arbor.Security.delete_signing_key_fixture(actor.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(actor.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(actor.agent_id)
     end)
 

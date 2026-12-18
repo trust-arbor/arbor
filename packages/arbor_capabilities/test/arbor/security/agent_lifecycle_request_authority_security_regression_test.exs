@@ -119,8 +119,8 @@ defmodule Arbor.Security.AgentLifecycleRequestAuthoritySecurityRegressionTest do
 
   test "security regression: a non-human signer is refused before its nonce is consumed" do
     agent = registered_agent!("lifecycle-request-agent")
-    assert :ok = Security.store_signing_key_fixture(agent.agent_id, agent.private_key)
-    on_exit(fn -> Security.delete_signing_key_fixture(agent.agent_id) end)
+    assert :ok = Arbor.Security.TestSigningKeys.store(agent.agent_id, agent.private_key)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(agent.agent_id) end)
     request = sign!(agent, @payload)
 
     assert {:error, :human_principal_required} =
@@ -224,8 +224,8 @@ defmodule Arbor.Security.AgentLifecycleRequestAuthoritySecurityRegressionTest do
 
   defp registered_human_with_key! do
     human = registered_human!()
-    assert :ok = Security.store_signing_key_fixture(human.agent_id, human.private_key)
-    on_exit(fn -> Security.delete_signing_key_fixture(human.agent_id) end)
+    assert :ok = Arbor.Security.TestSigningKeys.store(human.agent_id, human.private_key)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(human.agent_id) end)
     human
   end
 

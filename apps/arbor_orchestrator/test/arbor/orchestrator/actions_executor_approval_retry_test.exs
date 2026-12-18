@@ -270,7 +270,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
     Application.put_env(:arbor_capabilities, :identity_verification, true)
     {:ok, identity} = Identity.generate(name: "approval-authority-retry")
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     action_module = Arbor.Actions.Session.Classify
     resource_uri = Arbor.Actions.canonical_uri_for(action_module, %{})
@@ -280,7 +280,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
 
     on_exit(fn ->
       _ = Security.revoke_fixture(capability.id)
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

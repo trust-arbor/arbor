@@ -16,10 +16,10 @@ defmodule Arbor.Actions.Coding.ForgeProjectionSigningTest do
 
     {:ok, identity} = Identity.generate(name: "forge-projection-signing-test")
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 
@@ -243,10 +243,10 @@ defmodule Arbor.Actions.Coding.ForgeProjectionSigningTest do
   defp register_other_identity do
     {:ok, identity} = Identity.generate(name: "alternate-forge-signing-key")
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

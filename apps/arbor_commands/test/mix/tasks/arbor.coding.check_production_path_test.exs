@@ -105,7 +105,7 @@ defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
 
       revoke_all_capabilities(identity.agent_id)
       _ = Arbor.Trust.delete_trust_profile(identity.agent_id)
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 
@@ -117,7 +117,7 @@ defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
     # produce and validate all evidence.
 
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     action_resources = [
       Arbor.Actions.canonical_uri_for(Arbor.Actions.Coding.Workspace.Inspect, %{}),

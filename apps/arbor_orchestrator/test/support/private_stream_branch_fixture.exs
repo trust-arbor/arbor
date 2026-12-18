@@ -157,7 +157,7 @@ defmodule Arbor.Orchestrator.TestSupport.PrivateStreamBranchFixture do
       update!(%{identity: identity})
       target = identity.agent_id
       assert :ok = Security.register_identity_fixture(Identity.public_only(identity))
-      assert :ok = Security.store_signing_key_fixture(target, identity.private_key)
+      assert :ok = Arbor.Security.TestSigningKeys.store(target, identity.private_key)
       resource = "arbor://chat/agent/" <> target
       grant!(subject, resource)
 
@@ -384,7 +384,7 @@ defmodule Arbor.Orchestrator.TestSupport.PrivateStreamBranchFixture do
           for cap <- state.capabilities, do: assert(:ok = Security.revoke_fixture(cap))
 
           if state[:identity] do
-            assert :ok = Security.delete_signing_key_fixture(state.identity.agent_id)
+            assert :ok = Arbor.Security.TestSigningKeys.delete(state.identity.agent_id)
             assert :ok = Security.deregister_identity_fixture(state.identity.agent_id)
             assert :ok = Arbor.Trust.delete_trust_profile(state.identity.agent_id)
           end

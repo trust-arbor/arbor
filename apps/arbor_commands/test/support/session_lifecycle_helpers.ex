@@ -62,7 +62,7 @@ defmodule Arbor.Commands.Test.SessionLifecycleHelpers do
       :ok = Arbor.Security.register_identity_fixture(cleanup_identity)
 
       :ok =
-        Arbor.Security.store_signing_key_fixture(
+        Arbor.Security.TestSigningKeys.store(
           cleanup_identity.agent_id,
           cleanup_identity.private_key
         )
@@ -84,7 +84,7 @@ defmodule Arbor.Commands.Test.SessionLifecycleHelpers do
       :ok = Arbor.Security.register_identity_fixture(lease_grant_identity)
 
       :ok =
-        Arbor.Security.store_signing_key_fixture(
+        Arbor.Security.TestSigningKeys.store(
           lease_grant_identity.agent_id,
           lease_grant_identity.private_key
         )

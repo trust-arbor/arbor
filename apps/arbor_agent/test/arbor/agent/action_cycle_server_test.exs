@@ -305,7 +305,7 @@ defmodule Arbor.Agent.ActionCycleServerTest do
       Identity.generate(name: "action-cycle-custody-#{System.unique_integer([:positive])}")
 
     :ok = Arbor.Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Arbor.Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     {:ok, proof} =
       Arbor.Security.build_signing_authority_acquisition_proof(
@@ -319,7 +319,7 @@ defmodule Arbor.Agent.ActionCycleServerTest do
 
     on_exit(fn ->
       _ = Arbor.Security.close_signing_authority_bootstrap(bootstrap)
-      _ = Arbor.Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(identity.agent_id)
     end)
 

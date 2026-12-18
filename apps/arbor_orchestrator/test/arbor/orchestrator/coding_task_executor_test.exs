@@ -3928,7 +3928,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
       caller_id = caller_identity.agent_id
       :ok = Security.register_identity_fixture(Identity.public_only(identity))
       :ok = Security.register_identity_fixture(Identity.public_only(caller_identity))
-      :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+      :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
       Application.put_env(
         :arbor_orchestrator,
@@ -3959,7 +3959,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
       on_exit(fn ->
         _ = Arbor.Orchestrator.TestCapabilities.revoke_all(identity.agent_id)
         _ = Arbor.Orchestrator.TestCapabilities.revoke_all(caller_id)
-        _ = Security.delete_signing_key_fixture(identity.agent_id)
+        _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
         _ = Security.deregister_identity_fixture(identity.agent_id)
         _ = Security.deregister_identity_fixture(caller_id)
         Application.delete_env(:arbor_orchestrator, :coding_authority_test_keys)

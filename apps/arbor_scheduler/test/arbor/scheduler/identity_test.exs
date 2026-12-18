@@ -195,7 +195,7 @@ defmodule Arbor.Scheduler.IdentityTest do
   end
 
   test "fresh identity survives two starts by display name without a legacy key" do
-    Security.delete_signing_key_fixture("system_scheduler")
+    Arbor.Security.TestSigningKeys.delete("system_scheduler")
 
     {:ok, first_pid, agent_id} = bootstrap_scheduler_identity()
 
@@ -227,13 +227,13 @@ defmodule Arbor.Scheduler.IdentityTest do
 
   test "security regression: legacy registered identity keeps the same principal across restart" do
     {:ok, legacy} = Arbor.Contracts.Security.Identity.generate()
-    :ok = Security.store_signing_key_fixture("system_scheduler", legacy.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store("system_scheduler", legacy.private_key)
     :ok = Security.register_identity_fixture(legacy)
 
     grant_required_capabilities(legacy.agent_id)
 
     on_exit(fn ->
-      Security.delete_signing_key_fixture("system_scheduler")
+      Arbor.Security.TestSigningKeys.delete("system_scheduler")
       cleanup_identity(legacy.agent_id)
     end)
 
@@ -375,7 +375,7 @@ defmodule Arbor.Scheduler.IdentityTest do
   defp cleanup_identity(agent_id) do
     Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
     Trust.delete_trust_profile(agent_id)
-    Security.delete_signing_key_fixture(agent_id)
+    Arbor.Security.TestSigningKeys.delete(agent_id)
     Security.deregister_identity_fixture(agent_id)
     :ok
   end

@@ -23,7 +23,7 @@ defmodule Arbor.Security.AuthorizeNamedPrincipalImpersonationSecurityRegressionT
   test "security regression: naming a stored-key principal cannot exercise its capability" do
     {:ok, identity} = Security.generate_identity()
     :ok = Security.register_identity_fixture(identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     {:ok, cap} =
       Security.grant_fixture(
@@ -36,7 +36,7 @@ defmodule Arbor.Security.AuthorizeNamedPrincipalImpersonationSecurityRegressionT
         Security.authorize(identity.agent_id, @manage_resource, :write, verify_identity: true)
       after
         _ = Security.revoke_fixture(cap.id)
-        _ = Security.delete_signing_key_fixture(identity.agent_id)
+        _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
         _ = Security.deregister_identity_fixture(identity.agent_id)
       end
 
@@ -47,7 +47,7 @@ defmodule Arbor.Security.AuthorizeNamedPrincipalImpersonationSecurityRegressionT
   test "security regression: a caller-produced SignedRequest still authorizes the stored-key principal" do
     {:ok, identity} = Security.generate_identity()
     :ok = Security.register_identity_fixture(identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     {:ok, cap} =
       Security.grant_fixture(
@@ -71,7 +71,7 @@ defmodule Arbor.Security.AuthorizeNamedPrincipalImpersonationSecurityRegressionT
         )
       after
         _ = Security.revoke_fixture(cap.id)
-        _ = Security.delete_signing_key_fixture(identity.agent_id)
+        _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
         _ = Security.deregister_identity_fixture(identity.agent_id)
       end
 

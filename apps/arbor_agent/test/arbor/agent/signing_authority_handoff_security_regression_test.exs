@@ -12,10 +12,10 @@ defmodule Arbor.Agent.SigningAuthorityHandoffSecurityRegressionTest do
   setup do
     {:ok, identity} = Identity.generate(name: "handoff security regression")
     :ok = Security.register_identity_fixture(identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

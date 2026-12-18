@@ -34,7 +34,7 @@ defmodule Arbor.Orchestrator.SigningAuthoritySpineSecurityRegressionTest do
     {:ok, identity} = Identity.generate(name: "orch-authority-spine")
     public_identity = Identity.public_only(identity)
     :ok = Security.register_identity_fixture(public_identity)
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
     :ok = Arbor.Orchestrator.TestCapabilities.grant_orchestrator_access(identity.agent_id)
 
     # Restore pre-existing env exactly — never unconditionally delete.
@@ -46,7 +46,7 @@ defmodule Arbor.Orchestrator.SigningAuthoritySpineSecurityRegressionTest do
 
     on_exit(fn ->
       _ = Arbor.Orchestrator.TestCapabilities.revoke_all(identity.agent_id)
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
       restore_env(:security_available_override, prev_override)
       restore_env(:security_required, prev_required)

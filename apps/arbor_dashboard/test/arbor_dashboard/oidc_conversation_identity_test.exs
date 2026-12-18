@@ -98,7 +98,7 @@ defmodule Arbor.Dashboard.OidcConversationIdentityTest do
       _ = Security.deregister_identity_fixture(subject)
 
       if Process.whereis(:arbor_security_signing_keys),
-        do: Security.delete_signing_key_fixture(subject)
+        do: Arbor.Security.TestSigningKeys.delete(subject)
 
       if Process.whereis(:arbor_user_config),
         do: Arbor.Persistence.BufferedStore.delete("alias:" <> subject, name: :arbor_user_config)

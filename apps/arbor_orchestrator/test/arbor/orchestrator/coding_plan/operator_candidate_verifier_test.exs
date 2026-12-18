@@ -709,7 +709,7 @@ defmodule Arbor.Orchestrator.CodingPlan.OperatorCandidateVerifierTest do
       )
 
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     Application.put_env(
       :arbor_orchestrator,
@@ -718,7 +718,7 @@ defmodule Arbor.Orchestrator.CodingPlan.OperatorCandidateVerifierTest do
     )
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
       Application.delete_env(:arbor_orchestrator, :operator_candidate_authority_keys)
 

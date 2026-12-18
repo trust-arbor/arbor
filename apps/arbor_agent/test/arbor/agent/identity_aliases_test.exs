@@ -181,7 +181,7 @@ defmodule Arbor.Agent.IdentityAliasesTest do
       end
     end)
 
-    _ = Arbor.Security.delete_signing_key_fixture(identity.agent_id)
+    _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
     _ = Arbor.Security.deregister_identity_fixture(identity.agent_id)
     :ok
   rescue
@@ -403,7 +403,7 @@ defmodule Arbor.Agent.IdentityAliasesTest do
       # the capability, then names the victim WITHOUT a client-produced
       # SignedRequest. A server-signs-for-you implementation would return :ok.
       victim = registered_principal()
-      :ok = Arbor.Security.store_signing_key_fixture(victim.agent_id, victim.private_key)
+      :ok = Arbor.Security.TestSigningKeys.store(victim.agent_id, victim.private_key)
       grant_manage_cap(victim.agent_id)
 
       n = System.unique_integer([:positive])
@@ -427,7 +427,7 @@ defmodule Arbor.Agent.IdentityAliasesTest do
     test "security regression: a proof for a different principal cannot be used as the victim" do
       victim = registered_principal()
       attacker = registered_principal()
-      :ok = Arbor.Security.store_signing_key_fixture(victim.agent_id, victim.private_key)
+      :ok = Arbor.Security.TestSigningKeys.store(victim.agent_id, victim.private_key)
       grant_manage_cap(victim.agent_id)
 
       n = System.unique_integer([:positive])

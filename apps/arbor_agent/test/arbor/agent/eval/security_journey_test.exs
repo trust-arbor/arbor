@@ -82,7 +82,7 @@ defmodule Arbor.Agent.Eval.SecurityJourneyTest do
     LLM.Client.set_default_client(LLM.Client.new(adapters: %{"lm_studio" => LLM.Adapter.ReqLLM}))
     {:ok, owner} = Identity.generate(name: "synthetic-journey")
     :ok = Security.register_identity_fixture(Identity.public_only(owner))
-    :ok = Security.store_signing_key_fixture(owner.agent_id, owner.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(owner.agent_id, owner.private_key)
 
     {:ok, proof} =
       Security.build_signing_authority_acquisition_proof(
@@ -127,7 +127,7 @@ defmodule Arbor.Agent.Eval.SecurityJourneyTest do
       _ = Security.revoke_fixture(cap.id)
       _ = Security.revoke_fixture(revoke_cap.id)
       _ = Security.close_signing_authority(authority)
-      _ = Security.delete_signing_key_fixture(owner.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(owner.agent_id)
       _ = Security.deregister_identity_fixture(owner.agent_id)
       File.rm_rf!(directory)
       LLM.Client.set_default_client(old_client)

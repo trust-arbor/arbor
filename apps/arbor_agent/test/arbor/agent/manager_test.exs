@@ -73,7 +73,7 @@ defmodule Arbor.Agent.ManagerTest do
     {:ok, target} = Identity.generate(name: "manager-mcp-target-#{unique}")
     :ok = Security.register_identity_fixture(Identity.public_only(actor))
     :ok = Security.register_identity_fixture(Identity.public_only(target))
-    :ok = Security.store_signing_key_fixture(actor.agent_id, actor.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(actor.agent_id, actor.private_key)
 
     mutation_caps =
       for operation <- [:grant, :revoke] do
@@ -100,7 +100,7 @@ defmodule Arbor.Agent.ManagerTest do
       _ = Security.close_signing_authority(authority)
       _ = Arbor.Security.TestCapabilityMutation.revoke_all(target.agent_id)
       Enum.each(mutation_caps, &Security.revoke_fixture(&1.id))
-      _ = Security.delete_signing_key_fixture(actor.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(actor.agent_id)
       _ = Security.deregister_identity_fixture(target.agent_id)
       _ = Security.deregister_identity_fixture(actor.agent_id)
     end)

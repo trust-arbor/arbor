@@ -45,10 +45,10 @@ defmodule Arbor.Security.PlatformActivationAuthorizationSecurityRegressionTest d
       )
 
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 
@@ -198,7 +198,7 @@ defmodule Arbor.Security.PlatformActivationAuthorizationSecurityRegressionTest d
 
   test "missing or wrong stored key denies signing", ctx do
     {:ok, authority} = open_authority(ctx, :platform_activation)
-    assert :ok = Security.delete_signing_key_fixture(ctx.agent_id)
+    assert :ok = Arbor.Security.TestSigningKeys.delete(ctx.agent_id)
 
     assert {:error, reason} =
              Security.issue_platform_activation_authorization(
@@ -209,10 +209,10 @@ defmodule Arbor.Security.PlatformActivationAuthorizationSecurityRegressionTest d
 
     assert reason in [:no_signing_key, :signing_key_unavailable]
 
-    :ok = Security.store_signing_key_fixture(ctx.agent_id, ctx.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(ctx.agent_id, ctx.private_key)
     {:ok, restored} = open_authority(ctx, :platform_activation)
     {:ok, other} = Identity.generate(name: "wrong-platform-key")
-    assert :ok = Security.store_signing_key_fixture(ctx.agent_id, other.private_key)
+    assert :ok = Arbor.Security.TestSigningKeys.store(ctx.agent_id, other.private_key)
 
     assert {:error, :signing_key_mismatch} =
              Security.issue_platform_activation_authorization(
@@ -401,10 +401,10 @@ defmodule Arbor.Security.PlatformActivationAuthorizationSecurityRegressionTest d
   defp register_other_identity do
     {:ok, identity} = Identity.generate(name: "alternate-platform-key")
     :ok = Security.register_identity_fixture(Identity.public_only(identity))
-    :ok = Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
 
     on_exit(fn ->
-      _ = Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
     end)
 

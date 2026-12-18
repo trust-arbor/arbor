@@ -40,7 +40,7 @@ defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
 
     {:ok, identity} = Arbor.Security.generate_identity(name: "action-cycle-r4")
     :ok = Arbor.Security.register_identity_fixture(identity)
-    :ok = Arbor.Security.store_signing_key_fixture(identity.agent_id, identity.private_key)
+    :ok = Arbor.Security.TestSigningKeys.store(identity.agent_id, identity.private_key)
     signer = Arbor.Security.make_signer(identity.agent_id, identity.private_key)
 
     marker =
@@ -71,7 +71,7 @@ defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
         Arbor.Security.deregister_identity_fixture(identity.agent_id)
       end
 
-      _ = Arbor.Security.delete_signing_key_fixture(identity.agent_id)
+      _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
 
       File.rm(marker)
     end)

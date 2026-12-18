@@ -131,8 +131,8 @@ defmodule Arbor.Security.CallerHeldLifecycleAuthoritySecurityRegressionTest do
 
   test "security regression: a server-held key keeps its signing authority, and a bad one is refused" do
     keyed = registered_operator("keyed")
-    assert :ok = Security.store_signing_key_fixture(keyed.principal, keyed.private_key)
-    on_exit(fn -> Security.delete_signing_key_fixture(keyed.principal) end)
+    assert :ok = Arbor.Security.TestSigningKeys.store(keyed.principal, keyed.private_key)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(keyed.principal) end)
 
     assert {:ok, _principal, authority} = open(keyed, sign(keyed, @payload))
     assert {:ok, %SignedRequest{}} = Security.sign_with_authority(authority, "arbor://fs/read/x")
@@ -141,8 +141,8 @@ defmodule Arbor.Security.CallerHeldLifecycleAuthoritySecurityRegressionTest do
     # A present but wrong key is not silently downgraded to caller-held.
     wrong = registered_operator("wrong-key")
     {_public, other_private} = :crypto.generate_key(:eddsa, :ed25519)
-    assert :ok = Security.store_signing_key_fixture(wrong.principal, other_private)
-    on_exit(fn -> Security.delete_signing_key_fixture(wrong.principal) end)
+    assert :ok = Arbor.Security.TestSigningKeys.store(wrong.principal, other_private)
+    on_exit(fn -> Arbor.Security.TestSigningKeys.delete(wrong.principal) end)
 
     assert {:error, :signing_key_mismatch} = open(wrong, sign(wrong, @payload))
   end

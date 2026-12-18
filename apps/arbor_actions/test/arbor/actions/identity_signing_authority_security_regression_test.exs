@@ -32,7 +32,7 @@ defmodule Arbor.Actions.IdentitySigningAuthoritySecurityRegressionTest do
 
     on_exit(fn ->
       Enum.each([signer, other], fn identity ->
-        _ = Security.delete_signing_key_fixture(identity.agent_id)
+        _ = Arbor.Security.TestSigningKeys.delete(identity.agent_id)
       end)
 
       Enum.each([signer, target, other], fn identity ->
