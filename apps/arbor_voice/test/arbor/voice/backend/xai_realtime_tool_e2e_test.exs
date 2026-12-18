@@ -87,8 +87,15 @@ defmodule Arbor.Voice.Backend.XaiRealtimeToolE2ETest do
 
       case :ets.lookup(@table, :frames) do
         [{:frames, [frame | rest]}] ->
-          :ets.insert(@table, {:frames, rest})
-          {:ok, state, frame}
+          # A provider cannot produce post-tool text before the continuation.
+          # Keep the frame queued while the Session settles the tool wave.
+          if match?(%{"type" => "response.output_text.delta"}, frame) and
+               not tool_response_requested?() do
+            {:error, :timeout}
+          else
+            :ets.insert(@table, {:frames, rest})
+            {:ok, state, frame}
+          end
 
         [{:frames, []}] ->
           {:error, :timeout}
@@ -96,6 +103,18 @@ defmodule Arbor.Voice.Backend.XaiRealtimeToolE2ETest do
         _ ->
           {:error, :timeout}
       end
+    end
+
+    defp tool_response_requested? do
+      sent()
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.any?(fn
+        [%{"item" => %{"type" => "function_call_output"}}, %{"type" => "response.create"}] ->
+          true
+
+        _ ->
+          false
+      end)
     end
 
     def close(_state), do: :ok
