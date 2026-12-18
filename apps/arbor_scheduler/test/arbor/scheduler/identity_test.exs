@@ -373,7 +373,7 @@ defmodule Arbor.Scheduler.IdentityTest do
   end
 
   defp cleanup_identity(agent_id) do
-    Security.revoke_all_fixture(agent_id)
+    Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
     Trust.delete_trust_profile(agent_id)
     Security.delete_signing_key_fixture(agent_id)
     Security.deregister_identity_fixture(agent_id)

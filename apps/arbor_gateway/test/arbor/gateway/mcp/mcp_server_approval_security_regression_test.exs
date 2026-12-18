@@ -26,7 +26,7 @@ defmodule Arbor.Gateway.MCP.McpServerApprovalSecurityRegressionTest do
 
     on_exit(fn ->
       if Process.whereis(Arbor.Security.CapabilityStore),
-        do: Arbor.Security.revoke_all_fixture(identity.agent_id)
+        do: Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
     end)
 
     %{agent_id: identity.agent_id}

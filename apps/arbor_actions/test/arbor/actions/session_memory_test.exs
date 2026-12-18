@@ -117,7 +117,7 @@ defmodule Arbor.Actions.SessionMemoryTest do
 
       # Even an authorized, pipeline-pinned dispatch reaches only the retired action.
       agent_id = "agent_session_checkpoint_#{System.unique_integer([:positive])}"
-      on_exit(fn -> Arbor.Security.revoke_all_fixture(agent_id) end)
+      on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(agent_id) end)
 
       assert {:ok, _capability} =
                Arbor.Security.grant_fixture(

@@ -36,7 +36,7 @@ defmodule Arbor.Agent.AgentSeedBypassAuthSecurityRegressionTest do
 
   setup do
     agent_id = "agent_seed_bypass_auth_#{System.unique_integer([:positive])}"
-    on_exit(fn -> Arbor.Security.revoke_all_fixture(agent_id) end)
+    on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(agent_id) end)
     %{agent_id: agent_id}
   end
 

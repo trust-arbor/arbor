@@ -117,7 +117,7 @@ defmodule Arbor.Actions.CallOutcomeSecurityRegressionTest do
     # Registered before the grant so a failed setup cannot leak authority.
     # A start_supervised Trust.Store is already stopped when on_exit runs.
     on_exit(fn ->
-      Arbor.Security.revoke_all_fixture(agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       if Process.whereis(TrustStore), do: TrustStore.delete_profile(agent_id)
     end)
 

@@ -51,7 +51,7 @@ defmodule Arbor.Orchestrator.Pipelines.SessionCheckpointRetirementTest do
 
     on_exit(fn -> File.rm_rf!(root) end)
 
-    on_exit(fn -> Arbor.Security.revoke_all_fixture(@agent_id) end)
+    on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(@agent_id) end)
 
     {:ok, _capability} =
       Arbor.Security.grant_fixture(principal: @agent_id, resource: "arbor://orchestrator/execute")

@@ -652,7 +652,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
 
       ExMCP.Client.stop(client)
       Arbor.Gateway.stop_agent_endpoint(agent_id)
-      Arbor.Security.revoke_all_fixture(agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       Arbor.Trust.Store.delete_profile(agent_id)
     end
 
@@ -760,7 +760,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
       Arbor.Gateway.stop_agent_endpoint(agent_id)
 
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        Arbor.Security.revoke_all_fixture(agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       end
     end
 
@@ -788,7 +788,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
 
       ExMCP.Client.stop(client)
       Arbor.Gateway.stop_agent_endpoint(agent_id)
-      Arbor.Security.revoke_all_fixture(agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
     end
 
     test "registered endpoint keeps principal scope through nested coding validation" do
@@ -820,7 +820,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
 
       ExMCP.Client.stop(client)
       Arbor.Gateway.stop_agent_endpoint(agent_id)
-      Arbor.Security.revoke_all_fixture(agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
     end
   end
 
@@ -860,7 +860,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpointTest do
 
     on_exit(fn ->
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        Arbor.Security.revoke_all_fixture(identity.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
       end
 
       if Process.whereis(Arbor.Trust.Store) do

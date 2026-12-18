@@ -78,8 +78,8 @@ defmodule Arbor.Actions.SandboxSecurityRegressionTest do
         File.rm_rf(base_path)
 
         if Process.whereis(Arbor.Security.CapabilityStore) do
-          Arbor.Security.revoke_all_fixture(caller_id)
-          Arbor.Security.revoke_all_fixture(victim_id)
+          Arbor.Security.TestCapabilityMutation.revoke_all(caller_id)
+          Arbor.Security.TestCapabilityMutation.revoke_all(victim_id)
         end
 
         if Process.whereis(Arbor.Trust.Store) do

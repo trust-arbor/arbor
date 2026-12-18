@@ -177,7 +177,7 @@ defmodule Arbor.ActionsTest do
 
       # execute_action/3 authorizes its principal; grant only the bound action.
       agent_id = "agent_legacy_binding_#{System.unique_integer([:positive])}"
-      on_exit(fn -> Arbor.Security.revoke_all_fixture(agent_id) end)
+      on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(agent_id) end)
 
       assert {:ok, _capability} =
                Arbor.Security.grant_fixture(

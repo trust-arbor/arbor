@@ -68,8 +68,8 @@ defmodule Arbor.Agent.OrchestrationLiveApprovalTest do
 
     on_exit(fn ->
       File.rm_rf!(tmp_dir)
-      Arbor.Security.revoke_all_fixture(agent_id)
-      Arbor.Security.revoke_all_fixture(operator_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(operator_id)
       restore_config(original_config)
     end)
 

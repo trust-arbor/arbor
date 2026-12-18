@@ -39,7 +39,7 @@ defmodule Arbor.AI.AcpSession.HandlerStoreOutageSecurityRegressionTest do
     on_exit(fn ->
       :ok = Security.TestBootstrap.start!()
 
-      _ = Security.revoke_all_fixture(identity.agent_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
       _ = Security.deregister_identity_fixture(identity.agent_id)
 
       case previous do

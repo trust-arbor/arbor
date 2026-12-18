@@ -126,7 +126,7 @@ defmodule Arbor.Orchestrator.ToolLoopInvocationOutcomeAuditSecurityRegressionTes
     agent_id = "agent_tool_audit_outcome_#{System.unique_integer([:positive])}"
 
     on_exit(fn ->
-      Arbor.Security.revoke_all_fixture(agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       if Process.whereis(TrustStore), do: TrustStore.delete_profile(agent_id)
     end)
 

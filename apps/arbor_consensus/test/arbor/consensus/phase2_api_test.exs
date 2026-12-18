@@ -172,7 +172,7 @@ defmodule Arbor.Consensus.Phase2APITest do
 
       on_exit(fn ->
         if Process.whereis(Arbor.Security.CapabilityStore) do
-          Arbor.Security.revoke_all_fixture(@propose_caller_id)
+          Arbor.Security.TestCapabilityMutation.revoke_all(@propose_caller_id)
         end
 
         if is_nil(original_signing) do

@@ -109,7 +109,7 @@ defmodule Arbor.Actions.ShellTest do
 
     on_exit(fn ->
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        Arbor.Security.revoke_all_fixture(agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       end
 
       if Process.whereis(Arbor.Trust.Store), do: Arbor.Trust.Store.delete_profile(agent_id)
@@ -438,7 +438,7 @@ defmodule Arbor.Actions.ShellTest do
 
       on_exit(fn ->
         if Process.whereis(Arbor.Security.CapabilityStore) do
-          Arbor.Security.revoke_all_fixture(agent_id)
+          Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
         end
 
         if Process.whereis(Arbor.Trust.Store), do: Arbor.Trust.Store.delete_profile(agent_id)

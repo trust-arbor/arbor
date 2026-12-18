@@ -459,8 +459,8 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
         )
 
       on_exit(fn ->
-        Security.revoke_all_fixture(target.agent_id)
-        Security.revoke_all_fixture(granter.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(target.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(granter.agent_id)
       end)
 
       %{
@@ -558,8 +558,8 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
         )
 
       on_exit(fn ->
-        Security.revoke_all_fixture(holder.agent_id)
-        Security.revoke_all_fixture(other.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(holder.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(other.agent_id)
       end)
 
       {:ok, authority} = open_authority(holder)
@@ -597,9 +597,9 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
         )
 
       on_exit(fn ->
-        Security.revoke_all_fixture(holder.agent_id)
-        Security.revoke_all_fixture(worker.agent_id)
-        Security.revoke_all_fixture(operator.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(holder.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(worker.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(operator.agent_id)
       end)
 
       {:ok, holder_authority} = open_authority(holder)
@@ -676,7 +676,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
          ctx do
       {:ok, third} = Identity.generate(name: "delegation-parent-third")
       :ok = Registry.register_fixture(third)
-      on_exit(fn -> Security.revoke_all_fixture(third.agent_id) end)
+      on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(third.agent_id) end)
 
       for {resource, revoke} <- [
             {"arbor://fs/read/delegation-two-hop-revoke", &Security.revoke/2},

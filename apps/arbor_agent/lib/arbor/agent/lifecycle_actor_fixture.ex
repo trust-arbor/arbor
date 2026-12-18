@@ -94,7 +94,7 @@ if Mix.env() == :test do
             ok
 
           {:error, _reason} = error ->
-            _ = Arbor.Security.revoke_all_fixture(actor.agent_id)
+            _ = Arbor.Security.TestCapabilityMutation.revoke_all(actor.agent_id)
             _ = Arbor.Security.delete_signing_key_fixture(actor.agent_id)
             _ = Arbor.Security.deregister_identity_fixture(actor.agent_id)
             error
@@ -134,7 +134,7 @@ if Mix.env() == :test do
 
     def close(%{actor_id: actor_id, authority: authority}) do
       _ = Arbor.Security.close_signing_authority(authority)
-      _ = Arbor.Security.revoke_all_fixture(actor_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(actor_id)
       _ = Arbor.Security.delete_signing_key_fixture(actor_id)
       _ = Arbor.Security.deregister_identity_fixture(actor_id)
       :ok

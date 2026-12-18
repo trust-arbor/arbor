@@ -48,7 +48,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
 
     on_exit(fn ->
       IssuerRegistry.revoke_fixture(identity.agent_id, "test cleanup")
-      Arbor.Security.revoke_all_fixture(identity.agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
       File.rm_rf!(tmp)
     end)

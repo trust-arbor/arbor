@@ -519,8 +519,8 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     grant_capability!(caller, "arbor://action/coding/workspace/release")
     grant_capability!(caller, "arbor://action/council/review_change")
 
-    on_exit(fn -> _ = Arbor.Security.revoke_all_fixture(agent) end)
-    on_exit(fn -> _ = Arbor.Security.revoke_all_fixture(caller) end)
+    on_exit(fn -> _ = Arbor.Security.TestCapabilityMutation.revoke_all(agent) end)
+    on_exit(fn -> _ = Arbor.Security.TestCapabilityMutation.revoke_all(caller) end)
 
     lease_context = %{task_id: task_id, agent_id: agent}
 

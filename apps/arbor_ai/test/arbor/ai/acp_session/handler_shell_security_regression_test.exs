@@ -48,7 +48,7 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
       Security.grant_fixture(principal: identity.agent_id, resource: "arbor://acp/tool/**")
 
     on_exit(fn ->
-      Security.revoke_all_fixture(identity.agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
 
       for {app, key, old} <- previous do

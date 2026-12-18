@@ -40,7 +40,7 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
       SystemLifecycleTopology.stop_child(Reconciler)
       SystemLifecycleTopology.stop_child(Bootstrap)
       SystemLifecycleTopology.stop_child(SystemLifecycleAuthority)
-      _ = Arbor.Security.revoke_all_fixture(principal_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(principal_id)
       Arbor.Agent.close_lifecycle_actor_fixture(human)
     end)
 
@@ -362,7 +362,7 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
     {:ok, authority} = Arbor.Security.open_signing_authority(proof)
 
     on_exit(fn ->
-      _ = Arbor.Security.revoke_all_fixture(actor.agent_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(actor.agent_id)
       _ = Arbor.Security.delete_signing_key_fixture(actor.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(actor.agent_id)
     end)

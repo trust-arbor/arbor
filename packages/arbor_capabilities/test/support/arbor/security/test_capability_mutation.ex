@@ -27,6 +27,9 @@ defmodule Arbor.Security.TestCapabilityMutation do
   @doc "Revoke every capability bound to a test task."
   def revoke_by_task(task_id), do: CapabilityStore.revoke_by_task_fixture(task_id)
 
+  @doc "Revoke every test capability owned by a principal."
+  def revoke_all(principal_id), do: CapabilityStore.revoke_all_fixture(principal_id)
+
   @doc "Revoke a test capability through the acknowledged store path."
   def acknowledged_revoke(capability_id) do
     result = CapabilityStore.acknowledged_revoke_fixture(capability_id)

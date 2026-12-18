@@ -83,7 +83,7 @@ defmodule Arbor.Actions.BrowserPrincipalHelpers do
 
     ExUnit.Callbacks.on_exit(fn ->
       if Arbor.Security.capability_authorization_available?() do
-        Arbor.Security.revoke_all_fixture(agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       end
 
       if Process.whereis(Arbor.Trust.Store) do

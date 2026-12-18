@@ -78,7 +78,7 @@ defmodule Arbor.Agent.LifecycleStartAuthoritySecurityRegressionTest do
 
     # Activation re-grants a legacy profile's missing capabilities, so an
     # emptied set shows whether it ran.
-    _ = Arbor.Security.revoke_all_fixture(agent_id)
+    _ = Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
     assert {:ok, []} = Arbor.Security.list_capabilities(agent_id)
 
     assert {:error, :invalid_start_opts} =

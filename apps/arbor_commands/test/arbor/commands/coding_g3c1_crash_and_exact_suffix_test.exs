@@ -490,8 +490,8 @@ defmodule Arbor.Commands.CodingG3C1CrashAndExactSuffixTest do
     grant_capability!(caller, "arbor://action/coding/reviewed_validation")
     grant_capability!(caller, "arbor://action/coding/cross_app/validate")
 
-    on_exit(fn -> _ = Arbor.Security.revoke_all_fixture(agent) end)
-    on_exit(fn -> _ = Arbor.Security.revoke_all_fixture(caller) end)
+    on_exit(fn -> _ = Arbor.Security.TestCapabilityMutation.revoke_all(agent) end)
+    on_exit(fn -> _ = Arbor.Security.TestCapabilityMutation.revoke_all(caller) end)
 
     lease_context = %{task_id: task_id, agent_id: agent}
 

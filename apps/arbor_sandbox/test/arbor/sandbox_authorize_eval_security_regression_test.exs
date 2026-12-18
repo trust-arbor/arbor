@@ -31,7 +31,7 @@ defmodule Arbor.SandboxAuthorizeEvalSecurityRegressionTest do
 
     on_exit(fn ->
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        Arbor.Security.revoke_all_fixture(caller_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(caller_id)
       end
     end)
 

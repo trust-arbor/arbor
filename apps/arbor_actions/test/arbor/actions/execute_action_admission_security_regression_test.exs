@@ -91,7 +91,7 @@ defmodule Arbor.Actions.ExecuteActionAdmissionSecurityRegressionTest do
 
   setup do
     agent_id = "agent_execute_action_admission_#{System.unique_integer([:positive])}"
-    on_exit(fn -> Arbor.Security.revoke_all_fixture(agent_id) end)
+    on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(agent_id) end)
     %{agent_id: agent_id}
   end
 

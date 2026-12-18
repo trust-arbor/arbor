@@ -3116,9 +3116,6 @@ defmodule Arbor.Security do
 
     @doc false
     def revoke_fixture(capability_id), do: CapabilityStore.revoke_fixture(capability_id)
-
-    @doc false
-    def revoke_all_fixture(principal_id), do: CapabilityStore.revoke_all_fixture(principal_id)
   end
 
   @doc "List capabilities for an agent."

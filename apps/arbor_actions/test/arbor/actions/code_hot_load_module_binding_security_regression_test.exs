@@ -110,7 +110,7 @@ defmodule Arbor.Actions.Code.HotLoadModuleBindingSecurityRegressionTest do
       :persistent_term.erase({Oracle, :called})
 
       if Arbor.Security.capability_authorization_available?() do
-        Arbor.Security.revoke_all_fixture(agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       end
 
       _ = Arbor.Trust.delete_trust_profile(agent_id)

@@ -27,7 +27,7 @@ defmodule Arbor.Security.TestAuditConsumerTest do
   test "TestBootstrap's consumer lets a run grant past the unacknowledged budget" do
     base = "agent_audit_budget_#{System.unique_integer([:positive])}"
     principals = for n <- 1..@principals, do: "#{base}_#{n}"
-    on_exit(fn -> Enum.each(principals, &Arbor.Security.revoke_all_fixture/1) end)
+    on_exit(fn -> Enum.each(principals, &Arbor.Security.TestCapabilityMutation.revoke_all/1) end)
 
     failures =
       1..@grants
@@ -51,7 +51,7 @@ defmodule Arbor.Security.TestAuditConsumerTest do
 
   test "drain acknowledges what is deliverable now" do
     principal = "agent_audit_drain_#{System.unique_integer([:positive])}"
-    on_exit(fn -> Arbor.Security.revoke_all_fixture(principal) end)
+    on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(principal) end)
 
     assert {:ok, _capability} =
              Arbor.Security.grant_fixture(principal: principal, resource: "arbor://fs/read/drain")

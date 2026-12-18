@@ -80,7 +80,7 @@ defmodule Arbor.Actions.PrincipalAuthoritySecurityRegressionTest do
     assert {:error, :authenticated_principal_required} = result
     refute_receive {:principal_sensitive_executed, ^agent_id}
 
-    Arbor.Security.revoke_all_fixture(agent_id)
+    Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
     Arbor.Trust.Store.delete_profile(agent_id)
   end
 

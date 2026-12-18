@@ -76,7 +76,7 @@ defmodule Arbor.Consensus.AuthorizationE2ETest do
 
       # Clean up capabilities granted during tests
       if Security.capability_authorization_available?(),
-        do: Arbor.Security.revoke_all_fixture(@caller_id)
+        do: Arbor.Security.TestCapabilityMutation.revoke_all(@caller_id)
     end)
 
     :ok

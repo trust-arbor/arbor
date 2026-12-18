@@ -186,6 +186,25 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     refute function_exported?(Arbor.Security, :revoke_by_task_fixture, 1)
   end
 
+  test "principal revocation fixture is owned by package test support" do
+    [test_exports, production_exports] = security_boundary_exports()
+    module = Arbor.Security.TestCapabilityMutation
+
+    assert "TestCapabilityMutation" in test_exports
+    refute "TestCapabilityMutation" in production_exports
+
+    assert Code.ensure_loaded?(module)
+    assert Application.get_application(module) == :arbor_capabilities
+
+    source = module.module_info(:compile)[:source] |> List.to_string()
+    assert relative(source) == "test/support/arbor/security/test_capability_mutation.ex"
+
+    assert function_exported?(module, :revoke_all, 1)
+
+    assert Code.ensure_loaded?(Arbor.Security)
+    refute function_exported?(Arbor.Security, :revoke_all_fixture, 1)
+  end
+
   test "role assignment fixture is owned by package test support" do
     [test_exports, production_exports] = security_boundary_exports()
     module = Arbor.Security.TestCapabilityMutation

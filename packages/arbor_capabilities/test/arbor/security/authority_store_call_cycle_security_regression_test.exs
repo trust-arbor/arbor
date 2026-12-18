@@ -31,7 +31,7 @@ defmodule Arbor.Security.AuthorityStoreCallCycleSecurityRegressionTest do
 
     on_exit(fn ->
       for principal <- [actor.agent_id, target.agent_id] do
-        Security.revoke_all_fixture(principal)
+        Arbor.Security.TestCapabilityMutation.revoke_all(principal)
         Security.deregister_identity_fixture(principal)
       end
     end)

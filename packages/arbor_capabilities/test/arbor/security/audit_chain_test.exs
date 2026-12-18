@@ -37,8 +37,8 @@ defmodule Arbor.Security.AuditChainTest do
 
     on_exit(fn ->
       Security.close_signing_authority(actor_authority)
-      Security.revoke_all_fixture(parent.agent_id)
-      Security.revoke_all_fixture(agent.agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(parent.agent_id)
+      Arbor.Security.TestCapabilityMutation.revoke_all(agent.agent_id)
       Security.deregister_identity_fixture(agent.agent_id)
       Security.deregister_identity_fixture(parent.agent_id)
       restore_env(:event_log_adapter, previous)

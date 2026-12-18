@@ -447,7 +447,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     :ok = Arbor.Security.register_identity_fixture(child)
 
     on_exit(fn ->
-      _ = Arbor.Security.revoke_all_fixture(child.agent_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(child.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(child.agent_id)
     end)
 

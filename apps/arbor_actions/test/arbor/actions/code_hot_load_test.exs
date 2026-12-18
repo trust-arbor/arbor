@@ -76,7 +76,7 @@ defmodule Arbor.Actions.Code.HotLoadBehavioralTest do
       File.rm_rf!(beam_dir)
 
       if Arbor.Security.capability_authorization_available?() do
-        Arbor.Security.revoke_all_fixture(agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       end
 
       _ = Arbor.Trust.delete_trust_profile(agent_id)

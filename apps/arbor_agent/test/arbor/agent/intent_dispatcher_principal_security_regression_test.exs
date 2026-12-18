@@ -60,7 +60,7 @@ defmodule Arbor.Agent.IntentDispatcherPrincipalSecurityRegressionTest do
       end
 
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        Arbor.Security.revoke_all_fixture(identity.agent_id)
+        Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
       end
 
       if Process.whereis(Arbor.Trust.Store) do

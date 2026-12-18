@@ -10,7 +10,7 @@ defmodule Arbor.Actions.ExecutionBindingSecurityRegressionTest do
   @principal "agent_execution_binding_fixture"
 
   setup do
-    on_exit(fn -> Arbor.Security.revoke_all_fixture(@principal) end)
+    on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(@principal) end)
 
     assert {:ok, _capability} =
              Arbor.Security.grant_fixture(

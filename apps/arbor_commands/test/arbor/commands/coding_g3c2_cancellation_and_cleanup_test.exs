@@ -556,8 +556,8 @@ defmodule Arbor.Commands.CodingG3C2CancellationAndCleanupTest do
     grant_capability!(caller, task_read_uri)
     grant_capability!(caller, task_cancel_uri)
 
-    on_exit(fn -> _ = Arbor.Security.revoke_all_fixture(agent) end)
-    on_exit(fn -> _ = Arbor.Security.revoke_all_fixture(caller) end)
+    on_exit(fn -> _ = Arbor.Security.TestCapabilityMutation.revoke_all(agent) end)
+    on_exit(fn -> _ = Arbor.Security.TestCapabilityMutation.revoke_all(caller) end)
 
     lease_context = %{task_id: task_id, agent_id: agent}
 

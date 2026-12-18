@@ -98,7 +98,7 @@ defmodule Arbor.Agent.ManagerTest do
 
     on_exit(fn ->
       _ = Security.close_signing_authority(authority)
-      _ = Security.revoke_all_fixture(target.agent_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(target.agent_id)
       Enum.each(mutation_caps, &Security.revoke_fixture(&1.id))
       _ = Security.delete_signing_key_fixture(actor.agent_id)
       _ = Security.deregister_identity_fixture(target.agent_id)
@@ -869,7 +869,7 @@ defmodule Arbor.Agent.ManagerTest do
 
       on_exit(fn ->
         if Process.whereis(Arbor.Security.CapabilityStore),
-          do: Arbor.Security.revoke_all_fixture(agent_id)
+          do: Arbor.Security.TestCapabilityMutation.revoke_all(agent_id)
       end)
 
       %{agent_id: agent_id, authority: authority}

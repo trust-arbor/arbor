@@ -214,7 +214,7 @@ defmodule Arbor.Agent.LifecycleStartSessionFalseTest do
         :error -> Application.delete_env(:arbor_agent, :max_agents_per_user)
       end
 
-      _ = Arbor.Security.revoke_all_fixture(cleanup_identity.agent_id)
+      _ = Arbor.Security.TestCapabilityMutation.revoke_all(cleanup_identity.agent_id)
       _ = Arbor.Security.delete_signing_key_fixture(cleanup_identity.agent_id)
       _ = Arbor.Security.deregister_identity_fixture(cleanup_identity.agent_id)
     end)

@@ -67,7 +67,7 @@ defmodule Arbor.Actions.BatchContextSecurityRegressionTest do
 
     on_exit(fn ->
       if Process.whereis(Arbor.Security.CapabilityStore) do
-        Arbor.Security.revoke_all_fixture(principal)
+        Arbor.Security.TestCapabilityMutation.revoke_all(principal)
       end
 
       if Process.whereis(Arbor.Trust.Store) do
