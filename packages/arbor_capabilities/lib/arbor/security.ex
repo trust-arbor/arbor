@@ -3118,20 +3118,6 @@ defmodule Arbor.Security do
     def revoke_fixture(capability_id), do: CapabilityStore.revoke_fixture(capability_id)
 
     @doc false
-    def acknowledged_revoke_fixture(capability_id) do
-      result = CapabilityStore.acknowledged_revoke_fixture(capability_id)
-      emit_acknowledged_revoke_audit(result)
-      result
-    end
-
-    @doc false
-    def acknowledged_revoke_fixture(capability_id, fence) do
-      result = CapabilityStore.acknowledged_revoke_fixture(capability_id, fence)
-      emit_acknowledged_revoke_audit(result)
-      result
-    end
-
-    @doc false
     def revoke_all_fixture(principal_id), do: CapabilityStore.revoke_all_fixture(principal_id)
   end
 

@@ -345,7 +345,7 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
       {:ok, seeded} = SystemAuthority.sign_capability_for_test(seeded)
       seed_durable_capabilities!(backend_dir, seeded, 1)
       restart_capability_store()
-      assert {:error, :outcome_unknown} = Security.acknowledged_revoke_fixture(seeded.id)
+      assert {:error, :outcome_unknown} = TestCapabilityMutation.acknowledged_revoke(seeded.id)
 
       assert {:ok, :authorized} =
                Security.authorize(principal, resource, nil, verify_identity: false)
@@ -409,8 +409,8 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
              AuthorityStore.authoritative_get(id, name: @capability_store)
 
     # Phase C — public revoke + idempotency + no live auth
-    assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
-    assert {:ok, :idempotent, ^id} = Security.acknowledged_revoke_fixture(id)
+    assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
+    assert {:ok, :idempotent, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
     assert {:error, :unauthorized} =
              Security.authorize(principal, resource, nil, verify_identity: false)
@@ -429,7 +429,7 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
     assert {:error, :not_found} =
              AuthorityStore.authoritative_get(id, name: @capability_store)
 
-    assert {:ok, :idempotent, ^id} = Security.acknowledged_revoke_fixture(id)
+    assert {:ok, :idempotent, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
     # Phase E — same-id re-grant advances durable generation
     assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(opts)

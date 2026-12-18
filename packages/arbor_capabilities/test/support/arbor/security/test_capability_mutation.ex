@@ -9,6 +9,7 @@ defmodule Arbor.Security.TestCapabilityMutation do
   alias Arbor.Security
   alias Arbor.Security.Capability.Signer
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.Events
   alias Arbor.Security.Role
   alias Arbor.Security.SystemAuthority
 
@@ -25,6 +26,19 @@ defmodule Arbor.Security.TestCapabilityMutation do
 
   @doc "Revoke every capability bound to a test task."
   def revoke_by_task(task_id), do: CapabilityStore.revoke_by_task_fixture(task_id)
+
+  @doc "Revoke a test capability through the acknowledged store path."
+  def acknowledged_revoke(capability_id) do
+    result = CapabilityStore.acknowledged_revoke_fixture(capability_id)
+    emit_acknowledged_revoke_audit(result)
+    result
+  end
+
+  def acknowledged_revoke(capability_id, fence) do
+    result = CapabilityStore.acknowledged_revoke_fixture(capability_id, fence)
+    emit_acknowledged_revoke_audit(result)
+    result
+  end
 
   @doc "Assign a configured role through test-only capability grants."
   def assign_role(principal_id, role_name, opts \\ []) do
@@ -71,4 +85,15 @@ defmodule Arbor.Security.TestCapabilityMutation do
       _ -> {:error, :capability_mutation_unauthorized}
     end
   end
+
+  defp emit_acknowledged_revoke_audit({:ok, :applied, capability_id}) do
+    Events.record_capability_revoked(capability_id)
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    _, _ -> :ok
+  end
+
+  defp emit_acknowledged_revoke_audit(_result), do: :ok
 end

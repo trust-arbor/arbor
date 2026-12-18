@@ -471,7 +471,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
 
       audit_before = count_audit(:capability_revoked, id)
 
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
       revokes = collect_signals(ref, :store_revoke, 200)
       audit_after_applied = count_audit(:capability_revoked, id)
@@ -486,7 +486,8 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
 
       absent_audit_before = count_audit(:capability_revoked, unknown_id)
 
-      assert {:ok, :idempotent, ^unknown_id} = Security.acknowledged_revoke_fixture(unknown_id)
+      assert {:ok, :idempotent, ^unknown_id} =
+               TestCapabilityMutation.acknowledged_revoke(unknown_id)
 
       absent_revokes = collect_signals(uref, :store_revoke, 200)
       absent_audit_after = count_audit(:capability_revoked, unknown_id)
@@ -592,12 +593,12 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSignalsHostTest do
       CASSandbox.fail_post_delete(1)
       # The ordered authoritative reread proves the committed tombstone even
       # though the backend's delete acknowledgement was lost.
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
-      assert {:ok, :idempotent, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :idempotent, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
       assert collect_signals(ref, :store_revoke, 200) == 1
 
-      assert {:ok, :idempotent, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :idempotent, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
       assert collect_signals(ref, :store_revoke, 200) == 0
     else
       fresh_isolated_store()

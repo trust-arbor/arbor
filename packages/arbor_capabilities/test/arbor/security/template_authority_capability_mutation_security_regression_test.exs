@@ -31,6 +31,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
   alias Arbor.Security.Store.JSONFile
   alias Arbor.Security.SystemAuthority
   alias Arbor.Security.TestBootstrap
+  alias Arbor.Security.TestCapabilityMutation
 
   alias __MODULE__.CASSandbox
 
@@ -370,7 +371,8 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
     if acknowledged_available?() do
       revoked_before = CapabilityStore.stats().total_revoked
 
-      assert {:ok, :idempotent, ^unknown_id} = Security.acknowledged_revoke_fixture(unknown_id)
+      assert {:ok, :idempotent, ^unknown_id} =
+               TestCapabilityMutation.acknowledged_revoke(unknown_id)
 
       # Durable-absent revoke evicts a stale live projection WITHOUT stats,
       # signal, or audit: the revoked counter is unchanged.
@@ -396,7 +398,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
     if acknowledged_available?() do
       assert {:ok, :applied, id} = Security.acknowledged_grant_fixture(opts)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
       assert {:error, :not_found} = CapabilityStore.get(id)
       assert {:ok, durable_ids} = AuthorityStore.authoritative_list(name: @capability_store)
@@ -421,7 +423,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
     if acknowledged_available?() do
       assert {:ok, :applied, id} = Security.acknowledged_grant_fixture(opts)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
       restart_capability_store()
 
@@ -495,7 +497,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
       CASSandbox.fail_deletes(1)
 
-      assert {:error, :outcome_unknown} = Security.acknowledged_revoke_fixture(id)
+      assert {:error, :outcome_unknown} = TestCapabilityMutation.acknowledged_revoke(id)
 
       # NOT applied: live NOT evicted (still authorizes).
       assert {:ok, %Capability{id: ^id}} = CapabilityStore.get(id)
@@ -504,7 +506,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
                Security.authorize(principal, resource, nil, verify_identity: false)
 
       CASSandbox.clear()
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
       assert {:error, :not_found} = CapabilityStore.get(id)
     else
       assert {:ok, %Capability{id: id}} =
@@ -800,7 +802,8 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
     if acknowledged_available?() do
       revoked_before = CapabilityStore.stats().total_revoked
 
-      assert {:ok, :idempotent, ^dangling_id} = Security.acknowledged_revoke_fixture(dangling_id)
+      assert {:ok, :idempotent, ^dangling_id} =
+               TestCapabilityMutation.acknowledged_revoke(dangling_id)
 
       # No stat side effect (durable absence is idempotent, not an applied delete).
       assert CapabilityStore.stats().total_revoked == revoked_before
@@ -1281,7 +1284,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       b = det_grant_opts("c2r-b", principal, resource)
 
       assert {:ok, :applied, aid} = Security.acknowledged_grant_fixture(a)
-      assert {:ok, :applied, ^aid} = Security.acknowledged_revoke_fixture(aid)
+      assert {:ok, :applied, ^aid} = TestCapabilityMutation.acknowledged_revoke(aid)
 
       CASSandbox.reset_inventory_scan_count()
       assert {:ok, :applied, _} = Security.acknowledged_grant_fixture(b)
@@ -1706,7 +1709,8 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
     simulate_pre_c3a_state()
 
-    assert {:ok, :idempotent, ^unknown_id} = Security.acknowledged_revoke_fixture(unknown_id)
+    assert {:ok, :idempotent, ^unknown_id} =
+             TestCapabilityMutation.acknowledged_revoke(unknown_id)
 
     assert Process.whereis(CapabilityStore) != nil
     assert {:ok, %Capability{id: ^keep_id}} = CapabilityStore.get(keep_id)
@@ -2263,7 +2267,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       assert byte_size(fence["capability_digest"]) == 64
       assert Regex.match?(~r/\A[0-9a-f]{64}\z/, fence["capability_digest"])
 
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id, fence)
       assert CapabilityStore.stats().total_revoked == revoked_before + 1
       assert {:error, :not_found} = CapabilityStore.get(id)
 
@@ -2273,7 +2277,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       assert {:error, :unauthorized} =
                Security.authorize(principal, resource, nil, verify_identity: false)
 
-      assert {:ok, :idempotent, ^id} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:ok, :idempotent, ^id} = TestCapabilityMutation.acknowledged_revoke(id, fence)
       assert CapabilityStore.stats().total_revoked == revoked_before + 1
     else
       assert {:ok, _} = Security.grant_fixture(principal: principal, resource: resource)
@@ -2296,7 +2300,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
     if fenced_revoke_available?() do
       assert {:ok, fence} = Security.prepare_acknowledged_revoke(id)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
       assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(opts)
 
       assert {:ok, %Record{generation: g2}} =
@@ -2304,7 +2308,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
       assert g2 > g1
 
-      assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, fence)
 
       assert {:ok, :authorized} =
                Security.authorize(principal, resource, nil, verify_identity: false)
@@ -2314,9 +2318,9 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
     else
       # Parent: simulate stale occupancy revoke after same-id re-grant via the
       # real legacy public acknowledged_revoke/1 (never UndefinedFunctionError).
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
       assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(opts)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
       # Decisive assertion — fails on parent because /1 deleted the replacement.
       assert {:ok, :authorized} =
@@ -2333,13 +2337,13 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
     if fenced_revoke_available?() do
       assert {:ok, :applied, id} = Security.acknowledged_grant_fixture(opts)
       assert {:ok, fence} = Security.prepare_acknowledged_revoke(id)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
       alt =
         det_grant_opts("fence-diff", principal, resource, metadata: %{"variant" => "replacement"})
 
       assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(alt)
-      assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, fence)
 
       assert {:ok, :authorized} =
                Security.authorize(principal, resource, nil, verify_identity: false)
@@ -2370,7 +2374,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       seed = Record.new(id, Serializer.serialize(replacement_cap))
       CASSandbox.seed_compare_delete_replacement(seed)
 
-      assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, fence)
 
       assert {:ok, %Record{} = durable} =
                AuthorityStore.authoritative_get(id, name: @capability_store)
@@ -2404,10 +2408,10 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
       assert {:ok, :applied, id} = Security.acknowledged_grant_fixture(opts)
       assert {:ok, fence} = Security.prepare_acknowledged_revoke(id)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
       revoked_before = CapabilityStore.stats().total_revoked
-      assert {:ok, :idempotent, ^id} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:ok, :idempotent, ^id} = TestCapabilityMutation.acknowledged_revoke(id, fence)
       assert CapabilityStore.stats().total_revoked == revoked_before
 
       assert {:error, :not_found} =
@@ -2466,7 +2470,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       ]
 
       for bad <- bad_cases do
-        result = Security.acknowledged_revoke_fixture(id, bad)
+        result = TestCapabilityMutation.acknowledged_revoke(id, bad)
 
         assert result in [
                  {:error, :invalid_request},
@@ -2486,7 +2490,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       # Forged digest against a present matching row is identity_conflict
       # (shape-valid, body mismatch), not applied.
       forged = %{good | "capability_digest" => String.duplicate("b", 64)}
-      assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, forged)
+      assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, forged)
       assert {:ok, %Capability{id: ^id}} = CapabilityStore.get(id)
 
       # Prepared fence is JSON-encodable (closed v1 JSON-clean contract).
@@ -2499,7 +2503,10 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
       for field <- ["principal_id", "resource_uri", "record_id"] do
         bad_utf8 = %{good | field => invalid_utf8}
-        assert {:error, :invalid_request} = Security.acknowledged_revoke_fixture(id, bad_utf8)
+
+        assert {:error, :invalid_request} =
+                 TestCapabilityMutation.acknowledged_revoke(id, bad_utf8)
+
         assert {:ok, %Capability{id: ^id}} = CapabilityStore.get(id)
 
         assert {:ok, %Record{}} =
@@ -2530,7 +2537,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
       assert CapabilityStore.stats().total_revoked == revoked_before
 
       CASSandbox.rewrite_next_get_wrong_key()
-      assert {:error, :outcome_unknown} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:error, :outcome_unknown} = TestCapabilityMutation.acknowledged_revoke(id, fence)
       assert CapabilityStore.stats().total_revoked == revoked_before
 
       assert {:ok, %Record{key: ^id} = durable} =
@@ -2566,7 +2573,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
                AuthorityStore.authoritative_get(id, name: @capability_store)
 
       assert {:ok, fence} = Security.prepare_acknowledged_revoke(id)
-      assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+      assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
       assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(opts)
 
       assert {:ok, %Record{generation: g2}} =
@@ -2576,7 +2583,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
       full_restart_capability_stack!(backend_dir)
 
-      assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, fence)
+      assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, fence)
 
       assert {:ok, :authorized} =
                Security.authorize(principal, resource, nil, verify_identity: false)
@@ -2648,7 +2655,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
              AuthorityStore.authoritative_get(id, name: @capability_store)
 
     # Same-payload re-grant: bound prepare returns a fresh fence on advanced tokens.
-    assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+    assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
     assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(opts)
 
     assert {:ok, %Record{generation: g1}} =
@@ -2663,13 +2670,13 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
     assert fence_re["capability_digest"] == fence["capability_digest"]
 
     # Stale earlier fence cannot delete the replacement.
-    assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, fence)
+    assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, fence)
 
     assert {:ok, :authorized} =
              Security.authorize(principal, resource, nil, verify_identity: false)
 
     # Different-payload replacement: bound prepare of the old observation conflicts.
-    assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+    assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
 
     alt =
       det_grant_opts("fence-bound", principal, resource,
@@ -2852,7 +2859,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
 
     # Stale-fence preservation after fresh bound preparation on the live occupant.
     assert {:ok, fence_a} = Security.prepare_acknowledged_revoke(live)
-    assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id)
+    assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id)
     assert {:ok, :applied, ^id} = Security.acknowledged_grant_fixture(alt)
 
     assert {:ok, caps_b} = Security.list_capabilities(principal)
@@ -2860,7 +2867,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
     assert {:ok, fence_b} = Security.prepare_acknowledged_revoke(live_b)
     assert fence_b["generation"] > fence_a["generation"]
 
-    assert {:error, :identity_conflict} = Security.acknowledged_revoke_fixture(id, fence_a)
+    assert {:error, :identity_conflict} = TestCapabilityMutation.acknowledged_revoke(id, fence_a)
 
     assert {:ok, :authorized} =
              Security.authorize(principal, resource, nil, verify_identity: false)
@@ -2869,7 +2876,7 @@ defmodule Arbor.Security.TemplateAuthorityCapabilityMutationSecurityRegressionTe
              AuthorityStore.authoritative_get(id, name: @capability_store)
 
     # Fresh bound fence still applies.
-    assert {:ok, :applied, ^id} = Security.acknowledged_revoke_fixture(id, fence_b)
+    assert {:ok, :applied, ^id} = TestCapabilityMutation.acknowledged_revoke(id, fence_b)
     assert {:error, :not_found} = CapabilityStore.get(id)
   end
 
