@@ -34,7 +34,8 @@ defmodule Arbor.Multimedia.MixProject do
        ref: "1270de06ce99f3cd025a4416239f85986e7e4589"},
       {:membrane_raw_audio_format, "~> 0.12.3"},
       {:ratio, "~> 4.0"},
-      {:decimal, "~> 3.0"}
+      {:numbers, "~> 5.2.5"},
+      {:decimal, "~> 3.0", override: true}
     ]
   end
 end
