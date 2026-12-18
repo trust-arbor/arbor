@@ -538,20 +538,20 @@ defmodule Arbor.Actions.Historian do
         case params.query_type do
           :trace_backward ->
             with {:ok, signal_id} <- require_param(params, :signal_id) do
-              Arbor.Historian.trace_taint(signal_id, build_opts(params))
+              Arbor.Historian.Taint.trace(signal_id, build_opts(params))
             end
 
           :trace_forward ->
             with {:ok, signal_id} <- require_param(params, :signal_id) do
-              Arbor.Historian.taint_flow(signal_id, build_opts(params))
+              Arbor.Historian.Taint.flow(signal_id, build_opts(params))
             end
 
           :events ->
-            Arbor.Historian.taint_events(build_opts(params))
+            Arbor.Historian.Taint.events(build_opts(params))
 
           :summary ->
             with {:ok, agent_id} <- require_param(params, :agent_id) do
-              Arbor.Historian.taint_summary(agent_id, build_opts(params))
+              Arbor.Historian.Taint.summary(agent_id, build_opts(params))
             end
         end
 

@@ -37,6 +37,21 @@ Use `Arbor.Historian.agent_stream_id(agent_id)` when a caller needs the
 canonical `agent:<id>` stream name. `StreamIds` is an internal builder and is
 not part of the package Boundary export list.
 
+Historical taint queries live on the public `Arbor.Historian.Taint` facade.
+They reconstruct recorded security events; they do not enforce taint policy or
+authorize an agent-facing query. A host must admit access before exposing a
+query to an agent. The previous root methods have these replacements:
+
+| Former `Arbor.Historian` method | `Arbor.Historian.Taint` method |
+| --- | --- |
+| `trace_taint/1,2` | `trace/1,2` |
+| `taint_flow/1,2` | `flow/1,2` |
+| `taint_events/0,1` | `events/0,1` |
+| `taint_summary/1,2` | `summary/1,2` |
+
+Options and result tuples are unchanged. `TaintQuery` remains the private
+implementation behind this surface.
+
 The duplicate verbose callback names were removed. Callers and behavior
 implementers should use these corresponding facade names:
 

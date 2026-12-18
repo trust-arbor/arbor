@@ -5,6 +5,8 @@ defmodule Arbor.Historian.PublicBoundaryTest do
   alias Arbor.Historian.AuthorityAuditPuller
   alias Arbor.Historian.Config
   alias Arbor.Historian.StreamIds
+  alias Arbor.Historian.Taint
+  alias Arbor.Historian.TaintQuery
 
   @historian_source Path.expand("../../../lib/arbor/historian.ex", __DIR__)
 
@@ -38,13 +40,15 @@ defmodule Arbor.Historian.PublicBoundaryTest do
              "Application",
              "Contracts.AuthoritySource",
              "Contracts.Authorizer",
-             "Contracts.Observation"
+             "Contracts.Observation",
+             "Taint"
            ]
 
     assert Enum.map(Keyword.fetch!(production_opts, :exports), &Macro.to_string/1) == [
              "Contracts.AuthoritySource",
              "Contracts.Authorizer",
-             "Contracts.Observation"
+             "Contracts.Observation",
+             "Taint"
            ]
 
     view = Boundary.Mix.View.build()
@@ -87,6 +91,37 @@ defmodule Arbor.Historian.PublicBoundaryTest do
     refute Config in exports
     assert Code.ensure_loaded?(Historian)
     assert function_exported?(Historian, :read_authoritative_event_stream, 2)
+  end
+
+  test "taint queries have one public home and keep their implementation private" do
+    view = Boundary.Mix.View.build()
+
+    assert %{name: Historian, exports: exports} = Boundary.for_module(view, TaintQuery)
+    assert Taint in exports
+    refute TaintQuery in exports
+
+    assert Code.ensure_loaded?(Taint)
+    assert Code.ensure_loaded?(Historian)
+
+    for {function, arities} <- [
+          trace: [1, 2],
+          flow: [1, 2],
+          events: [0, 1],
+          summary: [1, 2]
+        ],
+        arity <- arities do
+      assert function_exported?(Taint, function, arity)
+    end
+
+    for {function, arities} <- [
+          trace_taint: [1, 2],
+          taint_flow: [1, 2],
+          taint_events: [0, 1],
+          taint_summary: [1, 2]
+        ],
+        arity <- arities do
+      refute function_exported?(Historian, function, arity)
+    end
   end
 
   defp boundary_opts({:use, _, [{:__aliases__, _, [:Boundary]}, opts]}), do: opts

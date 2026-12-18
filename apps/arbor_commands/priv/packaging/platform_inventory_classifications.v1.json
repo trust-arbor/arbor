@@ -85,9 +85,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "ae41d358e14439629a048bd21850e4913d7c50b5",
+    "blob_oid": "d4a8b8c5fc7eac46d071befb9486afc8e487f15c",
     "class": "system_extension",
-    "rationale": "This Historian facade exposes raw query delegates, a configured authoritative raw-event read for a trusted host, and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream IDs and metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and exports three contract ports in production plus Application in test; Config, the audit puller and StreamIds builder remain internal."
+    "rationale": "This Historian facade exposes raw query delegates, a configured authoritative raw-event read for a trusted host, and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream IDs and metadata, statistics and cluster queries. The Boundary declaration depends on the Historian API contract and exports three contract ports and the separate Taint historical view in production, plus Application in test; Config, the audit puller, TaintQuery and StreamIds builder remain internal."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/application.ex",
@@ -162,8 +162,14 @@
     "rationale": "This public Agent stores resettable stream counts and timestamps for fast statistics, and no production append path currently records into it. It is an optional operational projection, not authoritative durable state or an audit invariant."
   },
   {
+    "path": "packages/arbor_historian/lib/arbor/historian/taint.ex",
+    "blob_oid": "de1c95a6f5b178584791acbb87c8422de8410159",
+    "class": "optional_extension",
+    "rationale": "This public Historian facade delegates four historical taint queries to the private TaintQuery implementation. It observes recorded security events and past enforcement outcomes but does not enforce taint policy or authorize agent reads; a host must admit access. The view is optional for event capture and recovery."
+  },
+  {
     "path": "packages/arbor_historian/lib/arbor/historian/taint_query.ex",
-    "blob_oid": "f82d56b0ab795ec9b4f96f3dda53c50c87534a10",
+    "blob_oid": "658497d4c5f0cc40c418a57b9cd3dedaf2fe95be",
     "class": "optional_extension",
     "rationale": "This module filters stored security events and reconstructs historical taint chains and summaries. It observes past enforcement outcomes but does not enforce taint policy, so it is an optional historical view."
   },

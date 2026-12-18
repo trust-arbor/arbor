@@ -3,6 +3,7 @@ defmodule Arbor.Historian.TaintQueryTest do
 
   @moduletag :fast
 
+  alias Arbor.Historian.Taint
   alias Arbor.Historian.TaintQuery
   alias Arbor.Historian.TestHelpers
 
@@ -14,6 +15,24 @@ defmodule Arbor.Historian.TaintQueryTest do
     seed_taint_events(ctx)
 
     %{ctx: ctx}
+  end
+
+  test "public taint facade retains results and explicit target selection", %{ctx: ctx} do
+    opts = [event_log: ctx.event_log]
+
+    assert {:ok, chain} = Taint.trace("prop_2", opts)
+    assert Enum.map(chain, & &1.signal_id) == ["prop_2", "prop_1"]
+
+    assert {:ok, downstream} = Taint.flow("prop_1", opts)
+    assert Enum.map(downstream, & &1.signal_id) == ["prop_2"]
+
+    assert {:ok, blocked} = Taint.events(Keyword.put(opts, :event_type, :taint_blocked))
+    assert length(blocked) == 2
+    assert Enum.all?(blocked, &(&1.type == :taint_blocked))
+
+    assert {:ok, summary} = Taint.summary("agent_001", opts)
+    assert summary.blocked_count == 2
+    assert summary.total_count == 3
   end
 
   defp seed_taint_events(ctx) do

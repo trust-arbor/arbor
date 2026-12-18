@@ -67,7 +67,7 @@ defmodule Arbor.Historian.TaintQuery do
   Starting from a signal_id or event, follows taint_propagated events
   backward via their source references to reconstruct the full provenance chain.
 
-  Returns events ordered from oldest (origin) to newest (the queried event).
+  Returns the queried event first, followed by its ancestors toward the origin.
 
   ## Options
 
