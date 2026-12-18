@@ -82,6 +82,10 @@ defmodule Arbor.MixProject do
       # integrations keep the pre-2026-07-28 initialize handshake.
       {:ex_mcp, "1.8.1", override: true},
 
+      # Ecto already locks Decimal 3; Ratio 4.0.1's optional Decimal
+      # range predates it. The optional Voice composition exercises this pair.
+      {:decimal, "~> 3.0", override: true},
+
       # Dev/test tools
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},

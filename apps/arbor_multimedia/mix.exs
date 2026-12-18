@@ -32,7 +32,9 @@ defmodule Arbor.Multimedia.MixProject do
       {:membrane_portaudio_plugin,
        git: "http://10.42.42.6:3000/trust-arbor/membrane_portaudio_plugin.git",
        ref: "1270de06ce99f3cd025a4416239f85986e7e4589"},
-      {:membrane_raw_audio_format, "~> 0.12.3"}
+      {:membrane_raw_audio_format, "~> 0.12.3"},
+      {:ratio, "~> 4.0"},
+      {:decimal, "~> 3.0"}
     ]
   end
 end
