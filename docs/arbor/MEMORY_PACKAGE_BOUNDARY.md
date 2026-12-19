@@ -42,9 +42,17 @@ The import audit is a floor. Dynamic calls and non-call references include:
   and Actions' `SelfKnowledge` struct pattern. Dashboard also reads two Memory
   ETS tables to discover available agent IDs; Memory must own that view.
 - Agent evaluation helpers call `cleanup_for_agent/1` and then delete rows
-  directly from six named ETS tables. Move cleanup of Memory-owned tables
-  behind Memory's owner; identify the owner of `:arbor_chat_history`
-  separately rather than treating it as Memory state.
+  directly from six named ETS tables. The Memory-owned tables are
+  `:arbor_memory_goals`, `:arbor_working_memory`,
+  `:arbor_memory_proposals` (a legacy optional table),
+  `:arbor_memory_thinking`, and `:arbor_memory_intents`.
+  `:arbor_chat_history` has no identified Memory owner. Keep
+  `cleanup_for_agent/1` unchanged and move the evaluators' current
+  `{{agent_id, :_}, :_}` match-delete attempts for the five Memory tables
+  into `EvalState.clear_for_agent/1`. Agent eval may continue its separate
+  chat-history cleanup until that table's owner is identified; it must stop
+  deleting Memory tables directly. This route preserves the current deletion
+  pattern rather than broadening which data is removed.
 - Agent Fitness checks the `:arbor_memory_goals` table before its all-goals
   read. The Goals operation must preserve the empty-list result when that
   table is absent without exposing the table name to Agent.
@@ -78,6 +86,7 @@ exports: [
   BackgroundChecks,
   Code,
   ContextWindow,
+  EvalState,
   Goals,
   IdentityOps,
   IndexOps,
@@ -178,6 +187,17 @@ checks, and the current section-budget and prompt fallbacks, before this
 export list is implementation-ready. Moving those two root calls to `Goals`
 and `WorkingMemoryOps` without that bridge would retain the AI/Memory cycle.
 
+| Current AI call | Package target behind the host bridge |
+| --- | --- |
+| `Arbor.Memory.get_active_goals/1` | `Goals.get_active_goals/1` |
+| `Arbor.Memory.get_working_memory/1` | `WorkingMemoryOps.get_working_memory/1` |
+| `Thinking.record_thinking/3` and its server-name liveness check | `ThinkingOps.record_thinking/3` and `thinking_running?/0`; preserve the unavailable result |
+| `IdentityConsolidator.get_self_knowledge/1` | `IdentityOps.get_self_knowledge/1`, which already delegates to that owner |
+| `KnowledgeGraph.to_prompt_text/2` plus direct graph ETS read | `Views.cached_graph_prompt/2`, with the existing formatter and cache-only result |
+| `SelfKnowledge.summarize/1` | `SelfKnowledge.summarize/1` |
+| `TokenBudget.allocate/2` | `TokenBudget.allocate/2` |
+| `WorkingMemory.to_prompt_text/1` | `WorkingMemory.to_prompt_text/1` |
+
 The value and view exports need closed function lists too. The target
 production surface is `WorkingMemory.new/1,2`, `activate_skill/2`,
 `deactivate_skill/2`, `list_active_skills/1`, `add_thought/2,3`,
@@ -188,7 +208,8 @@ summarization surface exposes `Summarizer.summarize/2`; the budget surface
 exposes `TokenBudget.model_context_size/1` and `allocate/2`. The window
 surface uses its existing short `new/1,2`, `add_entry/3`, `entry_count/1`,
 `should_summarize?/1`, `to_prompt_text/1`, `serialize/1`, and
-`deserialize/1`. `BackgroundChecks` exposes only `run/2`; its current
+`deserialize/1`. `EvalState` exposes only `clear_for_agent/1` for the current
+evaluation cleanup pattern. `BackgroundChecks` exposes only `run/2`; its current
 one-argument default must be removed when implementing this target, with
 internal/test callers passing explicit options. Likewise remove the
 unlisted default arities `Summarizer.summarize/1`,
