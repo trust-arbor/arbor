@@ -23,10 +23,12 @@ RL-6 follow-up ledger was measured before the December 19 consumer changes.
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
-  and cache-only graph prompt paths. AI currently reaches six child modules
-  and the `:arbor_memory_graphs` ETS table. Its availability and fallback
-  behavior must survive a configured host bridge; AI cannot take a cyclic
-  compile-time dependency on Memory.
+  and cache-only graph prompt paths. AI currently imports two root operations
+  (`get_active_goals/1` and `get_working_memory/1`), reaches six child modules,
+  and reads the `:arbor_memory_graphs` ETS table. All eight calls and the
+  cache view need a configured host bridge that preserves availability and
+  fallback behavior; AI cannot take a cyclic compile-time dependency on
+  Memory.
 - Actions' `Module.concat` relationship constructor and formatter, and its
   session bridge's runtime method names. Relationship construction and
   `summarize/1,2` belong on the relationship surface; the old module identity
@@ -126,11 +128,12 @@ These required dynamic arities are absent from the 117 static root imports:
 
 `ContextWindow` already has the seven short operations listed below. Route
 all seven verbose root window names in the static list to those methods,
-then retire the old names; do not export both. Actions Skill's `Activate` module calls its
-configured Memory provider for `get_working_memory/1` and
-`save_working_memory/2`; its `Deactivate` and `ListActive` modules make
-static calls to `Arbor.Memory` for those operations. `WorkingMemory.new/1` and
-`activate_skill/2` are the existing short value methods, but a direct call
+then retire the old names; do not export both. Actions Skill's `Activate`
+module calls its configured Memory provider for `get_working_memory/1` and
+`save_working_memory/2`. `Deactivate` statically calls `Arbor.Memory` for
+both operations; `ListActive` statically calls it for `get_working_memory/1`
+only. `WorkingMemory.new/1` and `activate_skill/2` are the existing short
+value methods, but a direct call
 would bypass Actions' injected provider. Resolve the host adapter or revised
 injected interface before retiring the current root methods, preserving the
 constructor, activation result, fallback, and save behavior.
@@ -163,10 +166,12 @@ six child-import rows; the six child routes are
 struct/value use. `ContextWindow` is likewise observed as a struct and
 holds the window operation group. `Proposal`, `Thinking`, `GoalStore`,
 `IntentStore`, `KnowledgeGraph`, supervisors, stores, and
-registries remain internal after their external routes move. The six AI child
-routes need an explicit configured host bridge, including callback shapes,
-availability checks, and the current section-budget and prompt fallbacks,
-before this export list is implementation-ready.
+registries remain internal after their external routes move. AI's two root
+imports and six child imports need one explicit configured host bridge (or
+equivalent compile-time decoupling), including callback shapes, availability
+checks, and the current section-budget and prompt fallbacks, before this
+export list is implementation-ready. Moving those two root calls to `Goals`
+and `WorkingMemoryOps` without that bridge would retain the AI/Memory cycle.
 
 The value and view exports need closed function lists too. The target
 production surface is `WorkingMemory.new/1,2`, `activate_skill/2`,
