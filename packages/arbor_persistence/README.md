@@ -70,29 +70,56 @@ The buffered-store methods formerly on `Core` keep their argument order on
 `BufferedStore.Client` and drop the `buffered_store_` prefix. Existing callers
 of `Core` event operations move to `EventLog.Client` with the same function
 names and arguments. Event and Record module identities stay unchanged,
-including for persisted terms. The product
-host's own facade and callback names remain unchanged. `ContractProviders`
-and `Revision` are backend contract-binding support. `Contracts.EventBus` owns
+including for persisted terms. The product host's own facade and callback
+names remain unchanged. `Revision` is exported backend contract support.
+`Contracts.EventBus` owns
 the optional event-bus callback contract and its best-effort provider dispatch
 (`available?/0`, `emit/3,4`, and `subscribe/2`). The former
 `Arbor.Persistence.Events` module has been removed; callers use
-`Arbor.Persistence.Contracts.EventBus`. `EventLog.BoundedWorker` and
-`EventLog.EventRecords` are used by the SQL and EventStore adapters. These are explicit adapter interfaces,
-not substitutes for the client facade. `Core.Authorization` and
-`EventLog.ProjectionCore` are private implementation modules.
+`Arbor.Persistence.Contracts.EventBus`.
+
+`ContractProviders` is an exported root for binding a complete Record, Revision,
+Filter and AppendOperation provider set. Its six calls in compiled cross-package
+imports are `capture/0` (validate and capture the configured set), `current!/0`
+(read the active binding), `call/4` (invoke a selected provider callback),
+`record?/2` and `filter?/2` (check selected struct identities), and
+`record_struct/2` (construct the selected Record struct). The product Host calls
+`capture/0` before starting stores; the SQL record schema and QueryableStore
+backend use the remaining binding operations.
+
+`EventLog` is also an exported root: its behaviour defines backend callbacks,
+while these shared helpers form the current SQL and EventStore event-log adapter
+SPI in compiled cross-package imports (23 function names, 25 arities):
+
+- **Validate and prepare:** `normalize_opts/1`, `prepare_append/3`,
+  `prepare_reconcile/2`, `prepare_purge/2`, `prepare_absence/2`,
+  `validate_stream_range/2`, `validate_identity_read/3`,
+  `validate_head_read/2`, `ensure_position_capacity/3`.
+- **Identify and reconcile:** `build_operation/2`, `event_fingerprint/2`,
+  `event_fingerprint_matches?/3`, `reconcile_events/2`.
+- **Bound and classify outcomes:** `with_operation_deadline/2,3`,
+  `with_inherited_deadline/2`, `remaining_timeout/1`, `stamp_completion/1`,
+  `accept_completion/3,4`, `accept_purge_completion/3`,
+  `accept_absence_completion/3`, `indeterminate/1`,
+  `purge_indeterminate/1`, `absence_indeterminate/1`.
+
+`EventLog.BoundedWorker` and `EventLog.EventRecords` are exported adapter
+support used by SQL; they do not replace `EventLog.Client`. The product Host
+uses the exported `EventLog.Snapshots` supervision interface.
+`Core.Authorization`, `EventLog.ProjectionCore` and `EventLog.Snapshotter`
+remain private implementation modules.
 
 Use `{EventLog.Snapshots, opts}` or `EventLog.Snapshots.child_spec(opts)` to add
 an ETS snapshot worker to a supervisor, and `EventLog.Snapshots.take/0,1` to
 request a snapshot. The child specification still starts
 `EventLog.Snapshotter` with the supplied options; its worker module, child ID
-and default registered name remain unchanged. `Snapshotter` is an
-implementation module rather than a public Boundary export.
+and default registered name remain unchanged.
 
 Boundary restricts module imports, not individual functions on an exported
 module. Existing direct consumer calls into `BufferedStore` and the adapter
 interfaces remain tracked for migration; their presence does not expand the
 intended client entry points beyond `Core`, `BufferedStore.Client` and
-`QueryableStore.Client` and `EventLog.Client`.
+`QueryableStore.Client`, and `EventLog.Client`.
 
 ## Contracts and composition
 
