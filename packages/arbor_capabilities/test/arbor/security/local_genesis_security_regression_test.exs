@@ -84,7 +84,7 @@ defmodule Arbor.Security.LocalGenesisSecurityRegressionTest do
     path = Path.join(dir, "operator.key")
 
     assert {:ok, _written} =
-             Security.write_key_file(path, %{
+             Arbor.Security.OperatorKeyFile.write(path, %{
                agent_id: operator.agent_id,
                private_key: operator.private_key
              })

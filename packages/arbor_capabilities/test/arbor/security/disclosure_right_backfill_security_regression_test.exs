@@ -177,7 +177,7 @@ defmodule Arbor.Security.DisclosureRightBackfillSecurityRegressionTest do
   test "an agent principal's key file cannot bind a disclosure right", ctx do
     {:ok, agent} = Identity.generate(name: "agent key file")
     path = Path.join(ctx.dir, "agent.key")
-    {:ok, ^path} = Security.write_key_file(path, agent)
+    {:ok, ^path} = Arbor.Security.OperatorKeyFile.write(path, agent)
 
     assert {:error, :invalid_binding_field} =
              with_key(path, &Security.prepare_key_file_disclosure_right_grant(&1, ctx.agent_id))
@@ -230,7 +230,10 @@ defmodule Arbor.Security.DisclosureRightBackfillSecurityRegressionTest do
     key_path = Path.join(dir, "#{tag}-#{System.unique_integer([:positive])}.key")
 
     {:ok, ^key_path} =
-      Security.write_key_file(key_path, %{agent_id: principal, private_key: private_key})
+      Arbor.Security.OperatorKeyFile.write(key_path, %{
+        agent_id: principal,
+        private_key: private_key
+      })
 
     {:ok, payload} = Security.local_human_registration_request_payload(principal, public_key)
     {:ok, proof} = SignedRequest.sign(payload, principal, private_key)

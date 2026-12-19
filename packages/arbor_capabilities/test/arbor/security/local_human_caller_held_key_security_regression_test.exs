@@ -53,7 +53,7 @@ defmodule Arbor.Security.LocalHumanCallerHeldKeySecurityRegressionTest do
     path = Path.join(dir, "operator.key")
 
     assert {:ok, ^path} =
-             Security.write_key_file(path, %{
+             Arbor.Security.OperatorKeyFile.write(path, %{
                agent_id: operator.principal,
                private_key: operator.private_key
              })

@@ -790,6 +790,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                McpServerApproval
                Notices
                OIDC
+               OperatorKeyFile
                SigningAuthorityBroker
                Store.JSONFile
                SystemAuthority

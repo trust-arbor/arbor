@@ -51,7 +51,10 @@ defmodule Arbor.Agent.IdentityAliasProof do
   @doc """
   Sign the mutation-bound alias-management payload with caller-held key material.
   """
-  @spec sign(Arbor.Security.key_file_material(), IdentityAliasProofCore.mutation()) ::
+  @spec sign(
+          Arbor.Security.OperatorKeyFile.key_file_material(),
+          IdentityAliasProofCore.mutation()
+        ) ::
           {:ok, SignedRequest.t()} | {:error, term()}
   def sign(%{agent_id: agent_id, private_key: private_key}, mutation)
       when is_binary(agent_id) and is_binary(private_key) do

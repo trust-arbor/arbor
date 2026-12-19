@@ -127,7 +127,7 @@ defmodule Mix.Tasks.Arbor.ApproveTest do
     on_exit(fn -> File.rm_rf!(tmp) end)
 
     assert {:ok, ^key_path} =
-             Arbor.Security.write_key_file(key_path, %{
+             Arbor.Security.OperatorKeyFile.write(key_path, %{
                agent_id: @caller,
                private_key: :crypto.strong_rand_bytes(32)
              })

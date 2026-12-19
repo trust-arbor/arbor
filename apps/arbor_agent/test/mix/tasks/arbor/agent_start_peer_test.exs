@@ -65,7 +65,10 @@ defmodule Mix.Tasks.Arbor.AgentStartPeerTest do
     principal = SecurityPeer.call(peer, Arbor.Security, :local_human_principal_id, [[]])
 
     {:ok, _} =
-      Arbor.Security.write_key_file(early_path, %{agent_id: principal, private_key: early_key})
+      Arbor.Security.OperatorKeyFile.write(early_path, %{
+        agent_id: principal,
+        private_key: early_key
+      })
 
     assert {:error, _calls} =
              run(peer, Mix.Tasks.Arbor.Agent, :start_operator, [
@@ -83,7 +86,7 @@ defmodule Mix.Tasks.Arbor.AgentStartPeerTest do
     assert drain() =~ "Genesis: granted arbor://** to #{principal}"
 
     assert {:ok, %{agent_id: ^principal, private_key: private_key}} =
-             Arbor.Security.parse_operator_key_file_contents(File.read!(key_path))
+             Arbor.Security.OperatorKeyFile.parse(File.read!(key_path))
 
     refute_secret_crossed(calls, private_key)
 

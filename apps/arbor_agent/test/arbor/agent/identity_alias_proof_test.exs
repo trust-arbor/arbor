@@ -24,7 +24,7 @@ defmodule Arbor.Agent.IdentityAliasProofTest do
 
   defp write_key!(path, agent_id, private_key) do
     {:ok, written} =
-      Arbor.Security.write_key_file(path, %{agent_id: agent_id, private_key: private_key})
+      Arbor.Security.OperatorKeyFile.write(path, %{agent_id: agent_id, private_key: private_key})
 
     written
   end

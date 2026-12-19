@@ -93,6 +93,7 @@ defmodule Arbor.Security do
         Notices,
         OIDC,
         OIDC.IdentityStore,
+        OperatorKeyFile,
         SigningAuthorityBroker,
         Store.JSONFile,
         SystemAuthority,
@@ -151,6 +152,7 @@ defmodule Arbor.Security do
         McpServerApproval,
         Notices,
         OIDC,
+        OperatorKeyFile,
         SigningAuthorityBroker,
         Store.JSONFile,
         SystemAuthority,
@@ -4969,18 +4971,6 @@ defmodule Arbor.Security do
   # ===========================================================================
   # Signing Key Storage
   # ===========================================================================
-
-  @typedoc "Caller-held key material read from a private `.arbor.key` file."
-  @type key_file_material :: %{agent_id: String.t(), private_key: binary()}
-
-  @doc "Parse bounded caller-supplied operator key-file contents."
-  @spec parse_operator_key_file_contents(binary()) ::
-          {:ok, key_file_material()} | {:error, term()}
-  def parse_operator_key_file_contents(contents), do: KeyFile.parse(contents)
-
-  @doc "Write a new mode-0600 `.arbor.key` file without overwriting an existing file."
-  @spec write_key_file(Path.t(), key_file_material()) :: {:ok, String.t()} | {:error, term()}
-  defdelegate write_key_file(path, key_material), to: KeyFile, as: :write
 
   @doc "Read only the principal id from a mode-private `.arbor.key` file."
   @spec key_file_principal(Path.t()) :: {:ok, String.t()} | {:error, term()}

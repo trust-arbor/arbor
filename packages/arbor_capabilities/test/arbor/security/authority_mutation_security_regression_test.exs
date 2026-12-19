@@ -854,7 +854,7 @@ defmodule Arbor.Security.AuthorityMutationSecurityRegressionTest do
     {:ok, actor} = Identity.generate(name: "caller-opened-key-file")
     actor_id = actor.agent_id
     path = Path.join(scratch_dir!("arbor-offline-key"), "operator.key")
-    {:ok, ^path} = Security.write_key_file(path, actor)
+    {:ok, ^path} = Arbor.Security.OperatorKeyFile.write(path, actor)
     supervisor = Process.whereis(Arbor.Security.Supervisor)
     assert is_pid(supervisor)
     assert Process.unregister(Arbor.Security.Supervisor)

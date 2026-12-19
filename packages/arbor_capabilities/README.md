@@ -90,6 +90,18 @@ move to `Arbor.Security.Audit`; `Events` is an internal event recorder and is
 not a production Boundary export. The event-history queries are distinct from
 the capability mutation audit journal and its delivery controls.
 
+## Operator key-file API migration
+
+Use `Arbor.Security.OperatorKeyFile.parse/1` for caller-supplied `.arbor.key`
+contents and `Arbor.Security.OperatorKeyFile.write/2` to create a private
+mode-0600 file without overwriting one. These replace the former root
+`parse_operator_key_file_contents/1` and `write_key_file/2` names with the
+same results and validation. Parsing returns caller-held private key bytes;
+callers must keep them private. The implementation `Arbor.Security.KeyFile`
+remains behind Boundary, including its device-reading operations. The root
+`key_file_principal/1` and `sign_key_file_request/2` remain available for
+their existing caller-opened key-file flow.
+
 ## Channel authority API migration
 
 Use `Arbor.Security.Channel` to issue a caller-bound `:send` or `:read`

@@ -67,7 +67,7 @@ defmodule Arbor.Security.KeyFileTest do
 
     test "security regression: the public operator parser rejects oversized contents" do
       assert {:error, :invalid_key_file_size} =
-               Security.parse_operator_key_file_contents(:binary.copy(<<"x">>, 4_097))
+               Arbor.Security.OperatorKeyFile.parse(:binary.copy(<<"x">>, 4_097))
     end
   end
 
@@ -81,7 +81,7 @@ defmodule Arbor.Security.KeyFileTest do
 
       # Historical 64-byte material passes KeyFile validation, but OTP's
       # Ed25519 signer rejects it. Do not truncate it into a different key.
-      assert {:ok, _path} = Security.write_key_file(path, material)
+      assert {:ok, _path} = Arbor.Security.OperatorKeyFile.write(path, material)
       domain = "arbor.scheduler.caps.v2"
       payload = <<byte_size(domain)::32-big, domain::binary, "canonical-caps-body">>
       {:ok, io_device} = :file.open(path, [:read, :raw, :binary])

@@ -233,7 +233,7 @@ defmodule Arbor.Voice.CLITest do
     on_exit(fn -> File.rm(path) end)
 
     assert {:ok, ^path} =
-             Arbor.Security.write_key_file(path, %{
+             Arbor.Security.OperatorKeyFile.write(path, %{
                agent_id: "human_cli_operator",
                private_key: private
              })

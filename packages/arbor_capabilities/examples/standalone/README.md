@@ -20,7 +20,7 @@ located revocation ledger come from the qualifier's fresh state directory.
 The public write phase generates caller-held operator keys, derives the local
 human ID with `Arbor.Security.OIDC.derive_agent_id/1`, and enrolls the public
 identity through the existing opt-in Registry protocol. It writes a new
-mode-private caller-owned key file through `Arbor.Security.write_key_file/2`,
+mode-private caller-owned key file through `Arbor.Security.OperatorKeyFile.write/2`,
 then passes an open descriptor to `prepare_key_file_local_genesis/1` to sign the fixed genesis
 payload. It never reads a Core-held private key. After genesis, ordinary
 operations and every recovery phase use owner-bound broker authorities over

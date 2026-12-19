@@ -197,7 +197,7 @@ defmodule Mix.Tasks.Arbor.User.Init do
   defp generate_key_file(key_path, principal_id) do
     {_public_key, private_key} = :crypto.generate_key(:eddsa, :ed25519)
 
-    case Arbor.Security.write_key_file(key_path, %{
+    case Arbor.Security.OperatorKeyFile.write(key_path, %{
            agent_id: principal_id,
            private_key: private_key
          }) do

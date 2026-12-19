@@ -57,7 +57,7 @@ defmodule Mix.Tasks.Arbor.User.InitTest do
     assert Bitwise.band(mode, 0o777) == 0o600
 
     assert {:ok, %{agent_id: ^principal, private_key: private_key}} =
-             Arbor.Security.parse_operator_key_file_contents(File.read!(key_path))
+             Arbor.Security.OperatorKeyFile.parse(File.read!(key_path))
 
     {public_key, _} = :crypto.generate_key(:eddsa, :ed25519, private_key)
 
@@ -108,7 +108,7 @@ defmodule Mix.Tasks.Arbor.User.InitTest do
     {_other_public, other_private} = :crypto.generate_key(:eddsa, :ed25519)
 
     assert {:ok, _} =
-             Arbor.Security.write_key_file(key_path, %{
+             Arbor.Security.OperatorKeyFile.write(key_path, %{
                agent_id: principal,
                private_key: other_private
              })
@@ -136,7 +136,7 @@ defmodule Mix.Tasks.Arbor.User.InitTest do
     foreign = "human_" <> String.duplicate("f", 40)
 
     assert {:ok, _} =
-             Arbor.Security.write_key_file(key_path, %{
+             Arbor.Security.OperatorKeyFile.write(key_path, %{
                agent_id: foreign,
                private_key: foreign_private
              })

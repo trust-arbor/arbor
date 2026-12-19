@@ -361,7 +361,10 @@ defmodule Arbor.Agent.SignedLifecycleSecurityRegressionTest do
     key_path = Path.join(dir, "#{tag}-#{System.unique_integer([:positive])}.key")
 
     assert {:ok, ^key_path} =
-             Security.write_key_file(key_path, %{agent_id: principal, private_key: private_key})
+             Arbor.Security.OperatorKeyFile.write(key_path, %{
+               agent_id: principal,
+               private_key: private_key
+             })
 
     if Keyword.get(opts, :register, true) do
       {:ok, payload} = Security.local_human_registration_request_payload(principal, public_key)

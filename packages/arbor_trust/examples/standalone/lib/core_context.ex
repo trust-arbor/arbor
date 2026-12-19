@@ -105,7 +105,7 @@ defmodule TrustStandaloneConsumer.CoreContext do
       Path.join(System.fetch_env!("CAPABILITIES_COLD_STATE_ROOT"), "caller-held-operator.key")
 
     {:ok, ^key_path} =
-      Security.write_key_file(
+      Arbor.Security.OperatorKeyFile.write(
         key_path,
         %{agent_id: operator.agent_id, private_key: operator.private_key}
       )

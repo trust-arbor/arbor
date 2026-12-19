@@ -45,14 +45,14 @@ defmodule Arbor.Gateway.Signer.ProxyCore do
   @doc """
   Parse the contents of a `.arbor.key` file.
 
-  Delegates through the public `Arbor.Security` facade. Kept here as a
-  backward-compatibility shim because external callers and `mix arbor.signer`
-  use this name.
+  Delegates through the public `Arbor.Security.OperatorKeyFile` facade. Kept
+  here as a backward-compatibility shim because external callers and
+  `mix arbor.signer` use this name.
   """
   @spec parse_key_file(String.t()) :: {:ok, key_material()} | {:error, atom() | tuple()}
   defdelegate parse_key_file(contents),
-    to: Arbor.Security,
-    as: :parse_operator_key_file_contents
+    to: Arbor.Security.OperatorKeyFile,
+    as: :parse
 
   # ===========================================================================
   # Reduce: compute canonical bytes the SignedRequestAuth plug expects
