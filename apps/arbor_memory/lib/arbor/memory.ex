@@ -375,8 +375,8 @@ defmodule Arbor.Memory do
   @doc """
   Prune stale pending and blocked intents, returning the count or store error.
 
-  Blocked intent age starts when the intent was blocked, not when it was
-  created. A nonpositive age is rejected by the store.
+  Blocked intent age starts at the block timestamp when present, otherwise at
+  creation. A nonpositive age is rejected by the store.
   """
   @spec prune_stale_intents(String.t(), pos_integer()) ::
           non_neg_integer()

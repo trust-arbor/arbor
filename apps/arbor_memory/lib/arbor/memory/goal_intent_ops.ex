@@ -228,8 +228,9 @@ defmodule Arbor.Memory.GoalIntentOps do
   @doc """
   Prune stale pending and blocked intents for an agent.
 
-  Pending age starts at creation; blocked age starts when the intent was
-  blocked. Returns the number removed or the store's admission/error result.
+  Pending age starts at creation; blocked age starts at the block timestamp
+  when present, otherwise creation. Returns the number removed or the store's
+  admission/error result.
   """
   @spec prune_stale_intents(String.t(), pos_integer()) ::
           non_neg_integer()

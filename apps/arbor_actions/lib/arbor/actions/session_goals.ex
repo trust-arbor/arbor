@@ -506,9 +506,10 @@ defmodule Arbor.Actions.SessionGoals do
     @moduledoc """
     Remove stale pending and blocked intents older than max_age_ms.
 
-    Calls Memory.prune_stale_intents/2 to clear idle intents. A blocked
-    intent's age starts when it was blocked. Prevents unbounded accumulation
-    when store_decompositions is called repeatedly without intent execution.
+    Calls Memory.prune_stale_intents/2 to clear stale pending and blocked
+    intents. A blocked intent ages from its block timestamp when present,
+    otherwise from creation. Prevents unbounded accumulation when
+    store_decompositions is called repeatedly without intent execution.
 
     ## Parameters
 

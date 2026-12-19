@@ -475,13 +475,13 @@ defmodule Arbor.Memory.IntentStore do
   def import_intents(_agent_id, _intent_maps), do: {:error, :invalid_request}
 
   @doc """
-  Prune pending intents older than `max_age_ms` milliseconds.
+  Prune stale pending and blocked intents older than `max_age_ms` milliseconds.
 
-  Removes intents (and their status entries) that are still in `:pending` state
-  but were created longer ago than `max_age_ms`. Useful for clearing accumulated
-  idle intents that were never executed.
+  Removes intents and their status entries. Pending intents age from creation;
+  blocked intents age from their block timestamp when present, otherwise from
+  creation. This clears stale pending and blocked work.
 
-  Returns the count of pruned intents.
+  Returns the count removed or a store error.
 
   ## Examples
 
