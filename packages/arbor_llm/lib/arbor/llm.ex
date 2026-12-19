@@ -1874,10 +1874,6 @@ defmodule Arbor.LLM do
   def timeout_option_keys, do: Deadline.timeout_keys()
 
   @doc false
-  def select_timeout_option(opts, keys, default_timeout_ms, maximum_timeout_ms),
-    do: Deadline.select(opts, keys, default_timeout_ms, maximum_timeout_ms)
-
-  @doc false
   def sanitize_external_reason(reason), do: Arbor.LLM.ExternalTerm.sanitize(reason)
 
   @doc false

@@ -136,6 +136,14 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     refute {LLM.ExternalTerm, []} in definition.opts[:exports]
   end
 
+  test "timeout option selection belongs to the Deadline implementation" do
+    assert Code.ensure_loaded?(Arbor.LLM)
+    assert Code.ensure_loaded?(Arbor.LLM.Deadline)
+
+    refute function_exported?(Arbor.LLM, :select_timeout_option, 4)
+    assert function_exported?(Arbor.LLM.Deadline, :select, 4)
+  end
+
   test "the actual Boundary classifier never absorbs foreign application modules by prefix" do
     modules = Application.spec(:arbor_llm, :modules) || []
     assert modules != []
