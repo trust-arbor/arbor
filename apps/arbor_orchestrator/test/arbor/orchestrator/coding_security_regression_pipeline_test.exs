@@ -815,13 +815,13 @@ defmodule Arbor.Orchestrator.CodingSecurityRegressionPipelineTest do
         %{scenario: scenario, calls: [], counters: %{}, validation_captures: []}
       end)
 
-    Process.put(:coding_security_pipeline_state, state)
-
     on_exit(fn ->
       Process.delete(:coding_security_pipeline_state)
       Process.delete(:coding_security_validation_captures)
-      if Process.alive?(state), do: Agent.stop(state)
+      stop_agent(state)
     end)
+
+    Process.put(:coding_security_pipeline_state, state)
 
     {:ok, plan} =
       Plan.new(%{
@@ -897,5 +897,12 @@ defmodule Arbor.Orchestrator.CodingSecurityRegressionPipelineTest do
     assert Enum.all?(calls_for(calls, "acp_send_message"), fn {_name, args} ->
              args["worker_session_id"] == "worker-security-fixture"
            end)
+  end
+
+  defp stop_agent(pid) do
+    Agent.stop(pid)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
   end
 end

@@ -49,9 +49,10 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
     end
 
     def stop(pid) do
-      if Process.alive?(pid), do: Agent.stop(pid)
+      Agent.stop(pid)
     catch
-      :exit, _ -> :ok
+      :exit, {:noproc, _} -> :ok
+      :exit, {:shutdown, _} -> :ok
     end
 
     # ---- Public facade-shaped API ------------------------------------------

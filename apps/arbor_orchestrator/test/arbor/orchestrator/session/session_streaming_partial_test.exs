@@ -24,9 +24,10 @@ defmodule Arbor.Orchestrator.Session.StreamingPartialTest do
       do: Agent.start(fn -> %{sessions: %{}, entries: []} end, name: __MODULE__)
 
     def stop(pid) do
-      if Process.alive?(pid), do: Agent.stop(pid)
+      Agent.stop(pid)
     catch
-      :exit, _ -> :ok
+      :exit, {:noproc, _} -> :ok
+      :exit, {:shutdown, _} -> :ok
     end
 
     def ensure_session(session_id, agent_id, []) do
@@ -62,10 +63,7 @@ defmodule Arbor.Orchestrator.Session.StreamingPartialTest do
 
   setup do
     {:ok, persistence} = FakePersistence.start()
-
-    on_exit(fn ->
-      FakePersistence.stop(persistence)
-    end)
+    on_exit(fn -> FakePersistence.stop(persistence) end)
 
     :ok
   end

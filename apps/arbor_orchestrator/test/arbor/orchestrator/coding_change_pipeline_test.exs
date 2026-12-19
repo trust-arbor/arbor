@@ -2181,22 +2181,22 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
         }
       end)
 
-    Process.put(:coding_change_fake_state, state)
-
     on_exit(fn ->
       Process.delete(:coding_change_fake_state)
       Process.delete(:coding_change_validation_captures)
-
-      if Process.alive?(state) do
-        try do
-          Agent.stop(state)
-        catch
-          :exit, {:noproc, _} -> :ok
-        end
-      end
+      stop_agent(state)
     end)
 
+    Process.put(:coding_change_fake_state, state)
+
     state
+  end
+
+  defp stop_agent(pid) do
+    Agent.stop(pid)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
   end
 
   defp fixture_initial_values(scenario, overrides) do

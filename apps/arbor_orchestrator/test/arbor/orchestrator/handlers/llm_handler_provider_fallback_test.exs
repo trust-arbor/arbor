@@ -41,7 +41,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderFallbackTest do
     previous_dispatcher = Application.fetch_env(:arbor_llm, :llm_dispatcher)
     previous = Map.new(@env_keys, &{&1, Application.get_env(:arbor_orchestrator, &1)})
     {:ok, dispatcher} = RecordingDispatcher.start()
-    Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
+    on_exit(fn -> stop_agent(dispatcher) end)
 
     on_exit(fn ->
       case previous_dispatcher do
@@ -53,11 +53,18 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderFallbackTest do
         {k, nil} -> Application.delete_env(:arbor_orchestrator, k)
         {k, v} -> Application.put_env(:arbor_orchestrator, k, v)
       end)
-
-      if Process.alive?(dispatcher), do: Agent.stop(dispatcher)
     end)
 
+    Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
+
     :ok
+  end
+
+  defp stop_agent(pid) do
+    Agent.stop(pid)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
   end
 
   defp run(attrs) do

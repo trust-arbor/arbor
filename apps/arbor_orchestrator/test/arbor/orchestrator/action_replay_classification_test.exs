@@ -320,12 +320,9 @@ defmodule Arbor.Orchestrator.ActionReplayClassificationTest do
     graph = cacheable_loop_graph!()
     test_pid = self()
     {:ok, capability_counter} = Agent.start(fn -> 0 end)
+    on_exit(fn -> stop_agent(capability_counter) end)
     {:ok, authorizer_counter} = Agent.start(fn -> 0 end)
-
-    on_exit(fn ->
-      if Process.alive?(capability_counter), do: Agent.stop(capability_counter)
-      if Process.alive?(authorizer_counter), do: Agent.stop(authorizer_counter)
-    end)
+    on_exit(fn -> stop_agent(authorizer_counter) end)
 
     Application.put_env(
       :arbor_orchestrator,
@@ -665,4 +662,11 @@ defmodule Arbor.Orchestrator.ActionReplayClassificationTest do
 
   defp restore_env(key, nil), do: Application.delete_env(:arbor_orchestrator, key)
   defp restore_env(key, value), do: Application.put_env(:arbor_orchestrator, key, value)
+
+  defp stop_agent(pid) do
+    Agent.stop(pid)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
+  end
 end

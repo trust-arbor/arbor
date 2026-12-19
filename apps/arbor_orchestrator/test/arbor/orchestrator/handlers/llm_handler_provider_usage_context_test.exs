@@ -86,9 +86,8 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderUsageContextTest do
     Arbor.LLM.TestSupport.SensitivityFixture.setup([CapturingAdapter])
 
     {:ok, dispatcher} = RecordingDispatcher.start()
+    on_exit(fn -> stop_agent(dispatcher) end)
     RecordingDispatcher.reset()
-    CapturingAdapter.set_parent(self())
-    Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
 
     on_exit(fn ->
       case previous_dispatcher do
@@ -97,13 +96,19 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderUsageContextTest do
       end
 
       CapturingAdapter.clear_parent()
-
-      if Process.alive?(dispatcher) do
-        Agent.stop(dispatcher)
-      end
     end)
 
+    CapturingAdapter.set_parent(self())
+    Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
+
     :ok
+  end
+
+  defp stop_agent(pid) do
+    Agent.stop(pid)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
   end
 
   test "direct path derives principal/task/correlation from RunAuthorization + run_id" do

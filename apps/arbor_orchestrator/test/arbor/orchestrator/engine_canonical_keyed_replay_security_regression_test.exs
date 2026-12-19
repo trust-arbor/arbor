@@ -300,7 +300,7 @@ defmodule Arbor.Orchestrator.EngineCanonicalKeyedReplaySecurityRegressionTest do
     identity = :crypto.strong_rand_bytes(32)
     logs_root = tmp_logs("g3c1_unapp")
     {:ok, breaker} = Agent.start(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(breaker), do: Agent.stop(breaker) end)
+    on_exit(fn -> stop_agent(breaker) end)
     Application.put_env(:arbor_orchestrator, :g3c1_break_logs_root, {logs_root, breaker})
 
     graph = parse!(keyed_dot())
@@ -351,7 +351,7 @@ defmodule Arbor.Orchestrator.EngineCanonicalKeyedReplaySecurityRegressionTest do
     identity = :crypto.strong_rand_bytes(32)
     logs_root = tmp_logs("g3c1_succ")
     {:ok, breaker} = Agent.start(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(breaker), do: Agent.stop(breaker) end)
+    on_exit(fn -> stop_agent(breaker) end)
     Application.put_env(:arbor_orchestrator, :g3c1_break_logs_root, {logs_root, breaker})
     graph = parse!(keyed_dot())
 
@@ -548,7 +548,7 @@ defmodule Arbor.Orchestrator.EngineCanonicalKeyedReplaySecurityRegressionTest do
     identity = :crypto.strong_rand_bytes(32)
     logs_root = tmp_logs("g3c1_hash")
     {:ok, breaker} = Agent.start(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(breaker), do: Agent.stop(breaker) end)
+    on_exit(fn -> stop_agent(breaker) end)
     Application.put_env(:arbor_orchestrator, :g3c1_break_logs_root, {logs_root, breaker})
 
     graph = parse!(keyed_context_dot())
@@ -585,7 +585,7 @@ defmodule Arbor.Orchestrator.EngineCanonicalKeyedReplaySecurityRegressionTest do
     jopts2 = [server: ctx2.journal_name]
     logs2 = tmp_logs("g3c1_hash_miss")
     {:ok, breaker2} = Agent.start(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(breaker2), do: Agent.stop(breaker2) end)
+    on_exit(fn -> stop_agent(breaker2) end)
     Application.put_env(:arbor_orchestrator, :g3c1_break_logs_root, {logs2, breaker2})
 
     {opts2, projection2, graph_hash2} =
@@ -620,7 +620,7 @@ defmodule Arbor.Orchestrator.EngineCanonicalKeyedReplaySecurityRegressionTest do
     identity = :crypto.strong_rand_bytes(32)
     logs_root = tmp_logs("g3c1_drift")
     {:ok, breaker} = Agent.start(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(breaker), do: Agent.stop(breaker) end)
+    on_exit(fn -> stop_agent(breaker) end)
     Application.put_env(:arbor_orchestrator, :g3c1_break_logs_root, {logs_root, breaker})
 
     graph = parse!(keyed_dot())
@@ -1025,4 +1025,11 @@ defmodule Arbor.Orchestrator.EngineCanonicalKeyedReplaySecurityRegressionTest do
 
   defp restore_env(key, nil), do: Application.delete_env(:arbor_orchestrator, key)
   defp restore_env(key, value), do: Application.put_env(:arbor_orchestrator, key, value)
+
+  defp stop_agent(pid) do
+    Agent.stop(pid)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
+  end
 end
