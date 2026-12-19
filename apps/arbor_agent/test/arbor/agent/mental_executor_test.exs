@@ -362,6 +362,36 @@ defmodule Arbor.Agent.MentalExecutorTest do
           :ok
       end
     end
+
+    test "think_describe returns the public Memory identity view" do
+      agent_id = introspection_agent!()
+      assert {:ok, identity} = Memory.read_self(agent_id, :identity)
+      assert %{identity: %{total_active_goals: 0}} = identity
+
+      assert {:ok, %{type: :description, aspect: :identity, data: ^identity}} =
+               MentalExecutor.execute_handler(:think_describe, agent_id, %{
+                 "aspect" => "identity"
+               })
+    end
+
+    test "think_introspect returns the public Memory all-aspects view" do
+      agent_id = introspection_agent!()
+      assert {:ok, self_knowledge} = Memory.read_self(agent_id, :all)
+
+      assert Enum.sort(Map.keys(self_knowledge)) ==
+               [:cognition, :identity, :memory_system, :tools]
+
+      assert {:ok,
+              %{
+                type: :introspection,
+                self_knowledge: ^self_knowledge,
+                recent_thoughts: thoughts,
+                prompt: prompt
+              }} = MentalExecutor.execute_handler(:think_introspect, agent_id, %{})
+
+      assert is_list(thoughts)
+      assert String.contains?(prompt, "reasoning patterns")
+    end
   end
 
   describe "unknown handler" do
@@ -423,6 +453,16 @@ defmodule Arbor.Agent.MentalExecutorTest do
       assert :ok = Memory.cleanup_for_agent(agent_id)
     end)
 
+    agent_id
+  end
+
+  defp introspection_agent! do
+    agent_id = "mental_executor_introspection_#{System.unique_integer([:positive, :monotonic])}"
+
+    assert {:ok, nil} =
+             Memory.init_for_agent(agent_id, index_enabled: false, auto_embed: false)
+
+    on_exit(fn -> assert :ok = Memory.cleanup_for_agent(agent_id) end)
     agent_id
   end
 end

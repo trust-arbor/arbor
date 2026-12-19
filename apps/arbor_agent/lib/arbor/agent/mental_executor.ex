@@ -421,7 +421,7 @@ defmodule Arbor.Agent.MentalExecutor do
   end
 
   defp with_introspection(function, args) do
-    apply(Arbor.Memory.Introspection, function, args)
+    apply(Arbor.Memory, function, args)
   rescue
     e -> {:error, Exception.message(e)}
   catch

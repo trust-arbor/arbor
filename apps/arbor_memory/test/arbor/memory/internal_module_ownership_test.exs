@@ -1,7 +1,7 @@
-defmodule Arbor.Memory.ProposalExternalOwnershipTest do
+defmodule Arbor.Memory.InternalModuleOwnershipTest do
   @moduledoc """
-  Keep Proposal internals within Memory's production source. Consumers use
-  the existing `Arbor.Memory` proposal operations instead.
+  Keep Memory implementation modules within Memory's production source.
+  Consumers use the existing `Arbor.Memory` operations instead.
   """
 
   use ExUnit.Case, async: true
@@ -14,6 +14,7 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
     "apps/arbor_agent/lib/arbor/agent/mental_executor.ex",
     "apps/arbor_orchestrator/lib/arbor/orchestrator/session/result_processor.ex"
   ]
+  @introspection_consumer_path "apps/arbor_agent/lib/arbor/agent/mental_executor.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -28,6 +29,37 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
           do: path
 
     assert hits == [], "external Proposal references: #{inspect(hits)}"
+  end
+
+  test "production consumers do not name Arbor.Memory.Introspection" do
+    paths = external_sources()
+    assert @introspection_consumer_path in paths
+
+    hits =
+      for path <- paths,
+          path |> source!() |> introspection_reference?(),
+          do: path
+
+    assert hits == [], "external Introspection references: #{inspect(hits)}"
+  end
+
+  test "detector catches direct, aliased, grouped, and apply-based Introspection access" do
+    for source <- [
+          "defmodule Direct do\n  def run, do: Arbor.Memory.Introspection.read_self(\"a\", :all)\nend",
+          "defmodule Aliased do\n  alias Arbor.Memory, as: M\n  def run, do: M.Introspection.read_self(\"a\", :all)\nend",
+          "defmodule Grouped do\n  alias Arbor.Memory.{Introspection}\n  def run, do: Introspection.read_self(\"a\", :all)\nend",
+          "defmodule Applied do\n  def run, do: apply(Arbor.Memory.Introspection, :read_self, [\"a\", :all])\nend"
+        ] do
+      assert introspection_reference?(source), source
+    end
+
+    refute introspection_reference?(
+             "defmodule Docs do\n  @moduledoc \"Arbor.Memory.Introspection\"\nend"
+           )
+
+    refute introspection_reference?(
+             "defmodule ProposalOnly do\n  Arbor.Memory.Proposal.stats(\"a\")\nend"
+           )
   end
 
   test "detector catches direct, aliased, grouped, and apply-based access" do
@@ -116,7 +148,10 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
 
   defp source!(relative), do: File.read!(Path.join(@root, relative))
 
-  defp proposal_reference?(source) do
+  defp proposal_reference?(source), do: internal_reference?(source, :Proposal)
+  defp introspection_reference?(source), do: internal_reference?(source, :Introspection)
+
+  defp internal_reference?(source, child) when child in [:Proposal, :Introspection] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}
 
@@ -131,13 +166,13 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
           found? =
             case node do
               {:__aliases__, _, segments} ->
-                proposal_segments?(resolve_alias(segments, state.aliases))
+                internal_segments?(resolve_alias(segments, state.aliases), child)
 
               {{:., _, [{:__aliases__, _, _base}, :{}]}, _, _members} = group ->
-                Enum.any?(group_targets(group, state.aliases), &proposal_segments?/1)
+                Enum.any?(group_targets(group, state.aliases), &internal_segments?(&1, child))
 
               module when is_atom(module) ->
-                proposal_module_atom?(module)
+                internal_module_atom?(module, child)
 
               _ ->
                 false
@@ -212,13 +247,13 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
 
   defp resolve_alias([], _aliases), do: []
 
-  defp proposal_segments?([:Arbor, :Memory, :Proposal | _]), do: true
-  defp proposal_segments?(_), do: false
+  defp internal_segments?([:Arbor, :Memory, child | _], child), do: true
+  defp internal_segments?(_, _), do: false
 
-  defp proposal_module_atom?(module) do
+  defp internal_module_atom?(module, child) do
     name = Atom.to_string(module)
+    prefix = "Elixir.Arbor.Memory.#{child}"
 
-    name == "Elixir.Arbor.Memory.Proposal" or
-      String.starts_with?(name, "Elixir.Arbor.Memory.Proposal.")
+    name == prefix or String.starts_with?(name, prefix <> ".")
   end
 end
