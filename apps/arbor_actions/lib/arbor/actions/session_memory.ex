@@ -133,7 +133,7 @@ defmodule Arbor.Actions.SessionMemory do
         "goals" ->
           safe_recall("recall_goals", :goals, fn ->
             Arbor.Actions.SessionMemory.bridge(
-              Arbor.Memory.GoalStore,
+              Arbor.Memory,
               :get_active_goals,
               [agent_id],
               []

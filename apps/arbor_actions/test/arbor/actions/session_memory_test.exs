@@ -2,6 +2,7 @@ defmodule Arbor.Actions.SessionMemoryTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.SessionMemory
+  alias Arbor.Contracts.Memory.Goal
 
   @moduletag :fast
 
@@ -28,6 +29,22 @@ defmodule Arbor.Actions.SessionMemoryTest do
   end
 
   describe "Recall — run" do
+    test "recall goals returns the bound principal's active goal" do
+      agent_id = "recall_goals_#{System.unique_integer([:positive])}"
+      on_exit(fn -> Arbor.Memory.GoalStore.clear_goals(agent_id) end)
+
+      goal = Goal.new("Finish the memory facade route", type: :achieve)
+      assert {:ok, ^goal} = Arbor.Memory.add_goal(agent_id, goal)
+
+      assert {:ok, %{goals: goals}} =
+               SessionMemory.Recall.run(
+                 %{agent_id: agent_id, recall_type: "goals"},
+                 %{agent_id: agent_id}
+               )
+
+      assert Enum.any?(goals, &(&1.id == goal.id))
+    end
+
     test "recall goals returns empty list when facade unavailable" do
       assert {:ok, %{goals: result}} =
                SessionMemory.Recall.run(%{agent_id: "test", recall_type: "goals"}, %{})
