@@ -16,6 +16,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   ]
   @introspection_consumer_path "apps/arbor_agent/lib/arbor/agent/mental_executor.ex"
   @memory_core_consumer_path "apps/arbor_dashboard/lib/arbor_dashboard/live/memory_live.ex"
+  @intent_store_consumer_path "apps/arbor_actions/lib/arbor/actions/session_goals.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -54,6 +55,35 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
           do: path
 
     assert hits == [], "external MemoryCore references: #{inspect(hits)}"
+  end
+
+  test "production consumers do not name Arbor.Memory.IntentStore" do
+    paths = external_sources()
+    assert @intent_store_consumer_path in paths
+
+    hits =
+      for path <- paths,
+          path |> source!() |> intent_store_reference?(),
+          do: path
+
+    assert hits == [], "external IntentStore references: #{inspect(hits)}"
+  end
+
+  test "detector catches direct, aliased, grouped, and apply-based IntentStore access" do
+    for source <- [
+          "defmodule Direct do\n  def run, do: Arbor.Memory.IntentStore.prune_stale(\"a\", 10)\nend",
+          "defmodule ChildAlias do\n  alias Arbor.Memory.IntentStore, as: I\n  def run, do: I.prune_stale(\"a\", 10)\nend",
+          "defmodule ParentAlias do\n  alias Arbor.Memory, as: M\n  def run, do: M.IntentStore.prune_stale(\"a\", 10)\nend",
+          "defmodule Grouped do\n  alias Arbor.Memory.{IntentStore}\n  def run, do: IntentStore.prune_stale(\"a\", 10)\nend",
+          "defmodule Applied do\n  def run, do: apply(Arbor.Memory.IntentStore, :prune_stale, [\"a\", 10])\nend",
+          "defmodule Literal do\n  def run, do: apply(:\"Elixir.Arbor.Memory.IntentStore\", :prune_stale, [\"a\", 10])\nend"
+        ] do
+      assert intent_store_reference?(source), source
+    end
+
+    refute intent_store_reference?(
+             "defmodule Docs do\n  @moduledoc \"Arbor.Memory.IntentStore\"\nend"
+           )
   end
 
   test "detector catches direct, aliased, grouped, and apply-based Introspection access" do
@@ -187,9 +217,10 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   defp proposal_reference?(source), do: internal_reference?(source, :Proposal)
   defp introspection_reference?(source), do: internal_reference?(source, :Introspection)
   defp memory_core_reference?(source), do: internal_reference?(source, :MemoryCore)
+  defp intent_store_reference?(source), do: internal_reference?(source, :IntentStore)
 
   defp internal_reference?(source, child)
-       when child in [:Proposal, :Introspection, :MemoryCore] do
+       when child in [:Proposal, :Introspection, :MemoryCore, :IntentStore] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}
 

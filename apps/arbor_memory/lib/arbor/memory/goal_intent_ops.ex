@@ -226,6 +226,17 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000), to: IntentStore
 
   @doc """
+  Prune stale pending and blocked intents for an agent.
+
+  Pending age starts at creation; blocked age starts when the intent was
+  blocked. Returns the number removed or the store's admission/error result.
+  """
+  @spec prune_stale_intents(String.t(), pos_integer()) ::
+          non_neg_integer()
+          | {:error, :invalid_request | :store_unavailable | :commit_outcome_unknown}
+  defdelegate prune_stale_intents(agent_id, max_age_ms), to: IntentStore, as: :prune_stale
+
+  @doc """
   Export non-completed intents with payload-bound provenance for explicit portability.
 
   Returns versioned serializable entries whose intent and status envelopes retain

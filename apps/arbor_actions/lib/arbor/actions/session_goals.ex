@@ -215,7 +215,7 @@ defmodule Arbor.Actions.SessionGoals do
 
       existing_pending =
         Arbor.Actions.SessionMemory.bridge(
-          Arbor.Memory.IntentStore,
+          Arbor.Memory,
           :pending_intents_for_goal,
           [agent_id, goal_id],
           []
@@ -504,11 +504,11 @@ defmodule Arbor.Actions.SessionGoals do
 
   defmodule PruneStaleIntents do
     @moduledoc """
-    Remove pending intents older than max_age_ms.
+    Remove stale pending and blocked intents older than max_age_ms.
 
-    Calls IntentStore.prune_stale/2 to clear idle intents that were never
-    executed. Prevents unbounded accumulation when store_decompositions is
-    called repeatedly without intent execution.
+    Calls Memory.prune_stale_intents/2 to clear idle intents. A blocked
+    intent's age starts when it was blocked. Prevents unbounded accumulation
+    when store_decompositions is called repeatedly without intent execution.
 
     ## Parameters
 
@@ -524,7 +524,7 @@ defmodule Arbor.Actions.SessionGoals do
     use Jido.Action,
       name: "session_goals_prune_stale_intents",
       tags: ["pipeline_internal"],
-      description: "Remove pending intents older than max_age_ms from IntentStore",
+      description: "Remove stale pending and blocked intents older than max_age_ms",
       schema: [
         agent_id: [type: :string, required: true, doc: "Agent ID"],
         max_age_ms: [
@@ -550,8 +550,8 @@ defmodule Arbor.Actions.SessionGoals do
 
       count =
         Arbor.Actions.SessionMemory.bridge(
-          Arbor.Memory.IntentStore,
-          :prune_stale,
+          Arbor.Memory,
+          :prune_stale_intents,
           [agent_id, max_age_ms],
           0
         )

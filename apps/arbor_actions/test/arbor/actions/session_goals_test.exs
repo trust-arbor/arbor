@@ -2,6 +2,8 @@ defmodule Arbor.Actions.SessionGoalsTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.SessionGoals
+  alias Arbor.Contracts.Memory.Intent
+  alias Arbor.Memory
 
   @moduletag :fast
 
@@ -208,6 +210,35 @@ defmodule Arbor.Actions.SessionGoalsTest do
   end
 
   describe "StoreDecompositions — run" do
+    test "does not duplicate a pending action already stored for the same goal" do
+      agent_id = "decomposition_intents_#{System.unique_integer([:positive, :monotonic])}"
+      goal_id = "goal_#{System.unique_integer([:positive, :monotonic])}"
+      on_exit(fn -> Memory.IntentStore.clear(agent_id) end)
+
+      decomposition = %{
+        goal_id: goal_id,
+        intentions: [%{action: :file_read, params: %{path: "/tmp"}, description: "Read file"}]
+      }
+
+      assert {:ok, %{decompositions_stored: true}} =
+               SessionGoals.StoreDecompositions.run(
+                 %{agent_id: agent_id, decompositions: [decomposition]},
+                 %{}
+               )
+
+      assert [%Intent{action: :file_read} = first] =
+               Memory.pending_intents_for_goal(agent_id, goal_id)
+
+      assert {:ok, %{decompositions_stored: true}} =
+               SessionGoals.StoreDecompositions.run(
+                 %{agent_id: agent_id, decompositions: [decomposition]},
+                 %{}
+               )
+
+      assert [%Intent{id: id}] = Memory.pending_intents_for_goal(agent_id, goal_id)
+      assert id == first.id
+    end
+
     test "returns success even when facades unavailable" do
       decomps = [
         %{
@@ -407,6 +438,33 @@ defmodule Arbor.Actions.SessionGoalsTest do
       assert {:ok, ^action} = Arbor.Actions.name_to_module("session_goals_prune_stale_intents")
 
       assert "arbor://action/session_goals/prune_stale_intents" in Arbor.Actions.action_namespace_uri_prefixes()
+    end
+  end
+
+  describe "PruneStaleIntents — run" do
+    test "uses the 30-minute default to prune only old pending intents" do
+      agent_id = "prune_intents_#{System.unique_integer([:positive, :monotonic])}"
+      goal_id = "goal_#{System.unique_integer([:positive, :monotonic])}"
+      on_exit(fn -> Memory.IntentStore.clear(agent_id) end)
+
+      stale =
+        Intent.action(:file_read, %{},
+          goal_id: goal_id,
+          created_at: DateTime.add(DateTime.utc_now(), -31 * 60, :second)
+        )
+
+      fresh = Intent.action(:file_write, %{}, goal_id: goal_id)
+
+      assert {:ok, %Intent{id: stale_id}} = Memory.record_intent(agent_id, stale)
+      assert {:ok, %Intent{id: fresh_id}} = Memory.record_intent(agent_id, fresh)
+      assert stale_id == stale.id
+      assert fresh_id == fresh.id
+
+      assert {:ok, %{intents_pruned: 1}} =
+               SessionGoals.PruneStaleIntents.run(%{agent_id: agent_id}, %{})
+
+      assert {:error, :not_found} = Memory.get_intent(agent_id, stale_id)
+      assert {:ok, %Intent{id: ^fresh_id}, _status} = Memory.get_intent(agent_id, fresh_id)
     end
   end
 end
