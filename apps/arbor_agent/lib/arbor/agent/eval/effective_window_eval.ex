@@ -334,7 +334,7 @@ defmodule Arbor.Agent.Eval.EffectiveWindowEval do
   end
 
   defp context_from_token_budget(model) do
-    size = Arbor.Memory.TokenBudget.model_context_size(model)
+    size = Arbor.Memory.model_context_size(model)
     # TokenBudget returns 100_000 as default — only trust if it's different
     if size != 100_000, do: size, else: nil
   rescue

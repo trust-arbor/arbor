@@ -2,6 +2,9 @@ defmodule Arbor.Agent.FitnessTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Agent.Fitness
+  alias Arbor.Contracts.Memory.Goal
+  alias Arbor.Memory
+  alias Arbor.Memory.GoalStore
   alias Arbor.Signals
   alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
@@ -21,6 +24,21 @@ defmodule Arbor.Agent.FitnessTest do
     assert before.total_published <= published
     assert published <= after_stats.total_published
     assert is_float(metrics.signal_volume) and metrics.signal_volume >= 0.0
+  end
+
+  test "current metrics count completed goals from the public Memory view" do
+    agent_id = "fitness_goal_rate_#{System.unique_integer([:positive, :monotonic])}"
+    on_exit(fn -> assert :ok = GoalStore.clear_goals(agent_id) end)
+
+    completed = Goal.new("Complete the first task")
+    pending = Goal.new("Keep the second task active")
+
+    assert {:ok, ^completed} = Memory.add_goal(agent_id, completed)
+    assert {:ok, ^pending} = Memory.add_goal(agent_id, pending)
+    assert {:ok, %{status: :achieved}} = Memory.achieve_goal(agent_id, completed.id)
+    assert length(Memory.get_all_goals(agent_id)) == 2
+
+    assert %{goal_completion_rate: 0.5} = Fitness.current_metrics(agent_id)
   end
 
   test "compiled Fitness imports the facade instead of Bus.stats/0" do

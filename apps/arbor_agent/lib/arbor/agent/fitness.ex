@@ -41,7 +41,6 @@ defmodule Arbor.Agent.Fitness do
 
   use GenServer
 
-  alias Arbor.Memory.GoalStore
   alias Arbor.Signals
 
   require Logger
@@ -267,7 +266,7 @@ defmodule Arbor.Agent.Fitness do
 
   defp safe_get_all_goals(agent_id) do
     if :ets.whereis(:arbor_memory_goals) != :undefined do
-      GoalStore.get_all_goals(agent_id)
+      Arbor.Memory.get_all_goals(agent_id)
     else
       []
     end

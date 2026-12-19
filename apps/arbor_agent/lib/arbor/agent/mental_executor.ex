@@ -546,7 +546,7 @@ defmodule Arbor.Agent.MentalExecutor do
   # ── Think Helpers ──────────────────────────────────────────────────
 
   defp get_recent_thinking(agent_id, limit) do
-    case Arbor.Memory.Thinking.recent_thinking(agent_id, limit: limit) do
+    case Arbor.Memory.recent_thinking(agent_id, limit: limit) do
       thoughts when is_list(thoughts) -> thoughts
       {:ok, thoughts} -> thoughts
       _ -> []

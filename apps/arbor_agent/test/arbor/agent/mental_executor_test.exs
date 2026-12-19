@@ -291,6 +291,18 @@ defmodule Arbor.Agent.MentalExecutorTest do
   end
 
   describe "think handlers" do
+    test "think_reflect returns recorded thoughts from the public Memory view" do
+      agent_id = "mental_executor_thinking_#{System.unique_integer([:positive, :monotonic])}"
+      on_exit(fn -> assert :ok = Arbor.Memory.Thinking.clear(agent_id) end)
+
+      assert {:ok, _entry} = Memory.record_thinking(agent_id, "Review the facade boundary")
+      expected = Memory.recent_thinking(agent_id, limit: 5)
+      assert Enum.any?(expected, &(&1.text == "Review the facade boundary"))
+
+      assert {:ok, %{type: :reflection, recent_thoughts: ^expected}} =
+               MentalExecutor.execute_handler(:think_reflect, agent_id, %{topic: "architecture"})
+    end
+
     test "think_reflect returns reflection context" do
       {:ok, result} =
         MentalExecutor.execute_handler(:think_reflect, @agent_id, %{
