@@ -235,6 +235,20 @@ defmodule Arbor.Gateway.Memory.RouterTest do
   end
 
   describe "POST /summarize" do
+    test "denies a caller without the target's read grant", %{agent_id: agent_id} do
+      target_id = "agent_gateway_memory_target_#{System.unique_integer([:positive])}"
+      body = %{agent_id: target_id, text: "Private text"}
+
+      conn =
+        conn(:post, "/summarize", Jason.encode!(body))
+        |> put_req_header("content-type", "application/json")
+        |> assign_caller(agent_id)
+        |> Router.call(@opts)
+
+      assert conn.status == 403
+      assert Jason.decode!(conn.resp_body)["reason"] =~ "Unauthorized memory access"
+    end
+
     test "returns fallback summary when LLM unavailable", %{agent_id: agent_id} do
       body = %{
         agent_id: agent_id,

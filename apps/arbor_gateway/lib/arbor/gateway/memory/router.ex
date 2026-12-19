@@ -115,6 +115,7 @@ defmodule Arbor.Gateway.Memory.Router do
   alias Arbor.Common.SafeAtom
   alias Arbor.Gateway.Schemas
   alias Arbor.Memory
+  alias Arbor.Memory.Summarizer
 
   require Logger
 
@@ -244,10 +245,9 @@ defmodule Arbor.Gateway.Memory.Router do
   end
 
   # POST /api/memory/summarize — Summarize text
-  # P0-4: Authorize the caller against the target's memory read capability —
-  # summarize reads the target's context to produce its summary. Previously
-  # this route had NO authorization check at all; anyone authenticated could
-  # submit text "on behalf of" any agent_id.
+  # P0-4: Authorize the caller against the target's memory read capability
+  # before accepting text on behalf of that agent. The summary uses only the
+  # supplied text; it does not fetch the target's stored context.
   post "/summarize" do
     case Schemas.Memory.validate(Schemas.Memory.summarize_request(), conn.body_params) do
       {:ok, validated} ->
@@ -269,27 +269,14 @@ defmodule Arbor.Gateway.Memory.Router do
 
   defp do_summarize(conn, validated) do
     opts = build_summarize_opts(validated)
+    {:ok, result} = Summarizer.summarize(validated["text"], opts)
 
-    case Memory.summarize(validated["agent_id"], validated["text"], opts) do
-      {:ok, result} ->
-        json_response(conn, 200, %{
-          status: "ok",
-          summary: result.summary,
-          complexity: result.complexity,
-          model_used: result.model_used
-        })
-
-      {:error, {:llm_not_configured, info}} ->
-        json_response(conn, 503, %{
-          status: "error",
-          reason: "LLM not configured",
-          complexity: info[:complexity],
-          model_needed: info[:model_needed]
-        })
-
-      {:error, reason} ->
-        json_response(conn, 500, %{status: "error", reason: inspect(reason)})
-    end
+    json_response(conn, 200, %{
+      status: "ok",
+      summary: result.summary,
+      complexity: result.complexity,
+      model_used: result.model_used
+    })
   end
 
   match _ do
