@@ -4,7 +4,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
   @moduletag :fast
 
   alias Arbor.Memory
-  alias Arbor.Memory.{MemoryStore, SelfKnowledge}
+  alias Arbor.Memory.{MemoryStore, MutationAdmission, SelfKnowledge}
   alias Arbor.Memory.Test.DurableGraphAuthority
 
   setup do
@@ -43,5 +43,36 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
 
     assert :ok == Memory.persist_self_knowledge_snapshot(agent_id)
     assert {:ok, SelfKnowledge.serialize(sk)} == MemoryStore.load("self_knowledge", agent_id)
+  end
+
+  test "deduplication leaves missing self-knowledge absent", %{agent_id: agent_id} do
+    assert 0 == Memory.deduplicate_self_knowledge(agent_id, threshold: 0.9)
+    assert nil == Memory.get_self_knowledge(agent_id)
+  end
+
+  test "deduplication counts removed traits and saves the stronger trait", %{agent_id: agent_id} do
+    now = DateTime.utc_now()
+    weaker = %{trait: :curious, strength: 0.8, evidence: nil, added_at: now}
+    stronger = %{weaker | strength: 0.9}
+    sk = SelfKnowledge.new(agent_id, personality_traits: [weaker, stronger])
+    :ets.insert(:arbor_self_knowledge, {agent_id, sk})
+
+    assert 1 == Memory.deduplicate_self_knowledge(agent_id, threshold: 0.9)
+
+    assert [%{trait: :curious, strength: 0.9}] =
+             Memory.get_self_knowledge(agent_id).personality_traits
+  end
+
+  test "deduplication reports candidate removals when save admission is closed", %{
+    agent_id: agent_id
+  } do
+    now = DateTime.utc_now()
+    trait = %{trait: :curious, strength: 0.8, evidence: nil, added_at: now}
+    sk = SelfKnowledge.new(agent_id, personality_traits: [trait, trait])
+    :ets.insert(:arbor_self_knowledge, {agent_id, sk})
+    assert {:ok, _fence} = MutationAdmission.drain(agent_id)
+
+    assert 1 == Memory.deduplicate_self_knowledge(agent_id, threshold: 0.9)
+    assert length(Memory.get_self_knowledge(agent_id).personality_traits) == 2
   end
 end

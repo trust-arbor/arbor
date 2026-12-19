@@ -292,29 +292,15 @@ defmodule Arbor.Agent.MaintenanceServer do
   defp dedup_self_knowledge(agent_id, config) do
     threshold = Map.get(config, :dedup_threshold, @default_dedup_threshold)
 
-    if memory_available?(:get_self_knowledge, 1) do
+    if memory_available?(:deduplicate_self_knowledge, 2) do
       try do
-        case Arbor.Memory.get_self_knowledge(agent_id) do
-          sk when is_map(sk) ->
-            deduped = Arbor.Memory.SelfKnowledge.deduplicate(sk, threshold: threshold)
+        removed = Arbor.Memory.deduplicate_self_knowledge(agent_id, threshold: threshold)
 
-            # Count how many were removed
-            original_count = count_sk_entries(sk)
-            new_count = count_sk_entries(deduped)
-            removed = original_count - new_count
-
-            if removed > 0 do
-              # Save back
-              Arbor.Memory.IdentityConsolidator.save_self_knowledge(agent_id, deduped)
-
-              Logger.debug("[Maintenance] #{agent_id}: deduped #{removed} self-knowledge entries")
-            end
-
-            removed
-
-          _ ->
-            0
+        if removed > 0 do
+          Logger.debug("[Maintenance] #{agent_id}: deduped #{removed} self-knowledge entries")
         end
+
+        removed
       rescue
         e ->
           Logger.debug("[Maintenance] #{agent_id}: SK dedup failed: #{Exception.message(e)}")
@@ -328,21 +314,6 @@ defmodule Arbor.Agent.MaintenanceServer do
       0
     end
   end
-
-  defp count_sk_entries(sk) when is_map(sk) do
-    traits =
-      Map.get(
-        sk,
-        :personality_traits,
-        Map.get(sk, "personality_traits", Map.get(sk, :traits, Map.get(sk, "traits", [])))
-      )
-
-    values = Map.get(sk, :values, Map.get(sk, "values", []))
-    capabilities = Map.get(sk, :capabilities, Map.get(sk, "capabilities", []))
-    length(List.wrap(traits)) + length(List.wrap(values)) + length(List.wrap(capabilities))
-  end
-
-  defp count_sk_entries(_), do: 0
 
   # ── Knowledge Graph Consolidation ───────────────────────────────
 

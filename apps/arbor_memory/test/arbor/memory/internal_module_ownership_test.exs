@@ -18,6 +18,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   @memory_core_consumer_path "apps/arbor_dashboard/lib/arbor_dashboard/live/memory_live.ex"
   @intent_store_consumer_path "apps/arbor_actions/lib/arbor/actions/session_goals.ex"
   @memory_store_consumer_path "apps/arbor_agent/lib/arbor/agent/lifecycle.ex"
+  @maintenance_consumer_path "apps/arbor_agent/lib/arbor/agent/maintenance_server.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -80,6 +81,13 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
           do: path
 
     assert hits == [], "external MemoryStore references: #{inspect(hits)}"
+  end
+
+  test "Agent Maintenance uses the Memory facade for self-knowledge deduplication" do
+    source = source!(@maintenance_consumer_path)
+
+    refute internal_reference?(source, :SelfKnowledge)
+    refute internal_reference?(source, :IdentityConsolidator)
   end
 
   test "detector catches direct, aliased, grouped, and apply-based MemoryStore access" do
@@ -251,7 +259,15 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   defp memory_store_reference?(source), do: internal_reference?(source, :MemoryStore)
 
   defp internal_reference?(source, child)
-       when child in [:Proposal, :Introspection, :MemoryCore, :IntentStore, :MemoryStore] do
+       when child in [
+              :Proposal,
+              :Introspection,
+              :MemoryCore,
+              :IntentStore,
+              :MemoryStore,
+              :SelfKnowledge,
+              :IdentityConsolidator
+            ] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}
 

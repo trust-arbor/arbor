@@ -40,6 +40,45 @@ defmodule Arbor.Memory.IdentityOps do
   defdelegate get_self_knowledge(agent_id), to: IdentityConsolidator
 
   @doc """
+  Deduplicate the current self-knowledge and attempt to save the result.
+
+  Returns the candidate removal count even if save admission fails, matching
+  the maintenance result contract. Exceptions are left to the caller.
+  """
+  @spec deduplicate_self_knowledge(String.t(), keyword()) :: non_neg_integer()
+  def deduplicate_self_knowledge(agent_id, opts) do
+    case get_self_knowledge(agent_id) do
+      sk when is_map(sk) ->
+        deduped = SelfKnowledge.deduplicate(sk, opts)
+        removed = count_sk_entries(sk) - count_sk_entries(deduped)
+
+        if removed > 0 do
+          IdentityConsolidator.save_self_knowledge(agent_id, deduped)
+        end
+
+        removed
+
+      _ ->
+        0
+    end
+  end
+
+  defp count_sk_entries(sk) when is_map(sk) do
+    traits =
+      Map.get(
+        sk,
+        :personality_traits,
+        Map.get(sk, "personality_traits", Map.get(sk, :traits, Map.get(sk, "traits", [])))
+      )
+
+    values = Map.get(sk, :values, Map.get(sk, "values", []))
+    capabilities = Map.get(sk, :capabilities, Map.get(sk, "capabilities", []))
+    length(List.wrap(traits)) + length(List.wrap(values)) + length(List.wrap(capabilities))
+  end
+
+  defp count_sk_entries(_), do: 0
+
+  @doc """
   Make a best-effort synchronous snapshot of the current self-knowledge.
 
   Returns `nil` when there is no self-knowledge row. Otherwise returns the

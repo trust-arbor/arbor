@@ -307,6 +307,17 @@ defmodule Arbor.Memory do
   defdelegate get_self_knowledge(agent_id), to: IdentityOps
 
   @doc """
+  Remove duplicate self-knowledge entries for an agent.
+
+  Returns the number of candidate entries removed, or zero when no
+  self-knowledge exists. A positive count means a best-effort save was
+  attempted; it does not guarantee durable persistence. The `:threshold`
+  option is passed through to Memory's deduplicator.
+  """
+  @spec deduplicate_self_knowledge(String.t(), keyword()) :: non_neg_integer()
+  defdelegate deduplicate_self_knowledge(agent_id, opts), to: IdentityOps
+
+  @doc """
   Make a best-effort synchronous snapshot of the current self-knowledge.
 
   Returns `nil` if no self-knowledge exists. An `:ok` result can also mean the
