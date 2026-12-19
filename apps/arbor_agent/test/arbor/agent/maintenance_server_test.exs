@@ -2,6 +2,8 @@ defmodule Arbor.Agent.MaintenanceServerTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Agent.MaintenanceServer
+  alias Arbor.Memory
+  alias Arbor.Memory.{IdentityConsolidator, SelfKnowledge}
 
   @moduletag :fast
 
@@ -196,6 +198,45 @@ defmodule Arbor.Agent.MaintenanceServerTest do
   end
 
   describe "maintenance results" do
+    test "trait-only self-knowledge dedup saves the stronger trait", %{agent_id: agent_id} do
+      now = DateTime.utc_now()
+      weaker = %{trait: :curious, strength: 0.8, evidence: nil, added_at: now}
+      stronger = %{weaker | strength: 0.9}
+
+      sk =
+        SelfKnowledge.new(agent_id,
+          personality_traits: [weaker, stronger]
+        )
+
+      assert length(SelfKnowledge.deduplicate(sk).personality_traits) == 1
+      assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
+      assert length(Memory.get_self_knowledge(agent_id).personality_traits) == 2
+
+      on_exit(fn ->
+        if :ets.whereis(:arbor_self_knowledge) != :undefined do
+          :ets.delete(:arbor_self_knowledge, agent_id)
+        end
+      end)
+
+      name = {:via, Registry, {Arbor.Agent.MaintenanceRegistry, agent_id}}
+
+      {:ok, pid} =
+        MaintenanceServer.start_link(
+          agent_id: agent_id,
+          name: name,
+          maintenance_interval: 300_000
+        )
+
+      assert :ok = MaintenanceServer.run_now(pid)
+      stats = MaintenanceServer.stats(pid)
+
+      assert stats.tick_count == 1
+      assert stats.last_results.deduped_sk == 1
+
+      assert [%{trait: :curious, strength: 0.9}] =
+               Memory.get_self_knowledge(agent_id).personality_traits
+    end
+
     test "results are tracked in stats", %{agent_id: agent_id} do
       name = {:via, Registry, {Arbor.Agent.MaintenanceRegistry, agent_id}}
 

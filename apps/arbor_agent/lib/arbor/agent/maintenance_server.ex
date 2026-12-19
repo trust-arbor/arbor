@@ -330,7 +330,13 @@ defmodule Arbor.Agent.MaintenanceServer do
   end
 
   defp count_sk_entries(sk) when is_map(sk) do
-    traits = Map.get(sk, :traits, Map.get(sk, "traits", []))
+    traits =
+      Map.get(
+        sk,
+        :personality_traits,
+        Map.get(sk, "personality_traits", Map.get(sk, :traits, Map.get(sk, "traits", [])))
+      )
+
     values = Map.get(sk, :values, Map.get(sk, "values", []))
     capabilities = Map.get(sk, :capabilities, Map.get(sk, "capabilities", []))
     length(List.wrap(traits)) + length(List.wrap(values)) + length(List.wrap(capabilities))
