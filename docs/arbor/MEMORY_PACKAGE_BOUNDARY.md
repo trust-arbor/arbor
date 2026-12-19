@@ -86,6 +86,7 @@ exports: [
   SelfKnowledge,
   Summarizer,
   ThinkingOps,
+  TokenBudget,
   Views,
   WorkingMemory,
   WorkingMemoryOps
@@ -99,11 +100,15 @@ static Agent constructor rows, Actions dynamically invokes `Intent.action/3`
 and `Percept.success/2`, `blocked/2`, and `failure/2` through
 `SessionMemory.bridge`; keep their results and constructor tests in the move.
 There is no `exports: :all`.
+
 The exact operation group assignment for all 117 currently imported root
-arities is below. Each group holds at most 17 observed arities; the root
-holds seven. Moving callers to these groups and removing the old root aliases
-is required before the export list can become code. Keep one name for each
-operation, including default-argument arities, with no parallel long alias.
+arities is below. Each group holds at most 17 **static** imported arities;
+the root holds seven. Dynamic calls add `consolidate_identity/2` to
+`IdentityOps` and `prune_stale_intents/2` to `Intents`, making 17 and 18
+observed arities respectively. Before this export list can become
+code, move callers to these groups and remove the old root aliases. Keep one
+name for each operation, including default-argument arities, with no parallel
+long alias.
 
 These required dynamic arities are absent from the 117 static root imports:
 
@@ -119,17 +124,18 @@ These required dynamic arities are absent from the 117 static root imports:
 | `WorkingMemoryOps` | `index_notes/2`, `apply_updates/2` via the current `index_memory_notes/2` and `apply_working_memory_updates/2` | Actions SessionMemory |
 | `BackgroundChecks` | `run/2` via the current `run_background_checks/2` | Actions SessionMemory |
 
-`ContextWindow` already has the short `new/2`, `to_prompt_text/1`,
-`serialize/1`, and `deserialize/1` methods. Route the four corresponding
-verbose root names in the static list to those methods, then retire the old
-names; do not export both. Actions Skill also calls the configured Memory
-module's `get_working_memory/1` and `save_working_memory/2`, which appear in
-the static list through other callers. `WorkingMemory.new/1` and
+`ContextWindow` already has the seven short operations listed below. Route
+all seven verbose root window names in the static list to those methods,
+then retire the old names; do not export both. Actions Skill's `Activate` module calls its
+configured Memory provider for `get_working_memory/1` and
+`save_working_memory/2`; its `Deactivate` and `ListActive` modules make
+static calls to `Arbor.Memory` for those operations. `WorkingMemory.new/1` and
 `activate_skill/2` are the existing short value methods, but a direct call
 would bypass Actions' injected provider. Resolve the host adapter or revised
 injected interface before retiring the current root methods, preserving the
-constructor, activation result, fallback, and save behavior. `BackgroundChecks` currently has other public
-helpers; keep those internal when exposing the narrow `run/1,2` operation.
+constructor, activation result, fallback, and save behavior.
+`BackgroundChecks` currently has other public helpers; keep those internal
+when exposing only `run/2`.
 The Gateway's current `Memory.summarize/3` discards its `agent_id` and calls
 `Summarizer.summarize/2`. Route that caller to the text summarizer while
 preserving its result; it is not a context-window operation.
@@ -156,11 +162,28 @@ six child-import rows; the six child routes are
 `SelfKnowledge` and `WorkingMemory` are named exports for their observed
 struct/value use. `ContextWindow` is likewise observed as a struct and
 holds the window operation group. `Proposal`, `Thinking`, `GoalStore`,
-`IntentStore`, `KnowledgeGraph`, `TokenBudget`, supervisors, stores, and
+`IntentStore`, `KnowledgeGraph`, supervisors, stores, and
 registries remain internal after their external routes move. The six AI child
 routes need an explicit configured host bridge, including callback shapes,
 availability checks, and the current section-budget and prompt fallbacks,
 before this export list is implementation-ready.
+
+The value and view exports need closed function lists too. The target
+production surface is `WorkingMemory.new/1,2`, `activate_skill/2`,
+`deactivate_skill/2`, `list_active_skills/1`, `add_thought/2,3`,
+`add_concern/2`, `add_curiosity/2`, and `to_prompt_text/1`;
+`SelfKnowledge.summarize/1` plus its struct identity; and
+`Views.cached_graph_prompt/2` and `available_agent_ids/0`. The text
+summarization surface exposes `Summarizer.summarize/2`; the budget surface
+exposes `TokenBudget.model_context_size/1` and `allocate/2`. The window
+surface uses its existing short `new/1,2`, `add_entry/3`, `entry_count/1`,
+`should_summarize?/1`, `to_prompt_text/1`, `serialize/1`, and
+`deserialize/1`. `BackgroundChecks` exposes only `run/2`; its current
+one-argument default is not an observed external call. Exporting any of
+these modules under Boundary exposes every `def` on that module, so the
+other current public functions must move behind internal modules or
+become private before enabling the declaration. These are target
+functions, not a claim that today's modules are already narrow.
 
 ## Dependency and host boundary
 
@@ -234,14 +257,13 @@ coverage before the production export list is finalized.
 `private_goal_context/2`, `put_private_goal/3`, `update_goal_metadata/3`,
 `update_goal_progress/3`, `validate_goal_import/2`, `validate_goal_provenance_snapshot/2`.
 
-### `Arbor.Memory.IdentityOps` (17 arities)
+### `Arbor.Memory.IdentityOps` (16 arities)
 
 `add_insight/4`, `adjust_preference/3`, `deduplicate_self_knowledge/2`,
 `deserialize_preferences/1`, `get_preferences/1`, `get_self_knowledge/1`,
 `inspect_preferences/1`, `persist_self_knowledge_snapshot/1`, `pin_memory/2`,
 `query_self/2`, `read_self/2`, `reflect/2`, `save_preferences_for_agent/2`,
-`serialize_preferences/1`, `serialize_self_knowledge/1`, `summarize_self_knowledge/1`,
-`unpin_memory/2`.
+`serialize_preferences/1`, `serialize_self_knowledge/1`, `unpin_memory/2`.
 
 ### `Arbor.Memory.IndexOps` (5 arities)
 
@@ -268,10 +290,15 @@ coverage before the production export list is finalized.
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,
 `get_proposals/1`, `get_proposals/2`, `proposal_stats/1`, `reject_proposal/2`.
 
-### `Arbor.Memory.Relationships` (5 arities)
+### `Arbor.Memory.Relationships` (6 arities)
 
-`apply_private_relationship_source/3`, `get_private_relationship/1`,
+`add_moment/4`, `apply_private_relationship_source/3`, `get_private_relationship/1`,
 `get_relationship_by_name/2`, `list_relationships/2`, `save_relationship/2`.
+
+### `Arbor.Memory.SelfKnowledge` (1 current root arity)
+
+`summarize_self_knowledge/1` becomes `SelfKnowledge.summarize/1` after its
+three current root callers move; retire the long alias.
 
 ### `Arbor.Memory.Summarizer` (1 current root arity)
 
@@ -282,11 +309,16 @@ coverage before the production export list is finalized.
 `recent_thinking/1`, `recent_thinking/2`, `record_thinking/2`, `record_thinking/3`,
 `thinking_running?/0`.
 
-### `Arbor.Memory.WorkingMemoryOps` (12 arities)
+### `Arbor.Memory.TokenBudget` (1 current root arity)
 
-`add_moment/4`, `deserialize_working_memory/1`,
+`model_context_size/1` moves off the root; it belongs with the model budget
+operations, not working-memory state.
+
+### `Arbor.Memory.WorkingMemoryOps` (10 arities)
+
+`deserialize_working_memory/1`,
 `export_working_memory_provenance_snapshot/1`, `get_working_memory/1`,
 `import_working_memory_provenance_snapshot/2`, `load_working_memory/1`,
-`model_context_size/1`, `save_working_memory/2`, `serialize_working_memory/1`,
+`save_working_memory/2`, `serialize_working_memory/1`,
 `skill_version_manifest/1`, `validate_working_memory_provenance_snapshot/2`,
 `working_memory_provenance_snapshot?/1`.
