@@ -4,6 +4,7 @@ defmodule Arbor.Agent.MentalExecutorTest do
 
   alias Arbor.Agent.MentalExecutor
   alias Arbor.Contracts.Memory.{Intent, Percept}
+  alias Arbor.Memory
 
   @agent_id "test_agent_001"
 
@@ -204,6 +205,57 @@ defmodule Arbor.Agent.MentalExecutorTest do
 
       assert match?({:ok, _}, result) or match?({:error, _}, result)
     end
+
+    test "proposal_accept dispatches a real proposal and returns the knowledge node id" do
+      agent_id = proposal_agent!()
+
+      assert {:ok, proposal} =
+               Memory.create_proposal(agent_id, :fact, %{
+                 content: "Accepted by MentalExecutor for #{agent_id}"
+               })
+
+      assert {:ok, node_id} =
+               MentalExecutor.execute_handler(:proposal_accept, agent_id, %{
+                 "proposal_id" => proposal.id
+               })
+
+      assert is_binary(node_id)
+      assert {:ok, %{status: :accepted}} = Memory.get_proposal(agent_id, proposal.id)
+    end
+
+    test "proposal_reject forwards its reason and leaves the proposal rejected" do
+      agent_id = proposal_agent!()
+
+      assert {:ok, proposal} =
+               Memory.create_proposal(agent_id, :insight, %{
+                 content: "Rejected by MentalExecutor for #{agent_id}"
+               })
+
+      assert :ok =
+               MentalExecutor.execute_handler(:proposal_reject, agent_id, %{
+                 proposal_id: proposal.id,
+                 reason: "Needs stronger evidence"
+               })
+
+      assert {:ok, %{status: :rejected, metadata: metadata}} =
+               Memory.get_proposal(agent_id, proposal.id)
+
+      assert metadata[:rejection_reason] == "Needs stronger evidence"
+    end
+
+    test "proposal decisions preserve missing-id and unknown-proposal errors" do
+      agent_id = proposal_agent!()
+
+      for handler <- [:proposal_accept, :proposal_reject] do
+        assert {:error, :missing_proposal_id} =
+                 MentalExecutor.execute_handler(handler, agent_id, %{})
+
+        assert {:error, :not_found} =
+                 MentalExecutor.execute_handler(handler, agent_id, %{
+                   proposal_id: "prop_nonexistent"
+                 })
+      end
+    end
   end
 
   describe "compute handler" do
@@ -358,5 +410,19 @@ defmodule Arbor.Agent.MentalExecutorTest do
 
       refute match?({:error, :empty_code}, result)
     end
+  end
+
+  defp proposal_agent! do
+    agent_id = "mental_executor_proposal_#{System.unique_integer([:positive, :monotonic])}"
+
+    assert {:ok, nil} =
+             Memory.init_for_agent(agent_id, index_enabled: false, auto_embed: false)
+
+    on_exit(fn ->
+      assert :ok = Arbor.Memory.Proposal.delete_all(agent_id)
+      assert :ok = Memory.cleanup_for_agent(agent_id)
+    end)
+
+    agent_id
   end
 end

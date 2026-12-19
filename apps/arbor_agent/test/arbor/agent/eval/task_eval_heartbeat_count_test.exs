@@ -9,6 +9,7 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
   @moduletag :fast
 
   alias Arbor.Agent.Eval.TaskEval
+  alias Arbor.Memory
 
   defmodule Owner do
     use GenServer
@@ -58,6 +59,36 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
     assert TaskEval.proposal_submitted?(nil, %{
              actions: [%{"type" => "proposal.submit", "params" => %{}}]
            })
+  end
+
+  test "proposal_submitted? counts only pending authored Memory fixes" do
+    agent_id = "task_eval_proposal_#{System.unique_integer([:positive, :monotonic])}"
+    on_exit(fn -> assert :ok = Arbor.Memory.Proposal.delete_all(agent_id) end)
+
+    assert {:ok, _} =
+             Memory.create_proposal(agent_id, :insight, %{
+               content: "The orchard harvest includes green pears",
+               metadata: %{kind: "plan"}
+             })
+
+    assert {:ok, _} =
+             Memory.create_proposal(agent_id, :learning, %{
+               content: "Learning with a fix tag for #{agent_id}",
+               metadata: %{kind: "fix"}
+             })
+
+    refute TaskEval.proposal_submitted?(agent_id, %{})
+
+    assert {:ok, fix} =
+             Memory.create_proposal(agent_id, :insight, %{
+               content: "Repair stale callback authorization after session timeout",
+               metadata: %{kind: "fix"}
+             })
+
+    assert TaskEval.proposal_submitted?(agent_id, %{})
+
+    assert :ok = Memory.reject_proposal(agent_id, fix.id)
+    refute TaskEval.proposal_submitted?(agent_id, %{})
   end
 
   test "poll_heartbeat surfaces session.proposals from the engine result" do

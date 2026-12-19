@@ -11,7 +11,7 @@ defmodule Arbor.Actions.SessionGoals do
   |--------|-------------|
   | `UpdateGoals` | Apply progress updates + create new goals with case-insensitive dedup |
   | `StoreDecompositions` | Create Intent structs from decomposition JSON |
-  | `ProcessProposalDecisions` | Route accept/reject/defer to Proposal facade |
+  | `ProcessProposalDecisions` | Route accept/reject/defer to Memory facade |
   | `StoreIdentity` | Store identity insights via Memory.add_insight |
   | `PruneStaleIntents` | Remove pending intents older than max_age_ms (default 30min) |
   """
@@ -280,7 +280,7 @@ defmodule Arbor.Actions.SessionGoals do
 
   defmodule ProcessProposalDecisions do
     @moduledoc """
-    Route accept/reject/defer decisions to Proposal facade.
+    Route accept/reject/defer decisions to the Memory facade.
 
     ## Parameters
 
@@ -296,7 +296,7 @@ defmodule Arbor.Actions.SessionGoals do
     use Jido.Action,
       name: "session_goals_process_proposals",
       tags: ["pipeline_internal"],
-      description: "Route accept/reject/defer decisions to Proposal facade",
+      description: "Route accept/reject/defer decisions to the Memory facade",
       schema: [
         agent_id: [type: :string, required: true, doc: "Agent ID"],
         decisions: [
@@ -337,8 +337,8 @@ defmodule Arbor.Actions.SessionGoals do
     defp dispatch_proposal_action(action, agent_id, proposal_id, _decision)
          when action in ["accept", :accept] do
       Arbor.Actions.SessionMemory.bridge(
-        Arbor.Memory.Proposal,
-        :accept,
+        Arbor.Memory,
+        :accept_proposal,
         [agent_id, proposal_id],
         :ok
       )
@@ -349,8 +349,8 @@ defmodule Arbor.Actions.SessionGoals do
       reason = decision["reason"] || decision[:reason]
 
       Arbor.Actions.SessionMemory.bridge(
-        Arbor.Memory.Proposal,
-        :reject,
+        Arbor.Memory,
+        :reject_proposal,
         [agent_id, proposal_id, [reason: reason]],
         :ok
       )

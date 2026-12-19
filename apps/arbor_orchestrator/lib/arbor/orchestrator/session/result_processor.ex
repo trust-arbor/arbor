@@ -15,10 +15,10 @@ defmodule Arbor.Orchestrator.Session.ResultProcessor do
 
   @doc false
   def create_proposals(agent_id, proposals) do
-    # arbor_memory is a hard dep — Arbor.Memory.Proposal is called directly.
+    # arbor_memory is a hard dep; proposal creation uses its public facade.
     # rescue/catch guard only against the memory store process being down.
     Enum.count(proposals, fn prop ->
-      case Arbor.Memory.Proposal.create(agent_id, prop.type, %{
+      case Arbor.Memory.create_proposal(agent_id, prop.type, %{
              content: prop.content,
              source: "heartbeat",
              metadata: prop.metadata,

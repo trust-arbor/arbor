@@ -255,6 +255,57 @@ defmodule Arbor.Actions.SessionGoalsTest do
   end
 
   describe "ProcessProposalDecisions — run" do
+    test "applies real accept and reject decisions through Memory, continuing after a missing proposal" do
+      agent_id = "test_session_proposals_#{System.unique_integer([:positive])}"
+      assert {:ok, _pid} = Arbor.Memory.init_for_agent(agent_id)
+
+      on_exit(fn ->
+        assert :ok = Arbor.Memory.Proposal.delete_all(agent_id)
+        assert :ok = Arbor.Memory.cleanup_for_agent(agent_id)
+      end)
+
+      assert {:ok, accepted} =
+               Arbor.Memory.create_proposal(agent_id, :fact, %{content: "Accept #{agent_id}"})
+
+      assert {:ok, rejected} =
+               Arbor.Memory.create_proposal(agent_id, :insight, %{content: "Reject #{agent_id}"})
+
+      assert {:ok, rejected_without_reason} =
+               Arbor.Memory.create_proposal(agent_id, :pattern, %{
+                 content: "Reject without reason #{agent_id}"
+               })
+
+      assert {:ok, %{proposals_processed: true}} =
+               SessionGoals.ProcessProposalDecisions.run(
+                 %{
+                   agent_id: agent_id,
+                   decisions: [
+                     %{"proposal_id" => "prop_missing_#{agent_id}", "decision" => "accept"},
+                     %{"proposal_id" => accepted.id, "decision" => "accept"},
+                     %{
+                       "proposal_id" => rejected.id,
+                       "decision" => "reject",
+                       "reason" => "insufficient evidence"
+                     },
+                     %{"proposal_id" => rejected_without_reason.id, "decision" => "reject"}
+                   ]
+                 },
+                 %{}
+               )
+
+      assert {:ok, %{status: :accepted}} = Arbor.Memory.get_proposal(agent_id, accepted.id)
+
+      assert {:ok, %{status: :rejected, metadata: metadata}} =
+               Arbor.Memory.get_proposal(agent_id, rejected.id)
+
+      assert metadata[:rejection_reason] == "insufficient evidence"
+
+      assert {:ok, %{status: :rejected, metadata: metadata_without_reason}} =
+               Arbor.Memory.get_proposal(agent_id, rejected_without_reason.id)
+
+      refute Map.has_key?(metadata_without_reason, :rejection_reason)
+    end
+
     test "returns success even when facades unavailable" do
       decisions = [
         %{"proposal_id" => "p1", "decision" => "accept"},

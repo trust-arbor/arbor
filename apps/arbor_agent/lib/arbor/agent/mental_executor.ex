@@ -259,7 +259,7 @@ defmodule Arbor.Agent.MentalExecutor do
     if is_nil(proposal_id) do
       {:error, :missing_proposal_id}
     else
-      with_proposal_bridge(:accept, [agent_id, proposal_id])
+      with_proposal_bridge(:accept_proposal, [agent_id, proposal_id])
     end
   end
 
@@ -271,7 +271,7 @@ defmodule Arbor.Agent.MentalExecutor do
     else
       reason = Map.get(params, :reason) || Map.get(params, "reason")
       opts = if reason, do: [reason: reason], else: []
-      with_proposal_bridge(:reject, [agent_id, proposal_id, opts])
+      with_proposal_bridge(:reject_proposal, [agent_id, proposal_id, opts])
     end
   end
 
@@ -413,7 +413,7 @@ defmodule Arbor.Agent.MentalExecutor do
   defp normalize_list_result(_), do: []
 
   defp with_proposal_bridge(function, args) do
-    apply(Arbor.Memory.Proposal, function, args)
+    apply(Arbor.Memory, function, args)
   rescue
     e -> {:error, Exception.message(e)}
   catch
