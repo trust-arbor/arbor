@@ -143,9 +143,14 @@ The Gateway's current `Memory.summarize/3` discards its `agent_id` and calls
 `Summarizer.summarize/2`. Route that caller to the text summarizer while
 preserving its result; it is not a context-window operation.
 Memory also needs a cache-only graph prompt view for AI and an
-available-agent-ID view for Dashboard, grouped under `Views`. Preserve their current
-absent-table and unavailable-provider results. These views are new operations,
-so they are not counted in the static table.
+available-agent-ID view for Dashboard, grouped under `Views`.
+`Views.cached_graph_prompt/2` replaces both AI's direct ETS read and its
+`KnowledgeGraph.to_prompt_text/2` call: it reads only the cached graph,
+formats it through that existing formatter with the same `max_nodes: 20`
+option, and returns the same nil, empty, or text result. AI still owns the
+`## Knowledge` heading and its unavailable fallback. The ID view preserves
+Dashboard's absent-table result. These views are new operations, so they are
+not counted in the static root table.
 
 MentalExecutor attempts `add_goal/3` when goal options are present, but the
 current root exports only `add_goal/2`; its bridge catches the resulting
@@ -184,7 +189,13 @@ exposes `TokenBudget.model_context_size/1` and `allocate/2`. The window
 surface uses its existing short `new/1,2`, `add_entry/3`, `entry_count/1`,
 `should_summarize?/1`, `to_prompt_text/1`, `serialize/1`, and
 `deserialize/1`. `BackgroundChecks` exposes only `run/2`; its current
-one-argument default is not an observed external call. Exporting any of
+one-argument default must be removed when implementing this target, with
+internal/test callers passing explicit options. Likewise remove the
+unlisted default arities `Summarizer.summarize/1`,
+`WorkingMemory.activate_skill/3`, `add_concern/3`, `add_curiosity/3`,
+and `to_prompt_text/2` or move their implementations behind internal
+modules. Keep the listed same-name defaults such as `WorkingMemory.new/1,2`
+and `ContextWindow.new/1,2`. Exporting any of
 these modules under Boundary exposes every `def` on that module, so the
 other current public functions must move behind internal modules or
 become private before enabling the declaration. These are target
