@@ -36,7 +36,7 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
 
     use Agent
 
-    def start_link(opts \\ []) do
+    def start(opts \\ []) do
       existing = Keyword.get(opts, :existing_sessions, %{})
 
       initial = %{
@@ -45,11 +45,11 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
         calls: []
       }
 
-      Agent.start_link(fn -> initial end, name: __MODULE__)
+      Agent.start(fn -> initial end, name: __MODULE__)
     end
 
-    def stop do
-      if Process.whereis(__MODULE__), do: Agent.stop(__MODULE__)
+    def stop(pid) do
+      if Process.alive?(pid), do: Agent.stop(pid)
     catch
       :exit, _ -> :ok
     end
@@ -123,8 +123,8 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
 
   describe "build_persist_fn_from_store/1 (regression guard for 6087feaf)" do
     test "creates a SessionStore session row on first call when none exists" do
-      {:ok, _} = FakePersistence.start_link()
-      on_exit(&FakePersistence.stop/0)
+      {:ok, persistence} = FakePersistence.start()
+      on_exit(fn -> FakePersistence.stop(persistence) end)
 
       state = build_state("agent-session-fresh_agent_42", "fresh_agent_42")
 
@@ -142,8 +142,8 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
     end
 
     test "the persist function from a fresh-session call actually appends entries" do
-      {:ok, _} = FakePersistence.start_link()
-      on_exit(&FakePersistence.stop/0)
+      {:ok, persistence} = FakePersistence.start()
+      on_exit(fn -> FakePersistence.stop(persistence) end)
 
       state = build_state("agent-session-fresh_writer_7", "fresh_writer_7")
       persist_fn = Persistence.build_persist_fn_from_store(state)
@@ -167,8 +167,8 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
     end
 
     test "reuses the existing session row when it already exists" do
-      {:ok, _} =
-        FakePersistence.start_link(
+      {:ok, persistence} =
+        FakePersistence.start(
           existing_sessions: %{
             "agent-session-existing_8" => %{
               id: "uuid_pre_existing",
@@ -178,7 +178,7 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
           }
         )
 
-      on_exit(&FakePersistence.stop/0)
+      on_exit(fn -> FakePersistence.stop(persistence) end)
 
       state = build_state("agent-session-existing_8", "existing_8")
       persist_fn = Persistence.build_persist_fn_from_store(state)
@@ -211,8 +211,8 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
     # If either happens, these tests fail loudly.
 
     test "user_sent_at is used for the user entry timestamp" do
-      {:ok, _} =
-        FakePersistence.start_link(
+      {:ok, persistence} =
+        FakePersistence.start(
           existing_sessions: %{
             "agent-session-ordering_a" => %{
               id: "uuid_a",
@@ -222,7 +222,7 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
           }
         )
 
-      on_exit(&FakePersistence.stop/0)
+      on_exit(fn -> FakePersistence.stop(persistence) end)
 
       state = build_state("agent-session-ordering_a", "ordering_a")
       sent_at = ~U[2026-04-08 15:00:00.000000Z]
@@ -268,8 +268,8 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
     end
 
     test "user timestamp is strictly less than assistant timestamp (real divergence, not +1µs)" do
-      {:ok, _} =
-        FakePersistence.start_link(
+      {:ok, persistence} =
+        FakePersistence.start(
           existing_sessions: %{
             "agent-session-ordering_b" => %{
               id: "uuid_b",
@@ -279,7 +279,7 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
           }
         )
 
-      on_exit(&FakePersistence.stop/0)
+      on_exit(fn -> FakePersistence.stop(persistence) end)
 
       state = build_state("agent-session-ordering_b", "ordering_b")
       sent_at = ~U[2026-04-08 15:00:00.000000Z]
@@ -326,8 +326,8 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
     end
 
     test "missing opts fall back to DateTime.utc_now/0 for backwards compat" do
-      {:ok, _} =
-        FakePersistence.start_link(
+      {:ok, persistence} =
+        FakePersistence.start(
           existing_sessions: %{
             "agent-session-ordering_c" => %{
               id: "uuid_c",
@@ -337,7 +337,7 @@ defmodule Arbor.Orchestrator.Session.PersistenceFreshSessionTest do
           }
         )
 
-      on_exit(&FakePersistence.stop/0)
+      on_exit(fn -> FakePersistence.stop(persistence) end)
 
       state = build_state("agent-session-ordering_c", "ordering_c")
       before = DateTime.utc_now()

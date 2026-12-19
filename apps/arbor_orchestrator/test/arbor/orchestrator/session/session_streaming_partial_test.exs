@@ -20,11 +20,11 @@ defmodule Arbor.Orchestrator.Session.StreamingPartialTest do
   defmodule FakePersistence do
     use Agent
 
-    def start_link(_ \\ []),
-      do: Agent.start_link(fn -> %{sessions: %{}, entries: []} end, name: __MODULE__)
+    def start(_ \\ []),
+      do: Agent.start(fn -> %{sessions: %{}, entries: []} end, name: __MODULE__)
 
-    def stop do
-      if Process.whereis(__MODULE__), do: Agent.stop(__MODULE__)
+    def stop(pid) do
+      if Process.alive?(pid), do: Agent.stop(pid)
     catch
       :exit, _ -> :ok
     end
@@ -61,10 +61,10 @@ defmodule Arbor.Orchestrator.Session.StreamingPartialTest do
   end
 
   setup do
-    {:ok, _} = FakePersistence.start_link()
+    {:ok, persistence} = FakePersistence.start()
 
     on_exit(fn ->
-      FakePersistence.stop()
+      FakePersistence.stop(persistence)
     end)
 
     :ok

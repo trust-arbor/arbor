@@ -2170,7 +2170,7 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
 
   defp start_fake_state(scenario) do
     {:ok, state} =
-      Agent.start_link(fn ->
+      Agent.start(fn ->
         %{
           scenario: scenario,
           calls: [],

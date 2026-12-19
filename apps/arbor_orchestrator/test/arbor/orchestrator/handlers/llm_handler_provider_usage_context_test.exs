@@ -21,8 +21,8 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderUsageContextTest do
     @moduledoc false
     @behaviour Arbor.LLM.Dispatcher
 
-    def start_link do
-      Agent.start_link(fn -> [] end, name: __MODULE__)
+    def start do
+      Agent.start(fn -> [] end, name: __MODULE__)
     end
 
     def reset, do: Agent.update(__MODULE__, fn _ -> [] end)
@@ -85,7 +85,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderUsageContextTest do
     previous_dispatcher = Application.fetch_env(:arbor_llm, :llm_dispatcher)
     Arbor.LLM.TestSupport.SensitivityFixture.setup([CapturingAdapter])
 
-    {:ok, _} = RecordingDispatcher.start_link()
+    {:ok, dispatcher} = RecordingDispatcher.start()
     RecordingDispatcher.reset()
     CapturingAdapter.set_parent(self())
     Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
@@ -98,8 +98,8 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderUsageContextTest do
 
       CapturingAdapter.clear_parent()
 
-      if Process.whereis(RecordingDispatcher) do
-        Agent.stop(RecordingDispatcher)
+      if Process.alive?(dispatcher) do
+        Agent.stop(dispatcher)
       end
     end)
 

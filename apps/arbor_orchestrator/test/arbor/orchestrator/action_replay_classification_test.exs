@@ -319,8 +319,8 @@ defmodule Arbor.Orchestrator.ActionReplayClassificationTest do
   test "security regression: capability denial denies a would-be content-hash skip" do
     graph = cacheable_loop_graph!()
     test_pid = self()
-    {:ok, capability_counter} = Agent.start_link(fn -> 0 end)
-    {:ok, authorizer_counter} = Agent.start_link(fn -> 0 end)
+    {:ok, capability_counter} = Agent.start(fn -> 0 end)
+    {:ok, authorizer_counter} = Agent.start(fn -> 0 end)
 
     on_exit(fn ->
       if Process.alive?(capability_counter), do: Agent.stop(capability_counter)

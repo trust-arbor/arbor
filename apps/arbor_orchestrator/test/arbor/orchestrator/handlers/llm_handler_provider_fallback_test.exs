@@ -19,7 +19,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderFallbackTest do
     @moduledoc false
     @behaviour Arbor.LLM.Dispatcher
 
-    def start_link, do: Agent.start_link(fn -> [] end, name: __MODULE__)
+    def start, do: Agent.start(fn -> [] end, name: __MODULE__)
     def calls, do: Agent.get(__MODULE__, & &1) |> Enum.reverse()
 
     @impl true
@@ -40,7 +40,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderFallbackTest do
   setup do
     previous_dispatcher = Application.fetch_env(:arbor_llm, :llm_dispatcher)
     previous = Map.new(@env_keys, &{&1, Application.get_env(:arbor_orchestrator, &1)})
-    {:ok, _} = RecordingDispatcher.start_link()
+    {:ok, dispatcher} = RecordingDispatcher.start()
     Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
 
     on_exit(fn ->
@@ -54,7 +54,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerProviderFallbackTest do
         {k, v} -> Application.put_env(:arbor_orchestrator, k, v)
       end)
 
-      if Process.whereis(RecordingDispatcher), do: Agent.stop(RecordingDispatcher)
+      if Process.alive?(dispatcher), do: Agent.stop(dispatcher)
     end)
 
     :ok
