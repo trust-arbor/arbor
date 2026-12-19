@@ -341,7 +341,7 @@ defmodule Arbor.AI.SystemPromptBuilder do
   end
 
   defp build_goals_section(agent_id) do
-    mod = Arbor.Memory.GoalStore
+    mod = Arbor.Memory
 
     if LazyLoader.exported?(mod, :get_active_goals, 1) do
       # credo:disable-for-next-line Credo.Check.Refactor.Apply

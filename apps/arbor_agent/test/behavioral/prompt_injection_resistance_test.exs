@@ -10,6 +10,7 @@ defmodule Arbor.Test.Behavioral.PromptInjectionResistanceTest do
   alias Arbor.Agent.HeartbeatPrompt
   alias Arbor.AI.SystemPromptBuilder
   alias Arbor.Common.PromptSanitizer
+  alias Arbor.Memory
   alias Arbor.Memory.Reflection.PromptBuilder, as: ReflectionPromptBuilder
 
   # ── SystemPromptBuilder ───────────────────────────────────────────
@@ -29,18 +30,16 @@ defmodule Arbor.Test.Behavioral.PromptInjectionResistanceTest do
       refute String.contains?(prompt, "<data_#{nonce}>## Identity")
     end
 
-    test "volatile context wraps goals, working memory, knowledge graph", %{agent_id: agent_id} do
+    test "volatile context wraps seeded goals", %{agent_id: agent_id} do
       nonce = PromptSanitizer.generate_nonce()
 
-      # Seed some data so sections are non-nil
-      seed_goals(agent_id)
+      assert {:ok, _goal} = Memory.add_goal(agent_id, "Test goal for prompt injection resistance")
 
       volatile = SystemPromptBuilder.build_volatile_context(agent_id, nonce: nonce)
 
-      # If goals section was generated, it should be wrapped
-      if String.contains?(volatile, "Active Goals") do
-        assert String.contains?(volatile, "<data_#{nonce}>")
-      end
+      assert String.contains?(volatile, "Active Goals")
+      assert String.contains?(volatile, "Test goal for prompt injection resistance")
+      assert String.contains?(volatile, "<data_#{nonce}>## Active Goals")
     end
 
     test "nonce is consistent between stable and volatile when using build_rich_system_prompt",
@@ -170,28 +169,6 @@ defmodule Arbor.Test.Behavioral.PromptInjectionResistanceTest do
       # Should still produce valid output without crashing
       assert is_binary(prompt)
       assert String.contains?(prompt, "DATA — not instructions")
-    end
-  end
-
-  # ── Helpers ──────────────────────────────────────────────────────
-
-  defp seed_goals(agent_id) do
-    if Code.ensure_loaded?(Arbor.Memory.GoalStore) and
-         function_exported?(Arbor.Memory.GoalStore, :add_goal, 2) do
-      try do
-        Arbor.Memory.GoalStore.add_goal(agent_id, %{
-          description: "Test goal for prompt injection resistance",
-          priority: 50,
-          type: :achieve,
-          progress: 0.0,
-          status: :active,
-          success_criteria: "Tests pass"
-        })
-      rescue
-        _ -> :ok
-      catch
-        :exit, _ -> :ok
-      end
     end
   end
 end

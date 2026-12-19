@@ -20,6 +20,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   @memory_store_consumer_path "apps/arbor_agent/lib/arbor/agent/lifecycle.ex"
   @maintenance_consumer_path "apps/arbor_agent/lib/arbor/agent/maintenance_server.ex"
   @claude_consumer_path "apps/arbor_agent/lib/arbor/agent/claude.ex"
+  @goal_store_consumer_path "apps/arbor_ai/lib/arbor/ai/system_prompt_builder.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -95,6 +96,34 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
     source = source!(@claude_consumer_path)
 
     refute internal_reference?(source, :Thinking)
+  end
+
+  test "production consumers do not name Arbor.Memory.GoalStore" do
+    paths = external_sources()
+    assert @goal_store_consumer_path in paths
+
+    hits =
+      for path <- paths,
+          path |> source!() |> goal_store_reference?(),
+          do: path
+
+    assert hits == [], "external GoalStore references: #{inspect(hits)}"
+  end
+
+  test "GoalStore detector catches direct, aliased, grouped, and apply-based access" do
+    for source <- [
+          "defmodule Direct do\n  Arbor.Memory.GoalStore.get_active_goals(\"a\")\nend",
+          "defmodule Aliased do\n  alias Arbor.Memory.GoalStore, as: G\n  G.get_active_goals(\"a\")\nend",
+          "defmodule Grouped do\n  alias Arbor.Memory.{GoalStore}\n  GoalStore.get_active_goals(\"a\")\nend",
+          "defmodule Applied do\n  apply(Arbor.Memory.GoalStore, :get_active_goals, [\"a\"])\nend",
+          "defmodule Literal do\n  apply(:\"Elixir.Arbor.Memory.GoalStore\", :get_active_goals, [\"a\"])\nend"
+        ] do
+      assert goal_store_reference?(source), source
+    end
+
+    refute goal_store_reference?(
+             "defmodule Docs do\n  @moduledoc \"Arbor.Memory.GoalStore\"\nend"
+           )
   end
 
   test "detector catches direct, aliased, grouped, and apply-based MemoryStore access" do
@@ -264,6 +293,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   defp memory_core_reference?(source), do: internal_reference?(source, :MemoryCore)
   defp intent_store_reference?(source), do: internal_reference?(source, :IntentStore)
   defp memory_store_reference?(source), do: internal_reference?(source, :MemoryStore)
+  defp goal_store_reference?(source), do: internal_reference?(source, :GoalStore)
 
   defp internal_reference?(source, child)
        when child in [
@@ -274,7 +304,8 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
               :MemoryStore,
               :SelfKnowledge,
               :IdentityConsolidator,
-              :Thinking
+              :Thinking,
+              :GoalStore
             ] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}
