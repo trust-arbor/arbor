@@ -19,6 +19,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   @intent_store_consumer_path "apps/arbor_actions/lib/arbor/actions/session_goals.ex"
   @memory_store_consumer_path "apps/arbor_agent/lib/arbor/agent/lifecycle.ex"
   @maintenance_consumer_path "apps/arbor_agent/lib/arbor/agent/maintenance_server.ex"
+  @claude_consumer_path "apps/arbor_agent/lib/arbor/agent/claude.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -88,6 +89,12 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
 
     refute internal_reference?(source, :SelfKnowledge)
     refute internal_reference?(source, :IdentityConsolidator)
+  end
+
+  test "Agent Claude does not name the Memory Thinking owner" do
+    source = source!(@claude_consumer_path)
+
+    refute internal_reference?(source, :Thinking)
   end
 
   test "detector catches direct, aliased, grouped, and apply-based MemoryStore access" do
@@ -266,7 +273,8 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
               :IntentStore,
               :MemoryStore,
               :SelfKnowledge,
-              :IdentityConsolidator
+              :IdentityConsolidator,
+              :Thinking
             ] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}

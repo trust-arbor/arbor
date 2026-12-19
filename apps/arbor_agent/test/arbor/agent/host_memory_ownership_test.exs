@@ -13,6 +13,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.LLM.Client
   alias Arbor.LLM.TestSupport.SensitivityFixture
   alias Arbor.Memory
+  alias Arbor.Memory.Thinking
   alias Arbor.Memory.WorkingMemory
 
   @moduletag :fast
@@ -21,7 +22,8 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     {Memory, :recall, 3},
     {Memory, :index, 3},
     {Memory, :save_working_memory, 2},
-    {Memory, :should_consolidate?, 1}
+    {Memory, :should_consolidate?, 1},
+    {Memory, :record_thinking, 3}
   ]
 
   defmodule LocalEmbedding do
@@ -72,9 +74,17 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     def execute(request, _callback, _opts) do
       send(Arbor.Agent.HostMemoryOwnershipTest, {:runtime_request, request})
 
+      thinking =
+        if Enum.any?(request.messages, &(&1.role == :user and &1.content == "thinking fixture")) do
+          [%{text: "host fixture thought", signature: nil}]
+        else
+          nil
+        end
+
       {:ok,
        %Response{
          text: "host answer",
+         thinking: thinking,
          finish_reason: :stop,
          content_parts: [ContentPart.text("host answer")],
          raw: %{},
@@ -286,6 +296,38 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
 
       assert_claude_events(unquote(mode), response)
     end
+  end
+
+  test "Claude skips thinking writes without the Memory owner and records after restart", ctx do
+    assert Memory.thinking_running?()
+    host = start_host(Claude, ctx.agent_id)
+
+    assert :ok = Supervisor.terminate_child(Arbor.Memory.Supervisor, Thinking)
+
+    try do
+      refute Memory.thinking_running?()
+
+      {{:ok, response}, calls} =
+        traced(host, fn ->
+          Claude.query(host, "thinking fixture", recall_memories: false, capture_thinking: false)
+        end)
+
+      assert response.thinking == [%{text: "host fixture thought", signature: nil}]
+      refute Enum.any?(calls, &match?({Memory, :record_thinking, _}, &1))
+    after
+      assert {:ok, _pid} = Supervisor.restart_child(Arbor.Memory.Supervisor, Thinking)
+    end
+
+    assert Memory.thinking_running?()
+
+    {{:ok, response}, calls} =
+      traced(host, fn ->
+        Claude.query(host, "thinking fixture", recall_memories: false, capture_thinking: false)
+      end)
+
+    assert response.thinking == [%{text: "host fixture thought", signature: nil}]
+    assert Enum.count(calls, &match?({Memory, :record_thinking, _}, &1)) == 1
+    assert [%{text: "host fixture thought"} | _] = Memory.recent_thinking(ctx.agent_id)
   end
 
   defp invoke_claude(:query, host, _observer) do

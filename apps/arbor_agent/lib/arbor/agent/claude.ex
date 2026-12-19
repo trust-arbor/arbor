@@ -595,7 +595,7 @@ defmodule Arbor.Agent.Claude do
   end
 
   defp memory_thinking_available? do
-    Process.whereis(Arbor.Memory.Thinking) != nil
+    Memory.thinking_running?()
   end
 
   defp record_single_thinking(agent_id, block) do

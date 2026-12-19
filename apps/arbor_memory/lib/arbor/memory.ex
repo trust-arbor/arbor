@@ -529,6 +529,16 @@ defmodule Arbor.Memory do
   defdelegate run_preconscious_check(agent_id, opts \\ []), to: SessionOps
   defdelegate configure_preconscious(agent_id, opts), to: SessionOps
   defdelegate read_self(agent_id, aspect \\ :all, opts \\ []), to: SessionOps
+
+  @doc """
+  True when Memory's registered Thinking owner process is running.
+
+  This does not guarantee that a later thinking write will be admitted or
+  persisted.
+  """
+  @spec thinking_running?() :: boolean()
+  defdelegate thinking_running?(), to: SessionOps
+
   defdelegate record_thinking(agent_id, text, opts \\ []), to: SessionOps
   defdelegate recent_thinking(agent_id, opts \\ []), to: SessionOps
   defdelegate extract_thinking(response, provider, opts \\ []), to: SessionOps

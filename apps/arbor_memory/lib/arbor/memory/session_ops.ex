@@ -553,6 +553,15 @@ defmodule Arbor.Memory.SessionOps do
   # ============================================================================
 
   @doc """
+  True when the registered Thinking owner process is running.
+
+  This is a liveness check for optional callers, not a guarantee that a
+  subsequent write will be admitted or persisted.
+  """
+  @spec thinking_running?() :: boolean()
+  def thinking_running?, do: Process.whereis(Thinking) != nil
+
+  @doc """
   Record a thinking block for an agent.
 
   ## Options
