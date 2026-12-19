@@ -143,5 +143,13 @@ defmodule Arbor.Historian.PublicBoundaryTest do
     assert function_exported?(Historian, :for_category, 2)
   end
 
+  test "Historian exposes local recent queries without an unowned cluster RPC helper" do
+    assert Code.ensure_loaded?(Historian)
+    refute function_exported?(Historian, :cluster_recent, 0)
+    refute function_exported?(Historian, :cluster_recent, 1)
+    assert function_exported?(Historian, :recent, 0)
+    assert function_exported?(Historian, :recent, 1)
+  end
+
   defp boundary_opts({:use, _, [{:__aliases__, _, [:Boundary]}, opts]}), do: opts
 end

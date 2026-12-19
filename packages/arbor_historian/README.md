@@ -43,6 +43,16 @@ compiled product caller used it. Orchestrator owns that name and its configured
 read path. That path does not reproduce the retired helper's peer-node fallback;
 hosts that require cross-node stream reads need an explicit integration design.
 
+The separate `Arbor.Historian.cluster_recent/0,1` helper is also retired. It
+queried connected peer nodes over RPC and merged their results with local
+history; this mattered for node-local storage. No compiled product caller used
+it. The remaining `recent/0,1` facade methods read their configured target and
+do not perform peer RPC or merge peer results. They are not a one-for-one
+replacement: the old helper sorted newest first, defaulted to 50 entries,
+and swallowed read failures; `recent/0,1` does not inherit those defaults and
+reports bounded read errors. Hosts that require peer queries need an explicit
+cluster integration.
+
 The former root `channel_history/1,2`, `channel_membership/1,2`, and
 `agent_channels/1,2` helpers are retired. They reconstructed product channel
 state from `:security` events, and no compiled product caller used them. The
