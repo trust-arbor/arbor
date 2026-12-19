@@ -15,6 +15,7 @@ defmodule Arbor.Memory.IdentityOps do
     IdentityConsolidator,
     InsightDetector,
     KnowledgeOps,
+    MemoryStore,
     Preferences,
     PreferencesStore,
     ReflectionProcessor,
@@ -37,6 +38,22 @@ defmodule Arbor.Memory.IdentityOps do
   """
   @spec get_self_knowledge(String.t()) :: SelfKnowledge.t() | nil
   defdelegate get_self_knowledge(agent_id), to: IdentityConsolidator
+
+  @doc """
+  Make a best-effort synchronous snapshot of the current self-knowledge.
+
+  Returns `nil` when there is no self-knowledge row. Otherwise returns the
+  result of `MemoryStore.persist/3`, which can return `:ok` even when the
+  durable store is unavailable. This call does not order earlier asynchronous
+  writes or guarantee that this snapshot remains the final durable value.
+  """
+  @spec persist_self_knowledge_snapshot(String.t()) :: :ok | {:error, term()} | nil
+  def persist_self_knowledge_snapshot(agent_id) do
+    case get_self_knowledge(agent_id) do
+      nil -> nil
+      sk -> MemoryStore.persist("self_knowledge", agent_id, serialize_self_knowledge(sk))
+    end
+  end
 
   @doc """
   Serialize a SelfKnowledge struct to a JSON-safe map.

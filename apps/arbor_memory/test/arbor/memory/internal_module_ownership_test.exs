@@ -17,6 +17,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   @introspection_consumer_path "apps/arbor_agent/lib/arbor/agent/mental_executor.ex"
   @memory_core_consumer_path "apps/arbor_dashboard/lib/arbor_dashboard/live/memory_live.ex"
   @intent_store_consumer_path "apps/arbor_actions/lib/arbor/actions/session_goals.ex"
+  @memory_store_consumer_path "apps/arbor_agent/lib/arbor/agent/lifecycle.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -67,6 +68,35 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
           do: path
 
     assert hits == [], "external IntentStore references: #{inspect(hits)}"
+  end
+
+  test "production consumers do not name Arbor.Memory.MemoryStore" do
+    paths = external_sources()
+    assert @memory_store_consumer_path in paths
+
+    hits =
+      for path <- paths,
+          path |> source!() |> memory_store_reference?(),
+          do: path
+
+    assert hits == [], "external MemoryStore references: #{inspect(hits)}"
+  end
+
+  test "detector catches direct, aliased, grouped, and apply-based MemoryStore access" do
+    for source <- [
+          "defmodule Direct do\n  Arbor.Memory.MemoryStore.persist(\"self_knowledge\", \"a\", %{})\nend",
+          "defmodule ChildAlias do\n  alias Arbor.Memory.MemoryStore, as: Store\n  Store.persist(\"self_knowledge\", \"a\", %{})\nend",
+          "defmodule ParentAlias do\n  alias Arbor.Memory, as: M\n  M.MemoryStore.persist(\"self_knowledge\", \"a\", %{})\nend",
+          "defmodule Grouped do\n  alias Arbor.Memory.{MemoryStore}\n  MemoryStore.persist(\"self_knowledge\", \"a\", %{})\nend",
+          "defmodule Applied do\n  apply(Arbor.Memory.MemoryStore, :persist, [\"self_knowledge\", \"a\", %{}])\nend",
+          "defmodule Literal do\n  apply(:\"Elixir.Arbor.Memory.MemoryStore\", :persist, [\"self_knowledge\", \"a\", %{}])\nend"
+        ] do
+      assert memory_store_reference?(source), source
+    end
+
+    refute memory_store_reference?(
+             "defmodule Docs do\n  @moduledoc \"Arbor.Memory.MemoryStore\"\nend"
+           )
   end
 
   test "detector catches direct, aliased, grouped, and apply-based IntentStore access" do
@@ -218,9 +248,10 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
   defp introspection_reference?(source), do: internal_reference?(source, :Introspection)
   defp memory_core_reference?(source), do: internal_reference?(source, :MemoryCore)
   defp intent_store_reference?(source), do: internal_reference?(source, :IntentStore)
+  defp memory_store_reference?(source), do: internal_reference?(source, :MemoryStore)
 
   defp internal_reference?(source, child)
-       when child in [:Proposal, :Introspection, :MemoryCore, :IntentStore] do
+       when child in [:Proposal, :Introspection, :MemoryCore, :IntentStore, :MemoryStore] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}
 

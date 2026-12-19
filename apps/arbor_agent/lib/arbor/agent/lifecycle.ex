@@ -2461,12 +2461,11 @@ defmodule Arbor.Agent.Lifecycle do
     # Knowledge graph is ETS-only (transient) — always re-seed on startup
     seed_knowledge_graph(agent_id, character)
 
-    # Identity data (values, traits, thoughts) is durably persisted —
-    # only seed once (skip if SelfKnowledge already has values)
+    # Skip repeated identity seeding when SelfKnowledge already contains values.
     sk = Arbor.Memory.get_self_knowledge(agent_id)
 
     unless sk && sk.values != [] do
-      seed_durable_identity(agent_id, character, template_mod, template_data)
+      seed_identity_data(agent_id, character, template_mod, template_data)
     end
 
     :ok
@@ -2494,7 +2493,7 @@ defmodule Arbor.Agent.Lifecycle do
     end
   end
 
-  defp seed_durable_identity(agent_id, character, template_mod, template_data) do
+  defp seed_identity_data(agent_id, character, template_mod, template_data) do
     # Seed values — prefer template data, then module callback, then character
     values =
       cond do
@@ -2538,23 +2537,9 @@ defmodule Arbor.Agent.Lifecycle do
       Arbor.Memory.record_thinking(agent_id, thought)
     end
 
-    # Final sync persist to ensure the complete state reaches Postgres.
-    # Each add_insight above fires persist_async, which races — the last
-    # Task to finish wins. This sync write guarantees the full ETS state
-    # (with all values + traits) is what ends up in Postgres.
-    flush_self_knowledge(agent_id)
-  end
-
-  defp flush_self_knowledge(agent_id) do
-    sk = Arbor.Memory.get_self_knowledge(agent_id)
-
-    if sk do
-      Arbor.Memory.MemoryStore.persist(
-        "self_knowledge",
-        agent_id,
-        Arbor.Memory.SelfKnowledge.serialize(sk)
-      )
-    end
+    # Attempt a synchronous snapshot after seeding. Earlier asynchronous
+    # writes may still complete later, and an unavailable store can return :ok.
+    Arbor.Memory.persist_self_knowledge_snapshot(agent_id)
   end
 
   defp build_profile(
