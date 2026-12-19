@@ -9,6 +9,8 @@ defmodule Arbor.Memory.GoalIntentOps do
   Use `Arbor.Memory` as the public API.
   """
 
+  alias Arbor.Contracts.Memory.Goal
+
   alias Arbor.Memory.{
     Bridge,
     GoalStore,
@@ -22,14 +24,14 @@ defmodule Arbor.Memory.GoalIntentOps do
   @doc """
   Add a goal for an agent.
 
-  Accepts a `Goal` struct or a description string with options.
+  Accepts a `Goal` struct or a description string with the default options.
 
   ## Examples
 
       goal = Goal.new("Fix the login bug", type: :achieve, priority: 80)
       {:ok, goal} = Arbor.Memory.add_goal("agent_001", goal)
   """
-  @spec add_goal(String.t(), struct()) :: {:ok, struct()}
+  @spec add_goal(String.t(), Goal.t() | String.t()) :: {:ok, Goal.t()} | {:error, term()}
   defdelegate add_goal(agent_id, goal), to: GoalStore
 
   @doc """

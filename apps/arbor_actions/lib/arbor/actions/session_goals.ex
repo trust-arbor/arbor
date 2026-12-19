@@ -68,22 +68,22 @@ defmodule Arbor.Actions.SessionGoals do
       new_goals =
         List.wrap(params[:new_goals] || params["new_goals"] || params["session.new_goals"] || [])
 
-      goal_store = Arbor.Memory.GoalStore
-      apply_goal_progress_updates(goal_store, goal_updates, agent_id)
-      existing = fetch_existing_goal_descriptions(goal_store, agent_id)
-      add_new_goals(goal_store, new_goals, existing, agent_id)
+      memory = Arbor.Memory
+      apply_goal_progress_updates(memory, goal_updates, agent_id)
+      existing = fetch_existing_goal_descriptions(memory, agent_id)
+      add_new_goals(memory, new_goals, existing, agent_id)
 
       {:ok, %{goals_updated: true}}
     end
 
-    defp apply_goal_progress_updates(goal_store, goal_updates, agent_id) do
+    defp apply_goal_progress_updates(memory, goal_updates, agent_id) do
       Enum.each(goal_updates, fn update ->
         goal_id = update["id"] || update[:id]
         progress = update["progress"] || update[:progress]
 
         if goal_id && progress do
           Arbor.Actions.SessionMemory.bridge(
-            goal_store,
+            memory,
             :update_goal_progress,
             [agent_id, goal_id, progress],
             :ok
@@ -92,10 +92,10 @@ defmodule Arbor.Actions.SessionGoals do
       end)
     end
 
-    defp fetch_existing_goal_descriptions(goal_store, agent_id) do
+    defp fetch_existing_goal_descriptions(memory, agent_id) do
       try do
         case Arbor.Actions.SessionMemory.bridge(
-               goal_store,
+               memory,
                :get_active_goals,
                [agent_id],
                []
@@ -122,7 +122,7 @@ defmodule Arbor.Actions.SessionGoals do
     # the LLM returns the same goal multiple times in one response) all passed
     # the dedup check. Use Enum.reduce so each successful add is reflected in
     # the running MapSet for subsequent iterations.
-    defp add_new_goals(goal_store, new_goals, existing_descriptions, agent_id) do
+    defp add_new_goals(memory, new_goals, existing_descriptions, agent_id) do
       Enum.reduce(new_goals, existing_descriptions, fn goal_desc, seen ->
         description = extract_goal_description(goal_desc)
         normalized = if description != "", do: String.downcase(description), else: ""
@@ -136,9 +136,9 @@ defmodule Arbor.Actions.SessionGoals do
 
           true ->
             Arbor.Actions.SessionMemory.bridge(
-              goal_store,
+              memory,
               :add_goal,
-              [agent_id, description, []],
+              [agent_id, description],
               :ok
             )
 

@@ -179,10 +179,10 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, updated_sk} = Arbor.Memory.consolidate_identity("agent_001")
+      {:ok, updated_sk, result} = Arbor.Memory.consolidate_identity("agent_001")
   """
   @spec consolidate_identity(String.t(), keyword()) ::
-          {:ok, SelfKnowledge.t()} | {:ok, :no_changes} | {:error, term()}
+          {:ok, SelfKnowledge.t(), map()} | {:ok, :no_changes} | {:error, term()}
   defdelegate consolidate_identity(agent_id, opts \\ []),
     to: IdentityConsolidator,
     as: :consolidate
