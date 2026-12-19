@@ -10,7 +10,7 @@ defmodule Arbor.Memory.MemoryCore do
 
   - **Construct**: `normalize_thought/1`, `normalize_goal/1` — coerce inputs
   - **Reduce**: `add_thought/2`, `update_goal_progress/3`, `complete_goal/2`, etc.
-  - **Convert**: `for_prompt/2`, `for_dashboard/1`, `for_persistence/1`, etc.
+  - **Convert**: `for_prompt/2`, `for_persistence/1`, `for_heartbeat/2`, etc.
 
   ## Pipeline Composability
 
@@ -377,45 +377,6 @@ defmodule Arbor.Memory.MemoryCore do
       end
 
     sections |> Enum.reverse() |> Enum.join("\n\n")
-  end
-
-  @doc """
-  Format working memory for dashboard display.
-
-  Accepts both a `WorkingMemory` struct and a plain map. Uses `Map.get/3`
-  throughout because bracket access (`wm[:field]`) raises on structs that
-  don't implement the Access protocol — and `Arbor.Memory.WorkingMemory`
-  doesn't.
-  """
-  @spec for_dashboard(map()) :: map()
-  def for_dashboard(wm) do
-    concerns = Map.get(wm, :concerns, [])
-    curiosity = Map.get(wm, :curiosity, [])
-    recent_thoughts = Map.get(wm, :recent_thoughts, [])
-    active_goals_list = Map.get(wm, :active_goals, [])
-
-    %{
-      agent_id: Map.get(wm, :agent_id),
-      thought_count: length(recent_thoughts),
-      goal_count: length(active_goals_list),
-      concerns_count: length(concerns),
-      curiosity_count: length(curiosity),
-      active_goals:
-        active_goals_list
-        |> Enum.filter(&(Map.get(&1, :status) == :active))
-        |> Enum.map(fn g ->
-          %{
-            id: Map.get(g, :id),
-            description: Map.get(g, :description),
-            progress: Map.get(g, :progress, 0.0),
-            priority: Map.get(g, :priority, 50)
-          }
-        end),
-      concerns: concerns,
-      curiosity: curiosity,
-      recent_thoughts: recent_thoughts,
-      engagement_level: Map.get(wm, :engagement_level, 0.5)
-    }
   end
 
   @doc "Format working memory for persistence (JSON-safe map)."

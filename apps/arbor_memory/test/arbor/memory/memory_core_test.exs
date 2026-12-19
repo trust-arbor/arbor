@@ -3,6 +3,11 @@ defmodule Arbor.Memory.MemoryCoreTest do
 
   alias Arbor.Memory.MemoryCore
 
+  test "dashboard-specific conversion is absent from the Memory Core surface" do
+    Code.ensure_loaded!(MemoryCore)
+    refute function_exported?(MemoryCore, :for_dashboard, 1)
+  end
+
   # ===========================================================================
   # Construct
   # ===========================================================================
@@ -311,50 +316,6 @@ defmodule Arbor.Memory.MemoryCoreTest do
     end
   end
 
-  describe "for_dashboard/1" do
-    test "formats for display from a plain map" do
-      wm = %{
-        agent_id: "agent_123",
-        recent_thoughts: [%{content: "a"}, %{content: "b"}],
-        active_goals: [
-          %{id: "g1", description: "test", progress: 0.5, status: :active, priority: 80}
-        ],
-        concerns: ["c1"],
-        curiosity: ["q1"],
-        engagement_level: 0.7
-      }
-
-      dashboard = MemoryCore.for_dashboard(wm)
-      assert dashboard.thought_count == 2
-      assert dashboard.goal_count == 1
-      assert length(dashboard.active_goals) == 1
-      assert hd(dashboard.active_goals).priority == 80
-      assert dashboard.engagement_level == 0.7
-    end
-
-    test "formats for display from a WorkingMemory struct (regression)" do
-      # Regression: previous version used `wm[:field]` (Access protocol) which
-      # raises on structs that don't implement Access. WorkingMemory doesn't.
-      # This test exercises the function with a real struct so we don't ship
-      # the same bug twice. The crash signature was:
-      #   UndefinedFunctionError: Arbor.Memory.WorkingMemory.fetch/2 is undefined
-      wm = Arbor.Memory.WorkingMemory.new("agent_struct_test")
-
-      wm =
-        wm
-        |> Arbor.Memory.WorkingMemory.add_thought("a thought")
-        |> Arbor.Memory.WorkingMemory.add_concern("a concern")
-
-      # Must not raise
-      dashboard = MemoryCore.for_dashboard(wm)
-
-      assert dashboard.agent_id == "agent_struct_test"
-      assert dashboard.thought_count >= 1
-      assert dashboard.concerns_count >= 1
-      assert is_list(dashboard.active_goals)
-    end
-  end
-
   describe "for_persistence/1" do
     test "serializes to JSON-safe map" do
       wm = %{
@@ -435,9 +396,6 @@ defmodule Arbor.Memory.MemoryCoreTest do
       # Same wm → different Convert views
       prompt = MemoryCore.for_prompt(wm)
       assert String.contains?(prompt, "second thought")
-
-      dashboard = MemoryCore.for_dashboard(wm)
-      assert dashboard.thought_count == 2
 
       heartbeat = MemoryCore.for_heartbeat(wm, max_thoughts: 1)
       assert length(heartbeat.recent_thoughts) == 1
