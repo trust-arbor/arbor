@@ -48,6 +48,7 @@ defmodule Arbor.Agent.AgentSeed do
 
   alias Arbor.Contracts.Pipeline.Response, as: PipelineResponse
   alias Arbor.Memory
+  alias Arbor.Memory.ContextWindow
   alias Arbor.Memory.WorkingMemory
 
   # Constants
@@ -672,8 +673,8 @@ defmodule Arbor.Agent.AgentSeed do
   defp add_to_context_window(%{context_window: window} = state, prompt, response) do
     window =
       window
-      |> Memory.add_context_entry(:message, "Human: #{prompt}")
-      |> Memory.add_context_entry(:message, "Assistant: #{response}")
+      |> ContextWindow.add_entry(:message, "Human: #{prompt}")
+      |> ContextWindow.add_entry(:message, "Assistant: #{response}")
 
     %{state | context_window: window}
   rescue

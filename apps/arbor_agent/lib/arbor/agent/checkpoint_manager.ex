@@ -40,7 +40,7 @@ defmodule Arbor.Agent.CheckpointManager do
   require Logger
 
   alias Arbor.Agent.Seed
-  alias Arbor.Memory
+  alias Arbor.Memory.ContextWindow
   alias Arbor.Persistence.Checkpoint
 
   # ============================================================================
@@ -405,7 +405,7 @@ defmodule Arbor.Agent.CheckpointManager do
   # ============================================================================
 
   defp serialize_context_window(window) do
-    Memory.serialize_context_window(window)
+    ContextWindow.serialize(window)
   rescue
     _ -> nil
   end
@@ -414,7 +414,7 @@ defmodule Arbor.Agent.CheckpointManager do
   defp maybe_restore_context_window(state, cw_map) when map_size(cw_map) == 0, do: state
 
   defp maybe_restore_context_window(state, cw_map) do
-    restored = Memory.deserialize_context_window(cw_map)
+    restored = ContextWindow.deserialize(cw_map)
     %{state | context_window: restored}
   rescue
     _ -> state

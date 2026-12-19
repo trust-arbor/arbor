@@ -3,7 +3,7 @@ defmodule Arbor.Agent.ContextManagerTest do
   @moduletag :fast
 
   alias Arbor.Agent.ContextManager
-  alias Arbor.Memory
+  alias Arbor.Memory.ContextWindow
 
   # Use a temp directory for test persistence
   @test_dir System.tmp_dir!() |> Path.join("arbor_context_manager_test_#{:rand.uniform(10_000)}")
@@ -43,7 +43,7 @@ defmodule Arbor.Agent.ContextManagerTest do
       {:ok, window} = ContextManager.init_context(agent_id)
 
       if Code.ensure_loaded?(Arbor.Memory.ContextWindow) do
-        window = Memory.add_context_entry(window, :message, "Hello")
+        window = ContextWindow.add_entry(window, :message, "Hello")
         :ok = ContextManager.save_context(agent_id, window)
 
         # Restore it
@@ -51,7 +51,7 @@ defmodule Arbor.Agent.ContextManagerTest do
         assert restored != nil
 
         if is_struct(restored, Arbor.Memory.ContextWindow) do
-          assert Memory.context_entry_count(restored) == 1
+          assert ContextWindow.entry_count(restored) == 1
         end
       end
     end
@@ -100,15 +100,15 @@ defmodule Arbor.Agent.ContextManagerTest do
       agent_id = "roundtrip-#{:rand.uniform(10_000)}"
 
       if Code.ensure_loaded?(Arbor.Memory.ContextWindow) do
-        window = Memory.new_context_window(agent_id, max_tokens: 5_000)
-        window = Memory.add_context_entry(window, :message, "Test entry 1")
-        window = Memory.add_context_entry(window, :message, "Test entry 2")
+        window = ContextWindow.new(agent_id, max_tokens: 5_000)
+        window = ContextWindow.add_entry(window, :message, "Test entry 1")
+        window = ContextWindow.add_entry(window, :message, "Test entry 2")
 
         assert :ok = ContextManager.save_context(agent_id, window)
         assert {:ok, restored} = ContextManager.restore_context(agent_id)
 
         assert is_struct(restored, Arbor.Memory.ContextWindow)
-        assert Memory.context_entry_count(restored) == 2
+        assert ContextWindow.entry_count(restored) == 2
         assert restored.max_tokens == 5_000
       end
     end
@@ -146,7 +146,7 @@ defmodule Arbor.Agent.ContextManagerTest do
     test "delegates to ContextWindow.should_summarize?" do
       if Code.ensure_loaded?(Arbor.Memory.ContextWindow) do
         # A fresh window with no entries should not need compression
-        window = Memory.new_context_window("test")
+        window = ContextWindow.new("test")
         refute ContextManager.should_compress?(window)
       end
     end

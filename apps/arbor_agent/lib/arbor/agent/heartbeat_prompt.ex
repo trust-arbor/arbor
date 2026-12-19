@@ -10,6 +10,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
   alias Arbor.Agent.{CognitivePrompts, TimingContext}
   alias Arbor.Common.{PromptSanitizer, SkillLibrary}
   alias Arbor.Memory
+  alias Arbor.Memory.ContextWindow
 
   # Skill loading helper — shared by system_prompt, directive_section, response_format_section.
   defp load_skill(name, bindings \\ %{}) do
@@ -452,7 +453,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
   defp conversation_section(_state), do: nil
 
   defp context_window_text(window) do
-    Memory.context_to_prompt_text(window)
+    ContextWindow.to_prompt_text(window)
   end
 
   defp pending_section(state) do

@@ -13,7 +13,7 @@ defmodule Arbor.Agent.ContextManager do
   """
 
   alias Arbor.Agent.ContextSummarizer
-  alias Arbor.Memory
+  alias Arbor.Memory.ContextWindow
 
   require Logger
 
@@ -72,7 +72,7 @@ defmodule Arbor.Agent.ContextManager do
     max_tokens = Keyword.get(opts, :max_tokens, preset_config[:max_tokens])
     threshold = Keyword.get(opts, :summary_threshold, preset_config[:summary_threshold])
 
-    Memory.new_context_window(agent_id,
+    ContextWindow.new(agent_id,
       max_tokens: max_tokens,
       summary_threshold: threshold
     )
@@ -112,7 +112,7 @@ defmodule Arbor.Agent.ContextManager do
   end
 
   defp deserialize_context(data) do
-    {:ok, Memory.deserialize_context_window(data)}
+    {:ok, ContextWindow.deserialize(data)}
   end
 
   @doc """
@@ -126,8 +126,8 @@ defmodule Arbor.Agent.ContextManager do
 
       with :ok <- File.mkdir_p(dir) do
         serialized =
-          if is_struct(window, Arbor.Memory.ContextWindow) do
-            Memory.serialize_context_window(window)
+          if is_struct(window, ContextWindow) do
+            ContextWindow.serialize(window)
           else
             window
           end
@@ -148,8 +148,8 @@ defmodule Arbor.Agent.ContextManager do
   @spec should_compress?(struct() | map()) :: boolean()
   def should_compress?(window) do
     if config(:context_compression_enabled, true) and
-         is_struct(window, Arbor.Memory.ContextWindow) do
-      Memory.context_should_summarize?(window)
+         is_struct(window, ContextWindow) do
+      ContextWindow.should_summarize?(window)
     else
       false
     end
@@ -176,7 +176,7 @@ defmodule Arbor.Agent.ContextManager do
   # ============================================================================
 
   defp entry_count(window) when is_struct(window) do
-    Memory.context_entry_count(window)
+    ContextWindow.entry_count(window)
   end
 
   defp entry_count(window) when is_map(window) do

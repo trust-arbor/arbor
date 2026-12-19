@@ -13,6 +13,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.LLM.Client
   alias Arbor.LLM.TestSupport.SensitivityFixture
   alias Arbor.Memory
+  alias Arbor.Memory.ContextWindow
   alias Arbor.Memory.Thinking
   alias Arbor.Memory.WorkingMemory
 
@@ -381,7 +382,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
       memory_initialized: true,
       query_count: count,
       working_memory: WorkingMemory.new(agent_id, rebuild_from_signals: false),
-      context_window: Memory.new_context_window(agent_id),
+      context_window: ContextWindow.new(agent_id),
       last_user_message_at: nil,
       last_assistant_output_at: nil,
       responded_to_last_user_message: false
