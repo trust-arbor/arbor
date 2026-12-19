@@ -694,6 +694,25 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     end
   end
 
+  test "raw key material stays private behind the channel authority facade" do
+    [test_exports, production_exports] = security_boundary_exports()
+
+    for exports <- [test_exports, production_exports] do
+      assert "Channel" in exports
+      refute "Keychain" in exports
+    end
+
+    assert Code.ensure_loaded?(Arbor.Security)
+
+    for {name, arity} <- [
+          {:new_keychain, 1},
+          {:keychain_seal_for_peer, 3},
+          {:keychain_unseal_from_peer, 3}
+        ] do
+      refute function_exported?(Arbor.Security, name, arity)
+    end
+  end
+
   test "approval escalation is reached through the Security facade" do
     [test_exports, production_exports] = security_boundary_exports()
 

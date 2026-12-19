@@ -192,7 +192,6 @@ defmodule Arbor.Security do
   alias Arbor.Security.IdentityAlias
   alias Arbor.Security.InvocationAudit
   alias Arbor.Security.InvocationReceiptBroker
-  alias Arbor.Security.Keychain
   alias Arbor.Security.KeyFile
   alias Arbor.Security.LocalHumanRegistration
   alias Arbor.Security.OIDC.IdentityStore
@@ -4954,7 +4953,7 @@ defmodule Arbor.Security do
   def register_uri_prefix(_prefix), do: {:error, :uri_mutation_unauthorized}
 
   # ===========================================================================
-  # Keychain (Seed/Host Phase 4)
+  # Identity Endorsement
   # ===========================================================================
 
   @doc """
@@ -4966,23 +4965,6 @@ defmodule Arbor.Security do
   @spec endorse_agent(Identity.t(), term()) :: {:ok, map()} | {:error, term()}
   def endorse_agent(%Identity{} = identity, actor_authority),
     do: SystemAuthority.endorse_agent(identity, actor_authority)
-
-  @doc """
-  Create a new keychain for an agent (signing + encryption keypairs).
-  """
-  defdelegate new_keychain(agent_id), to: Keychain, as: :new
-
-  @doc "Seal plaintext for a peer through the public Security facade."
-  @spec keychain_seal_for_peer(term(), String.t(), binary()) ::
-          {:ok, term()} | {:ok, term(), term()} | {:error, term()}
-  def keychain_seal_for_peer(keychain, peer_agent_id, plaintext),
-    do: Keychain.seal_for_peer(keychain, peer_agent_id, plaintext)
-
-  @doc "Unseal peer ciphertext through the public Security facade."
-  @spec keychain_unseal_from_peer(term(), String.t(), term()) ::
-          {:ok, binary()} | {:ok, binary(), term()} | {:error, term()}
-  def keychain_unseal_from_peer(keychain, sender_agent_id, sealed),
-    do: Keychain.unseal_from_peer(keychain, sender_agent_id, sealed)
 
   # ===========================================================================
   # Signing Key Storage

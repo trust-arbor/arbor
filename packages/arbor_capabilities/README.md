@@ -114,6 +114,14 @@ The root methods are removed. `ChannelAuthorityBroker` remains an exported
 configuration interface. The new facade keeps the same broker, custody,
 cryptographic checks, results, and fail-closed behavior.
 
+The former root `new_keychain/1`, `keychain_seal_for_peer/3`, and
+`keychain_unseal_from_peer/3` methods are also retired together. They exposed
+caller-held raw key material and have no one-for-one `Channel` replacement.
+For new peer-channel operations, issue a live caller-bound authority with
+`Channel.issue/2`, then use `Channel.seal/3` or `Channel.unseal/3` and close the
+authority after use. The internal `Arbor.Security.Keychain` module and its
+serialized terms remain unchanged for existing package-internal use.
+
 ## URI prefix catalog API migration
 
 Use `Arbor.Security.UriCatalog` to read canonical prefixes, read the active
