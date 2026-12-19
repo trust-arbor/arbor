@@ -24,6 +24,7 @@ defmodule Arbor.Memory.ReadViewsTest do
 
     # No durable graph record exists for this unique agent. The view must use
     # the projected graph even when the durable owner is unavailable.
+    assert Process.whereis(:arbor_memory_durable) == nil
     assert ReadViews.cached_graph_prompt_text(agent_id) == expected
     assert [{^agent_id, ^graph}] = :ets.lookup(@graph_table, agent_id)
   end
