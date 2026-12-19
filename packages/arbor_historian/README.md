@@ -37,6 +37,12 @@ Use `Arbor.Historian.agent_stream_id(agent_id)` when a caller needs the
 canonical `agent:<id>` stream name. `StreamIds` is an internal builder and is
 not part of the package Boundary export list.
 
+The former `Arbor.Historian.cluster_pipeline_events/1,2` root helper is retired.
+It embedded Orchestrator's pipeline stream name in this generic package, and no
+compiled product caller used it. Orchestrator owns that name and its configured
+read path. That path does not reproduce the retired helper's peer-node fallback;
+hosts that require cross-node stream reads need an explicit integration design.
+
 Historical taint queries live on the public `Arbor.Historian.Taint` facade.
 They reconstruct recorded security events; they do not enforce taint policy or
 authorize an agent-facing query. A host must admit access before exposing a

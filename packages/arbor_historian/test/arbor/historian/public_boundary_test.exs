@@ -124,5 +124,12 @@ defmodule Arbor.Historian.PublicBoundaryTest do
     end
   end
 
+  test "Historian does not publish an Orchestrator-specific cluster query" do
+    assert Code.ensure_loaded?(Historian)
+    refute function_exported?(Historian, :cluster_pipeline_events, 1)
+    refute function_exported?(Historian, :cluster_pipeline_events, 2)
+    refute File.read!(@historian_source) =~ "orchestrator:pipeline:"
+  end
+
   defp boundary_opts({:use, _, [{:__aliases__, _, [:Boundary]}, opts]}), do: opts
 end

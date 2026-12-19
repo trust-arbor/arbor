@@ -938,48 +938,4 @@ defmodule Arbor.Historian do
     limit = Keyword.get(opts, :limit, 50)
     {:ok, Enum.take(merged, limit)}
   end
-
-  @doc """
-  Query pipeline-specific events across the cluster.
-
-  Looks up events in the `orchestrator:pipeline:{run_id}` stream.
-  In shared-Postgres mode, works locally. In ETS-only, queries peers.
-  """
-  def cluster_pipeline_events(run_id, opts \\ []) do
-    stream_id = "orchestrator:pipeline:#{run_id}"
-    timeout = Keyword.get(opts, :timeout, 5_000)
-
-    # Try local first
-    local =
-      case QueryEngine.read_stream(stream_id, opts) do
-        {:ok, entries} -> entries
-        _ -> []
-      end
-
-    if local != [] do
-      {:ok, local}
-    else
-      # Query peers for this pipeline's events
-      results =
-        Node.list()
-        |> Enum.find_value(fn node ->
-          try do
-            case :erpc.call(
-                   node,
-                   Arbor.Historian.QueryEngine,
-                   :read_stream,
-                   [stream_id, opts],
-                   timeout
-                 ) do
-              {:ok, entries} when entries != [] -> entries
-              _ -> nil
-            end
-          catch
-            _, _ -> nil
-          end
-        end)
-
-      {:ok, results || []}
-    end
-  end
 end
