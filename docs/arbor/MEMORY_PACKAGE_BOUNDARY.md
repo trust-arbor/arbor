@@ -1,0 +1,292 @@
+# Memory package boundary: adoption design
+
+**Snapshot:** local Main `bbaaa2a81` on 2026-12-19. This is the source-move
+design for `packages/arbor_memory`, not an implemented Boundary declaration.
+The existing `apps/arbor_memory` remains the sole owner of these modules until
+the consumer routes, host ports, and package move land together. The archived
+standalone sibling is a move-list reference; its source and startup behavior
+have diverged from Main.
+
+## Measured callers
+
+The current dev BEAM import table has 229 production caller/function rows into
+Memory-owned modules from 61 modules in Actions, Agent, AI, Dashboard, Gateway,
+and Orchestrator. Of those rows, 198 call `Arbor.Memory`: **117 distinct
+function arities** across the six apps. Another 17 call the `Goal`, `Intent`,
+and `Percept` contract constructors; eight Actions/Agent rows call
+`WorkingMemory` value functions; and six AI rows call Memory children,
+including `WorkingMemory.to_prompt_text/1`. The root module itself exports
+186 function names and 256 arities, so exporting it unchanged would leave a
+facade much larger than its observed use. The earlier 112-arity draft in the
+RL-6 follow-up ledger was measured before the December 19 consumer changes.
+
+The import audit is a floor. Dynamic calls and non-call references include:
+
+- AI's optional thinking write, token budget, self-knowledge, working-memory,
+  and cache-only graph prompt paths. AI currently reaches six child modules
+  and the `:arbor_memory_graphs` ETS table. Its availability and fallback
+  behavior must survive a configured host bridge; AI cannot take a cyclic
+  compile-time dependency on Memory.
+- Actions' `Module.concat` relationship constructor and formatter, and its
+  session bridge's runtime method names. Relationship construction and
+  `summarize/1,2` belong on the relationship surface; the old module identity
+  can remain internal. The bridge also needs intent pruning with the current
+  count/error results.
+- Agent MentalExecutor's runtime root-method dispatch, including `add_goal/2`
+  and an attempted `add_goal/3`,
+  goal reads, intent updates, and proposal decisions; Gateway's `bridge_call`
+  root reads (including an attempted `load_self_knowledge/1`); Agent's
+  `ContextWindow` and `WorkingMemory` struct patterns;
+  and Actions' `SelfKnowledge` struct pattern. Dashboard also reads two Memory
+  ETS tables to discover available agent IDs; Memory must own that view.
+- Agent evaluation helpers call `cleanup_for_agent/1` and then delete rows
+  directly from six named ETS tables. Move cleanup of Memory-owned tables
+  behind Memory's owner; identify the owner of `:arbor_chat_history`
+  separately rather than treating it as Memory state.
+- Agent Fitness checks the `:arbor_memory_goals` table before its all-goals
+  read. The Goals operation must preserve the empty-list result when that
+  table is absent without exposing the table name to Agent.
+- Agent lifecycle and seed observe registered Memory process names. Keep those
+  names through the move and replace external liveness inspection with an
+  owned operation only where its exact predicate is preserved.
+
+The package move must retain `Arbor.Contracts.Memory.Goal`, `Intent`,
+`Percept`, and `Types` under `packages/arbor_memory/lib/arbor/contracts/memory/`
+with their tests. `Goal`, `Intent`, and `Percept` are externally constructed or
+matched; `Types` is package-owned but has no observed external source use.
+Keep the `WorkingMemory`, `SelfKnowledge`, `ContextWindow`, `Relationship`, and
+`Proposal` module names for values and stored terms even if a value module is
+not exported as an API. Archive cursors encode a plain state map, but their
+signature binds the storage name, backend module, and options, so those inputs
+must also remain compatible.
+
+## Target named surface
+
+After consumer routing, the production `Arbor.Memory` Boundary should use
+this named child list, with the root module itself limited to the seven
+observed lifecycle and admitted private-conversation arities. These are
+**target** modules, not a request to export today's broad implementation
+modules wholesale. `Goals`, `Intents`, `WorkingMemoryOps`, `Proposals`,
+`ThinkingOps`, `Code`, and `Relationships` need to be created or split from
+existing services; existing operation modules need their uncalled public
+functions made internal or placed behind these narrow APIs.
+
+```elixir
+exports: [
+  BackgroundChecks,
+  Code,
+  ContextWindow,
+  Goals,
+  IdentityOps,
+  IndexOps,
+  Intents,
+  KnowledgeOps,
+  Proposals,
+  Relationships,
+  SelfKnowledge,
+  Summarizer,
+  ThinkingOps,
+  Views,
+  WorkingMemory,
+  WorkingMemoryOps
+]
+```
+
+The `Arbor.Contracts.Memory` namespace is outside that Boundary root. Give it
+a named contract boundary for `Goal`, `Intent`, and `Percept`; keep `Types`
+private unless a real external type use is found. In addition to the 17
+static Agent constructor rows, Actions dynamically invokes `Intent.action/3`
+and `Percept.success/2`, `blocked/2`, and `failure/2` through
+`SessionMemory.bridge`; keep their results and constructor tests in the move.
+There is no `exports: :all`.
+The exact operation group assignment for all 117 currently imported root
+arities is below. Each group holds at most 17 observed arities; the root
+holds seven. Moving callers to these groups and removing the old root aliases
+is required before the export list can become code. Keep one name for each
+operation, including default-argument arities, with no parallel long alias.
+
+These required dynamic arities are absent from the 117 static root imports:
+
+| Target group | Dynamic operation or route | Current consumer |
+| --- | --- | --- |
+| `Goals` | `add_goal_note/3`, `get_goal/2`, `get_goal_tree/2` | Agent MentalExecutor |
+| `Intents` | `prune_stale_intents/2` | Actions SessionGoals |
+| `Proposals` | `reject_proposal/3` | Agent MentalExecutor and Actions SessionGoals |
+| `Relationships` | `new/2`, `summarize/1,2` | Actions Relationship's constructed-module calls |
+| Configured Actions Skill bridge | `new_working_memory/1`, `activate_working_memory_skill/2` | Actions Skill's injected `memory_module`; preserve its provider selection and fallbacks |
+| `IndexOps` | `recall/2` (the existing default arity) | Actions SessionMemory |
+| `IdentityOps` | `consolidate_identity/2` | Actions SessionMemory |
+| `WorkingMemoryOps` | `index_notes/2`, `apply_updates/2` via the current `index_memory_notes/2` and `apply_working_memory_updates/2` | Actions SessionMemory |
+| `BackgroundChecks` | `run/2` via the current `run_background_checks/2` | Actions SessionMemory |
+
+`ContextWindow` already has the short `new/2`, `to_prompt_text/1`,
+`serialize/1`, and `deserialize/1` methods. Route the four corresponding
+verbose root names in the static list to those methods, then retire the old
+names; do not export both. Actions Skill also calls the configured Memory
+module's `get_working_memory/1` and `save_working_memory/2`, which appear in
+the static list through other callers. `WorkingMemory.new/1` and
+`activate_skill/2` are the existing short value methods, but a direct call
+would bypass Actions' injected provider. Resolve the host adapter or revised
+injected interface before retiring the current root methods, preserving the
+constructor, activation result, fallback, and save behavior. `BackgroundChecks` currently has other public
+helpers; keep those internal when exposing the narrow `run/1,2` operation.
+The Gateway's current `Memory.summarize/3` discards its `agent_id` and calls
+`Summarizer.summarize/2`. Route that caller to the text summarizer while
+preserving its result; it is not a context-window operation.
+Memory also needs a cache-only graph prompt view for AI and an
+available-agent-ID view for Dashboard, grouped under `Views`. Preserve their current
+absent-table and unavailable-provider results. These views are new operations,
+so they are not counted in the static table.
+
+MentalExecutor attempts `add_goal/3` when goal options are present, but the
+current root exports only `add_goal/2`; its bridge catches the resulting
+failure. Treat that as an unresolved existing behavior, not an automatic new
+export or a silent repair during the move.
+Gateway likewise attempts `load_self_knowledge/1`, while the root currently
+exports `get_self_knowledge/1` instead. Preserve or separately repair the
+current unavailable result; do not add a second read name by accident.
+
+The eight Actions/Agent `WorkingMemory` value-import rows cover `new/2`,
+`deactivate_skill/2`, `list_active_skills/1`, `add_thought/2,3`,
+`add_concern/2`, and `add_curiosity/2`. AI has two root-import rows and
+six child-import rows; the six child routes are
+`Thinking.record_thinking/3`, `IdentityConsolidator.get_self_knowledge/1`,
+`KnowledgeGraph.to_prompt_text/2`, `SelfKnowledge.summarize/1`,
+`TokenBudget.allocate/2`, and `WorkingMemory.to_prompt_text/1`.
+`SelfKnowledge` and `WorkingMemory` are named exports for their observed
+struct/value use. `ContextWindow` is likewise observed as a struct and
+holds the window operation group. `Proposal`, `Thinking`, `GoalStore`,
+`IntentStore`, `KnowledgeGraph`, `TokenBudget`, supervisors, stores, and
+registries remain internal after their external routes move. The six AI child
+routes need an explicit configured host bridge, including callback shapes,
+availability checks, and the current section-budget and prompt fallbacks,
+before this export list is implementation-ready.
+
+## Dependency and host boundary
+
+The current app has normal Kernel, Support, Persistence Core, Persistence
+SQL, and LLM dependencies; it also depends on five umbrella hosts/products
+and makes live calls through compile-only Signals, Capabilities, Historian,
+and Trust dependencies. A package cannot carry the host dependencies or live
+compile-only calls. The host must bind services while preserving these
+existing product behaviors:
+
+| Current outbound owner | Measured live caller/MFA pairs | Package treatment |
+| --- | ---: | --- |
+| Persistence Host | 49 | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind vector, legacy embedding, and relationship providers from the host. |
+| AI | 12 | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
+| Kernel Runtime | 12 | Place Memory-only temporal grouping with Memory; bind model catalog and active-skill manifest services; account for shared LazyLoader and Time helpers. |
+| Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
+
+The host also keeps the product's `arbor://memory/` authorization/source and
+`arbor://bridge/` source namespaces, the `memory.*` subscription topics, the
+configured SQL Repo and vector targets, and the fixed durable store and event
+log names. Main's `Memory.Application` bootstraps `RuntimeIdentity` even with
+`start_children: false`; the archived sibling does not. Preserve Main's
+registered supervisor and that bootstrap order. A provider dispatch must
+resolve its binding once per call so availability and invocation cannot use
+different providers.
+
+The final move makes `packages/arbor_memory` the sole OTP app named
+`:arbor_memory`, retires the current umbrella app, and introduces a distinct
+`apps/arbor_memory_host` OTP app for product bindings and startup. It must
+delete the embedded source in the same change, retain each module name
+exactly once in the composed BEAM, move the four contracts and their tests,
+and declare literal sibling package paths. Audit the three existing
+`Application.ensure_all_started(:arbor_memory)` source sites (two Mix tasks
+and `Memory.TestBootstrap`), the Agent eval task's indirect app-start loop,
+and tests that start Memory directly; migrate
+callers that need the product host boot path. Starting only the package must
+not silently replace product host startup. Then update the Memory
+package and host in the compile-only guard's
+`@hosts` table without adding a known exception. Verify both strict builds,
+forced package recompilation, Memory and dependent app suites, repository
+guards, contract census, source coupling (currently 121 undeclared references),
+the platform and app-env inventories, and a Grok review of the exact head.
+
+## Static root arities to route
+
+The groups below are assignments of **current** `Arbor.Memory` imports, not
+additional public aliases. Dynamic paths above need separate route and parity
+coverage before the production export list is finalized.
+
+### `Arbor.Memory` (7 arities)
+
+`cleanup_for_agent/1`, `index_private_conversation_source/3`, `init_for_agent/1`,
+`init_for_agent/2`, `prepare_private_conversation_index/2`,
+`prepare_private_conversation_source/2`, `recall_private_conversations/3`.
+
+### `Arbor.Memory.Code` (6 arities)
+
+`delete_code/2`, `find_code_by_purpose/2`, `get_code/2`, `list_code/1`, `list_code/2`,
+`store_code/2`.
+
+### `Arbor.Memory.ContextWindow` (7 arities)
+
+`add_context_entry/3`, `context_entry_count/1`, `context_should_summarize?/1`,
+`context_to_prompt_text/1`, `deserialize_context_window/1`, `new_context_window/2`,
+`serialize_context_window/1`.
+
+### `Arbor.Memory.Goals` (13 arities)
+
+`add_goal/2`, `export_goal_provenance_snapshot/1`, `get_active_goals/1`, `get_all_goals/1`,
+`goal_provenance_snapshot?/1`, `import_goal_provenance_snapshot/2`, `import_goals/2`,
+`private_goal_context/2`, `put_private_goal/3`, `update_goal_metadata/3`,
+`update_goal_progress/3`, `validate_goal_import/2`, `validate_goal_provenance_snapshot/2`.
+
+### `Arbor.Memory.IdentityOps` (17 arities)
+
+`add_insight/4`, `adjust_preference/3`, `deduplicate_self_knowledge/2`,
+`deserialize_preferences/1`, `get_preferences/1`, `get_self_knowledge/1`,
+`inspect_preferences/1`, `persist_self_knowledge_snapshot/1`, `pin_memory/2`,
+`query_self/2`, `read_self/2`, `reflect/2`, `save_preferences_for_agent/2`,
+`serialize_preferences/1`, `serialize_self_knowledge/1`, `summarize_self_knowledge/1`,
+`unpin_memory/2`.
+
+### `Arbor.Memory.IndexOps` (5 arities)
+
+`authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.
+
+### `Arbor.Memory.Intents` (17 arities)
+
+`block_intent/3`, `complete_intent/2`, `emit_intent/2`, `emit_percept/2`, `fail_intent/3`,
+`get_intent/2`, `lock_intent/2`, `pending_intentions/1`, `pending_intentions/2`,
+`pending_intents_for_goal/2`, `recent_intents/2`, `recent_percepts/2`, `record_intent/2`,
+`record_percept/2`, `subscribe_to_intents/2`, `subscribe_to_percepts/2`,
+`unlock_stale_intents/2`.
+
+### `Arbor.Memory.KnowledgeOps` (14 arities)
+
+`add_knowledge/2`, `add_knowledge_with_outcome/2`, `authorize_add_knowledge_with_outcome/4`,
+`cascade_recall/3`, `consolidate/2`, `export_knowledge_graph/1`, `find_knowledge_by_name/2`,
+`import_knowledge_graph/2`, `knowledge_stats/1`, `link_knowledge/4`,
+`near_threshold_nodes/2`, `run_consolidation/1`, `run_consolidation/2`,
+`should_consolidate?/1`.
+
+### `Arbor.Memory.Proposals` (8 arities)
+
+`accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,
+`get_proposals/1`, `get_proposals/2`, `proposal_stats/1`, `reject_proposal/2`.
+
+### `Arbor.Memory.Relationships` (5 arities)
+
+`apply_private_relationship_source/3`, `get_private_relationship/1`,
+`get_relationship_by_name/2`, `list_relationships/2`, `save_relationship/2`.
+
+### `Arbor.Memory.Summarizer` (1 current root arity)
+
+`summarize/3` becomes `Summarizer.summarize/2` after the Gateway route moves.
+
+### `Arbor.Memory.ThinkingOps` (5 arities)
+
+`recent_thinking/1`, `recent_thinking/2`, `record_thinking/2`, `record_thinking/3`,
+`thinking_running?/0`.
+
+### `Arbor.Memory.WorkingMemoryOps` (12 arities)
+
+`add_moment/4`, `deserialize_working_memory/1`,
+`export_working_memory_provenance_snapshot/1`, `get_working_memory/1`,
+`import_working_memory_provenance_snapshot/2`, `load_working_memory/1`,
+`model_context_size/1`, `save_working_memory/2`, `serialize_working_memory/1`,
+`skill_version_manifest/1`, `validate_working_memory_provenance_snapshot/2`,
+`working_memory_provenance_snapshot?/1`.
