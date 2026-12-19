@@ -28,6 +28,17 @@ defmodule Arbor.Dashboard.Live.MemoryLiveTest do
 
   describe "MemoryLive mount with agent_id" do
     @tag :fast
+    test "renders overview defaults when working memory is unavailable", %{conn: conn} do
+      agent_id = "dashboard_metrics_#{System.unique_integer([:positive])}"
+      {:ok, _view, html} = live(conn, "/memory/#{agent_id}")
+
+      assert html =~ ~r/Engagement.*?50%/s
+      assert html =~ ~r/Thoughts.*?>0<\/div>/s
+      assert html =~ ~r/Concerns.*?>0<\/div>/s
+      assert html =~ ~r/Curiosity.*?>0<\/div>/s
+    end
+
+    @tag :fast
     test "renders memory viewer with agent context", %{conn: conn} do
       {:ok, _view, html} = live(conn, "/memory/test-agent-123")
 

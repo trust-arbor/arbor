@@ -13,6 +13,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   import Arbor.Web.Helpers
 
   alias Arbor.Dashboard.ChatState
+  alias Arbor.Dashboard.Cores.MemoryDashboardCore
   alias Arbor.Web.Helpers
 
   @refresh_interval 10_000
@@ -897,8 +898,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
     direct_wm = unwrap_map(safe_call(fn -> Arbor.Memory.load_working_memory(agent_id) end)) || %{}
 
-    # Convert via CRC core — single source of truth for dashboard shape
-    wm_dashboard = Arbor.Memory.MemoryCore.for_dashboard(direct_wm)
+    metrics = MemoryDashboardCore.overview_metrics(direct_wm)
 
     proposals_list =
       unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
@@ -915,10 +915,10 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
       proposals: proposals_list,
       near_threshold: near_threshold,
       working_memory: direct_wm,
-      engagement: wm_dashboard.engagement_level,
-      thought_count: wm_dashboard.thought_count,
-      concerns_count: wm_dashboard.concerns_count,
-      curiosity_count: wm_dashboard.curiosity_count
+      engagement: metrics.engagement_level,
+      thought_count: metrics.thought_count,
+      concerns_count: metrics.concerns_count,
+      curiosity_count: metrics.curiosity_count
     }
   end
 
@@ -959,8 +959,6 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   # Display formatters delegate to MemoryDashboardCore — single source of truth
   # so the dashboard, future API, and tests all see the same shape.
-  alias Arbor.Dashboard.Cores.MemoryDashboardCore
-
   defp tab_label(tab), do: MemoryDashboardCore.tab_label(tab)
   defp goal_color(status), do: MemoryDashboardCore.goal_color(status)
   defp proposal_status_color(status), do: MemoryDashboardCore.proposal_status_color(status)

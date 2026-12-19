@@ -7,13 +7,13 @@ defmodule Arbor.Dashboard.Cores.MemoryDashboardCore do
   shaping in the template. This module exposes a Convert function for
   each tab so the template iterates over already-formatted maps.
 
-  The working_memory tab continues to use `Arbor.Memory.MemoryCore.for_dashboard/1`
-  for its core data; this module owns the dashboard-specific shapes for
-  the other six tabs and the smaller display helpers (status colors,
-  percent formatting, etc).
+  This module owns the working-memory overview metrics and the
+  dashboard-specific shapes for the other six tabs, along with smaller
+  display helpers (status colors, percent formatting, etc).
 
   ## Convert functions
 
+  - `overview_metrics/1` — working-memory map or struct → four display metrics
   - `show_identity_tab/2` — self-knowledge + capability list → display map
   - `show_goals_tab/1` — goal list → display map list
   - `show_knowledge_tab/2` — KG stats + near-threshold nodes → display map
@@ -32,6 +32,17 @@ defmodule Arbor.Dashboard.Cores.MemoryDashboardCore do
   # ===========================================================================
   # Convert — per tab
   # ===========================================================================
+
+  @doc "Project the four overview metrics used by the working-memory tab."
+  @spec overview_metrics(map()) :: map()
+  def overview_metrics(working_memory) do
+    %{
+      engagement_level: Map.get(working_memory, :engagement_level, 0.5),
+      thought_count: length(Map.get(working_memory, :recent_thoughts, [])),
+      concerns_count: length(Map.get(working_memory, :concerns, [])),
+      curiosity_count: length(Map.get(working_memory, :curiosity, []))
+    }
+  end
 
   @doc """
   Format the identity tab: traits, values, granted capabilities.

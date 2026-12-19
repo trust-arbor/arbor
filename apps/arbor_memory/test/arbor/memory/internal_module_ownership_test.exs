@@ -15,6 +15,7 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
     "apps/arbor_orchestrator/lib/arbor/orchestrator/session/result_processor.ex"
   ]
   @introspection_consumer_path "apps/arbor_agent/lib/arbor/agent/mental_executor.ex"
+  @memory_core_consumer_path "apps/arbor_dashboard/lib/arbor_dashboard/live/memory_live.ex"
 
   test "production consumers do not name Arbor.Memory.Proposal" do
     paths = external_sources()
@@ -43,6 +44,18 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
     assert hits == [], "external Introspection references: #{inspect(hits)}"
   end
 
+  test "production consumers do not name Arbor.Memory.MemoryCore" do
+    paths = external_sources()
+    assert @memory_core_consumer_path in paths
+
+    hits =
+      for path <- paths,
+          path |> source!() |> memory_core_reference?(),
+          do: path
+
+    assert hits == [], "external MemoryCore references: #{inspect(hits)}"
+  end
+
   test "detector catches direct, aliased, grouped, and apply-based Introspection access" do
     for source <- [
           "defmodule Direct do\n  def run, do: Arbor.Memory.Introspection.read_self(\"a\", :all)\nend",
@@ -59,6 +72,29 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
 
     refute introspection_reference?(
              "defmodule ProposalOnly do\n  Arbor.Memory.Proposal.stats(\"a\")\nend"
+           )
+  end
+
+  test "detector catches direct, aliased, grouped, and apply-based MemoryCore access" do
+    for source <- [
+          "defmodule Direct do\n  def run, do: Arbor.Memory.MemoryCore.for_dashboard(%{})\nend",
+          "defmodule ChildAlias do\n  alias Arbor.Memory.MemoryCore, as: C\n  def run, do: C.for_dashboard(%{})\nend",
+          "defmodule ParentAlias do\n  alias Arbor.Memory, as: M\n  def run, do: M.MemoryCore.for_dashboard(%{})\nend",
+          "defmodule ChainedAlias do\n  alias Arbor, as: A\n  alias A.Memory, as: M\n  def run, do: M.MemoryCore.for_dashboard(%{})\nend",
+          "defmodule Grouped do\n  alias Arbor.Memory.{MemoryCore}\n  def run, do: MemoryCore.for_dashboard(%{})\nend",
+          "defmodule Nested do\n  def run, do: Arbor.Memory.MemoryCore.Submodule.call()\nend",
+          "defmodule Applied do\n  def run, do: apply(Arbor.Memory.MemoryCore, :for_dashboard, [%{}])\nend",
+          "defmodule Literal do\n  def run, do: apply(:\"Elixir.Arbor.Memory.MemoryCore\", :for_dashboard, [%{}])\nend"
+        ] do
+      assert memory_core_reference?(source), source
+    end
+
+    refute memory_core_reference?(
+             "defmodule Docs do\n  @moduledoc \"Arbor.Memory.MemoryCore\"\nend"
+           )
+
+    refute memory_core_reference?(
+             "defmodule IntrospectionOnly do\n  Arbor.Memory.Introspection.read_self(\"a\", :all)\nend"
            )
   end
 
@@ -150,8 +186,10 @@ defmodule Arbor.Memory.InternalModuleOwnershipTest do
 
   defp proposal_reference?(source), do: internal_reference?(source, :Proposal)
   defp introspection_reference?(source), do: internal_reference?(source, :Introspection)
+  defp memory_core_reference?(source), do: internal_reference?(source, :MemoryCore)
 
-  defp internal_reference?(source, child) when child in [:Proposal, :Introspection] do
+  defp internal_reference?(source, child)
+       when child in [:Proposal, :Introspection, :MemoryCore] do
     ast = Code.string_to_quoted!(source)
     initial = %{aliases: %{}, scopes: [], found?: false}
 

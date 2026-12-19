@@ -2,8 +2,54 @@ defmodule Arbor.Dashboard.Cores.MemoryDashboardCoreTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Dashboard.Cores.MemoryDashboardCore
+  alias Arbor.Memory.WorkingMemory
 
   @moduletag :fast
+
+  describe "overview_metrics/1" do
+    test "projects the four displayed values from a plain map" do
+      working_memory = %{
+        engagement_level: 0.72,
+        recent_thoughts: [%{content: "one"}, %{content: "two"}],
+        concerns: ["one"],
+        curiosity: ["one", "two", "three"],
+        active_goals: [%{status: :active}]
+      }
+
+      assert MemoryDashboardCore.overview_metrics(working_memory) == %{
+               engagement_level: 0.72,
+               thought_count: 2,
+               concerns_count: 1,
+               curiosity_count: 3
+             }
+    end
+
+    test "uses Map.get defaults for a sparse map and a WorkingMemory struct" do
+      defaults = %{
+        engagement_level: 0.5,
+        thought_count: 0,
+        concerns_count: 0,
+        curiosity_count: 0
+      }
+
+      assert MemoryDashboardCore.overview_metrics(%{}) == defaults
+
+      working_memory = %WorkingMemory{
+        agent_id: "dashboard-metrics",
+        engagement_level: 0.3,
+        recent_thoughts: [%{content: "one"}],
+        concerns: ["one", "two"],
+        curiosity: ["one"]
+      }
+
+      assert MemoryDashboardCore.overview_metrics(working_memory) == %{
+               engagement_level: 0.3,
+               thought_count: 1,
+               concerns_count: 2,
+               curiosity_count: 1
+             }
+    end
+  end
 
   # ── show_identity_tab/2 ──────────────────────────────────────────────
 
