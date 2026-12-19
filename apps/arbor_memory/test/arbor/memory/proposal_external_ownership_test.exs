@@ -43,6 +43,52 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
     refute proposal_reference?("defmodule Docs do\n  @moduledoc \"Arbor.Memory.Proposal\"\nend")
   end
 
+  test "detector catches parent aliases, nested modules, and literal module atoms" do
+    for source <- [
+          "defmodule Parent do\n  alias Arbor.Memory\n  def run, do: Memory.Proposal.list_pending(\"a\")\nend",
+          "defmodule GroupedParent do\n  alias Arbor.{Memory}\n  def run, do: Memory.Proposal.list_pending(\"a\")\nend",
+          "defmodule RenamedParent do\n  alias Arbor.Memory, as: M\n  def run, do: M.Proposal.list_pending(\"a\")\nend",
+          "defmodule RenamedArbor do\n  alias Arbor, as: A\n  def run, do: A.Memory.Proposal.list_pending(\"a\")\nend",
+          "defmodule ExplicitElixir do\n  def run, do: Elixir.Arbor.Memory.Proposal.list_pending(\"a\")\nend",
+          "defmodule PrefixedParent do\n  alias Elixir.Arbor.Memory, as: M\n  def run, do: M.Proposal.list_pending(\"a\")\nend",
+          "defmodule PrefixedGrouped do\n  alias Elixir.Arbor.Memory.{Proposal}\nend",
+          "defmodule ChainedParent do\n  alias Arbor, as: A\n  alias A.Memory, as: M\n  def run, do: M.Proposal.list_pending(\"a\")\nend",
+          "defmodule Nested do\n  def run, do: Arbor.Memory.Proposal.Submodule.call()\nend",
+          "defmodule GroupedNested do\n  alias Arbor.Memory.{Proposal.Submodule}\nend",
+          "defmodule Literal do\n  def run, do: apply(:\"Elixir.Arbor.Memory.Proposal\", :accept, [])\nend"
+        ] do
+      assert proposal_reference?(source), source
+    end
+
+    refute proposal_reference?("defmodule ParentOnly do\n  alias Arbor.Memory\nend")
+
+    refute proposal_reference?(
+             "defmodule Unrelated do\n  Memory.Proposal.list_pending(\"a\")\nend"
+           )
+  end
+
+  test "detector keeps aliases inside their lexical module and function scopes" do
+    refute proposal_reference?(
+             "defmodule First do\n  alias Arbor.Memory, as: M\nend\ndefmodule Second do\n  M.Proposal.list_pending(\"a\")\nend"
+           )
+
+    refute proposal_reference?(
+             "defmodule Outer do\n  defmodule Inner do\n    alias Arbor.Memory, as: M\n  end\n  M.Proposal.list_pending(\"a\")\nend"
+           )
+
+    refute proposal_reference?(
+             "defmodule Shadowed do\n  alias Arbor.Memory, as: M\n  alias Other.Memory, as: M\n  M.Proposal.list_pending(\"a\")\nend"
+           )
+
+    refute proposal_reference?(
+             "defmodule FunctionScoped do\n  def one do\n    alias Arbor.Memory, as: M\n  end\n  def two, do: M.Proposal.list_pending(\"a\")\nend"
+           )
+
+    refute proposal_reference?(
+             "defmodule NoShortAlias do\n  alias Arbor.Memory, as: false\n  Memory.Proposal.list_pending(\"a\")\nend"
+           )
+  end
+
   defp external_sources do
     for source_root <- ["apps", "packages"],
         extension <- ["ex", "exs"],
@@ -72,22 +118,107 @@ defmodule Arbor.Memory.ProposalExternalOwnershipTest do
 
   defp proposal_reference?(source) do
     ast = Code.string_to_quoted!(source)
+    initial = %{aliases: %{}, scopes: [], found?: false}
 
-    {_ast, found?} =
-      Macro.prewalk(ast, false, fn
-        {:__aliases__, _, [:Arbor, :Memory, :Proposal]} = node, _found? ->
-          {node, true}
+    {_ast, final} =
+      Macro.traverse(
+        ast,
+        initial,
+        fn node, state ->
+          state = enter_scope(node, state)
+          state = record_alias(node, state)
 
-        {{:., _, [{:__aliases__, _, [:Arbor, :Memory]}, :{}]}, _, members} = node, found? ->
-          {node, found? or Enum.any?(members, &proposal_member?/1)}
+          found? =
+            case node do
+              {:__aliases__, _, segments} ->
+                proposal_segments?(resolve_alias(segments, state.aliases))
 
-        node, found? ->
-          {node, found?}
-      end)
+              {{:., _, [{:__aliases__, _, _base}, :{}]}, _, _members} = group ->
+                Enum.any?(group_targets(group, state.aliases), &proposal_segments?/1)
 
-    found?
+              module when is_atom(module) ->
+                proposal_module_atom?(module)
+
+              _ ->
+                false
+            end
+
+          {node, %{state | found?: state.found? or found?}}
+        end,
+        &leave_scope/2
+      )
+
+    final.found?
   end
 
-  defp proposal_member?({:__aliases__, _, [:Proposal]}), do: true
-  defp proposal_member?(_), do: false
+  # Alias directives have lexical scope. Restore the parent map when a nested
+  # module, function or quote ends so one consumer cannot taint its sibling.
+  @alias_scopes [:defmodule, :def, :defp, :defmacro, :defmacrop, :fn, :quote]
+
+  defp enter_scope({kind, _, _}, state) when kind in @alias_scopes,
+    do: %{state | scopes: [state.aliases | state.scopes]}
+
+  defp enter_scope(_, state), do: state
+
+  defp leave_scope({kind, _, _} = node, %{scopes: [parent | rest]} = state)
+       when kind in @alias_scopes,
+       do: {node, %{state | aliases: parent, scopes: rest}}
+
+  defp leave_scope(node, state), do: {node, state}
+
+  defp record_alias({:alias, _, [{:__aliases__, _, segments} | opts]}, state) do
+    name = alias_name(opts, List.last(segments))
+    target = resolve_alias(segments, state.aliases)
+    if name, do: %{state | aliases: Map.put(state.aliases, name, target)}, else: state
+  end
+
+  defp record_alias({:alias, _, [group | _opts]}, state) do
+    aliases =
+      Enum.reduce(group_targets(group, state.aliases), state.aliases, fn target, aliases ->
+        Map.put(aliases, List.last(target), target)
+      end)
+
+    %{state | aliases: aliases}
+  end
+
+  defp record_alias(_, state), do: state
+
+  defp alias_name([opts], default) when is_list(opts) do
+    case Keyword.get(opts, :as) do
+      false -> nil
+      {:__aliases__, _, [name]} -> name
+      _ -> default
+    end
+  end
+
+  defp alias_name(_, default), do: default
+
+  defp group_targets({{:., _, [{:__aliases__, _, base}, :{}]}, _, members}, aliases) do
+    prefix = resolve_alias(base, aliases)
+
+    for {:__aliases__, _, suffix} <- members, do: prefix ++ suffix
+  end
+
+  defp group_targets(_, _), do: []
+
+  defp resolve_alias([:"Elixir" | rest], _aliases), do: rest
+
+  defp resolve_alias([name | rest] = segments, aliases) do
+    case Map.fetch(aliases, name) do
+      {:ok, prefix} -> prefix ++ rest
+      :error -> segments
+    end
+  end
+
+  defp resolve_alias([], _aliases), do: []
+
+  defp proposal_segments?([:Arbor, :Memory, :Proposal | _]), do: true
+  defp proposal_segments?(_), do: false
+
+  defp proposal_module_atom?(module) do
+    name = Atom.to_string(module)
+
+    name == "Elixir.Arbor.Memory.Proposal" or
+      String.starts_with?(name, "Elixir.Arbor.Memory.Proposal.")
+  end
 end
