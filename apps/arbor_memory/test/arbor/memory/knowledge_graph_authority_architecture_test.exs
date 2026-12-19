@@ -7,15 +7,9 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityArchitectureTest do
   @projection_table :arbor_memory_graphs
   @authority_namespace "knowledge_graph"
 
-  # C3H-H2 still owns proposal transfer. The AI reader cannot depend upward on
-  # arbor_memory, and the dashboard reader is discovery-only; both are explicit
-  # E2 follow-ups rather than hidden exceptions.
+  # C3H-H2 still owns proposal transfer. Cross-app graph projection reads go
+  # through Memory's focused ReadViews surface rather than named ETS tables.
   @projection_allowlist %{
-    "apps/arbor_ai/lib/arbor/ai/system_prompt_builder.ex" => [:lookup, :whereis],
-    "apps/arbor_dashboard/lib/arbor_dashboard/live/memory_live.ex" => [
-      :tab2list,
-      :whereis
-    ],
     "apps/arbor_memory/lib/arbor/memory.ex" => [:delete],
     "apps/arbor_memory/lib/arbor/memory/application.ex" => [:new, :whereis],
     "apps/arbor_memory/lib/arbor/memory/knowledge_graph_store.ex" => [
@@ -24,6 +18,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityArchitectureTest do
       :lookup,
       :whereis
     ],
+    "apps/arbor_memory/lib/arbor/memory/read_views.ex" => [:lookup, :tab2list, :whereis],
     "apps/arbor_memory/lib/arbor/memory/test_bootstrap.ex" => [:new, :whereis]
   }
 
@@ -64,6 +59,18 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityArchitectureTest do
 
   test "covered projection access forms are confined to explicit operations" do
     assert repository_accesses(&projection_operations/1) == @projection_allowlist
+  end
+
+  test "AI, Dashboard, and Fitness do not inspect named Memory tables" do
+    for {path, tables} <- [
+          {"apps/arbor_ai/lib/arbor/ai/system_prompt_builder.ex", [:arbor_memory_graphs]},
+          {"apps/arbor_dashboard/lib/arbor_dashboard/live/memory_live.ex",
+           [:arbor_memory_graphs, :arbor_working_memory]},
+          {"apps/arbor_agent/lib/arbor/agent/fitness.ex", [:arbor_memory_goals]}
+        ],
+        table <- tables do
+      refute source!(path) =~ Atom.to_string(table), "#{path} still names #{table}"
+    end
   end
 
   test "repository scan inventory is exactly the candidate runtime Elixir sources" do

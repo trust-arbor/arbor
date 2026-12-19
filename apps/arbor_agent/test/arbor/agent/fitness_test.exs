@@ -52,4 +52,31 @@ defmodule Arbor.Agent.FitnessTest do
     assert {Signals, :bus_stats, 0} in imports
     refute {Arbor.Signals.Bus, :stats, 0} in imports
   end
+
+  test "goal completion rate reads the authoritative GoalStore result through Memory" do
+    agent_id = "fitness_goals_#{System.unique_integer([:positive])}"
+    on_exit(fn -> GoalStore.clear_goals(agent_id) end)
+
+    assert Fitness.current_metrics(agent_id).goal_completion_rate == 0.0
+
+    assert {:ok, achieved} = GoalStore.add_goal(agent_id, "Finished goal")
+    assert {:ok, _} = GoalStore.add_goal(agent_id, "Active goal")
+    assert {:ok, failed} = GoalStore.add_goal(agent_id, "Failed goal")
+    assert {:ok, _} = GoalStore.achieve_goal(agent_id, achieved.id)
+    assert {:ok, _} = GoalStore.fail_goal(agent_id, failed.id, "Cannot complete")
+
+    assert Fitness.current_metrics(agent_id).goal_completion_rate == 0.3333
+  end
+
+  test "compiled Fitness uses Memory's availability-gated goals view" do
+    {:ok, {_module, chunks}} =
+      Fitness
+      |> :code.which()
+      |> :beam_lib.chunks([:imports])
+
+    imports = Keyword.fetch!(chunks, :imports)
+
+    assert {Arbor.Memory.ReadViews, :get_all_goals_if_available, 1} in imports
+    refute {GoalStore, :get_all_goals, 1} in imports
+  end
 end

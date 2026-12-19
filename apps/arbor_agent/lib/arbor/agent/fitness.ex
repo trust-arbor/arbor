@@ -41,6 +41,7 @@ defmodule Arbor.Agent.Fitness do
 
   use GenServer
 
+  alias Arbor.Memory.ReadViews
   alias Arbor.Signals
 
   require Logger
@@ -253,7 +254,7 @@ defmodule Arbor.Agent.Fitness do
   # Goal completion rate: achieved / total (all statuses)
   # Returns 0.0 if no goals exist.
   defp compute_goal_completion_rate(agent_id) do
-    goals = safe_get_all_goals(agent_id)
+    goals = ReadViews.get_all_goals_if_available(agent_id)
     total = length(goals)
 
     if total == 0 do
@@ -262,18 +263,6 @@ defmodule Arbor.Agent.Fitness do
       achieved = Enum.count(goals, &(&1.status == :achieved))
       Float.round(achieved / total, 4)
     end
-  end
-
-  defp safe_get_all_goals(agent_id) do
-    if :ets.whereis(:arbor_memory_goals) != :undefined do
-      Arbor.Memory.get_all_goals(agent_id)
-    else
-      []
-    end
-  rescue
-    _ -> []
-  catch
-    :exit, _ -> []
   end
 
   # Signal volume: total_published / uptime_minutes

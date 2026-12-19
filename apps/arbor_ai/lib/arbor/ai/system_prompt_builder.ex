@@ -479,36 +479,23 @@ defmodule Arbor.AI.SystemPromptBuilder do
   end
 
   defp build_knowledge_graph_section(agent_id) do
-    if :ets.whereis(:arbor_memory_graphs) != :undefined do
-      agent_id
-      |> lookup_knowledge_graph()
-      |> format_knowledge_graph()
+    mod = Arbor.Memory.ReadViews
+
+    if Code.ensure_loaded?(mod) and
+         function_exported?(mod, :cached_graph_prompt_text, 1) do
+      # credo:disable-for-next-line Credo.Check.Refactor.Apply
+      text = apply(mod, :cached_graph_prompt_text, [agent_id])
+
+      case text do
+        nil -> nil
+        "" -> nil
+        text -> "## Knowledge\n#{text}"
+      end
     end
   rescue
     _ -> nil
   catch
     :exit, _ -> nil
-  end
-
-  defp lookup_knowledge_graph(agent_id) do
-    case :ets.lookup(:arbor_memory_graphs, agent_id) do
-      [{_id, graph}] -> graph
-      [] -> nil
-    end
-  end
-
-  defp format_knowledge_graph(nil), do: nil
-
-  defp format_knowledge_graph(graph) do
-    mod = Arbor.Memory.KnowledgeGraph
-    # credo:disable-for-next-line Credo.Check.Refactor.Apply
-    text = if Code.ensure_loaded?(mod), do: apply(mod, :to_prompt_text, [graph, [max_nodes: 20]])
-
-    case text do
-      nil -> nil
-      "" -> nil
-      text -> "## Knowledge\n#{text}"
-    end
   end
 
   defp build_environment_section do
