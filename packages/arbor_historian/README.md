@@ -43,6 +43,15 @@ compiled product caller used it. Orchestrator owns that name and its configured
 read path. That path does not reproduce the retired helper's peer-node fallback;
 hosts that require cross-node stream reads need an explicit integration design.
 
+The former root `channel_history/1,2`, `channel_membership/1,2`, and
+`agent_channels/1,2` helpers are retired. They reconstructed product channel
+state from `:security` events, and no compiled product caller used them. The
+generic `query/1` and `for_category/2` facade methods remain available for
+trusted-host historical reads, but they do not reconstruct channel membership.
+A host must authorize access before exposing either query to an agent.
+`Arbor.Comms.channel_history/1,2` reads live channel messages and is not an
+equivalent replacement for historical security-event queries.
+
 Historical taint queries live on the public `Arbor.Historian.Taint` facade.
 They reconstruct recorded security events; they do not enforce taint policy or
 authorize an agent-facing query. A host must admit access before exposing a

@@ -131,5 +131,17 @@ defmodule Arbor.Historian.PublicBoundaryTest do
     refute File.read!(@historian_source) =~ "orchestrator:pipeline:"
   end
 
+  test "Historian leaves product channel reconstruction outside its generic facade" do
+    assert Code.ensure_loaded?(Historian)
+
+    for function <- [:channel_history, :channel_membership, :agent_channels],
+        arity <- [1, 2] do
+      refute function_exported?(Historian, function, arity)
+    end
+
+    assert function_exported?(Historian, :query, 1)
+    assert function_exported?(Historian, :for_category, 2)
+  end
+
   defp boundary_opts({:use, _, [{:__aliases__, _, [:Boundary]}, opts]}), do: opts
 end
