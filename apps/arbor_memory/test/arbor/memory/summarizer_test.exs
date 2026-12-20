@@ -6,6 +6,20 @@ defmodule Arbor.Memory.SummarizerTest do
 
   @moduletag :fast
 
+  test "summary operations are owned by Summarizer without root or SessionOps aliases" do
+    assert Code.ensure_loaded?(Summarizer)
+    assert Code.ensure_loaded?(Arbor.Memory)
+    assert Code.ensure_loaded?(Arbor.Memory.SessionOps)
+
+    for {function, arity} <- [summarize: 2, summarize: 3, assess_complexity: 1] do
+      refute function_exported?(Arbor.Memory, function, arity)
+      refute function_exported?(Arbor.Memory.SessionOps, function, arity)
+    end
+
+    assert function_exported?(Summarizer, :summarize, 2)
+    assert function_exported?(Summarizer, :assess_complexity, 1)
+  end
+
   describe "assess_complexity/1" do
     test "returns :simple for short, non-technical text" do
       text = "Hello world. This is a simple message. Nothing complex here."
@@ -239,7 +253,9 @@ defmodule Arbor.Memory.SummarizerTest do
 
   describe "summarize/2 with algorithm option" do
     test "accepts :incremental_bullets algorithm" do
-      text = "The team decided to use PostgreSQL. They also chose Redis for caching. The API will use REST."
+      text =
+        "The team decided to use PostgreSQL. They also chose Redis for caching. The API will use REST."
+
       {:ok, info} = Summarizer.summarize(text, algorithm: :incremental_bullets)
 
       assert is_binary(info.summary)

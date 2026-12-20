@@ -149,9 +149,10 @@ injected interface before retiring the current root methods, preserving the
 constructor, activation result, fallback, and save behavior.
 `BackgroundChecks` currently has other public helpers; keep those internal
 when exposing only `run/2`.
-The Gateway's current `Memory.summarize/3` discards its `agent_id` and calls
-`Summarizer.summarize/2`. Route that caller to the text summarizer while
-preserving its result; it is not a context-window operation.
+The Gateway's `/summarize` route calls `Summarizer.summarize/2` directly
+after authorizing the supplied `agent_id`. It summarizes only the supplied
+text and preserves the existing result and fallback; it is not a
+context-window operation.
 Memory also needs a cache-only graph prompt view for AI and an
 available-agent-ID view for Dashboard, grouped under `Views`.
 `Views.cached_graph_prompt/2` replaces both AI's direct ETS read and its
@@ -351,9 +352,11 @@ coverage before the production export list is finalized.
 `summarize_self_knowledge/1` becomes `SelfKnowledge.summarize/1` after its
 three current root callers move; retire the long alias.
 
-### `Arbor.Memory.Summarizer` (1 current root arity)
+### `Arbor.Memory.Summarizer`
 
-`summarize/3` becomes `Summarizer.summarize/2` after the Gateway route moves.
+The Gateway calls `Summarizer.summarize/2` directly. The obsolete root
+`summarize/2,3` and `assess_complexity/1` aliases, and their `SessionOps`
+counterparts, are retired; `Summarizer` keeps the implementation.
 
 ### `Arbor.Memory.ThinkingOps` (5 arities)
 

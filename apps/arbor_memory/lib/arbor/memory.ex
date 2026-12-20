@@ -484,8 +484,6 @@ defmodule Arbor.Memory do
   defdelegate deserialize_working_memory(data), to: SessionOps
   defdelegate let_me_recall(agent_id, query, opts \\ []), to: SessionOps
   defdelegate build_context(working_memory, opts \\ []), to: SessionOps
-  defdelegate summarize(agent_id, text, opts \\ []), to: SessionOps
-  defdelegate assess_complexity(text), to: SessionOps
   defdelegate resolve_budget(budget, context_size), to: SessionOps
   defdelegate resolve_budget_for_model(budget, model_id), to: SessionOps
   defdelegate estimate_tokens(text), to: SessionOps

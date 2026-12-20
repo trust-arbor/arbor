@@ -2,7 +2,7 @@ defmodule Arbor.Memory.SessionOps do
   @moduledoc """
   Sub-facade for session-scoped memory operations.
 
-  Handles working memory, retrieval, summarization,
+  Handles working memory, retrieval,
   chat history, thinking, proposals, action patterns,
   background checks, preconscious, and introspection.
 
@@ -17,7 +17,6 @@ defmodule Arbor.Memory.SessionOps do
     Preconscious,
     Proposal,
     Retrieval,
-    Summarizer,
     Thinking,
     TokenBudget,
     WorkingMemory,
@@ -128,40 +127,6 @@ defmodule Arbor.Memory.SessionOps do
 
     WorkingMemory.to_prompt_text(wm, opts)
   end
-
-  # ============================================================================
-  # Summarization (Phase 2)
-  # ============================================================================
-
-  @doc """
-  Summarize text with complexity-based model routing.
-
-  Delegates to `Arbor.Memory.Summarizer.summarize/2`.
-
-  Without a configured host AI provider, returns an extractive summary with
-  `model_used: "fallback"`.
-
-  ## Examples
-
-      {:ok, %{summary: summary}} = Arbor.Memory.summarize("agent_001", text)
-  """
-  @spec summarize(String.t(), String.t(), keyword()) ::
-          {:ok, map()} | {:error, term()}
-  def summarize(_agent_id, text, opts \\ []) do
-    Summarizer.summarize(text, opts)
-  end
-
-  @doc """
-  Assess complexity of text.
-
-  Delegates to `Arbor.Memory.Summarizer.assess_complexity/1`.
-
-  ## Examples
-
-      :moderate = Arbor.Memory.assess_complexity("Some technical text...")
-  """
-  @spec assess_complexity(String.t()) :: Summarizer.complexity()
-  defdelegate assess_complexity(text), to: Summarizer
 
   # ============================================================================
   # Token Budget Delegation

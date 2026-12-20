@@ -250,6 +250,16 @@ defmodule Arbor.Gateway.Memory.RouterTest do
     end
 
     test "returns fallback summary when LLM unavailable", %{agent_id: agent_id} do
+      previous_provider = Application.fetch_env(:arbor_memory, :ai_provider_module)
+      Application.delete_env(:arbor_memory, :ai_provider_module)
+
+      on_exit(fn ->
+        case previous_provider do
+          {:ok, provider} -> Application.put_env(:arbor_memory, :ai_provider_module, provider)
+          :error -> Application.delete_env(:arbor_memory, :ai_provider_module)
+        end
+      end)
+
       body = %{
         agent_id: agent_id,
         text:
@@ -267,7 +277,12 @@ defmodule Arbor.Gateway.Memory.RouterTest do
       assert conn.status == 200
       response = Jason.decode!(conn.resp_body)
       assert response["status"] == "ok"
-      assert is_binary(response["summary"])
+      assert response["summary"] == body.text
+
+      assert response["complexity"] ==
+               to_string(Arbor.Memory.Summarizer.assess_complexity(body.text))
+
+      assert response["model_used"] == "fallback"
     end
 
     test "returns 400 if required fields missing" do
