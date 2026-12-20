@@ -1,4 +1,4 @@
-defmodule Arbor.Common.TemporalGrouping do
+defmodule Arbor.Memory.TemporalGrouping do
   @moduledoc """
   Temporal bucketing and formatting for memory items in prompts.
 

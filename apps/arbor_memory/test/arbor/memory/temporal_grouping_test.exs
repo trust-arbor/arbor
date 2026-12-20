@@ -1,7 +1,7 @@
-defmodule Arbor.Common.TemporalGroupingTest do
+defmodule Arbor.Memory.TemporalGroupingTest do
   use ExUnit.Case, async: true
 
-  alias Arbor.Common.TemporalGrouping
+  alias Arbor.Memory.TemporalGrouping
 
   @moduletag :fast
 

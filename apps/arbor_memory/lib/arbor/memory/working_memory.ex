@@ -1199,7 +1199,7 @@ defmodule Arbor.Memory.WorkingMemory do
   end
 
   defp format_thoughts_temporal(thoughts) do
-    alias Arbor.Common.TemporalGrouping
+    alias Arbor.Memory.TemporalGrouping
 
     extract_fn = fn thought ->
       obs_dt = Map.get(thought, :timestamp)
