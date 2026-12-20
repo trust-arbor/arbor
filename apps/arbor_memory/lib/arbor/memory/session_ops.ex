@@ -2,7 +2,7 @@ defmodule Arbor.Memory.SessionOps do
   @moduledoc """
   Sub-facade for session-scoped memory operations.
 
-  Handles working memory, context windows, retrieval, summarization,
+  Handles working memory, retrieval, summarization,
   chat history, thinking, code store, proposals, action patterns,
   background checks, preconscious, and introspection.
 
@@ -14,7 +14,6 @@ defmodule Arbor.Memory.SessionOps do
     ActionPatterns,
     BackgroundChecks,
     CodeStore,
-    ContextWindow,
     Patterns,
     Preconscious,
     Proposal,
@@ -71,64 +70,6 @@ defmodule Arbor.Memory.SessionOps do
   """
   @spec deserialize_working_memory(map()) :: WorkingMemory.t()
   defdelegate deserialize_working_memory(data), to: WorkingMemory, as: :deserialize
-
-  # ============================================================================
-  # Context Window
-  # ============================================================================
-
-  @doc """
-  Create a new context window for an agent.
-
-  ## Options
-
-  - `:max_tokens` -- Maximum tokens (default: 10_000)
-  - `:summary_threshold` -- Threshold for summarization (default: 0.7)
-  - `:preset` -- Preset name (:balanced, :conservative, :expansive)
-  """
-  @spec new_context_window(String.t(), keyword()) :: ContextWindow.t()
-  defdelegate new_context_window(agent_id, opts \\ []), to: ContextWindow, as: :new
-
-  @doc """
-  Add an entry to a context window.
-
-  ## Entry Types
-
-  - `:message` -- Conversation message
-  - `:system` -- System prompt section
-  - `:summary` -- Summarized content
-  """
-  @spec add_context_entry(ContextWindow.t(), atom(), String.t()) :: ContextWindow.t()
-  defdelegate add_context_entry(window, type, content), to: ContextWindow, as: :add_entry
-
-  @doc """
-  Serialize a context window to a JSON-safe map.
-  """
-  @spec serialize_context_window(ContextWindow.t()) :: map()
-  defdelegate serialize_context_window(window), to: ContextWindow, as: :serialize
-
-  @doc """
-  Deserialize a map back into a ContextWindow struct.
-  """
-  @spec deserialize_context_window(map()) :: ContextWindow.t()
-  defdelegate deserialize_context_window(data), to: ContextWindow, as: :deserialize
-
-  @doc """
-  Check if a context window should be summarized based on token usage.
-  """
-  @spec context_should_summarize?(ContextWindow.t()) :: boolean()
-  defdelegate context_should_summarize?(window), to: ContextWindow, as: :should_summarize?
-
-  @doc """
-  Get the number of entries in a context window.
-  """
-  @spec context_entry_count(ContextWindow.t()) :: non_neg_integer()
-  defdelegate context_entry_count(window), to: ContextWindow, as: :entry_count
-
-  @doc """
-  Convert a context window to formatted prompt text.
-  """
-  @spec context_to_prompt_text(ContextWindow.t()) :: String.t()
-  defdelegate context_to_prompt_text(window), to: ContextWindow, as: :to_prompt_text
 
   # ============================================================================
   # Retrieval (Phase 2)

@@ -481,13 +481,6 @@ defmodule Arbor.Memory do
   defdelegate working_memory_provenance_snapshot?(snapshot), to: SessionOps
   defdelegate serialize_working_memory(wm), to: SessionOps
   defdelegate deserialize_working_memory(data), to: SessionOps
-  defdelegate new_context_window(agent_id, opts \\ []), to: SessionOps
-  defdelegate add_context_entry(window, type, content), to: SessionOps
-  defdelegate serialize_context_window(window), to: SessionOps
-  defdelegate deserialize_context_window(data), to: SessionOps
-  defdelegate context_should_summarize?(window), to: SessionOps
-  defdelegate context_entry_count(window), to: SessionOps
-  defdelegate context_to_prompt_text(window), to: SessionOps
   defdelegate let_me_recall(agent_id, query, opts \\ []), to: SessionOps
   defdelegate build_context(working_memory, opts \\ []), to: SessionOps
   defdelegate summarize(agent_id, text, opts \\ []), to: SessionOps
