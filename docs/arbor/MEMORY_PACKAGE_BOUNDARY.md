@@ -54,8 +54,9 @@ The import audit is a floor. Dynamic calls and non-call references include:
   deleting Memory tables directly. This route preserves the current deletion
   pattern rather than broadening which data is removed.
 - Agent Fitness checks the `:arbor_memory_goals` table before its all-goals
-  read. The Goals operation must preserve the empty-list result when that
-  table is absent without exposing the table name to Agent.
+  read. `Views.get_all_goals_if_available/1` keeps that availability gate
+  and its empty-list result inside Memory; `Goals.get_all_goals/1` remains
+  the general authoritative read.
 - Agent lifecycle and seed observe registered Memory process names. Keep those
   names through the move and replace external liveness inspection with an
   owned operation only where its exact predicate is preserved.
@@ -155,11 +156,13 @@ Memory also needs a cache-only graph prompt view for AI and an
 available-agent-ID view for Dashboard, grouped under `Views`.
 `Views.cached_graph_prompt/2` replaces both AI's direct ETS read and its
 `KnowledgeGraph.to_prompt_text/2` call: it reads only the cached graph,
-formats it through that existing formatter with the same `max_nodes: 20`
+formats it through that existing formatter with AI's explicit `max_nodes: 20`
 option, and returns the same nil, empty, or text result. AI still owns the
 `## Knowledge` heading and its unavailable fallback. The ID view preserves
-Dashboard's absent-table result. These views are new operations, so they are
-not counted in the static root table.
+Dashboard's absent-table result. `Views.get_all_goals_if_available/1` is
+different: it gates availability on the goals projection and then reads the
+authoritative GoalStore, returning `[]` when unavailable. These views are new
+operations, so they are not counted in the static root table.
 
 MentalExecutor attempts `add_goal/3` when goal options are present, but the
 current root exports only `add_goal/2`; its bridge catches the resulting
@@ -203,7 +206,8 @@ production surface is `WorkingMemory.new/1,2`, `activate_skill/2`,
 `deactivate_skill/2`, `list_active_skills/1`, `add_thought/2,3`,
 `add_concern/2`, `add_curiosity/2`, and `to_prompt_text/1`;
 `SelfKnowledge.summarize/1` plus its struct identity; and
-`Views.cached_graph_prompt/2` and `available_agent_ids/0`. The text
+`Views.cached_graph_prompt/2`, `available_agent_ids/0`, and
+`get_all_goals_if_available/1`. The text
 summarization surface exposes `Summarizer.summarize/2`; the budget surface
 exposes `TokenBudget.model_context_size/1` and `allocate/2`. The window
 surface uses its existing short `new/1,2`, `add_entry/3`, `entry_count/1`,

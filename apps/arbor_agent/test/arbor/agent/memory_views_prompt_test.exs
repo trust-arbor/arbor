@@ -1,4 +1,4 @@
-defmodule Arbor.Agent.MemoryReadViewsPromptTest do
+defmodule Arbor.Agent.MemoryViewsPromptTest do
   use ExUnit.Case, async: false
 
   alias Arbor.AI.SystemPromptBuilder

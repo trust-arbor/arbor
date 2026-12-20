@@ -1,7 +1,7 @@
-defmodule Arbor.Memory.ReadViewsTest do
+defmodule Arbor.Memory.ViewsTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Memory.{GoalStore, KnowledgeGraph, ReadViews}
+  alias Arbor.Memory.{GoalStore, KnowledgeGraph, Views}
   alias Arbor.Persistence.BufferedStore
 
   @moduletag :fast
@@ -25,7 +25,7 @@ defmodule Arbor.Memory.ReadViewsTest do
     # No durable graph record exists for this unique agent. The view must use
     # the projected graph even when the durable owner is unavailable.
     assert Process.whereis(:arbor_memory_durable) == nil
-    assert ReadViews.cached_graph_prompt_text(agent_id) == expected
+    assert Views.cached_graph_prompt(agent_id, max_nodes: 20) == expected
     assert [{^agent_id, ^graph}] = :ets.lookup(@graph_table, agent_id)
   end
 
@@ -37,9 +37,9 @@ defmodule Arbor.Memory.ReadViewsTest do
     put_fixture_row(@graph_table, empty_id, KnowledgeGraph.new(empty_id, auto_embed: false))
     put_fixture_row(@graph_table, malformed_id, :malformed_graph)
 
-    assert ReadViews.cached_graph_prompt_text(missing_id) == nil
-    assert ReadViews.cached_graph_prompt_text(empty_id) == nil
-    assert ReadViews.cached_graph_prompt_text(malformed_id) == nil
+    assert Views.cached_graph_prompt(missing_id, max_nodes: 20) == nil
+    assert Views.cached_graph_prompt(empty_id, max_nodes: 20) == nil
+    assert Views.cached_graph_prompt(malformed_id, max_nodes: 20) == nil
   end
 
   test "cached agent IDs combine both projections, filter keys, and deduplicate" do
@@ -59,7 +59,7 @@ defmodule Arbor.Memory.ReadViewsTest do
       put_fixture_row(table, key, :fixture_projection)
     end
 
-    ids = ReadViews.cached_agent_ids()
+    ids = Views.available_agent_ids()
 
     assert MapSet.subset?(MapSet.new([graph_id, working_id, shared_id]), MapSet.new(ids))
     assert Enum.count(ids, &(&1 == shared_id)) == 1
@@ -77,13 +77,13 @@ defmodule Arbor.Memory.ReadViewsTest do
 
     goal_ids =
       agent_id
-      |> ReadViews.get_all_goals_if_available()
+      |> Views.get_all_goals_if_available()
       |> Enum.map(& &1.id)
       |> MapSet.new()
 
     assert goal_ids == MapSet.new([first.id, second.id])
 
-    assert ReadViews.get_all_goals_if_available(unique_agent_id()) == []
+    assert Views.get_all_goals_if_available(unique_agent_id()) == []
   end
 
   test "all three views tolerate missing named tables in an isolated VM" do
@@ -94,31 +94,31 @@ defmodule Arbor.Memory.ReadViewsTest do
       if :ets.whereis(table) != :undefined, do: raise("fixture table already exists")
     end
 
-    unless Arbor.Memory.ReadViews.cached_graph_prompt_text("absent") == nil,
+    unless Arbor.Memory.Views.cached_graph_prompt("absent", max_nodes: 20) == nil,
       do: raise("graph view should be absent")
 
-    unless Arbor.Memory.ReadViews.cached_agent_ids() == [],
+    unless Arbor.Memory.Views.available_agent_ids() == [],
       do: raise("agent ID view should be empty")
 
-    unless Arbor.Memory.ReadViews.get_all_goals_if_available("absent") == [],
+    unless Arbor.Memory.Views.get_all_goals_if_available("absent") == [],
       do: raise("goal view should be empty")
 
     :ets.new(:arbor_memory_graphs, [:named_table, :public, :set])
     :ets.insert(:arbor_memory_graphs, {"graph_only", :fixture})
 
-    unless Arbor.Memory.ReadViews.cached_agent_ids() == ["graph_only"],
+    unless Arbor.Memory.Views.available_agent_ids() == ["graph_only"],
       do: raise("graph cache should survive absent working-memory table")
 
     :ets.delete(:arbor_memory_graphs)
     :ets.new(:arbor_working_memory, [:named_table, :public, :set])
     :ets.insert(:arbor_working_memory, {"working_only", :fixture})
 
-    unless Arbor.Memory.ReadViews.cached_agent_ids() == ["working_only"],
+    unless Arbor.Memory.Views.available_agent_ids() == ["working_only"],
       do: raise("working-memory cache should survive absent graph table")
 
     :ets.new(:arbor_memory_goals, [:named_table, :public, :set])
 
-    unless Arbor.Memory.ReadViews.get_all_goals_if_available("owner_absent") == [],
+    unless Arbor.Memory.Views.get_all_goals_if_available("owner_absent") == [],
       do: raise("goal view should be empty when the owner is unavailable")
 
     IO.puts("read views tolerated absent tables")

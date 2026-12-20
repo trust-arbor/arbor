@@ -479,12 +479,12 @@ defmodule Arbor.AI.SystemPromptBuilder do
   end
 
   defp build_knowledge_graph_section(agent_id) do
-    mod = Arbor.Memory.ReadViews
+    mod = Arbor.Memory.Views
 
     if Code.ensure_loaded?(mod) and
-         function_exported?(mod, :cached_graph_prompt_text, 1) do
+         function_exported?(mod, :cached_graph_prompt, 2) do
       # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      text = apply(mod, :cached_graph_prompt_text, [agent_id])
+      text = apply(mod, :cached_graph_prompt, [agent_id, [max_nodes: 20]])
 
       case text do
         nil -> nil

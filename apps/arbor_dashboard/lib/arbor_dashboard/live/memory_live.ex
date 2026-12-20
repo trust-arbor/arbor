@@ -14,7 +14,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   alias Arbor.Dashboard.ChatState
   alias Arbor.Dashboard.Cores.MemoryDashboardCore
-  alias Arbor.Memory.ReadViews
+  alias Arbor.Memory.Views
   alias Arbor.Web.Helpers
 
   @refresh_interval 10_000
@@ -978,7 +978,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   defp discover_agents do
     # Combine Memory's cache IDs with ChatState's recent list.
     recent = ChatState.get_recent_agents()
-    ets_agents = MapSet.new(ReadViews.cached_agent_ids())
+    ets_agents = MapSet.new(Views.available_agent_ids())
 
     # Merge: recent agents first, then ETS-only agents
     recent_ids = MapSet.new(Enum.map(recent, & &1.agent_id))

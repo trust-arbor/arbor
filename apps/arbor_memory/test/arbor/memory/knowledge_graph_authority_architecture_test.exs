@@ -8,7 +8,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityArchitectureTest do
   @authority_namespace "knowledge_graph"
 
   # C3H-H2 still owns proposal transfer. Cross-app graph projection reads go
-  # through Memory's focused ReadViews surface rather than named ETS tables.
+  # through Memory's focused Views surface rather than named ETS tables.
   @projection_allowlist %{
     "apps/arbor_memory/lib/arbor/memory.ex" => [:delete],
     "apps/arbor_memory/lib/arbor/memory/application.ex" => [:new, :whereis],
@@ -18,7 +18,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityArchitectureTest do
       :lookup,
       :whereis
     ],
-    "apps/arbor_memory/lib/arbor/memory/read_views.ex" => [:lookup, :tab2list, :whereis],
+    "apps/arbor_memory/lib/arbor/memory/views.ex" => [:lookup, :tab2list, :whereis],
     "apps/arbor_memory/lib/arbor/memory/test_bootstrap.ex" => [:new, :whereis]
   }
 

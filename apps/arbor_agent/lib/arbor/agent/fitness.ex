@@ -41,7 +41,7 @@ defmodule Arbor.Agent.Fitness do
 
   use GenServer
 
-  alias Arbor.Memory.ReadViews
+  alias Arbor.Memory.Views
   alias Arbor.Signals
 
   require Logger
@@ -254,7 +254,7 @@ defmodule Arbor.Agent.Fitness do
   # Goal completion rate: achieved / total (all statuses)
   # Returns 0.0 if no goals exist.
   defp compute_goal_completion_rate(agent_id) do
-    goals = ReadViews.get_all_goals_if_available(agent_id)
+    goals = Views.get_all_goals_if_available(agent_id)
     total = length(goals)
 
     if total == 0 do

@@ -76,7 +76,7 @@ defmodule Arbor.Agent.FitnessTest do
 
     imports = Keyword.fetch!(chunks, :imports)
 
-    assert {Arbor.Memory.ReadViews, :get_all_goals_if_available, 1} in imports
+    assert {Arbor.Memory.Views, :get_all_goals_if_available, 1} in imports
     refute {GoalStore, :get_all_goals, 1} in imports
   end
 end
