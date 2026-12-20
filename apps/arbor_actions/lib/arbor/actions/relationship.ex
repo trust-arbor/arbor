@@ -58,7 +58,7 @@ defmodule Arbor.Actions.Relationship do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
-        case Arbor.Memory.get_relationship_by_name(agent_id, params.name) do
+        case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
           {:ok, relationship} ->
             summary = summarize_relationship(relationship)
             Actions.emit_completed(__MODULE__, %{name: params.name})
@@ -84,7 +84,7 @@ defmodule Arbor.Actions.Relationship do
     end
 
     defp summarize_relationship(relationship) do
-      rel_mod = Module.concat([:Arbor, :Memory, :Relationship])
+      rel_mod = Module.concat([:Arbor, :Memory, :Relationships])
 
       if Code.ensure_loaded?(rel_mod) and function_exported?(rel_mod, :summarize, 1) do
         apply(rel_mod, :summarize, [relationship])
@@ -159,7 +159,7 @@ defmodule Arbor.Actions.Relationship do
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         relationship = build_relationship(agent_id, params)
 
-        case Arbor.Memory.save_relationship(agent_id, relationship) do
+        case Arbor.Memory.Relationships.save_relationship(agent_id, relationship) do
           {:ok, saved} ->
             Actions.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, saved: true, id: Map.get(saved, :id)}}
@@ -176,11 +176,11 @@ defmodule Arbor.Actions.Relationship do
     end
 
     defp build_relationship(agent_id, params) do
-      rel_mod = Module.concat([:Arbor, :Memory, :Relationship])
+      rel_mod = Module.concat([:Arbor, :Memory, :Relationships])
 
       base =
         if Code.ensure_loaded?(rel_mod) and function_exported?(rel_mod, :new, 2) do
-          case Arbor.Memory.get_relationship_by_name(agent_id, params.name) do
+          case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
             {:ok, rel} -> rel
             _ -> apply(rel_mod, :new, [params.name, []])
           end
@@ -268,7 +268,12 @@ defmodule Arbor.Actions.Relationship do
           salience: params[:salience] || 0.5
         ]
 
-        case Arbor.Memory.add_moment(agent_id, relationship.id, params.summary, opts) do
+        case Arbor.Memory.Relationships.add_moment(
+               agent_id,
+               relationship.id,
+               params.summary,
+               opts
+             ) do
           {:ok, updated} ->
             Actions.emit_completed(__MODULE__, %{name: params.name})
 
@@ -295,7 +300,7 @@ defmodule Arbor.Actions.Relationship do
     end
 
     defp find_relationship(agent_id, name) do
-      Arbor.Memory.get_relationship_by_name(agent_id, name)
+      Arbor.Memory.Relationships.get_relationship_by_name(agent_id, name)
     end
   end
 
@@ -349,7 +354,10 @@ defmodule Arbor.Actions.Relationship do
         sort_by = MemoryHelpers.safe_to_atom(params[:sort_by] || "salience")
         limit = params[:limit] || 20
 
-        case Arbor.Memory.list_relationships(agent_id, sort_by: sort_by, limit: limit) do
+        case Arbor.Memory.Relationships.list_relationships(agent_id,
+               sort_by: sort_by,
+               limit: limit
+             ) do
           {:ok, relationships} ->
             summaries =
               Enum.map(relationships, fn rel ->
@@ -424,7 +432,7 @@ defmodule Arbor.Actions.Relationship do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
-        case Arbor.Memory.get_relationship_by_name(agent_id, params.name) do
+        case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
           {:ok, relationship} ->
             summary = format_summary(relationship, params[:format] || "full")
             Actions.emit_completed(__MODULE__, %{name: params.name})
@@ -450,7 +458,7 @@ defmodule Arbor.Actions.Relationship do
     end
 
     defp format_summary(relationship, "brief") do
-      rel_mod = Module.concat([:Arbor, :Memory, :Relationship])
+      rel_mod = Module.concat([:Arbor, :Memory, :Relationships])
 
       if Code.ensure_loaded?(rel_mod) and function_exported?(rel_mod, :summarize, 2) do
         apply(rel_mod, :summarize, [relationship, :brief])
@@ -460,7 +468,7 @@ defmodule Arbor.Actions.Relationship do
     end
 
     defp format_summary(relationship, _full) do
-      rel_mod = Module.concat([:Arbor, :Memory, :Relationship])
+      rel_mod = Module.concat([:Arbor, :Memory, :Relationships])
 
       if Code.ensure_loaded?(rel_mod) and function_exported?(rel_mod, :summarize, 1) do
         apply(rel_mod, :summarize, [relationship])
