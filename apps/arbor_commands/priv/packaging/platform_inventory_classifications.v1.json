@@ -535,9 +535,9 @@
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence/vector_boundary.ex",
-    "blob_oid": "8223f7db9112de09a7f4345d92ceec640b52dc45",
+    "blob_oid": "e2874bcd4915d439aa71f72e907e880db8bbe8a9",
     "class": "system_extension",
-    "rationale": "This boundary validates vector requests and results, enforces tenant consistency, resolves the configured backend, and dispatches vector operations. It is the normal vector provider protocol boundary; authenticated caller and exact provider-generation authorization must be added outside it by Platform."
+    "rationale": "The package-owned VectorRequest admits caller requests; this Host boundary selects the configured backend, dispatches vector operations, and validates backend results, including tenant consistency. It is the normal vector provider protocol boundary; authenticated caller and exact provider-generation authorization must be supplied by Platform outside it."
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence/vector_store.ex",
@@ -2070,6 +2070,12 @@
     "rationale": "Declares the replaceable key-value backend interface for ordinary and conditional operations, queries and durability reporting. It specifies operations and error shapes without a storage implementation."
   },
   {
+    "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/vector_request.ex",
+    "blob_oid": "913d78bbb6398a5594c3d9c8892801e5f87ad2b2",
+    "class": "system_extension",
+    "rationale": "Pure admission for vector mutations, destruction, fetch, list and search. It validates agent and operation identity, normalizes query and options, and returns values or bounded errors without authenticating a caller, selecting a backend, dispatching effects or accessing storage."
+  },
+  {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core.ex",
     "blob_oid": "676c6625f5e00a4f0c9e27b71d065ae2ce5177f9",
     "class": "system_extension",
@@ -3397,9 +3403,9 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts.ex",
-    "blob_oid": "2913857205a12ad358baa926d66f007559f19875",
+    "blob_oid": "d88d32469f077eeb1e6a298862e72c8dd001c89c",
     "class": "system_extension",
-    "rationale": "Declares the named public contract modules for the package-owned store, query, authorization, event-bus and append protocols. This Boundary root contains no runtime decision or storage effect."
+    "rationale": "Declares the named public contract modules for the package-owned store, query, authorization, event-bus, append and vector-request protocols. This Boundary root contains no runtime decision or storage effect."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/core/authorization.ex",
