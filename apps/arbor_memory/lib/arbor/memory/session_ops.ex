@@ -139,11 +139,12 @@ defmodule Arbor.Memory.SessionOps do
 
   Delegates to `Arbor.Memory.Summarizer.summarize/2`.
 
-  Note: Returns `{:error, :llm_not_configured}` until a host AI provider is configured.
+  Without a configured host AI provider, returns an extractive summary with
+  `model_used: "fallback"`.
 
   ## Examples
 
-      {:error, {:llm_not_configured, info}} = Arbor.Memory.summarize("agent_001", text)
+      {:ok, %{summary: summary}} = Arbor.Memory.summarize("agent_001", text)
   """
   @spec summarize(String.t(), String.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
