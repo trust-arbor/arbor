@@ -7,7 +7,7 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
 
   alias Arbor.Contracts.Security.Taint
   alias Arbor.Memory
-  alias Arbor.Memory.{Provenance, Relationship}
+  alias Arbor.Memory.{Provenance, Relationship, Relationships}
   alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Persistence.QueryableStore.Postgres
@@ -47,16 +47,16 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
   end
 
   test "delete_all_relationships is target-only and idempotent", %{agent: agent, other: other} do
-    assert {:ok, _} = Memory.save_relationship(agent, Relationship.new("A1"))
-    assert {:ok, _} = Memory.save_relationship(agent, Relationship.new("A2"))
-    assert {:ok, _} = Memory.save_relationship(other, Relationship.new("B1"))
+    assert {:ok, _} = Relationships.save_relationship(agent, Relationship.new("A1"))
+    assert {:ok, _} = Relationships.save_relationship(agent, Relationship.new("A2"))
+    assert {:ok, _} = Relationships.save_relationship(other, Relationship.new("B1"))
 
     assert {:ok, false} = Memory.relationships_absent?(agent)
     assert :ok = Memory.delete_all_relationships(agent)
     assert {:ok, true} = Memory.relationships_absent?(agent)
     assert :ok = Memory.delete_all_relationships(agent)
 
-    assert {:ok, [only]} = Memory.list_relationships(other)
+    assert {:ok, [only]} = Relationships.list_relationships(other, [])
     assert only.name == "B1"
     assert {:ok, false} = Memory.relationships_absent?(other)
   end
@@ -78,7 +78,7 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
     assert {:ok, ^taint, :verified} = Provenance.resolve(:goal, agent, "goal-keep", payload)
     assert {:ok, ["goal-keep"]} = Provenance.list_item_ids(:goal, agent)
 
-    assert {:ok, _} = Memory.save_relationship(agent, Relationship.new("WillDelete"))
+    assert {:ok, _} = Relationships.save_relationship(agent, Relationship.new("WillDelete"))
     assert {:ok, false} = Memory.relationships_absent?(agent)
 
     assert :ok = Memory.delete_all_relationships(agent)

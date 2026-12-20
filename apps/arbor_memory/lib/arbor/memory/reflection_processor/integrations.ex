@@ -14,6 +14,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
     IdentityConsolidator,
     InsightDetector,
     Relationship,
+    Relationships,
     SelfKnowledge,
     Signals,
     WorkingMemory
@@ -226,18 +227,18 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
     observation_default = "Observed during reflection"
     markers = parse_emotional_markers(rel_data["tone"])
 
-    case Arbor.Memory.get_relationship_by_name(agent_id, name) do
+    case Relationships.get_relationship_by_name(agent_id, name) do
       {:ok, existing} ->
         updated = maybe_update_dynamic(existing, rel_data["dynamic"])
-        Arbor.Memory.save_relationship(agent_id, updated)
+        Relationships.save_relationship(agent_id, updated)
         observation = rel_data["observation"] || observation_default
-        Arbor.Memory.add_moment(agent_id, updated.id, observation, emotional_markers: markers)
+        Relationships.add_moment(agent_id, updated.id, observation, emotional_markers: markers)
 
       {:error, :not_found} ->
         rel = Relationship.new(name, relationship_dynamic: rel_data["dynamic"])
-        Arbor.Memory.save_relationship(agent_id, rel)
+        Relationships.save_relationship(agent_id, rel)
         observation = rel_data["observation"] || "First encountered during reflection"
-        Arbor.Memory.add_moment(agent_id, rel.id, observation, emotional_markers: markers)
+        Relationships.add_moment(agent_id, rel.id, observation, emotional_markers: markers)
     end
   rescue
     e ->

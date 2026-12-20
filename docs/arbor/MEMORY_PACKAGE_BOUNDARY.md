@@ -342,10 +342,16 @@ coverage before the production export list is finalized.
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,
 `get_proposals/1`, `get_proposals/2`, `proposal_stats/1`, `reject_proposal/2`.
 
-### `Arbor.Memory.Relationships` (6 arities)
+### `Arbor.Memory.Relationships` (4 routed generic arities)
 
-`add_moment/4`, `apply_private_relationship_source/3`, `get_private_relationship/1`,
-`get_relationship_by_name/2`, `list_relationships/2`, `save_relationship/2`.
+`add_moment/4`, `get_relationship_by_name/2`, `list_relationships/2`,
+`save_relationship/2`. ReflectionProcessor routes its five generic calls
+through this facade. The unused root `get_relationship/2`,
+`get_primary_relationship/1`, `add_moment/3`, and `list_relationships/1`
+aliases also retire. `Relationships.new/2` and `summarize/1,2` remain the
+dynamic value-facing methods described above. The admitted private-pair
+operations and relationship deletion/absence methods remain on the root for
+their separate migration.
 
 ### `Arbor.Memory.SelfKnowledge` (1 current root arity)
 

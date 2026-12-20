@@ -161,37 +161,8 @@ defmodule Arbor.Memory.SessionOps do
   defdelegate model_context_size(model_id), to: TokenBudget
 
   # ============================================================================
-  # Relationships (Phase 3)
+  # Relationship cleanup (Phase 3)
   # ============================================================================
-
-  @doc "Get a relationship by ID."
-  defdelegate get_relationship(agent_id, relationship_id),
-    to: Arbor.Memory.RelationshipStore,
-    as: :get_with_tracking
-
-  @doc "Get a relationship by name."
-  defdelegate get_relationship_by_name(agent_id, name),
-    to: Arbor.Memory.RelationshipStore,
-    as: :get_by_name_with_tracking
-
-  @doc "Get the primary relationship (highest salience)."
-  defdelegate get_primary_relationship(agent_id),
-    to: Arbor.Memory.RelationshipStore,
-    as: :get_primary_with_tracking
-
-  @doc "Save a relationship."
-  defdelegate save_relationship(agent_id, relationship),
-    to: Arbor.Memory.RelationshipStore,
-    as: :save
-
-  @doc "Add a key moment to a relationship."
-  defdelegate add_moment(agent_id, relationship_id, summary, opts \\ []),
-    to: Arbor.Memory.RelationshipStore
-
-  @doc "List all relationships for an agent."
-  defdelegate list_relationships(agent_id, opts \\ []),
-    to: Arbor.Memory.RelationshipStore,
-    as: :list
 
   @doc "Delete a relationship."
   defdelegate delete_relationship(agent_id, relationship_id),

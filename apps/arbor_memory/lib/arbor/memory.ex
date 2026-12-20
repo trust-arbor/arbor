@@ -488,8 +488,6 @@ defmodule Arbor.Memory do
   defdelegate resolve_budget_for_model(budget, model_id), to: SessionOps
   defdelegate estimate_tokens(text), to: SessionOps
   defdelegate model_context_size(model_id), to: SessionOps
-  defdelegate get_relationship(agent_id, relationship_id), to: SessionOps
-  defdelegate get_relationship_by_name(agent_id, name), to: SessionOps
   @doc "Read the admitted pair's verified private relationship projection and exact update fence."
   defdelegate get_private_relationship(admission), to: Arbor.Memory.PrivateRelationships, as: :get
 
@@ -498,10 +496,6 @@ defmodule Arbor.Memory do
     to: Arbor.Memory.PrivateRelationships,
     as: :apply_source
 
-  defdelegate get_primary_relationship(agent_id), to: SessionOps
-  defdelegate save_relationship(agent_id, relationship), to: SessionOps
-  defdelegate add_moment(agent_id, relationship_id, summary, opts \\ []), to: SessionOps
-  defdelegate list_relationships(agent_id, opts \\ []), to: SessionOps
   defdelegate delete_relationship(agent_id, relationship_id), to: SessionOps
   defdelegate delete_all_relationships(agent_id), to: SessionOps
   defdelegate relationships_absent?(agent_id), to: SessionOps

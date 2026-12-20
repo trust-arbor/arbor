@@ -1,7 +1,7 @@
 defmodule Arbor.Memory.ReflectionProcessorRelationshipsTest do
   use Arbor.Persistence.DatabaseCase, async: false
 
-  alias Arbor.Memory.{ReflectionProcessor, Relationship}
+  alias Arbor.Memory.{ReflectionProcessor, Relationship, Relationships}
 
   @moduletag :database
 
@@ -16,17 +16,23 @@ defmodule Arbor.Memory.ReflectionProcessorRelationshipsTest do
         %{
           "name" => "TestPerson",
           "dynamic" => "Collaborative partnership",
-          "observation" => "Worked together on tests"
+          "observation" => "Worked together on tests",
+          "tone" => "joy"
         }
       ])
 
-      {:ok, rel} = Arbor.Memory.get_relationship_by_name(agent_id, "TestPerson")
+      {:ok, rel} = Relationships.get_relationship_by_name(agent_id, "TestPerson")
+      assert %Relationship{} = rel
       assert rel.name == "TestPerson"
+      assert rel.relationship_dynamic == "Collaborative partnership"
+
+      assert [%{summary: "Worked together on tests", emotional_markers: [:joy]}] =
+               rel.key_moments
     end
 
     test "updates existing relationship", %{agent_id: agent_id} do
       rel = Relationship.new("ExistingPerson")
-      {:ok, _} = Arbor.Memory.save_relationship(agent_id, rel)
+      {:ok, _} = Relationships.save_relationship(agent_id, rel)
 
       ReflectionProcessor.process_relationships(agent_id, [
         %{
@@ -36,8 +42,10 @@ defmodule Arbor.Memory.ReflectionProcessorRelationshipsTest do
         }
       ])
 
-      {:ok, updated} = Arbor.Memory.get_relationship_by_name(agent_id, "ExistingPerson")
+      {:ok, updated} = Relationships.get_relationship_by_name(agent_id, "ExistingPerson")
       assert updated.name == "ExistingPerson"
+      assert updated.relationship_dynamic == "Updated dynamic"
+      assert [%{summary: "New observation"}] = updated.key_moments
     end
   end
 end
