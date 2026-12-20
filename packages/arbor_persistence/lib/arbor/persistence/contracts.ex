@@ -3,7 +3,7 @@ defmodule Arbor.Persistence.Contracts do
 
   use Boundary,
     top_level?: true,
-    deps: [Jason, {TypedStruct, :compile}],
+    deps: [Arbor.Contracts, Jason, {TypedStruct, :compile}],
     exports: [
       AppendOperation,
       Authorization,
@@ -11,6 +11,7 @@ defmodule Arbor.Persistence.Contracts do
       Filter,
       Record,
       Revision,
-      Store
+      Store,
+      VectorRequest
     ]
 end

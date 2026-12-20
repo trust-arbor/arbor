@@ -10,7 +10,10 @@ defmodule Arbor.Persistence.IndependenceSourceGuardTest do
     "Arbor.Contracts.Persistence.Revision",
     "Arbor.Contracts.Persistence.Filter",
     "Arbor.Contracts.Persistence.AppendOperation",
-    "Arbor.Contracts.Persistence.Store"
+    "Arbor.Contracts.Persistence.Store",
+    "Arbor.Contracts.Persistence.VectorMatch",
+    "Arbor.Contracts.Persistence.VectorOperation",
+    "Arbor.Contracts.Persistence.VectorRecord"
   ]
 
   test "core references only its own modules and Kernel Persistence contracts" do

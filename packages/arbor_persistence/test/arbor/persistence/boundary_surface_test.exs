@@ -15,7 +15,8 @@ defmodule Arbor.Persistence.BoundarySurfaceTest do
       Arbor.Persistence.Contracts.Filter,
       Arbor.Persistence.Contracts.Record,
       Arbor.Persistence.Contracts.Revision,
-      Arbor.Persistence.Contracts.Store
+      Arbor.Persistence.Contracts.Store,
+      Arbor.Persistence.Contracts.VectorRequest
     ],
     Arbor.Persistence.Core => [],
     Arbor.Persistence.Event => [],

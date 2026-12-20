@@ -1,6 +1,8 @@
 defmodule Arbor.Persistence.VectorArchitectureTest do
   use ExUnit.Case, async: true
 
+  alias Arbor.Persistence.Contracts.VectorRequest
+
   @moduletag :fast
 
   @boundary_sources [
@@ -62,6 +64,18 @@ defmodule Arbor.Persistence.VectorArchitectureTest do
     refute section =~ "Schemas"
     refute section =~ "Ecto"
     refute section =~ "Pgvector"
+  end
+
+  test "the Host imports the package-owned admission for every vector request" do
+    Code.ensure_loaded!(Arbor.Persistence.VectorBoundary)
+    Code.ensure_loaded!(VectorRequest)
+
+    {:ok, {_, [imports: imports]}} =
+      :beam_lib.chunks(:code.which(Arbor.Persistence.VectorBoundary), [:imports])
+
+    for {name, arity} <- [mutation: 3, fetch: 4, list: 2, search: 4, destroy: 2] do
+      assert {VectorRequest, name, arity} in imports
+    end
   end
 
   test "Persistence adds no Memory dependency for vector storage" do

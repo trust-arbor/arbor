@@ -126,8 +126,14 @@ intended client entry points beyond `Core`, `BufferedStore.Client` and
 Standalone defaults are `Arbor.Contracts.Persistence.Record`, `Filter`,
 `Revision` and `AppendOperation` from Kernel; active backends implement Kernel's
 `Arbor.Contracts.Persistence.Store` behaviour. The older
-`Arbor.Persistence.Contracts.*` modules remain available for decoding old terms
-but are not selected by default. A host may select its complete
+`Arbor.Persistence.Contracts.*` record/store modules remain available for
+decoding old terms but are not selected by default. The active
+`Arbor.Persistence.Contracts.VectorRequest` validates strict vector callers,
+operation tenants, logical identities, closed options, query vectors, and
+search descriptors before a host chooses a backend. It has no storage or
+dispatch effect. `mutation/3`, `fetch/4`, `list/2`, `search/3,4`, and
+`destroy/2` return normalized dispatch inputs or bounded request errors;
+the host retains result validation and backend ownership. A host may select its complete
 Record/Revision/Filter/AppendOperation provider set with the single trusted
 `:contract_modules` map. Partial or malformed sets are rejected. Record structs
 are never broadly coerced, and Store owners pin their contract identities before
