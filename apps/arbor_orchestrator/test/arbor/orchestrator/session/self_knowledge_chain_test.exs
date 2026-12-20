@@ -12,6 +12,7 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
   alias Arbor.Actions.MemoryReview.{ReviewQueue, ReviewSuggestions}
   alias Arbor.LLM.{Client, ContentPart, Request, Response}
   alias Arbor.Memory
+  alias Arbor.Memory.SelfKnowledge
   alias Arbor.Orchestrator
   alias Arbor.Orchestrator.Session.Builders
   alias Arbor.Persistence
@@ -183,7 +184,7 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
     assert Jason.encode!(wm_record.data) =~ "The fixture note survives storage reload"
     reopen_storage(ctx)
 
-    assert Memory.summarize_self_knowledge(Memory.get_self_knowledge(ctx.agent)) =~
+    assert SelfKnowledge.summarize(Memory.get_self_knowledge(ctx.agent)) =~
              "can_trace_complete_persistence"
 
     second = start_beat(ctx)

@@ -101,12 +101,6 @@ defmodule Arbor.Memory.IdentityOps do
   defdelegate serialize_self_knowledge(sk), to: SelfKnowledge, as: :serialize
 
   @doc """
-  Get a human-readable summary of self-knowledge for prompt injection.
-  """
-  @spec summarize_self_knowledge(SelfKnowledge.t()) :: String.t()
-  defdelegate summarize_self_knowledge(sk), to: SelfKnowledge, as: :summarize
-
-  @doc """
   Add a self-insight for an agent.
 
   Self-knowledge categories return save/admission errors. Their successful result

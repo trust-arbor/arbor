@@ -6,6 +6,8 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   and loads fresh data from the memory store for heartbeat context enrichment.
   """
 
+  alias Arbor.Memory.SelfKnowledge
+
   require Logger
 
   # ── Session state accessors (contract-aware) ──────────────────────
@@ -310,7 +312,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
         nil
 
       sk ->
-        case Arbor.Memory.summarize_self_knowledge(sk) do
+        case SelfKnowledge.summarize(sk) do
           summary when is_binary(summary) and summary != "" -> summary
           _ -> nil
         end

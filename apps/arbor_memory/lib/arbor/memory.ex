@@ -328,7 +328,6 @@ defmodule Arbor.Memory do
   defdelegate persist_self_knowledge_snapshot(agent_id), to: IdentityOps
 
   defdelegate serialize_self_knowledge(sk), to: IdentityOps
-  defdelegate summarize_self_knowledge(sk), to: IdentityOps
   defdelegate add_insight(agent_id, content, category, opts \\ []), to: IdentityOps
   defdelegate query_self(agent_id, aspect), to: IdentityOps
   defdelegate apply_accepted_change(agent_id, metadata), to: IdentityOps
