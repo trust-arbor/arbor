@@ -34,8 +34,7 @@ defmodule Arbor.Memory.ActionPatterns do
 
   require Logger
 
-  alias Arbor.Common.LazyLoader
-  alias Arbor.Memory.{KnowledgeGraphStore, Proposal, Signals}
+  alias Arbor.Memory.{AIProvider, KnowledgeGraphStore, Proposal, Signals}
 
   @type action :: %{
           required(:tool) => String.t(),
@@ -471,10 +470,9 @@ defmodule Arbor.Memory.ActionPatterns do
   end
 
   defp get_llm_client do
-    if LazyLoader.exported?(Arbor.AI, :generate_text, 2) do
-      Arbor.AI
-    else
-      nil
+    case AIProvider.resolve(:generate_text) do
+      {:ok, ai_provider} -> ai_provider
+      {:error, :ai_provider_unavailable} -> nil
     end
   end
 

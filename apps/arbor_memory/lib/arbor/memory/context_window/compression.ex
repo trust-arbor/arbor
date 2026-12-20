@@ -6,7 +6,7 @@ defmodule Arbor.Memory.ContextWindow.Compression do
 
   require Logger
 
-  alias Arbor.Common.LazyLoader
+  alias Arbor.Memory.AIProvider
   alias Arbor.Memory.ContextWindow.Formatting
   alias Arbor.Memory.FactExtractor
   alias Arbor.Memory.GraphOps
@@ -457,35 +457,37 @@ defmodule Arbor.Memory.ContextWindow.Compression do
   end
 
   defp call_summarization_llm(prompt, algorithm, llm_opts) do
-    if LazyLoader.exported?(Arbor.AI, :generate_text, 2) do
-      system_prompt =
-        case algorithm do
-          :incremental_bullets -> @incremental_bullet_system_prompt
-          _ -> @summarization_system_prompt
+    case AIProvider.resolve(:generate_text) do
+      {:ok, ai_provider} ->
+        system_prompt =
+          case algorithm do
+            :incremental_bullets -> @incremental_bullet_system_prompt
+            _ -> @summarization_system_prompt
+          end
+
+        opts =
+          llm_opts
+          |> Keyword.take([:taint, :sensitivity, :agent_id, :receive_timeout])
+          |> Keyword.merge(system_prompt: system_prompt, max_tokens: 1000)
+          |> maybe_add_llm_opt(:model, llm_opts[:model])
+          |> maybe_add_llm_opt(:provider, llm_opts[:provider])
+
+        case ai_provider.generate_text(prompt, opts) do
+          {:ok, %{text: text}} when is_binary(text) ->
+            {:ok, String.trim(text)}
+
+          {:ok, response} when is_binary(response) ->
+            {:ok, String.trim(response)}
+
+          {:error, reason} ->
+            {:error, reason}
+
+          other ->
+            {:error, {:unexpected_response, other}}
         end
 
-      opts =
-        llm_opts
-        |> Keyword.take([:taint, :sensitivity, :agent_id, :receive_timeout])
-        |> Keyword.merge(system_prompt: system_prompt, max_tokens: 1000)
-        |> maybe_add_llm_opt(:model, llm_opts[:model])
-        |> maybe_add_llm_opt(:provider, llm_opts[:provider])
-
-      case Arbor.AI.generate_text(prompt, opts) do
-        {:ok, %{text: text}} when is_binary(text) ->
-          {:ok, String.trim(text)}
-
-        {:ok, response} when is_binary(response) ->
-          {:ok, String.trim(response)}
-
-        {:error, reason} ->
-          {:error, reason}
-
-        other ->
-          {:error, {:unexpected_response, other}}
-      end
-    else
-      {:error, :arbor_ai_not_available}
+      {:error, :ai_provider_unavailable} ->
+        {:error, :arbor_ai_not_available}
     end
   end
 
@@ -715,10 +717,16 @@ defmodule Arbor.Memory.ContextWindow.Compression do
   end
 
   defp compute_embedding(content, opts) when is_binary(content) and byte_size(content) > 0 do
-    if embedding_service_available?() do
-      case Arbor.AI.embed(content, opts) do
-        {:ok, %{embedding: embedding}} -> embedding
-        _ -> nil
+    if Application.get_env(:arbor_memory, :embedding_service_enabled, true) do
+      case AIProvider.resolve(:embed) do
+        {:ok, ai_provider} ->
+          case ai_provider.embed(content, opts) do
+            {:ok, %{embedding: embedding}} -> embedding
+            _ -> nil
+          end
+
+        {:error, :ai_provider_unavailable} ->
+          nil
       end
     else
       nil
@@ -726,13 +734,6 @@ defmodule Arbor.Memory.ContextWindow.Compression do
   end
 
   defp compute_embedding(_, _opts), do: nil
-
-  defp embedding_service_available? do
-    # Config-gated so the hermetic test lane never reaches a live embedding
-    # backend (Ollama); see config :arbor_memory, :embedding_service_enabled.
-    Application.get_env(:arbor_memory, :embedding_service_enabled, true) and
-      LazyLoader.exported?(Arbor.AI, :embed, 2)
-  end
 
   defp cosine_similarity(emb1, emb2) when is_list(emb1) and is_list(emb2) do
     dot = Enum.zip(emb1, emb2) |> Enum.reduce(0.0, fn {a, b}, acc -> acc + a * b end)

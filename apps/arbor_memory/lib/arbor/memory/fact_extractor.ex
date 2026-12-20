@@ -3,7 +3,7 @@ defmodule Arbor.Memory.FactExtractor do
   Fact extraction from conversation content using LLM analysis with regex fallback.
 
   FactExtractor identifies structured facts from natural language text. By default,
-  it uses LLM-based extraction (via `Arbor.AI.generate_text/2`) for richer, more
+  it uses the host's LLM generation port for richer, more
   contextual results. If the LLM is unavailable, it falls back to regex pattern
   matching automatically.
 
@@ -44,7 +44,7 @@ defmodule Arbor.Memory.FactExtractor do
 
   require Logger
 
-  alias Arbor.Common.LazyLoader
+  alias Arbor.Memory.AIProvider
 
   @type fact :: %{
           content: String.t(),
@@ -409,10 +409,9 @@ defmodule Arbor.Memory.FactExtractor do
   # ============================================================================
 
   defp extract_auto(text, opts) do
-    if llm_available?() do
-      extract_llm_with_fallback(text, opts)
-    else
-      extract_regex(text, opts)
+    case AIProvider.resolve(:generate_text) do
+      {:ok, ai_provider} -> extract_llm_with_fallback(text, opts, ai_provider)
+      {:error, :ai_provider_unavailable} -> extract_regex(text, opts)
     end
   end
 
@@ -431,8 +430,8 @@ defmodule Arbor.Memory.FactExtractor do
     |> deduplicate_facts()
   end
 
-  defp extract_llm_with_fallback(text, opts) do
-    case extract_llm(text, opts) do
+  defp extract_llm_with_fallback(text, opts, ai_provider) do
+    case extract_llm(text, opts, ai_provider) do
       [] ->
         # LLM returned nothing, try regex as supplement
         extract_regex(text, opts)
@@ -446,6 +445,13 @@ defmodule Arbor.Memory.FactExtractor do
   end
 
   defp extract_llm(text, opts) do
+    case AIProvider.resolve(:generate_text) do
+      {:ok, ai_provider} -> extract_llm(text, opts, ai_provider)
+      {:error, :ai_provider_unavailable} -> {:error, :ai_provider_unavailable}
+    end
+  end
+
+  defp extract_llm(text, opts, ai_provider) do
     min_confidence = Keyword.get(opts, :min_confidence, 0.0)
     source = Keyword.get(opts, :source, "conversation")
 
@@ -471,7 +477,7 @@ defmodule Arbor.Memory.FactExtractor do
       |> Keyword.put_new(:max_tokens, 1000)
       |> Keyword.put(:system_prompt, @extraction_system_prompt)
 
-    case call_llm(prompt, llm_opts) do
+    case call_llm(prompt, llm_opts, ai_provider) do
       {:ok, raw_json} ->
         raw_json
         |> parse_llm_facts(source)
@@ -484,8 +490,8 @@ defmodule Arbor.Memory.FactExtractor do
     end
   end
 
-  defp call_llm(prompt, opts) do
-    case Arbor.AI.generate_text(prompt, opts) do
+  defp call_llm(prompt, opts, ai_provider) do
+    case ai_provider.generate_text(prompt, opts) do
       {:ok, %{text: text}} when is_binary(text) ->
         {:ok, String.trim(text)}
 
@@ -556,7 +562,7 @@ defmodule Arbor.Memory.FactExtractor do
 
   @doc false
   def llm_available? do
-    LazyLoader.exported?(Arbor.AI, :generate_text, 2)
+    match?({:ok, _provider}, AIProvider.resolve(:generate_text))
   end
 
   @doc """

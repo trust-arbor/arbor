@@ -21,7 +21,7 @@ defmodule Arbor.Memory.Index do
   - Embeddings are stored alongside content
   - On start, rehydrate from the durable vector store via `list/2` (SQLite or
     Postgres). Similarity search on SQLite does not require pgvector.
-  - Embedding backend is pluggable via arbor_ai
+  - Embedding provider is supplied by the host or explicitly injected
 
   ## Backend Modes
 
@@ -56,6 +56,7 @@ defmodule Arbor.Memory.Index do
   alias Arbor.Contracts.Persistence.{VectorMatch, VectorRecord}
   alias Arbor.Common.SafeAtom
   alias Arbor.Contracts.Security.TaintEnvelope
+  alias Arbor.Memory.AIProvider
   alias Arbor.Memory.EmbeddingEvidence
   alias Arbor.Memory.EmbeddingTaint
   alias Arbor.Memory.Index.Input
@@ -123,7 +124,7 @@ defmodule Arbor.Memory.Index do
   - `:name` - Optional name for the GenServer
   - `:strict_vector_seam` - Injectable strict vector seam (default: app env / Default).
     Selected only from process start options or trusted application config.
-  - `:embedding_provider` - Embedding provider module (default: `Arbor.AI`)
+  - `:embedding_provider` - Explicit embedding provider module (default: the host AI port)
   - `:entry_id_generator` - Zero-arity entry ID generator (default: random `mem_` ID)
   - `:clock` - Zero-arity UTC clock (default: `DateTime.utc_now/0`)
   - `:operation_timeout_ms` - Finite deadline for one serialized mutation (default: 15s)
@@ -369,7 +370,7 @@ defmodule Arbor.Memory.Index do
       entry_count: 0,
       backend: backend,
       strict_vector_seam: StrictVectorSeam.resolve(opts),
-      embedding_provider: Keyword.get(opts, :embedding_provider, Arbor.AI),
+      embedding_provider: resolve_embedding_provider(opts),
       entry_id_generator: Keyword.get(opts, :entry_id_generator, &generate_entry_id/0),
       clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),
       operation_timeout_ms: operation_timeout_ms,
@@ -2052,7 +2053,7 @@ defmodule Arbor.Memory.Index do
     advance_insertion_sequence(state, insertion_sequence)
   end
 
-  @spec get_or_compute_embedding(String.t(), keyword(), module()) ::
+  @spec get_or_compute_embedding(String.t(), keyword(), tuple()) ::
           {:ok, map()} | {:error, term()}
   defp get_or_compute_embedding(content, opts, provider) do
     case Keyword.get(opts, :embedding) do
@@ -2190,37 +2191,69 @@ defmodule Arbor.Memory.Index do
 
   defp validate_durable_content(_), do: {:error, :invalid_content}
 
-  @spec compute_embedding(String.t(), module(), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec compute_embedding(String.t(), tuple(), keyword()) :: {:ok, map()} | {:error, term()}
   defp compute_embedding("", _provider, _opts), do: {:error, :empty_content}
 
-  defp compute_embedding(content, provider, opts) do
-    if provider == Arbor.AI and not embedding_service_enabled?() do
+  defp compute_embedding(content, {:host, provider}, opts) do
+    if not embedding_service_enabled?() do
       {:ok, EmbeddingEvidence.local_hash_fallback(content)}
     else
-      compute_embedding_via_provider(content, provider, opts)
+      compute_embedding_via_provider(content, {:host, provider}, opts)
     end
   end
+
+  defp compute_embedding(content, {:unavailable, nil}, _opts),
+    do: {:ok, EmbeddingEvidence.local_hash_fallback(content)}
+
+  defp compute_embedding(content, {:custom, _provider} = selected, opts),
+    do: compute_embedding_via_provider(content, selected, opts)
 
   defp embedding_service_enabled?,
     do: Application.get_env(:arbor_memory, :embedding_service_enabled, true)
 
-  defp compute_embedding_via_provider(content, provider, opts) do
+  defp resolve_embedding_provider(opts) do
+    host_provider =
+      case AIProvider.resolve(:embed) do
+        {:ok, ai_provider} -> ai_provider
+        {:error, :ai_provider_unavailable} -> nil
+      end
+
+    case Keyword.fetch(opts, :embedding_provider) do
+      {:ok, explicit} when explicit == host_provider and not is_nil(host_provider) ->
+        {:host, host_provider}
+
+      {:ok, explicit} ->
+        {:custom, explicit}
+
+      :error when is_nil(host_provider) ->
+        {:unavailable, nil}
+
+      :error ->
+        {:host, host_provider}
+    end
+  end
+
+  defp compute_embedding_via_provider(content, selected_provider, opts) do
     provider_opts = Keyword.take(opts, [:taint, :sensitivity, :agent_id])
 
     result =
-      cond do
-        provider == Arbor.AI ->
+      case selected_provider do
+        {:host, provider} ->
           provider.embed(content, provider_opts)
 
-        Code.ensure_loaded?(provider) and function_exported?(provider, :embed, 2) ->
-          provider.embed(content, provider_opts)
+        {:custom, provider} ->
+          cond do
+            is_atom(provider) and Code.ensure_loaded?(provider) and
+                function_exported?(provider, :embed, 2) ->
+              provider.embed(content, provider_opts)
 
-        not nonpublic_embedding_floor?(provider_opts) and Code.ensure_loaded?(provider) and
-            function_exported?(provider, :embed, 1) ->
-          provider.embed(content)
+            not nonpublic_embedding_floor?(provider_opts) and is_atom(provider) and
+              Code.ensure_loaded?(provider) and function_exported?(provider, :embed, 1) ->
+              provider.embed(content)
 
-        true ->
-          {:error, :embedding_sensitivity_unavailable}
+            true ->
+              {:error, :embedding_sensitivity_unavailable}
+          end
       end
 
     case result do

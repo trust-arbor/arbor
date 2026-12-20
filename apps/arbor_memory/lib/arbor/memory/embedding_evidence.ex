@@ -18,7 +18,7 @@ defmodule Arbor.Memory.EmbeddingEvidence do
   def legacy_model_id, do: @legacy_model_id
 
   @doc """
-  Validate an Arbor.AI (or provider) embedding result into vector + model_evidence.
+  Validate an embedding provider result into vector + model_evidence.
 
   Requires non-empty provider/model, matching dimensions, and normalized length.
   """

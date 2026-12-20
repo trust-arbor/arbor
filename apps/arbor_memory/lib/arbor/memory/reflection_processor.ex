@@ -15,8 +15,8 @@ defmodule Arbor.Memory.ReflectionProcessor do
 
   ## LLM Integration
 
-  Production code calls `Arbor.AI.generate_text/2` directly. For tests, inject
-  a mock via the `:reflection_llm_module` config:
+  The host supplies the default AI port. For tests, inject a mock via the
+  `:reflection_llm_module` config:
 
       config :arbor_memory, :reflection_llm_module, MyApp.MockLLM
 
@@ -36,6 +36,7 @@ defmodule Arbor.Memory.ReflectionProcessor do
   """
 
   alias Arbor.Memory.{
+    AIProvider,
     Events,
     GoalStore,
     IdentityConsolidator,
@@ -540,7 +541,7 @@ defmodule Arbor.Memory.ReflectionProcessor do
   @doc false
   def call_llm(prompt, opts) do
     case Application.get_env(:arbor_memory, :reflection_llm_module) do
-      nil -> call_arbor_ai(prompt, opts)
+      nil -> call_host_ai(prompt, opts)
       mock_module -> call_mock_llm(mock_module, prompt, opts)
     end
   end
@@ -571,7 +572,7 @@ defmodule Arbor.Memory.ReflectionProcessor do
     end
   end
 
-  defp call_arbor_ai(prompt, opts) do
+  defp call_host_ai(prompt, opts) do
     start_time = System.monotonic_time(:millisecond)
     agent_id = opts[:agent_id] || "unknown"
 
@@ -595,18 +596,24 @@ defmodule Arbor.Memory.ReflectionProcessor do
       |> Keyword.merge(system_prompt: system_prompt, provider: provider, model: model)
 
     {result, usage} =
-      case Arbor.AI.generate_text(prompt, llm_opts) do
-        {:ok, %{text: text, usage: usage}} ->
-          {{:ok, text}, usage}
+      case AIProvider.resolve(:generate_text) do
+        {:ok, ai_provider} ->
+          case ai_provider.generate_text(prompt, llm_opts) do
+            {:ok, %{text: text, usage: usage}} ->
+              {{:ok, text}, usage}
 
-        {:ok, %{text: text}} ->
-          {{:ok, text}, nil}
+            {:ok, %{text: text}} ->
+              {{:ok, text}, nil}
 
-        {:ok, text} when is_binary(text) ->
-          {{:ok, text}, nil}
+            {:ok, text} when is_binary(text) ->
+              {{:ok, text}, nil}
 
-        {:error, reason} ->
-          {{:error, reason}, nil}
+            {:error, reason} ->
+              {{:error, reason}, nil}
+          end
+
+        {:error, :ai_provider_unavailable} ->
+          {{:error, :ai_provider_unavailable}, nil}
       end
 
     duration_ms = System.monotonic_time(:millisecond) - start_time

@@ -1,10 +1,18 @@
 defmodule Arbor.Memory.HybridSearch do
   @moduledoc false
 
-  alias Arbor.{AI, LLM, Trust}
+  alias Arbor.{LLM, Trust}
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
-  alias Arbor.Memory.{Config, HybridSearchCore, HybridSelectionCore, KnowledgeGraphStore}
+
+  alias Arbor.Memory.{
+    AIProvider,
+    Config,
+    HybridSearchCore,
+    HybridSelectionCore,
+    KnowledgeGraphStore
+  }
+
   alias Arbor.Memory.KnowledgeGraph.Codec
 
   @route_keys [
@@ -268,14 +276,15 @@ defmodule Arbor.Memory.HybridSearch do
          {:ok, base} <-
            LLM.validate_endpoint(Keyword.get(opts, :base_url), {:req_llm_base, provider}),
          true <- loopback?(base),
-         :on_host <- AI.egress_tier_for(provider, base),
+         {:ok, classifier} <- AIProvider.resolve(:egress_tier_for),
+         :on_host <- classifier.egress_tier_for(provider, base),
          timeout <- Keyword.get(opts, :timeout_ms, 10_000),
          true <- is_integer(timeout) and timeout in 1..30_000,
          cosine <- Keyword.get(opts, :min_cosine),
          score <- Keyword.get(opts, :min_score),
          weight <- Keyword.get(opts, :semantic_weight, 0.7),
          true <- Enum.all?([cosine, score, weight], &HybridSearchCore.unit?/1),
-         {:ok, selector} <- resolve_selector(Keyword.get(opts, :selector)) do
+         {:ok, selector} <- resolve_selector(Keyword.get(opts, :selector), classifier) do
       {:ok,
        %{
          provider: provider,
@@ -288,13 +297,14 @@ defmodule Arbor.Memory.HybridSearch do
          selector: selector
        }}
     else
+      {:error, :ai_provider_unavailable} -> {:error, :hybrid_search_unavailable}
       _ -> {:error, :invalid_hybrid_search_configuration}
     end
   end
 
-  defp resolve_selector(nil), do: {:ok, nil}
+  defp resolve_selector(nil, _classifier), do: {:ok, nil}
 
-  defp resolve_selector(opts) do
+  defp resolve_selector(opts, classifier) do
     with true <-
            HybridSearchCore.options?(opts, [
              :provider,
@@ -311,7 +321,7 @@ defmodule Arbor.Memory.HybridSearch do
          {:ok, base} <-
            LLM.validate_endpoint(Keyword.get(opts, :base_url), {:req_llm_base, "lm_studio"}),
          true <- loopback?(base),
-         :on_host <- AI.egress_tier_for("lm_studio", base),
+         :on_host <- classifier.egress_tier_for("lm_studio", base),
          timeout <- Keyword.get(opts, :timeout_ms, 20_000),
          true <- is_integer(timeout) and timeout in 1..20_000,
          limit <- Keyword.get(opts, :candidate_limit, 8),

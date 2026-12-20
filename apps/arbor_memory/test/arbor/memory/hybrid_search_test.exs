@@ -13,6 +13,38 @@ defmodule Arbor.Memory.HybridSearchTest do
   @base "http://127.0.0.1:1234/v1"
   @corpus Path.expand("../../../priv/eval_datasets/knowledge_hybrid/corpus.json", __DIR__)
 
+  defmodule RejectingClassifier do
+    def egress_tier_for(provider, endpoint) do
+      send(Application.fetch_env!(:arbor_memory, :ai_classifier_observer), {
+        :classified,
+        __MODULE__,
+        provider,
+        endpoint
+      })
+
+      :external_provider
+    end
+  end
+
+  defmodule FlippingClassifier do
+    def egress_tier_for(provider, endpoint) do
+      send(Application.fetch_env!(:arbor_memory, :ai_classifier_observer), {
+        :classified,
+        __MODULE__,
+        provider,
+        endpoint
+      })
+
+      Application.put_env(
+        :arbor_memory,
+        :ai_provider_module,
+        Arbor.Memory.HybridSearchTest.RejectingClassifier
+      )
+
+      :on_host
+    end
+  end
+
   setup do
     DurableGraphAuthority.start!()
     agent = "agent_hybrid_#{System.unique_integer([:positive])}"
@@ -21,6 +53,8 @@ defmodule Arbor.Memory.HybridSearchTest do
 
     settings = [
       {:arbor_memory, :hybrid_knowledge_search},
+      {:arbor_memory, :ai_provider_module},
+      {:arbor_memory, :ai_classifier_observer},
       {:arbor_llm, :trusted_proxy_endpoints},
       {:arbor_llm, :pipeline},
       {:arbor_capabilities, :egress_gate_enforcing}
@@ -163,6 +197,38 @@ defmodule Arbor.Memory.HybridSearchTest do
     Application.put_env(:arbor_memory, :hybrid_knowledge_search, false)
     assert {:error, :hybrid_search_disabled} = search(ctx, "restart only crashed child")
     assert {:ok, [_]} = Memory.search_knowledge(ctx.agent, "parameterized")
+    refute_receive {:embedding_http, _, _, _}
+  end
+
+  test "route and selector use one host classifier and missing AI fails closed", ctx do
+    Application.put_env(:arbor_memory, :ai_classifier_observer, self())
+    Application.put_env(:arbor_memory, :ai_provider_module, FlippingClassifier)
+
+    Application.put_env(
+      :arbor_memory,
+      :hybrid_knowledge_search,
+      Keyword.put(route(), :selector,
+        provider: "lm_studio",
+        model: "synthetic-selector",
+        base_url: @base
+      )
+    )
+
+    Application.put_env(:arbor_llm, :pipeline, [Arbor.LLM.Plugs.Replay, Arbor.LLM.Plugs.Dispatch])
+
+    assert {:error, :live_embedding_pipeline_unsupported} = search(ctx, "local query")
+    assert_receive {:classified, FlippingClassifier, "lm_studio", @base}
+    assert_receive {:classified, FlippingClassifier, "lm_studio", @base}
+    refute_receive {:classified, RejectingClassifier, _, _}
+    refute_receive {:embedding_http, _, _, _}
+
+    Application.delete_env(:arbor_memory, :ai_provider_module)
+    assert {:error, :hybrid_search_unavailable} = search(ctx, "local query")
+    refute_receive {:embedding_http, _, _, _}
+
+    Application.put_env(:arbor_memory, :ai_provider_module, RejectingClassifier)
+    assert {:error, :invalid_hybrid_search_configuration} = search(ctx, "local query")
+    assert_receive {:classified, RejectingClassifier, "lm_studio", @base}
     refute_receive {:embedding_http, _, _, _}
   end
 

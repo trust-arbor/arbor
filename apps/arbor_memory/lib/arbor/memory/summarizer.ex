@@ -34,8 +34,7 @@ defmodule Arbor.Memory.Summarizer do
       #=> {:ok, %{summary: "...", complexity: :moderate, model_used: "..."}}
   """
 
-  alias Arbor.Common.LazyLoader
-  alias Arbor.Memory.TokenBudget
+  alias Arbor.Memory.{AIProvider, TokenBudget}
 
   @type complexity :: :simple | :moderate | :complex | :highly_complex
 
@@ -166,8 +165,9 @@ defmodule Arbor.Memory.Summarizer do
   @doc """
   Summarize text using LLM-based summarization.
 
-  Uses `Arbor.AI.generate_text/2` when available. Falls back to
-  `{:error, :arbor_ai_not_available}` when the AI module is not loaded.
+  Uses the configured host AI provider when available. Provider errors and
+  unavailability return the existing extractive summary with `model_used:
+  "fallback"`.
 
   ## Options
 
@@ -203,27 +203,29 @@ defmodule Arbor.Memory.Summarizer do
   end
 
   defp call_llm_summarize(prompt, system_prompt, model, complexity, opts) do
-    if LazyLoader.exported?(Arbor.AI, :generate_text, 2) do
-      llm_opts =
-        opts
-        |> Keyword.take([:taint, :sensitivity, :agent_id])
-        |> Keyword.merge(system_prompt: system_prompt, model: model, max_tokens: 1000)
+    case AIProvider.resolve(:generate_text) do
+      {:ok, ai_provider} ->
+        llm_opts =
+          opts
+          |> Keyword.take([:taint, :sensitivity, :agent_id])
+          |> Keyword.merge(system_prompt: system_prompt, model: model, max_tokens: 1000)
 
-      case Arbor.AI.generate_text(prompt, llm_opts) do
-        {:ok, %{text: summary}} when is_binary(summary) ->
-          {:ok, %{summary: String.trim(summary), complexity: complexity, model_used: model}}
+        case ai_provider.generate_text(prompt, llm_opts) do
+          {:ok, %{text: summary}} when is_binary(summary) ->
+            {:ok, %{summary: String.trim(summary), complexity: complexity, model_used: model}}
 
-        {:ok, summary} when is_binary(summary) ->
-          {:ok, %{summary: String.trim(summary), complexity: complexity, model_used: model}}
+          {:ok, summary} when is_binary(summary) ->
+            {:ok, %{summary: String.trim(summary), complexity: complexity, model_used: model}}
 
-        {:error, reason} ->
-          {:error, reason}
+          {:error, reason} ->
+            {:error, reason}
 
-        other ->
-          {:error, {:unexpected_response, other}}
-      end
-    else
-      {:error, :arbor_ai_not_available}
+          other ->
+            {:error, {:unexpected_response, other}}
+        end
+
+      {:error, :ai_provider_unavailable} ->
+        {:error, :arbor_ai_not_available}
     end
   end
 

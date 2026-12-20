@@ -63,7 +63,8 @@ defmodule Arbor.Memory.KnowledgeGraph do
       {graph, pruned_count} = Arbor.Memory.KnowledgeGraph.prune(graph, 0.1)
   """
 
-  alias Arbor.Common.{LazyLoader, SafeAtom}
+  alias Arbor.Common.SafeAtom
+  alias Arbor.Memory.AIProvider
   alias Arbor.Memory.KnowledgeGraph.DecayEngine
   alias Arbor.Memory.KnowledgeGraph.GraphSearch
   alias Arbor.Memory.TokenBudget
@@ -1417,18 +1418,17 @@ defmodule Arbor.Memory.KnowledgeGraph do
   end
 
   # Embedding service helpers
-  defp embedding_service_available? do
-    # Config-gated so the hermetic test lane never reaches a live embedding
-    # backend (Ollama); see config :arbor_memory, :embedding_service_enabled.
-    Application.get_env(:arbor_memory, :embedding_service_enabled, true) and
-      LazyLoader.exported?(Arbor.AI, :embed, 2)
-  end
-
   defp compute_node_embedding(text) when is_binary(text) do
-    if embedding_service_available?() do
-      case Arbor.AI.embed(text, sensitivity: :restricted) do
-        {:ok, %{embedding: embedding}} when is_list(embedding) -> embedding
-        _ -> nil
+    if Application.get_env(:arbor_memory, :embedding_service_enabled, true) do
+      case AIProvider.resolve(:embed) do
+        {:ok, ai_provider} ->
+          case ai_provider.embed(text, sensitivity: :restricted) do
+            {:ok, %{embedding: embedding}} when is_list(embedding) -> embedding
+            _ -> nil
+          end
+
+        {:error, :ai_provider_unavailable} ->
+          nil
       end
     else
       nil

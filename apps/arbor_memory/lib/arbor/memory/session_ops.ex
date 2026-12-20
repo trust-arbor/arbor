@@ -139,7 +139,7 @@ defmodule Arbor.Memory.SessionOps do
 
   Delegates to `Arbor.Memory.Summarizer.summarize/2`.
 
-  Note: Returns `{:error, :llm_not_configured}` until arbor_ai integration.
+  Note: Returns `{:error, :llm_not_configured}` until a host AI provider is configured.
 
   ## Examples
 

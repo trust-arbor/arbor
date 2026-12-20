@@ -10,7 +10,7 @@ defmodule Arbor.Memory.KnowledgeGraph.GraphSearch do
   called internally by the parent module.
   """
 
-  alias Arbor.Common.LazyLoader
+  alias Arbor.Memory.AIProvider
   alias Arbor.Memory.KnowledgeGraph
 
   # ============================================================================
@@ -852,18 +852,17 @@ defmodule Arbor.Memory.KnowledgeGraph.GraphSearch do
   end
 
   # Embedding service helpers
-  defp embedding_service_available? do
-    # Config-gated so the hermetic test lane never reaches a live embedding
-    # backend (Ollama); see config :arbor_memory, :embedding_service_enabled.
-    Application.get_env(:arbor_memory, :embedding_service_enabled, true) and
-      LazyLoader.exported?(Arbor.AI, :embed, 2)
-  end
-
   defp compute_node_embedding(text, opts) when is_binary(text) do
-    if embedding_service_available?() do
-      case Arbor.AI.embed(text, opts) do
-        {:ok, %{embedding: embedding}} when is_list(embedding) -> embedding
-        _ -> nil
+    if Application.get_env(:arbor_memory, :embedding_service_enabled, true) do
+      case AIProvider.resolve(:embed) do
+        {:ok, ai_provider} ->
+          case ai_provider.embed(text, opts) do
+            {:ok, %{embedding: embedding}} when is_list(embedding) -> embedding
+            _ -> nil
+          end
+
+        {:error, :ai_provider_unavailable} ->
+          nil
       end
     else
       nil

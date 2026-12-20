@@ -238,9 +238,19 @@ existing product behaviors:
 | Current outbound owner | Measured live caller/MFA pairs | Package treatment |
 | --- | ---: | --- |
 | Persistence Host | 49 | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind vector, legacy embedding, and relationship providers from the host. |
-| AI | 12 | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
+| AI | 12 before the port route | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
 | Kernel Runtime | 12 | Place Memory-only temporal grouping with Memory; bind model catalog and active-skill manifest services; account for shared LazyLoader and Time helpers. |
 | Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
+
+The twelve Memory-to-AI caller pairs now route through Memory's
+`Ports.AI` contract and `AIProvider.resolve/1`. Product config explicitly
+binds `Arbor.AI`; without a valid binding, each caller takes its existing
+local fallback or fail-closed result. The route freezes a selected provider
+for each operation, including Index's background embedding work and both
+HybridSearch classifier checks. The current umbrella Memory app still has
+its normal AI dependency so startup order stays intact. Moving that binding
+and dependency into `apps/arbor_memory_host` belongs to the atomic package
+move; it is not done by this preparatory route.
 
 The host also keeps the product's `arbor://memory/` authorization/source and
 `arbor://bridge/` source namespaces, the `memory.*` subscription topics, the

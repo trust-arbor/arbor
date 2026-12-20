@@ -25,6 +25,7 @@ defmodule Arbor.Memory.MemoryStore do
   }
 
   alias Arbor.Memory.AsyncWriter.Operation
+  alias Arbor.Memory.AIProvider
 
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
@@ -928,7 +929,7 @@ defmodule Arbor.Memory.MemoryStore do
   defp embed_query_for_search(query_text, opts) do
     embedding_opts = Keyword.take(opts, [:taint, :sensitivity, :agent_id])
 
-    case Arbor.AI.embed(query_text, embedding_opts) do
+    case ai_embed(query_text, embedding_opts) do
       {:ok, result} ->
         case EmbeddingEvidence.from_provider_result(result) do
           {:ok, evidence} ->
@@ -940,6 +941,13 @@ defmodule Arbor.Memory.MemoryStore do
 
       {:error, _reason} ->
         {:ok, EmbeddingEvidence.local_hash_fallback(query_text)}
+    end
+  end
+
+  defp ai_embed(text, opts) do
+    case AIProvider.resolve(:embed) do
+      {:ok, ai_provider} -> ai_provider.embed(text, opts)
+      {:error, :ai_provider_unavailable} = unavailable -> unavailable
     end
   end
 
@@ -1121,7 +1129,7 @@ defmodule Arbor.Memory.MemoryStore do
           {:ok, :acknowledged} | {:error, atom() | term()}
   def embed_confirmed(agent_id, namespace, key, content, type, taint) do
     evidence =
-      case Arbor.AI.embed(content, taint: taint, agent_id: agent_id) do
+      case ai_embed(content, taint: taint, agent_id: agent_id) do
         {:ok, result} ->
           case EmbeddingEvidence.from_provider_result(result) do
             {:ok, validated} -> validated

@@ -24,6 +24,7 @@ defmodule Arbor.Memory.Retrieval do
   alias Arbor.Memory
 
   alias Arbor.Memory.{
+    AIProvider,
     EmbeddingEvidence,
     Index.Input,
     RecallAdmissionCore,
@@ -125,14 +126,20 @@ defmodule Arbor.Memory.Retrieval do
       nil ->
         embedding_opts = Keyword.take(opts, [:taint, :sensitivity, :agent_id])
 
-        case Arbor.AI.embed(query, embedding_opts) do
-          {:ok, result} ->
-            case EmbeddingEvidence.from_provider_result(result) do
-              {:ok, evidence} -> {:ok, evidence}
-              {:error, _} -> {:ok, EmbeddingEvidence.local_hash_fallback(query)}
+        case AIProvider.resolve(:embed) do
+          {:ok, ai_provider} ->
+            case ai_provider.embed(query, embedding_opts) do
+              {:ok, result} ->
+                case EmbeddingEvidence.from_provider_result(result) do
+                  {:ok, evidence} -> {:ok, evidence}
+                  {:error, _} -> {:ok, EmbeddingEvidence.local_hash_fallback(query)}
+                end
+
+              {:error, _} ->
+                {:ok, EmbeddingEvidence.local_hash_fallback(query)}
             end
 
-          {:error, _} ->
+          {:error, :ai_provider_unavailable} ->
             {:ok, EmbeddingEvidence.local_hash_fallback(query)}
         end
 
