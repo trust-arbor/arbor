@@ -2,7 +2,7 @@ defmodule Arbor.Actions.MemoryCode do
   @moduledoc """
   Code management actions for storing and retrieving learned code patterns.
 
-  These are memory-BACKED (`Arbor.Memory.store_code/2` and friends, under
+  These are memory-BACKED (`Arbor.Memory.Code.store_code/2` and friends, under
   `arbor://memory/write`) but they are not general memory. The old
   `memory_*_code` names put a code-snippet library directly alongside
   `memory_remember` in the tool list, so a model deciding where to put a fact
@@ -62,7 +62,7 @@ defmodule Arbor.Actions.MemoryCode do
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, entry} <-
-             Arbor.Memory.store_code(agent_id, %{
+             Arbor.Memory.Code.store_code(agent_id, %{
                code: params.code,
                language: params.language,
                purpose: params.purpose
@@ -122,7 +122,7 @@ defmodule Arbor.Actions.MemoryCode do
           |> maybe_add(:language, params[:language])
           |> maybe_add(:limit, params[:limit])
 
-        entries = Arbor.Memory.list_code(agent_id, opts)
+        entries = Arbor.Memory.Code.list_code(agent_id, opts)
 
         formatted =
           Enum.map(entries, fn e ->
@@ -185,7 +185,7 @@ defmodule Arbor.Actions.MemoryCode do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
-        :ok = Arbor.Memory.delete_code(agent_id, params.entry_id)
+        :ok = Arbor.Memory.Code.delete_code(agent_id, params.entry_id)
 
         Actions.emit_completed(__MODULE__, %{entry_id: params.entry_id})
         {:ok, %{entry_id: params.entry_id, deleted: true}}
@@ -259,7 +259,7 @@ defmodule Arbor.Actions.MemoryCode do
     end
 
     defp view_by_id(agent_id, entry_id) do
-      case Arbor.Memory.get_code(agent_id, entry_id) do
+      case Arbor.Memory.Code.get_code(agent_id, entry_id) do
         {:ok, entry} ->
           Actions.emit_completed(__MODULE__, %{entry_id: entry_id})
           {:ok, format_entry(entry)}
@@ -271,7 +271,7 @@ defmodule Arbor.Actions.MemoryCode do
     end
 
     defp search_by_purpose(agent_id, query) do
-      entries = Arbor.Memory.find_code_by_purpose(agent_id, query)
+      entries = Arbor.Memory.Code.find_code_by_purpose(agent_id, query)
 
       formatted = Enum.map(entries, &format_entry/1)
       Actions.emit_completed(__MODULE__, %{count: length(formatted)})

@@ -3,7 +3,7 @@ defmodule Arbor.Memory.SessionOps do
   Sub-facade for session-scoped memory operations.
 
   Handles working memory, retrieval, summarization,
-  chat history, thinking, code store, proposals, action patterns,
+  chat history, thinking, proposals, action patterns,
   background checks, preconscious, and introspection.
 
   This module is not intended to be called directly by external consumers.
@@ -13,7 +13,6 @@ defmodule Arbor.Memory.SessionOps do
   alias Arbor.Memory.{
     ActionPatterns,
     BackgroundChecks,
-    CodeStore,
     Patterns,
     Preconscious,
     Proposal,
@@ -561,57 +560,4 @@ defmodule Arbor.Memory.SessionOps do
   def extract_and_record_thinking(agent_id, response, provider, opts \\ []) do
     Thinking.extract_and_record(agent_id, response, provider, opts)
   end
-
-  # ============================================================================
-  # CodeStore (Seed/Host Phase 3)
-  # ============================================================================
-
-  @doc """
-  Store a code pattern for an agent.
-
-  ## Required Fields
-
-  - `:code` -- the code text
-  - `:language` -- programming language
-  - `:purpose` -- description of what it does
-  """
-  @spec store_code(String.t(), map()) :: {:ok, map()} | {:error, :missing_fields}
-  defdelegate store_code(agent_id, params), to: CodeStore, as: :store
-
-  @doc """
-  Find code patterns by purpose (keyword search).
-  """
-  @spec find_code_by_purpose(String.t(), String.t()) :: [map()]
-  defdelegate find_code_by_purpose(agent_id, query), to: CodeStore, as: :find_by_purpose
-
-  @doc """
-  Get a specific code pattern by ID.
-
-  ## Examples
-
-      {:ok, entry} = Arbor.Memory.get_code("agent_001", "code_abc123")
-  """
-  @spec get_code(String.t(), String.t()) :: {:ok, map()} | {:error, :not_found}
-  defdelegate get_code(agent_id, entry_id), to: CodeStore, as: :get
-
-  @doc """
-  Delete a specific code pattern.
-
-  ## Examples
-
-      :ok = Arbor.Memory.delete_code("agent_001", "code_abc123")
-  """
-  @spec delete_code(String.t(), String.t()) :: :ok
-  defdelegate delete_code(agent_id, entry_id), to: CodeStore, as: :delete
-
-  @doc """
-  List all code patterns for an agent.
-
-  ## Options
-
-  - `:language` -- filter by language
-  - `:limit` -- max results
-  """
-  @spec list_code(String.t(), keyword()) :: [map()]
-  defdelegate list_code(agent_id, opts \\ []), to: CodeStore, as: :list
 end

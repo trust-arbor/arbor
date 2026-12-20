@@ -52,9 +52,10 @@ defmodule Arbor.Memory do
   - `Arbor.Memory.KnowledgeOps` - Knowledge graph and consolidation
   - `Arbor.Memory.IdentityOps` - Self-knowledge, preferences, reflection, insights
   - `Arbor.Memory.GoalIntentOps` - Goals, intents, percepts, bridge
-  - `Arbor.Memory.SessionOps` - Working memory, context, chat, thinking, code, proposals
+  - `Arbor.Memory.SessionOps` - Working memory, context, chat, thinking, proposals
+  - `Arbor.Memory.Code` - Learned code patterns
 
-  All functions remain accessible via `Arbor.Memory` for backward compatibility.
+  Code pattern operations are available through `Arbor.Memory.Code`.
   """
 
   # Capability scope keys forwarded from the executor context (see
@@ -537,12 +538,6 @@ defmodule Arbor.Memory do
 
   defdelegate extract_and_record_thinking(agent_id, response, provider, opts \\ []),
     to: SessionOps
-
-  defdelegate store_code(agent_id, params), to: SessionOps
-  defdelegate find_code_by_purpose(agent_id, query), to: SessionOps
-  defdelegate get_code(agent_id, entry_id), to: SessionOps
-  defdelegate delete_code(agent_id, entry_id), to: SessionOps
-  defdelegate list_code(agent_id, opts \\ []), to: SessionOps
 
   # ============================================================================
   # Exact-agent event content (Voice C4D)

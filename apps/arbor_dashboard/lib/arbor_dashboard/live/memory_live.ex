@@ -883,7 +883,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp load_tab_data(socket, "code", agent_id) do
-    entries = unwrap_list(safe_call(fn -> Arbor.Memory.list_code(agent_id) end))
+    entries = unwrap_list(safe_call(fn -> Arbor.Memory.Code.list_code(agent_id) end))
     assign(socket, tab_data: %{code_entries: entries})
   end
 

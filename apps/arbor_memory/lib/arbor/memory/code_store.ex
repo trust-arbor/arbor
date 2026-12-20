@@ -71,15 +71,7 @@ defmodule Arbor.Memory.CodeStore do
   # Types
   # ============================================================================
 
-  @type code_entry :: %{
-          id: String.t(),
-          agent_id: String.t(),
-          code: String.t(),
-          language: String.t(),
-          purpose: String.t(),
-          created_at: DateTime.t(),
-          metadata: map()
-        }
+  @type code_entry :: Arbor.Memory.Code.entry()
 
   @type content_cleanup_error ::
           :invalid_agent_id

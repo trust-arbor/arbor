@@ -96,7 +96,7 @@ defmodule Arbor.Actions.MemoryCodeTest do
 
   describe "ListCode" do
     test "lists code patterns", %{agent_id: agent_id, context: ctx} do
-      Arbor.Memory.store_code(agent_id, %{
+      Arbor.Memory.Code.store_code(agent_id, %{
         code: "IO.puts/1",
         language: "elixir",
         purpose: "Print to stdout"
@@ -109,13 +109,13 @@ defmodule Arbor.Actions.MemoryCodeTest do
     end
 
     test "filters by language", %{agent_id: agent_id, context: ctx} do
-      Arbor.Memory.store_code(agent_id, %{
+      Arbor.Memory.Code.store_code(agent_id, %{
         code: "print('hello')",
         language: "python",
         purpose: "Print hello"
       })
 
-      Arbor.Memory.store_code(agent_id, %{
+      Arbor.Memory.Code.store_code(agent_id, %{
         code: "IO.puts('hello')",
         language: "elixir",
         purpose: "Print hello"
@@ -145,7 +145,7 @@ defmodule Arbor.Actions.MemoryCodeTest do
   describe "DeleteCode" do
     test "deletes a code pattern", %{agent_id: agent_id, context: ctx} do
       {:ok, entry} =
-        Arbor.Memory.store_code(agent_id, %{
+        Arbor.Memory.Code.store_code(agent_id, %{
           code: "to_delete",
           language: "elixir",
           purpose: "Delete me"
@@ -157,7 +157,7 @@ defmodule Arbor.Actions.MemoryCodeTest do
       assert result.deleted == true
 
       # Verify it's gone
-      assert Arbor.Memory.list_code(agent_id) == []
+      assert Arbor.Memory.Code.list_code(agent_id) == []
     end
 
     test "returns error without agent_id" do
@@ -178,7 +178,7 @@ defmodule Arbor.Actions.MemoryCodeTest do
   describe "ViewCode" do
     test "views by entry_id", %{agent_id: agent_id, context: ctx} do
       {:ok, entry} =
-        Arbor.Memory.store_code(agent_id, %{
+        Arbor.Memory.Code.store_code(agent_id, %{
           code: "def hello, do: :world",
           language: "elixir",
           purpose: "Hello world function"
@@ -192,7 +192,7 @@ defmodule Arbor.Actions.MemoryCodeTest do
     end
 
     test "searches by purpose", %{agent_id: agent_id, context: ctx} do
-      Arbor.Memory.store_code(agent_id, %{
+      Arbor.Memory.Code.store_code(agent_id, %{
         code: "Enum.sort/1",
         language: "elixir",
         purpose: "Sort a list"
