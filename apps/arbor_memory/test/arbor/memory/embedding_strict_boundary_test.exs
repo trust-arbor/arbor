@@ -13,6 +13,7 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
 
     assert source =~ "alias Arbor.Persistence"
     assert source =~ "alias Arbor.Memory.EmbeddingCodec"
+    assert source =~ "alias Arbor.Memory.VectorPersistenceProvider"
     refute source =~ "Arbor.Persistence.Repo"
     refute source =~ "Arbor.Persistence.Schemas"
     refute source =~ "Ecto.Query"
@@ -40,7 +41,7 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
     assert function_exported?(Embedding, :destroy_strict, 2)
   end
 
-  test "destroy_strict and StrictVectorSeam.Default forward to public Persistence facade" do
+  test "destroy_strict and StrictVectorSeam.Default forward through the Memory provider" do
     source = File.read!(Path.expand("../../../lib/arbor/memory/embedding.ex", __DIR__))
 
     default =
@@ -51,7 +52,7 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
     assert seam =~ "destroy(agent_id(), opts())"
     assert default =~ "def destroy(agent_id, opts \\\\ [])"
     assert default =~ "Embedding.destroy_strict"
-    assert source =~ "Persistence.destroy_vector_agent"
+    assert source =~ "VectorPersistenceProvider.destroy"
     refute source =~ "Arbor.Persistence.VectorStore"
     refute source =~ "Arbor.Persistence.Repo"
 
@@ -60,6 +61,34 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
 
     assert {:error, :unsupported} =
              Arbor.Memory.StrictVectorSeam.Default.destroy("agent_destroy_forward", [])
+  end
+
+  test "compiled strict routes no longer import Persistence Host's vector facade" do
+    Code.ensure_loaded!(Embedding)
+    beam = :code.which(Embedding)
+    assert {:ok, {Embedding, [imports: imports]}} = :beam_lib.chunks(beam, [:imports])
+
+    for {callback, arity} <- [
+          execute_vector_operation: 3,
+          reconcile_vector_operation: 3,
+          fetch_vector_record: 4,
+          list_vector_records: 2,
+          search_vector_records: 3,
+          destroy_vector_agent: 2
+        ] do
+      refute {Arbor.Persistence, callback, arity} in imports
+    end
+
+    for {callback, arity} <- [
+          execute: 3,
+          reconcile: 3,
+          fetch: 4,
+          list: 2,
+          search: 3,
+          destroy: 2
+        ] do
+      assert {Arbor.Memory.VectorPersistenceProvider, callback, arity} in imports
+    end
   end
 
   test "strict public encode/decode round-trips through Arbor.Memory.Embedding" do
@@ -71,7 +100,7 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
     assert view.model_id == "provider/model-v1"
   end
 
-  test "execute_strict encodes locally then hits public Persistence boundary" do
+  test "execute_strict encodes locally then reaches the configured provider" do
     input = base_input(agent_id: "agent_strict_exec")
 
     # Default vector backend is Unsupported in unit env; encode still succeeds first.
@@ -167,7 +196,7 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
     assert {:error, :unsupported} = Embedding.reconcile_strict(agent_id, batch, [])
   end
 
-  test "security regression: mixed-provenance raw batch is rejected before Persistence dispatch" do
+  test "security regression: mixed-provenance raw batch is rejected before provider dispatch" do
     agent_id = "agent_strict_batch_mixed"
 
     assert {:ok, verified_op, _} =

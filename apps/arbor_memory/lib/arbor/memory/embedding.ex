@@ -1,14 +1,14 @@
 defmodule Arbor.Memory.Embedding do
   @moduledoc """
   Memory embedding boundary: legacy PostgreSQL/pgvector compatibility API plus
-  the strict vector codec and public Persistence vector-facade operations.
+  the strict vector codec and host-supplied strict-vector persistence operations.
 
   Database ownership stays behind the `Arbor.Persistence` facade. This module
   preserves the established legacy Memory API without importing persistence
   schemas, repositories, query builders, or adapter-specific vector types.
 
   Strict operations construct and decode Memory-owned provenance through
-  `Arbor.Memory.EmbeddingCodec` and call only the public Persistence vector API.
+  `Arbor.Memory.EmbeddingCodec` and use the configured Memory vector port.
 
   ## Strict closed input
 
@@ -35,8 +35,8 @@ defmodule Arbor.Memory.Embedding do
   Raw `%VectorOperation{}` admission preserves the exact validated operation for
   reconcile and requires every record (including each batch member) to decode as
   a verified strict wrapper. Mixed-provenance batches are rejected before
-  Persistence dispatch. Caller/record `agent_id` mismatch is enforced by the
-  Persistence tenant boundary (`:tenant_mismatch`).
+  provider dispatch. Caller/record `agent_id` mismatch is rejected during
+  request admission (`:tenant_mismatch`).
 
   List and search are fail-closed: any single decode failure fails the whole read.
   """
@@ -44,6 +44,7 @@ defmodule Arbor.Memory.Embedding do
   alias Arbor.Contracts.Persistence.{VectorOperation, VectorRecord}
   alias Arbor.Memory.EmbeddingCodec
   alias Arbor.Memory.IndexSupervisor
+  alias Arbor.Memory.VectorPersistenceProvider
   alias Arbor.Persistence
 
   @behaviour Arbor.Memory.Index.PersistentWriter
@@ -343,7 +344,7 @@ defmodule Arbor.Memory.Embedding do
   defp normalize_absence_error(_), do: :absence_uncertain
 
   # ---------------------------------------------------------------
-  # Strict codec + public Persistence vector-facade boundary
+  # Strict codec + host-supplied vector-persistence boundary
   # ---------------------------------------------------------------
 
   @doc """
@@ -380,24 +381,24 @@ defmodule Arbor.Memory.Embedding do
   def decode_strict_match(match), do: EmbeddingCodec.decode_match(match)
 
   @doc """
-  Execute one strict vector mutation through the public Persistence facade.
+  Execute one strict vector mutation through the configured host provider.
 
   Closed inputs are encoded first. Raw `%VectorOperation{}` values are validated
   and admitted only when every member decodes with verified provenance; the exact
   operation is preserved (never re-encoded) for downstream reconcile. Tenant
-  mismatch is returned by Persistence when the caller `agent_id` does not match
+  mismatch is returned during admission when the caller `agent_id` does not match
   the operation's bound tenant.
   """
   @spec execute_strict(String.t(), term(), keyword()) ::
           {:ok, term()} | {:error, term()}
   def execute_strict(agent_id, input_or_operation, opts \\ []) do
     with {:ok, operation} <- coerce_operation(input_or_operation) do
-      Persistence.execute_vector_operation(agent_id, operation, opts)
+      VectorPersistenceProvider.execute(agent_id, operation, opts)
     end
   end
 
   @doc """
-  Reconcile one strict vector mutation through the public Persistence facade.
+  Reconcile one strict vector mutation through the configured host provider.
 
   Same closed-input encoding, verified raw-operation admission, and exact-operation
   preservation rules as `execute_strict/3`.
@@ -406,7 +407,7 @@ defmodule Arbor.Memory.Embedding do
           {:ok, term()} | {:ok, :absent} | {:error, term()}
   def reconcile_strict(agent_id, input_or_operation, opts \\ []) do
     with {:ok, operation} <- coerce_operation(input_or_operation) do
-      Persistence.reconcile_vector_operation(agent_id, operation, opts)
+      VectorPersistenceProvider.reconcile(agent_id, operation, opts)
     end
   end
 
@@ -415,7 +416,7 @@ defmodule Arbor.Memory.Embedding do
           {:ok, EmbeddingCodec.decoded_view()} | {:error, term()}
   def fetch_strict(agent_id, source_namespace, source_key, opts \\ []) do
     with {:ok, record} <-
-           Persistence.fetch_vector_record(agent_id, source_namespace, source_key, opts) do
+           VectorPersistenceProvider.fetch(agent_id, source_namespace, source_key, opts) do
       decode_strict_record(record)
     end
   end
@@ -428,13 +429,13 @@ defmodule Arbor.Memory.Embedding do
   @spec list_strict(String.t(), keyword()) ::
           {:ok, [EmbeddingCodec.decoded_view()]} | {:error, term()}
   def list_strict(agent_id, opts \\ []) do
-    with {:ok, records} <- Persistence.list_vector_records(agent_id, opts) do
+    with {:ok, records} <- VectorPersistenceProvider.list(agent_id, opts) do
       decode_record_list(records, [])
     end
   end
 
   @doc """
-  Search and decode strict vector matches through the public Persistence facade.
+  Search and decode strict vector matches through the configured host provider.
 
   Fail-closed: any single match decode failure fails the whole search result.
   """
@@ -442,18 +443,18 @@ defmodule Arbor.Memory.Embedding do
           {:ok, [%{match: EmbeddingCodec.decoded_view(), similarity: float()}]}
           | {:error, term()}
   def search_strict(agent_id, vector, opts \\ []) do
-    with {:ok, matches} <- Persistence.search_vector_records(agent_id, vector, opts) do
+    with {:ok, matches} <- VectorPersistenceProvider.search(agent_id, vector, opts) do
       decode_match_list(matches, [])
     end
   end
 
   @doc """
   Destroy exact-agent strict vector rows and operation receipts through the
-  public Persistence facade.
+  configured host provider.
   """
   @spec destroy_strict(String.t(), keyword()) :: :ok | {:error, term()}
   def destroy_strict(agent_id, opts \\ []),
-    do: Persistence.destroy_vector_agent(agent_id, opts)
+    do: VectorPersistenceProvider.destroy(agent_id, opts)
 
   # Raw VectorOperation admission requires every record (including batch members) to
   # decode as a strict wrapper with verified provenance. The exact validated

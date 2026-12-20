@@ -589,6 +589,8 @@ config :arbor_agent,
 config :arbor_memory,
   # The product host supplies the Memory library's AI port explicitly.
   ai_provider_module: Arbor.AI,
+  # The product host supplies the trusted strict-vector Persistence facade.
+  vector_persistence_provider: Arbor.Persistence,
   index_max_entries: 10_000,
   index_default_threshold: 0.3,
   kg_default_decay_rate: 0.10,

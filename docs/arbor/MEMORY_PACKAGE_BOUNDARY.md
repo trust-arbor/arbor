@@ -253,6 +253,19 @@ its normal AI dependency so startup order stays intact. Moving that binding
 and dependency into `apps/arbor_memory_host` belongs to the atomic package
 move; it is not done by this preparatory route.
 
+The six strict-vector routes use Memory's `Ports.VectorPersistence` contract.
+The product config binds the trusted `Arbor.Persistence` facade. Pure
+`VectorRequest` admission runs before provider selection, after Memory's
+strict provenance check for mutations. An absent standalone binding returns
+`:unsupported` for valid requests; an explicitly invalid binding returns
+`:backend_failure`. The selected provider is captured once per operation.
+The provider must enforce tenant, scope, receipt, tombstone, collection, and
+result checks as a trusted host security boundary; Memory checks receipt
+binding, result shape, and collection bounds before decoding. These Memory
+checks do not replace the provider's security checks. Legacy embeddings and
+relationships still use Persistence Host until their separate routes are
+extracted.
+
 The host also keeps the product's `arbor://memory/` authorization/source and
 `arbor://bridge/` source namespaces, the `memory.*` subscription topics, the
 configured SQL Repo and vector targets, and the fixed durable store and event
