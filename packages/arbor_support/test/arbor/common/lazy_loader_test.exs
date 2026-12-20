@@ -24,10 +24,17 @@ defmodule Arbor.Common.LazyLoaderTest do
     refute LazyLoader.exported?(Enum, :map, -1)
   end
 
-  @tag :tmp_dir
-  test "a cold module is loaded before its export is checked", %{tmp_dir: tmp_dir} do
+  test "a cold module is loaded before its export is checked" do
     suffix = System.unique_integer([:positive, :monotonic])
     module = Module.concat(__MODULE__, "ColdProbe#{suffix}")
+
+    tmp_dir =
+      Path.join(
+        System.tmp_dir!(),
+        "arbor-lazy-loader-#{Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)}"
+      )
+
+    File.mkdir!(tmp_dir)
     beam_path = Path.join(tmp_dir, "#{module}.beam")
 
     try do
@@ -48,9 +55,11 @@ defmodule Arbor.Common.LazyLoaderTest do
       Code.delete_path(tmp_dir)
       :code.purge(module)
       :code.delete(module)
+      File.rm_rf!(tmp_dir)
     end
 
     assert :code.is_loaded(module) == false
     refute String.to_charlist(tmp_dir) in :code.get_path()
+    refute File.exists?(tmp_dir)
   end
 end
