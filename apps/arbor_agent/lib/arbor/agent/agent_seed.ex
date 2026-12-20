@@ -49,6 +49,7 @@ defmodule Arbor.Agent.AgentSeed do
   alias Arbor.Contracts.Pipeline.Response, as: PipelineResponse
   alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
+  alias Arbor.Memory.SelfKnowledge
   alias Arbor.Memory.WorkingMemory
 
   # Constants
@@ -655,7 +656,7 @@ defmodule Arbor.Agent.AgentSeed do
   defp format_self_knowledge(nil), do: nil
 
   defp format_self_knowledge(sk) do
-    case Memory.summarize_self_knowledge(sk) do
+    case SelfKnowledge.summarize(sk) do
       summary when summary != "" and not is_nil(summary) ->
         "## Self-Awareness\n#{summary}"
 

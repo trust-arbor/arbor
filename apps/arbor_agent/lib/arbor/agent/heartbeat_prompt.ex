@@ -11,6 +11,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
   alias Arbor.Common.{PromptSanitizer, SkillLibrary}
   alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
+  alias Arbor.Memory.SelfKnowledge
 
   # Skill loading helper — shared by system_prompt, directive_section, response_format_section.
   defp load_skill(name, bindings \\ %{}) do
@@ -711,7 +712,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
         nil
 
       sk_struct ->
-        summary = safe_call(fn -> Memory.summarize_self_knowledge(sk_struct) end)
+        summary = safe_call(fn -> SelfKnowledge.summarize(sk_struct) end)
         if summary && summary != "", do: "## Self-Awareness\n#{summary}", else: nil
     end
   end
