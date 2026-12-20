@@ -1,5 +1,5 @@
 defmodule Arbor.Common.LazyLoaderTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Arbor.Common.LazyLoader
 
@@ -22,5 +22,35 @@ defmodule Arbor.Common.LazyLoaderTest do
     refute LazyLoader.exported?(Enum, :no_such_function, 2)
     refute LazyLoader.exported?(Arbor.Common.NoSuchLazyModule, :map, 2)
     refute LazyLoader.exported?(Enum, :map, -1)
+  end
+
+  @tag :tmp_dir
+  test "a cold module is loaded before its export is checked", %{tmp_dir: tmp_dir} do
+    suffix = System.unique_integer([:positive, :monotonic])
+    module = Module.concat(__MODULE__, "ColdProbe#{suffix}")
+    beam_path = Path.join(tmp_dir, "#{module}.beam")
+
+    try do
+      {:module, ^module, beam, _} =
+        Module.create(module, quote(do: def(probe(), do: :ready)), Macro.Env.location(__ENV__))
+
+      File.write!(beam_path, beam)
+      :code.purge(module)
+      :code.delete(module)
+      assert :code.is_loaded(module) == false
+
+      Code.append_path(tmp_dir)
+      assert LazyLoader.exported?(module, :probe, 0)
+      assert {:file, loaded_path} = :code.is_loaded(module)
+      assert File.read!(loaded_path) == beam
+      assert apply(module, :probe, []) == :ready
+    after
+      Code.delete_path(tmp_dir)
+      :code.purge(module)
+      :code.delete(module)
+    end
+
+    assert :code.is_loaded(module) == false
+    refute String.to_charlist(tmp_dir) in :code.get_path()
   end
 end
