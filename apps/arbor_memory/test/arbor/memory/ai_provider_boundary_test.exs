@@ -2,6 +2,7 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Memory.AIProvider
+  alias Arbor.Memory.EmbeddingEvidence
 
   @moduletag :fast
 
@@ -49,6 +50,37 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
     def egress_tier_for(_provider, _endpoint), do: :on_host
   end
 
+  defmodule CapturingVectorSeam do
+    def search(agent_id, vector, opts) do
+      Process.put({__MODULE__, :last_search}, {agent_id, vector, opts})
+      {:ok, []}
+    end
+
+    def fetch(_agent_id, _namespace, _key, _opts), do: {:error, :not_found}
+
+    def encode_operation(closed) do
+      Process.put({__MODULE__, :last_closed}, closed)
+      {:ok, {:operation, closed}, %{}}
+    end
+
+    def execute(agent_id, {:operation, closed}, _opts) do
+      namespace = Map.get(closed, :source_namespace) || Map.fetch!(closed, :namespace)
+      key = Map.get(closed, :source_key) || Map.fetch!(closed, :key)
+
+      {:ok,
+       %{
+         record: %{
+           agent_id: agent_id,
+           source_namespace: namespace,
+           source_key: key,
+           id: Arbor.Memory.MemoryStoreIdentity.row_id(agent_id, namespace, key)
+         }
+       }}
+    end
+
+    def reconcile(_agent_id, _operation, _opts), do: {:error, :unavailable}
+  end
+
   setup do
     keys = [
       :ai_provider_module,
@@ -56,11 +88,14 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
       :ai_port_test_generation_reply,
       :reflection_llm_module,
       :compression_llm_timeout_ms,
-      :embedding_service_enabled
+      :embedding_service_enabled,
+      :strict_vector_seam
     ]
 
     previous = Map.new(keys, &{&1, Application.fetch_env(:arbor_memory, &1)})
     Application.delete_env(:arbor_memory, :reflection_llm_module)
+    Process.delete({CapturingVectorSeam, :last_search})
+    Process.delete({CapturingVectorSeam, :last_closed})
 
     on_exit(fn ->
       for {key, value} <- previous do
@@ -72,6 +107,17 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
     end)
 
     :ok
+  end
+
+  defp configure_provider(:absent), do: Application.delete_env(:arbor_memory, :ai_provider_module)
+
+  defp configure_provider(:invalid),
+    do: Application.put_env(:arbor_memory, :ai_provider_module, "invalid-provider")
+
+  defp assert_exact_opts(opts, expected) do
+    assert Keyword.keyword?(opts)
+    assert length(opts) == map_size(expected)
+    assert Map.new(opts) == expected
   end
 
   test "the configured module is validated per operation and has no implicit fallback" do
@@ -110,7 +156,7 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
     end
   end
 
-  test "Memory production source does not name the AI host in static or dynamic routes" do
+  test "Memory production source has no literal AI host reference" do
     for path <- Path.wildcard(Path.join(@library_source_root, "**/*.ex")) do
       source = File.read!(path)
       refute String.contains?(source, "Arbor.AI"), "AI host named in #{path}"
@@ -140,12 +186,16 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
 
     assert_receive {:generated, _prompt, summary_opts}
 
-    assert Keyword.take(summary_opts, [:taint, :sensitivity, :agent_id]) ==
-             [taint: taint, sensitivity: :restricted, agent_id: "agent_1"]
-
-    assert summary_opts[:model] == "test-model"
-    assert summary_opts[:max_tokens] == 1000
     assert is_binary(summary_opts[:system_prompt])
+
+    assert_exact_opts(summary_opts, %{
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1",
+      model: "test-model",
+      max_tokens: 1000,
+      system_prompt: summary_opts[:system_prompt]
+    })
 
     Application.put_env(:arbor_memory, :ai_port_test_generation_reply, {:ok, %{text: "[]"}})
 
@@ -163,14 +213,19 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
 
     assert_receive {:generated, _prompt, fact_opts}
 
-    assert Keyword.take(fact_opts, [:model, :provider, :receive_timeout, :timeout]) ==
-             [model: "fact-model", provider: :test, receive_timeout: 123, timeout: 456]
-
-    assert Keyword.take(fact_opts, [:taint, :sensitivity, :agent_id]) ==
-             [taint: taint, sensitivity: :restricted, agent_id: "agent_1"]
-
-    assert fact_opts[:max_tokens] == 1000
     assert is_binary(fact_opts[:system_prompt])
+
+    assert_exact_opts(fact_opts, %{
+      model: "fact-model",
+      provider: :test,
+      receive_timeout: 123,
+      timeout: 456,
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1",
+      max_tokens: 1000,
+      system_prompt: fact_opts[:system_prompt]
+    })
   end
 
   test "missing host AI module preserves the caller-specific fallbacks" do
@@ -221,14 +276,17 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
     assert summary == "summary"
     assert_receive {:generated, _prompt, opts}
 
-    assert Map.take(Map.new(opts), [:agent_id, :sensitivity, :receive_timeout, :model, :provider]) ==
-             %{
-               agent_id: "agent_1",
-               sensitivity: :restricted,
-               receive_timeout: 2_000,
-               model: "test-model",
-               provider: :test
-             }
+    assert is_binary(opts[:system_prompt])
+
+    assert_exact_opts(opts, %{
+      agent_id: "agent_1",
+      sensitivity: :restricted,
+      receive_timeout: 2_000,
+      model: "test-model",
+      provider: :test,
+      system_prompt: opts[:system_prompt],
+      max_tokens: 1000
+    })
   end
 
   test "graph embedding retains its restricted floor through the port" do
@@ -265,13 +323,215 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
 
     assert_receive {:generated, "What changed?", opts}
 
-    assert Keyword.take(opts, [:taint, :sensitivity, :agent_id, :provider, :model]) ==
-             [
+    assert is_binary(opts[:system_prompt])
+
+    assert_exact_opts(opts, %{
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1",
+      provider: :test,
+      model: "reflection-model",
+      system_prompt: opts[:system_prompt]
+    })
+  end
+
+  test "absent or invalid host preserves Retrieval and MemoryStore local-hash evidence" do
+    Application.put_env(:arbor_memory, :strict_vector_seam, CapturingVectorSeam)
+
+    for provider_state <- [:absent, :invalid] do
+      configure_provider(provider_state)
+
+      assert {:ok, []} =
+               Arbor.Memory.Retrieval.recall("agent_1", "retrieval query", backend: :persistent)
+
+      assert {"agent_1", retrieval_vector, retrieval_opts} =
+               Process.get({CapturingVectorSeam, :last_search})
+
+      assert retrieval_vector == EmbeddingEvidence.local_hash_fallback("retrieval query").vector
+      assert retrieval_opts[:model_id] == EmbeddingEvidence.local_hash_model_id()
+
+      assert {:ok, []} =
+               Arbor.Memory.MemoryStore.semantic_search("store query", "notes",
+                 agent_id: "agent_1"
+               )
+
+      assert {"agent_1", store_vector, store_opts} =
+               Process.get({CapturingVectorSeam, :last_search})
+
+      assert store_vector == EmbeddingEvidence.local_hash_fallback("store query").vector
+      assert store_opts[:model_id] == EmbeddingEvidence.local_hash_model_id()
+
+      assert {:ok, :acknowledged} =
+               Arbor.Memory.MemoryStore.embed_confirmed(
+                 "agent_1",
+                 "notes",
+                 "key_1",
+                 "confirmed content",
+                 "thought",
+                 nil
+               )
+
+      assert Process.get({CapturingVectorSeam, :last_closed}).model_evidence ==
+               {:model_id, EmbeddingEvidence.local_hash_model_id()}
+    end
+  end
+
+  test "absent or invalid host preserves local compression and graph behavior" do
+    Application.put_env(:arbor_memory, :embedding_service_enabled, true)
+
+    for provider_state <- [:absent, :invalid] do
+      configure_provider(provider_state)
+
+      context = %{content: "A useful note", sensitivity: :restricted}
+
+      assert Arbor.Memory.ContextWindow.Compression.maybe_add_embedding(
+               context,
+               "A useful note"
+             ) == context
+
+      assert Arbor.Memory.ContextWindow.Compression.semantically_duplicate?(
+               [context],
+               "A useful note",
+               context
+             )
+
+      graph = Arbor.Memory.KnowledgeGraph.new("agent_1", auto_embed: true)
+
+      assert {:ok, graph, node_id} =
+               Arbor.Memory.KnowledgeGraph.add_node(graph, %{
+                 type: :fact,
+                 content: "A useful note"
+               })
+
+      assert is_nil(graph.nodes[node_id].embedding)
+
+      assert {:ok, [%{id: ^node_id, similarity: score}]} =
+               Arbor.Memory.KnowledgeGraph.GraphSearch.semantic_search(
+                 graph,
+                 "A useful note",
+                 agent_id: "agent_1",
+                 sensitivity: :restricted
+               )
+
+      assert score > 0.0
+    end
+  end
+
+  test "remaining generation caller forwards its exact options through the host" do
+    Application.put_env(:arbor_memory, :ai_provider_module, CapturingProvider)
+    Application.put_env(:arbor_memory, :ai_port_test_observer, self())
+    Application.put_env(:arbor_memory, :ai_port_test_generation_reply, :unavailable)
+
+    taint = :trusted
+
+    pattern = %{
+      type: :long_sequence,
+      tools: ["Read", "Edit", "Write", "Test", "Commit"],
+      occurrences: 2,
+      confidence: 0.9
+    }
+
+    assert [_learning] =
+             Arbor.Memory.ActionPatterns.synthesize_learnings([pattern],
+               use_llm: true,
+               model: "learning-model",
+               provider: :test,
                taint: taint,
                sensitivity: :restricted,
+               agent_id: "agent_1"
+             )
+
+    assert_receive {:generated, _prompt, opts}
+
+    assert_exact_opts(opts, %{
+      model: "learning-model",
+      provider: :test,
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1",
+      max_tokens: 1000
+    })
+  end
+
+  test "embedding callers forward their full option sets through the host" do
+    Application.put_env(:arbor_memory, :ai_provider_module, CapturingProvider)
+    Application.put_env(:arbor_memory, :ai_port_test_observer, self())
+    Application.put_env(:arbor_memory, :embedding_service_enabled, true)
+    Application.put_env(:arbor_memory, :strict_vector_seam, CapturingVectorSeam)
+
+    taint = Arbor.Contracts.Security.TaintEnvelope.missing_fallback()
+    context = %{content: "Context note", taint: taint, sensitivity: :restricted}
+
+    assert Arbor.Memory.ContextWindow.Compression.maybe_add_embedding(context, "Context note") ==
+             context
+
+    assert_receive {:embedded, "Context note", compression_opts}
+    assert_exact_opts(compression_opts, %{sensitivity: :restricted})
+
+    graph = Arbor.Memory.KnowledgeGraph.new("agent_1", auto_embed: false)
+
+    assert {:ok, graph, _node_id} =
+             Arbor.Memory.KnowledgeGraph.add_node(graph, %{
+               type: :fact,
+               content: "Context note"
+             })
+
+    assert {:ok, _results} =
+             Arbor.Memory.KnowledgeGraph.GraphSearch.semantic_search(graph, "Context note",
+               taint: taint,
+               sensitivity: :restricted,
+               agent_id: "agent_1"
+             )
+
+    assert_receive {:embedded, "Context note", graph_search_opts}
+
+    assert_exact_opts(graph_search_opts, %{
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1"
+    })
+
+    assert {:ok, []} =
+             Arbor.Memory.Retrieval.recall("agent_1", "retrieval query",
+               backend: :persistent,
+               taint: taint,
+               sensitivity: :restricted
+             )
+
+    assert_receive {:embedded, "retrieval query", retrieval_opts}
+
+    assert_exact_opts(retrieval_opts, %{
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1"
+    })
+
+    assert {:ok, []} =
+             Arbor.Memory.MemoryStore.semantic_search("store query", "notes",
                agent_id: "agent_1",
-               provider: :test,
-               model: "reflection-model"
-             ]
+               taint: taint,
+               sensitivity: :restricted
+             )
+
+    assert_receive {:embedded, "store query", store_search_opts}
+
+    assert_exact_opts(store_search_opts, %{
+      taint: taint,
+      sensitivity: :restricted,
+      agent_id: "agent_1"
+    })
+
+    assert {:ok, :acknowledged} =
+             Arbor.Memory.MemoryStore.embed_confirmed(
+               "agent_1",
+               "notes",
+               "key_1",
+               "confirmed content",
+               "thought",
+               taint
+             )
+
+    assert_receive {:embedded, "confirmed content", confirmed_write_opts}
+    assert_exact_opts(confirmed_write_opts, %{taint: taint, agent_id: "agent_1"})
   end
 end

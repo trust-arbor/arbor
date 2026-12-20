@@ -132,10 +132,14 @@ defmodule Arbor.Memory.C3G2AnnAndFailClosedTest do
   end
 
   defmodule CountingHostAI do
-    def embed(_content, _opts) do
+    def embed(_content, opts) do
       case :persistent_term.get({__MODULE__, :observer}, nil) do
-        observer when is_pid(observer) -> send(observer, :host_ai_embedded)
-        _ -> :ok
+        observer when is_pid(observer) ->
+          send(observer, :host_ai_embedded)
+          send(observer, {:host_ai_embedding_opts, opts})
+
+        _ ->
+          :ok
       end
 
       {:error, :unexpected_host_ai_call}
@@ -201,6 +205,42 @@ defmodule Arbor.Memory.C3G2AnnAndFailClosedTest do
     assert [{^agent_id, _vector, opts}] = RecordingSeam.searches()
     assert opts[:model_id] == "memory:local_hash_v1"
     refute_receive :host_ai_embedded
+  end
+
+  test "implicit host provider selection is frozen across a config change" do
+    agent_id = "c3g2_implicit_host_#{System.unique_integer([:positive])}"
+    prior_provider = Application.fetch_env(:arbor_memory, :ai_provider_module)
+    :persistent_term.put({CountingHostAI, :observer}, self())
+    Application.put_env(:arbor_memory, :ai_provider_module, CountingHostAI)
+    RecordingSeam.configure({:search_results, []})
+
+    on_exit(fn ->
+      :persistent_term.erase({CountingHostAI, :observer})
+
+      case prior_provider do
+        {:ok, provider} -> Application.put_env(:arbor_memory, :ai_provider_module, provider)
+        :error -> Application.delete_env(:arbor_memory, :ai_provider_module)
+      end
+    end)
+
+    {:ok, pid} =
+      Index.start_link(
+        agent_id: agent_id,
+        backend: :pgvector,
+        strict_vector_seam: RecordingSeam,
+        rehydrate: false,
+        name: {:via, Registry, {Arbor.Memory.Registry, {:index, agent_id}}}
+      )
+
+    on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+    Application.delete_env(:arbor_memory, :ai_provider_module)
+    Application.put_env(:arbor_memory, :embedding_service_enabled, true)
+
+    assert {:ok, []} = Index.recall(pid, "hello world")
+    assert_receive :host_ai_embedded
+    assert_receive {:host_ai_embedding_opts, [agent_id: ^agent_id]}
+    assert [{^agent_id, _vector, opts}] = RecordingSeam.searches()
+    assert opts[:model_id] == "memory:local_hash_v1"
   end
 
   test "absent host provider uses local hash for the default index" do
