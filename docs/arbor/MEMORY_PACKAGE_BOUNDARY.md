@@ -240,7 +240,7 @@ existing product behaviors:
 | --- | ---: | --- |
 | Persistence Host | 49 | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind vector, legacy embedding, and relationship providers from the host. |
 | AI | 12 before the port route | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
-| Kernel Runtime | 12 | Place Memory-only temporal grouping with Memory; bind model catalog and active-skill manifest services; account for shared LazyLoader and Time helpers. |
+| Kernel Runtime | 12 at baseline | Memory-owned temporal grouping has moved; LazyLoader and Time are Support-owned; bind model catalog and active-skill manifest services. |
 | Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
 
 The twelve Memory-to-AI caller pairs now route through Memory's

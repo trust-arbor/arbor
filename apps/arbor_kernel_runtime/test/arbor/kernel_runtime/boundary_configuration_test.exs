@@ -57,6 +57,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
       exports: :all
     },
     Arbor.Common.SafeAtom => %{app: :arbor_support, deps: [], exports: []},
+    Arbor.Common.LazyLoader => %{app: :arbor_support, deps: [], exports: []},
     Arbor.Common.SafePath => %{
       app: :arbor_support,
       deps: [],
@@ -150,6 +151,16 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
       refute Keyword.has_key?(opts, :dirty_xrefs)
       refute disabled_check?(opts)
     end
+  end
+
+  test "the composed application has only the Support LazyLoader owner" do
+    module = Arbor.Common.LazyLoader
+    support_modules = Application.spec(:arbor_support, :modules) || []
+    runtime_modules = Application.spec(:arbor_kernel_runtime, :modules) || []
+
+    assert module in support_modules
+    refute module in runtime_modules
+    assert Application.get_application(module) == :arbor_support
   end
 
   test "every runtime Mix task is explicitly classified as development tooling" do

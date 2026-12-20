@@ -14,6 +14,8 @@ defmodule Arbor.Common.LazyLoader do
       end
   """
 
+  use Boundary, top_level?: true, deps: [], exports: []
+
   @doc """
   Returns `true` when `module` is loadable and exports `function/arity`.
 

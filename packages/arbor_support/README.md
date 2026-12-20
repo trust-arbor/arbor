@@ -4,10 +4,14 @@ Filesystem safety, safe atom conversion, sensitivity screening, prompt sanitizat
 and pagination cursors for Elixir. This passive package owns the existing
 `Arbor.Common.SafePath`, `Arbor.Common.SafeAtom`, `Arbor.Common.SensitiveData`,
 `Arbor.Common.SensitivityClassifier`, `Arbor.Common.PromptSanitizer`,
-`Arbor.Common.Sanitizers.PromptInjection`, `Arbor.Common.Pagination.Cursor`
-and `Arbor.Common.Time` modules. Their public functions, error vocabulary, nested
-struct and exception identities, and algorithms are unchanged. The time helper
-formats timestamps and durations for display and prompts.
+`Arbor.Common.Sanitizers.PromptInjection`, `Arbor.Common.Pagination.Cursor`,
+`Arbor.Common.LazyLoader` and `Arbor.Common.Time` modules. Their public
+functions, error vocabulary, nested struct and exception identities, and
+algorithms are unchanged. The time helper formats timestamps and durations
+for display and prompts.
+
+`LazyLoader.exported?/3` checks whether an optional module is loadable and
+exports a function. It starts no process and keeps the existing module name.
 
 ```elixir
 {:arbor_support, "~> 0.1.0-dev"}
@@ -69,6 +73,10 @@ The cursor and its unchanged owning tests are adopted separately from Main
 `655a0528f`. `CURSOR_ADOPTION.json` records their original Git blob identities
 and source/target hashes. The only source addition is its independent strict
 Boundary declaration; the original Support adoption map remains historical.
+
+The `LazyLoader` bridge moved from Kernel Runtime in a later RL-6 cleanup.
+Its module name and `exported?/3` implementation are unchanged; Support is
+its sole compiled owner.
 
 The owning suites live in `test/arbor/common`. Test-only SafePath race hooks
 are compiled only when `:arbor_support, :expose_test_fixtures` is explicitly
