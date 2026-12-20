@@ -162,11 +162,16 @@ defmodule Arbor.Memory.C3G2AnnAndFailClosedTest do
   end
 
   setup do
+    prior_embedding_gate = Application.fetch_env(:arbor_memory, :embedding_service_enabled)
     Application.put_env(:arbor_memory, :embedding_service_enabled, false)
 
     on_exit(fn ->
       RecordingSeam.reset()
-      Application.put_env(:arbor_memory, :embedding_service_enabled, true)
+
+      case prior_embedding_gate do
+        {:ok, value} -> Application.put_env(:arbor_memory, :embedding_service_enabled, value)
+        :error -> Application.delete_env(:arbor_memory, :embedding_service_enabled)
+      end
     end)
 
     :ok
