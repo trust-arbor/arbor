@@ -9,6 +9,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
 
   alias Arbor.Agent.Eval.{Metrics, TrialConfig}
   alias Arbor.Agent.{HeartbeatPrompt, HeartbeatResponse}
+  alias Arbor.Memory.EvalState
 
   require Logger
 
@@ -219,21 +220,13 @@ defmodule Arbor.Agent.Eval.TrialRunner do
 
   defp cleanup_agent_memory(agent_id) do
     safe_call(fn -> Arbor.Memory.cleanup_for_agent(agent_id) end)
-    # Also clean up ETS entries
-    for table <- [
-          :arbor_memory_goals,
-          :arbor_working_memory,
-          :arbor_memory_proposals,
-          :arbor_chat_history,
-          :arbor_memory_thinking,
-          :arbor_memory_intents
-        ] do
-      safe_call(fn ->
-        if :ets.whereis(table) != :undefined do
-          :ets.match_delete(table, {{agent_id, :_}, :_})
-        end
-      end)
-    end
+    safe_call(fn -> EvalState.clear_for_agent(agent_id) end)
+
+    safe_call(fn ->
+      if :ets.whereis(:arbor_chat_history) != :undefined do
+        :ets.match_delete(:arbor_chat_history, {{agent_id, :_}, :_})
+      end
+    end)
   end
 
   defp seed_agent_state(agent_id, seed, _tier_config) do

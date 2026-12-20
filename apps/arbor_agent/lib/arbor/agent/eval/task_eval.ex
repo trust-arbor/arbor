@@ -21,6 +21,7 @@ defmodule Arbor.Agent.Eval.TaskEval do
   alias Arbor.Agent.Manager
   alias Arbor.Contracts.Session.HeartbeatResult
   alias Arbor.LLM.OpenCodeZen.ProbeAuthorization
+  alias Arbor.Memory.EvalState
 
   require Logger
 
@@ -978,20 +979,12 @@ defmodule Arbor.Agent.Eval.TaskEval do
 
   defp safe_cleanup_memory(agent_id) do
     safe_call(fn -> Arbor.Memory.cleanup_for_agent(agent_id) end)
+    safe_call(fn -> EvalState.clear_for_agent(agent_id) end)
 
-    for table <- [
-          :arbor_memory_goals,
-          :arbor_working_memory,
-          :arbor_memory_proposals,
-          :arbor_chat_history,
-          :arbor_memory_thinking,
-          :arbor_memory_intents
-        ] do
-      safe_call(fn ->
-        if :ets.whereis(table) != :undefined do
-          :ets.match_delete(table, {{agent_id, :_}, :_})
-        end
-      end)
-    end
+    safe_call(fn ->
+      if :ets.whereis(:arbor_chat_history) != :undefined do
+        :ets.match_delete(:arbor_chat_history, {{agent_id, :_}, :_})
+      end
+    end)
   end
 end
