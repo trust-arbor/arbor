@@ -9,7 +9,7 @@ defmodule Arbor.Memory.EventsArchiveReadRegressionTest do
 
   @moduletag :fast
 
-  test "archive identity uses the public Persistence facade" do
+  test "archive identity uses the public EventLog client" do
     {:ok, {_module, chunks}} =
       Events
       |> :code.which()
@@ -17,7 +17,8 @@ defmodule Arbor.Memory.EventsArchiveReadRegressionTest do
 
     imports = Keyword.fetch!(chunks, :imports)
 
-    assert {Arbor.Persistence, :canonical_event_fingerprint, 2} in imports
+    assert {Arbor.Persistence.EventLog.Client, :canonical_event_fingerprint, 2} in imports
+    refute {Arbor.Persistence, :canonical_event_fingerprint, 2} in imports
     refute {Arbor.Persistence.EventLog, :event_fingerprint, 2} in imports
   end
 

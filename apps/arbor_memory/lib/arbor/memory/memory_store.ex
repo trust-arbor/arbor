@@ -26,8 +26,8 @@ defmodule Arbor.Memory.MemoryStore do
 
   alias Arbor.Memory.AsyncWriter.Operation
 
-  alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
+  alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
   alias Arbor.Persistence.Core
 
   require Logger
@@ -491,7 +491,7 @@ defmodule Arbor.Memory.MemoryStore do
          :ok <- ensure_critical_authority() do
       composite_key = composite_key(namespace, key)
 
-      case Persistence.buffered_store_authoritative_get(@store_name, composite_key) do
+      case BufferedStoreClient.authoritative_get(@store_name, composite_key) do
         {:ok, %Record{} = record} ->
           if current_namespaced_record?(record, composite_key),
             do: resolve_authoritative_record(record, composite_key, :namespaced),
@@ -518,7 +518,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   @doc false
   def require_node_restart_authority do
-    case Persistence.buffered_store_authority_mode(@store_name) do
+    case BufferedStoreClient.authority_mode(@store_name) do
       {:ok, {:backend, :node_restart}} -> :ok
       _ -> critical_error(:insufficient_durability)
     end
@@ -1390,7 +1390,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp persist_confirmed_record(physical_key, replacement) do
-    case Persistence.buffered_store_authoritative_get(@store_name, physical_key) do
+    case BufferedStoreClient.authoritative_get(@store_name, physical_key) do
       {:error, :not_found} ->
         confirmed_compare_and_swap(physical_key, :not_found, replacement)
 
@@ -1417,7 +1417,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp confirmed_compare_and_swap(physical_key, expected, replacement) do
-    case Persistence.buffered_store_acknowledged_compare_and_swap(
+    case BufferedStoreClient.acknowledged_compare_and_swap(
            @store_name,
            physical_key,
            expected,
@@ -1450,7 +1450,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp persist_compatibility_record(physical_key, replacement) do
-    case Persistence.buffered_store_authoritative_get(@store_name, physical_key) do
+    case BufferedStoreClient.authoritative_get(@store_name, physical_key) do
       {:error, :not_found} ->
         compatibility_compare_and_swap(physical_key, :not_found, replacement)
 
@@ -1471,7 +1471,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp compatibility_compare_and_swap(physical_key, expected, replacement) do
-    case Persistence.buffered_store_acknowledged_compare_and_swap(
+    case BufferedStoreClient.acknowledged_compare_and_swap(
            @store_name,
            physical_key,
            expected,
@@ -1501,7 +1501,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp delete_compatibility_record(physical_key) do
-    case Persistence.buffered_store_authoritative_get(@store_name, physical_key) do
+    case BufferedStoreClient.authoritative_get(@store_name, physical_key) do
       {:ok, %Record{} = current} ->
         if current_namespaced_record?(current, physical_key) and
              not critical_authority_record?(current) do
@@ -1523,7 +1523,7 @@ defmodule Arbor.Memory.MemoryStore do
   defp critical_authority_record?(%Record{}), do: true
 
   defp ensure_critical_authority do
-    case Persistence.buffered_store_authority_mode(@store_name) do
+    case BufferedStoreClient.authority_mode(@store_name) do
       {:ok, :ephemeral} -> :ok
       {:ok, {:backend, :node_restart}} -> :ok
       {:ok, {:backend, _insufficient}} -> critical_error(:insufficient_durability)
@@ -1546,7 +1546,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp authoritative_inventory_entries do
-    case Persistence.buffered_store_authoritative_entries(@store_name) do
+    case BufferedStoreClient.authoritative_entries(@store_name) do
       {:ok, rows} -> {:ok, rows}
       {:error, :inventory_limit_exceeded} -> critical_error(:inventory_limit_exceeded)
       {:error, _reason} -> critical_error(:durable_unavailable)
@@ -1791,7 +1791,7 @@ defmodule Arbor.Memory.MemoryStore do
     do: critical_error(:invalid_record)
 
   defp perform_tainted_compare_and_swap(composite_key, expected, replacement) do
-    case Persistence.buffered_store_acknowledged_compare_and_swap(
+    case BufferedStoreClient.acknowledged_compare_and_swap(
            @store_name,
            composite_key,
            expected,
@@ -1819,7 +1819,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp classify_authoritative_bare(namespace, key) do
-    case Persistence.buffered_store_authoritative_get(@store_name, key) do
+    case BufferedStoreClient.authoritative_get(@store_name, key) do
       {:ok, %Record{} = record} ->
         if legacy_record_owned_by_namespace?(record, namespace, key),
           do: {:ok, {:owned, record}},
@@ -1911,7 +1911,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp acknowledged_compare_and_delete(key, expected) do
-    case Persistence.buffered_store_acknowledged_compare_and_delete(@store_name, key, expected) do
+    case BufferedStoreClient.acknowledged_compare_and_delete(@store_name, key, expected) do
       :ok -> :ok
       {:error, :conflict} -> critical_error(:conflict)
       {:error, :key_mismatch} -> critical_error(:invalid_record)

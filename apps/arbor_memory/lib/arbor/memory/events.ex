@@ -46,8 +46,9 @@ defmodule Arbor.Memory.Events do
   alias Arbor.Memory.ArchiveReadView
   alias Arbor.Memory.Config
   alias Arbor.Memory.Events.ContentCore
-  alias Arbor.Persistence
+  alias Arbor.Persistence.Core, as: PersistenceCore
   alias Arbor.Persistence.Event
+  alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Signals
 
   @event_log_name :memory_events
@@ -658,7 +659,7 @@ defmodule Arbor.Memory.Events do
   end
 
   defp read_source_head(target, stream_id) do
-    case Arbor.Persistence.stream_version(
+    case EventLogClient.stream_version(
            target.name,
            target.backend,
            stream_id,
@@ -732,7 +733,7 @@ defmodule Arbor.Memory.Events do
     source_target = if source == :legacy, do: legacy_target(), else: target
     opts = Keyword.merge(source_target.opts, range_opts)
 
-    case Arbor.Persistence.read_stream_range(
+    case EventLogClient.read_stream_range(
            source_target.name,
            source_target.backend,
            stream_id,
@@ -791,7 +792,7 @@ defmodule Arbor.Memory.Events do
       counterpart = if source == :legacy, do: target, else: legacy_target()
       counterpart_head = if source == :legacy, do: cursor.durable_head, else: cursor.legacy_head
       stream_id = cursor.stream_id
-      fingerprint = Persistence.canonical_event_fingerprint(stream_id, event)
+      fingerprint = EventLogClient.canonical_event_fingerprint(stream_id, event)
 
       case read_counterpart_identity(counterpart, stream_id, event.id, counterpart_head) do
         {:ok, nil} when is_binary(fingerprint) ->
@@ -815,7 +816,7 @@ defmodule Arbor.Memory.Events do
   defp read_counterpart_identity(target, stream_id, event_id, max_event_number) do
     opts = Keyword.put(target.opts, :max_event_number, max_event_number)
 
-    case Arbor.Persistence.event_identity(
+    case EventLogClient.event_identity(
            target.name,
            target.backend,
            stream_id,
@@ -919,7 +920,7 @@ defmodule Arbor.Memory.Events do
     do: {:error, :archive_outcome_unknown}
 
   defp append_exact_archive(target, stream_id, event, attempts) do
-    case Arbor.Persistence.append(
+    case EventLogClient.append(
            target.name,
            target.backend,
            stream_id,
@@ -941,7 +942,7 @@ defmodule Arbor.Memory.Events do
   end
 
   defp reconcile_archive_append(target, stream_id, event, operation, attempts) do
-    case Arbor.Persistence.reconcile_append(
+    case EventLogClient.reconcile_append(
            target.name,
            target.backend,
            operation,
@@ -962,7 +963,7 @@ defmodule Arbor.Memory.Events do
   end
 
   defp require_archive_durability(target) do
-    case Arbor.Persistence.durability_class(target.name, target.backend, target.opts) do
+    case PersistenceCore.durability_class(target.name, target.backend, target.opts) do
       {:ok, :node_restart} -> :ok
       {:ok, _weaker} -> {:error, :archive_sink_insufficient_durability}
       {:error, _reason} -> {:error, :archive_sink_durability_unknown}
@@ -990,7 +991,7 @@ defmodule Arbor.Memory.Events do
       )
 
     if Process.whereis(@event_log_name) do
-      Arbor.Persistence.append(@event_log_name, @event_log_backend, stream_id, event)
+      EventLogClient.append(@event_log_name, @event_log_backend, stream_id, event)
     end
 
     # Signal bus emit (real-time notification + historian/Postgres persistence)
@@ -1092,7 +1093,7 @@ defmodule Arbor.Memory.Events do
   defp safe_delete(:local_event_log, admitted, _archive, remaining) do
     opts = ContentCore.put_persistence_budget([], :purge, remaining)
 
-    Persistence.purge_stream(
+    EventLogClient.purge_stream(
       @event_log_name,
       @event_log_backend,
       admitted.stream_id,
@@ -1120,7 +1121,7 @@ defmodule Arbor.Memory.Events do
   defp safe_delete(:maintenance_archive, admitted, archive, remaining) do
     opts = ContentCore.put_persistence_budget(archive.opts, :purge, remaining)
 
-    Persistence.purge_stream(archive.name, archive.backend, admitted.stream_id, opts)
+    EventLogClient.purge_stream(archive.name, archive.backend, admitted.stream_id, opts)
   rescue
     _ -> {:error, {:purge_indeterminate, admitted.stream_id}}
   catch
@@ -1143,7 +1144,7 @@ defmodule Arbor.Memory.Events do
   defp safe_absent(:local_event_log, admitted, _archive, remaining) do
     opts = ContentCore.put_persistence_budget([], :absence, remaining)
 
-    Persistence.event_stream_absent?(
+    EventLogClient.event_stream_absent?(
       @event_log_name,
       @event_log_backend,
       admitted.stream_id,
@@ -1171,7 +1172,7 @@ defmodule Arbor.Memory.Events do
   defp safe_absent(:maintenance_archive, admitted, archive, remaining) do
     opts = ContentCore.put_persistence_budget(archive.opts, :absence, remaining)
 
-    Persistence.event_stream_absent?(archive.name, archive.backend, admitted.stream_id, opts)
+    EventLogClient.event_stream_absent?(archive.name, archive.backend, admitted.stream_id, opts)
   rescue
     _ -> {:error, {:absence_indeterminate, admitted.stream_id}}
   catch

@@ -3,7 +3,7 @@ defmodule Arbor.Memory.MutationAdmission do
   Durable per-agent Memory mutation admission authority (VP-05D2C3I1A).
 
   Imperative shell over `Arbor.Memory.MutationAdmissionCore`. Reaches storage
-  only through public `Arbor.Persistence` after linearizable-CAS and
+  only through public `Arbor.Persistence.Core` after linearizable-CAS and
   `:node_restart` durability attestation. Not exported on `Arbor.Memory`.
   """
 
@@ -17,7 +17,7 @@ defmodule Arbor.Memory.MutationAdmission do
   alias Arbor.Memory.MutationAdmission.Lease
   alias Arbor.Memory.MutationAdmission.RuntimeIdentity
   alias Arbor.Memory.MutationAdmissionCore, as: Core
-  alias Arbor.Persistence
+  alias Arbor.Persistence.Core, as: PersistenceCore
 
   @name __MODULE__
   @registry Arbor.Memory.MutationAdmission.Registry
@@ -905,7 +905,7 @@ defmodule Arbor.Memory.MutationAdmission do
     expected = if is_nil(existing), do: :not_found, else: {:value, existing}
 
     case bounded_backend_op(fn ->
-           Persistence.compare_and_swap(
+           PersistenceCore.compare_and_swap(
              t.namespace,
              t.backend,
              key,
@@ -971,7 +971,7 @@ defmodule Arbor.Memory.MutationAdmission do
   defp load_snapshot_at(state, t, key) do
     bounds = core_bounds(state)
 
-    case bounded_backend_op(fn -> Persistence.get(t.namespace, t.backend, key, t.opts) end) do
+    case bounded_backend_op(fn -> PersistenceCore.get(t.namespace, t.backend, key, t.opts) end) do
       {:ok, %Record{} = record} ->
         with :ok <- bind_loaded_record(key, record),
              {:ok, raw} <- Core.new(record.data, bounds),
@@ -1251,14 +1251,14 @@ defmodule Arbor.Memory.MutationAdmission do
 
       case bounded_backend_op(fn ->
              cond do
-               not Persistence.supports_compare_and_swap?(backend) ->
+               not PersistenceCore.supports_compare_and_swap?(backend) ->
                  {:error, :unsupported}
 
-               not Persistence.supports_durability_class?(backend) ->
+               not PersistenceCore.supports_durability_class?(backend) ->
                  {:error, :unsupported}
 
                true ->
-                 case Persistence.durability_class(namespace, backend, opts) do
+                 case PersistenceCore.durability_class(namespace, backend, opts) do
                    {:ok, :node_restart} -> {:ok, :node_restart}
                    {:ok, _other} -> {:error, :insufficient_durability}
                    {:error, :unsupported} -> {:error, :unsupported}
