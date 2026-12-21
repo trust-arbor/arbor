@@ -266,9 +266,13 @@ strict provenance check for mutations. An absent standalone binding returns
 The provider must enforce tenant, scope, receipt, tombstone, collection, and
 result checks as a trusted host security boundary; Memory checks receipt
 binding, result shape, and collection bounds before decoding. These Memory
-checks do not replace the provider's security checks. Legacy embeddings and
-relationships still use Persistence Host until their separate routes are
-extracted.
+checks do not replace the provider's security checks. The two legacy content
+cleanup callbacks use Memory's `Ports.LegacyEmbeddingCleanup` contract. The
+product binds `Arbor.Persistence`; without a valid standalone binding, both
+cleanup calls return `:backend_failure` before Index termination. Deletion
+uses one selected provider for durable destruction and the final authoritative
+absence check. The other legacy embedding and relationship calls still use
+Persistence Host until their separate routes are extracted.
 
 The host also keeps the product's `arbor://memory/` authorization/source and
 `arbor://bridge/` source namespaces, the `memory.*` subscription topics, the

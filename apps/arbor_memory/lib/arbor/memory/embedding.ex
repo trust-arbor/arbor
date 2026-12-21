@@ -1,9 +1,10 @@
 defmodule Arbor.Memory.Embedding do
   @moduledoc """
   Memory embedding boundary: legacy PostgreSQL/pgvector compatibility API plus
-  the strict vector codec and host-supplied strict-vector persistence operations.
+  the strict vector codec and host-supplied persistence operations.
 
-  Database ownership stays behind the `Arbor.Persistence` facade. This module
+  Strict-vector operations and legacy content cleanup use host-supplied ports.
+  Other legacy operations still use the Persistence facade. This module
   preserves the established legacy Memory API without importing persistence
   schemas, repositories, query builders, or adapter-specific vector types.
 
@@ -44,6 +45,7 @@ defmodule Arbor.Memory.Embedding do
   alias Arbor.Contracts.Persistence.{VectorOperation, VectorRecord}
   alias Arbor.Memory.EmbeddingCodec
   alias Arbor.Memory.IndexSupervisor
+  alias Arbor.Memory.LegacyEmbeddingCleanupProvider
   alias Arbor.Memory.VectorPersistenceProvider
   alias Arbor.Persistence
 
@@ -145,7 +147,10 @@ defmodule Arbor.Memory.Embedding do
       # One absolute deadline from admission through durable cleanup, terminate,
       # every evidence wait, and final composed absence. Never remint timeout.
       deadline = absolute_deadline(normalized.timeout_ms)
-      delete_agent_content_until(agent_id, normalized, deadline)
+
+      with {:ok, provider} <- LegacyEmbeddingCleanupProvider.resolve() do
+        delete_agent_content_until(agent_id, normalized, deadline, provider)
+      end
     end
   rescue
     _ -> {:error, :outcome_unknown}
@@ -165,7 +170,10 @@ defmodule Arbor.Memory.Embedding do
     with :ok <- validate_cleanup_agent_id(agent_id),
          {:ok, normalized} <- normalize_cleanup_opts(opts) do
       deadline = absolute_deadline(normalized.timeout_ms)
-      do_agent_content_absent?(agent_id, normalized, deadline)
+
+      with {:ok, provider} <- LegacyEmbeddingCleanupProvider.resolve() do
+        do_agent_content_absent?(agent_id, normalized, deadline, provider)
+      end
     end
   rescue
     _ -> {:error, :absence_uncertain}
@@ -173,11 +181,11 @@ defmodule Arbor.Memory.Embedding do
     _, _ -> {:error, :absence_uncertain}
   end
 
-  defp delete_agent_content_until(agent_id, normalized, deadline) do
+  defp delete_agent_content_until(agent_id, normalized, deadline, provider) do
     if remaining_ms(deadline) <= 0 do
       {:error, :timeout}
     else
-      case destroy_legacy(agent_id, normalized.repo_opts) do
+      case destroy_legacy(provider, agent_id, normalized.repo_opts) do
         {:error, reason} ->
           # Durable failure must not attempt Index process cleanup.
           {:error, normalize_delete_error(reason)}
@@ -195,7 +203,7 @@ defmodule Arbor.Memory.Embedding do
                 # Ownership termination already succeeded (or proved pre-absent).
                 # Any final confirmation other than exact {:ok, true} is post-effect
                 # outcome ambiguity — never leak conflict/unavailable as distinct success paths.
-                case do_agent_content_absent?(agent_id, normalized, deadline) do
+                case do_agent_content_absent?(agent_id, normalized, deadline, provider) do
                   {:ok, true} -> :ok
                   {:ok, false} -> {:error, :outcome_unknown}
                   {:error, _any} -> {:error, :outcome_unknown}
@@ -210,8 +218,8 @@ defmodule Arbor.Memory.Embedding do
   end
 
   # Private absence helper that preserves an exact absolute deadline (no remint).
-  defp do_agent_content_absent?(agent_id, normalized, deadline) do
-    with {:ok, legacy_gone?} <- legacy_absent(agent_id, normalized.repo_opts),
+  defp do_agent_content_absent?(agent_id, normalized, deadline, provider) do
+    with {:ok, legacy_gone?} <- legacy_absent(provider, agent_id, normalized.repo_opts),
          {:ok, index_gone?} <-
            IndexSupervisor.index_ownership_absent_until?(
              agent_id,
@@ -225,21 +233,11 @@ defmodule Arbor.Memory.Embedding do
     end
   end
 
-  defp destroy_legacy(agent_id, repo_opts) do
-    case Persistence.destroy_legacy_embeddings(agent_id, repo_opts) do
-      :ok -> :ok
-      {:error, reason} -> {:error, reason}
-      _ -> {:error, :backend_failure}
-    end
-  end
+  defp destroy_legacy(provider, agent_id, repo_opts),
+    do: LegacyEmbeddingCleanupProvider.destroy(provider, agent_id, repo_opts)
 
-  defp legacy_absent(agent_id, repo_opts) do
-    case Persistence.legacy_embeddings_absent?(agent_id, repo_opts) do
-      {:ok, present?} when is_boolean(present?) -> {:ok, present?}
-      {:error, reason} -> {:error, reason}
-      _ -> {:error, :backend_failure}
-    end
-  end
+  defp legacy_absent(provider, agent_id, repo_opts),
+    do: LegacyEmbeddingCleanupProvider.absent?(provider, agent_id, repo_opts)
 
   defp validate_cleanup_agent_id(agent_id) do
     case VectorRecord.validate_identity(agent_id, "legacy", "legacy") do

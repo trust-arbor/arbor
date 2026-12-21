@@ -208,6 +208,108 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
     end
   end
 
+  defmodule SpyCleanupProvider do
+    @moduledoc false
+
+    def destroy_legacy_embeddings(agent_id, repo_opts) do
+      report({:destroy, agent_id, repo_opts})
+      reply(:destroy, :ok)
+    end
+
+    def legacy_embeddings_absent?(agent_id, repo_opts) do
+      report({:absent, agent_id, repo_opts})
+      reply(:absent, {:ok, true})
+    end
+
+    defp reply(operation, default) do
+      case Process.get({__MODULE__, operation}, default) do
+        {:raise, message} -> raise message
+        {:throw, reason} -> throw(reason)
+        {:exit, reason} -> exit(reason)
+        response -> response
+      end
+    end
+
+    defp report(event) do
+      send(
+        Application.fetch_env!(:arbor_memory, :legacy_cleanup_port_test_observer),
+        {:legacy_cleanup_port_event, event}
+      )
+    end
+  end
+
+  defmodule PartialDestroyProvider do
+    @moduledoc false
+    def destroy_legacy_embeddings(_agent_id, _repo_opts), do: :ok
+  end
+
+  defmodule PartialAbsenceProvider do
+    @moduledoc false
+    def legacy_embeddings_absent?(_agent_id, _repo_opts), do: {:ok, true}
+  end
+
+  defmodule SwitchingCleanupProvider do
+    @moduledoc false
+
+    alias Arbor.Memory.EmbeddingContentCleanupTest.EmptyCleanupProvider
+
+    def destroy_legacy_embeddings(agent_id, repo_opts) do
+      send(
+        Application.fetch_env!(:arbor_memory, :legacy_cleanup_port_test_observer),
+        {:legacy_cleanup_port_event, {:destroy_original, agent_id, repo_opts}}
+      )
+
+      Application.put_env(
+        :arbor_memory,
+        :legacy_embedding_cleanup_provider,
+        EmptyCleanupProvider
+      )
+
+      :ok
+    end
+
+    def legacy_embeddings_absent?(agent_id, repo_opts) do
+      send(
+        Application.fetch_env!(:arbor_memory, :legacy_cleanup_port_test_observer),
+        {:legacy_cleanup_port_event, {:absent_original, agent_id, repo_opts}}
+      )
+
+      {:ok, false}
+    end
+  end
+
+  defmodule EmptyCleanupProvider do
+    @moduledoc false
+    def destroy_legacy_embeddings(_agent_id, _repo_opts), do: :ok
+    def legacy_embeddings_absent?(_agent_id, _repo_opts), do: {:ok, true}
+  end
+
+  defmodule OrderedEvidence do
+    @moduledoc false
+
+    def registry_inventory(_remaining_ms) do
+      report(:registry)
+      {:ok, %{}}
+    end
+
+    def supervisor_live_pids(_remaining_ms) do
+      report(:supervisor)
+      {:ok, MapSet.new()}
+    end
+
+    def terminate_child(_pid, _remaining_ms) do
+      report(:terminate)
+      :ok
+    end
+
+    defp report(event) do
+      send(
+        Application.fetch_env!(:arbor_memory, :legacy_cleanup_port_test_observer),
+        {:legacy_cleanup_port_event, event}
+      )
+    end
+  end
+
   defmodule ControlledWriter do
     @moduledoc false
 
@@ -899,6 +1001,185 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
     end
   end
 
+  describe "legacy embedding cleanup provider port" do
+    @describetag :legacy_cleanup_port
+
+    setup do
+      keys = [:legacy_embedding_cleanup_provider, :legacy_cleanup_port_test_observer]
+      previous = Map.new(keys, &{&1, Application.fetch_env(:arbor_memory, &1)})
+
+      on_exit(fn ->
+        for {key, value} <- previous do
+          case value do
+            {:ok, original} -> Application.put_env(:arbor_memory, key, original)
+            :error -> Application.delete_env(:arbor_memory, key)
+          end
+        end
+      end)
+
+      Application.put_env(:arbor_memory, :legacy_embedding_cleanup_provider, SpyCleanupProvider)
+      Application.put_env(:arbor_memory, :legacy_cleanup_port_test_observer, self())
+      FakeRepo.configure(delete_reply: {0, nil}, count_reply: 0)
+      FakeEvidence.configure(inventory: {:ok, %{}})
+      :ok
+    end
+
+    test "standalone without a provider fails both operations before Index evidence", %{
+      target: target
+    } do
+      Application.delete_env(:arbor_memory, :legacy_embedding_cleanup_provider)
+      opts = [repo: FakeRepo, process_evidence: FakeEvidence]
+
+      assert {:error, :backend_failure} = Embedding.delete_agent_content(target, opts)
+      assert {:error, :backend_failure} = Embedding.agent_content_absent?(target, opts)
+      assert FakeEvidence.call_log() == []
+      assert cleanup_port_events() == []
+    end
+
+    test "invalid configured providers fail both operations before Index evidence", %{
+      target: target
+    } do
+      opts = [repo: FakeRepo, process_evidence: FakeEvidence]
+
+      for provider <- [nil, "Arbor.Persistence", Arbor.Memory.MissingCleanupProvider] do
+        Application.put_env(:arbor_memory, :legacy_embedding_cleanup_provider, provider)
+
+        assert {:error, :backend_failure} = Embedding.delete_agent_content(target, opts)
+        assert {:error, :backend_failure} = Embedding.agent_content_absent?(target, opts)
+        assert FakeEvidence.call_log() == []
+      end
+
+      assert cleanup_port_events() == []
+    end
+
+    test "a partial provider fails closed for both operations before Index evidence", %{
+      target: target
+    } do
+      opts = [repo: FakeRepo, process_evidence: FakeEvidence]
+
+      Application.put_env(
+        :arbor_memory,
+        :legacy_embedding_cleanup_provider,
+        PartialAbsenceProvider
+      )
+
+      assert {:error, :backend_failure} = Embedding.delete_agent_content(target, opts)
+      assert {:error, :backend_failure} = Embedding.agent_content_absent?(target, opts)
+
+      Application.put_env(
+        :arbor_memory,
+        :legacy_embedding_cleanup_provider,
+        PartialDestroyProvider
+      )
+
+      assert {:error, :backend_failure} = Embedding.delete_agent_content(target, opts)
+      assert {:error, :backend_failure} = Embedding.agent_content_absent?(target, opts)
+      assert FakeEvidence.call_log() == []
+      assert cleanup_port_events() == []
+    end
+
+    test "delete sends exact agent and normalized repo opts before evidence and final absence", %{
+      target: target
+    } do
+      assert :ok =
+               Embedding.delete_agent_content(target,
+                 repo: FakeRepo,
+                 process_evidence: OrderedEvidence
+               )
+
+      assert cleanup_port_events() == [
+               {:destroy, target, [repo: FakeRepo]},
+               :registry,
+               :supervisor,
+               {:absent, target, [repo: FakeRepo]},
+               :registry,
+               :supervisor
+             ]
+    end
+
+    test "absence sends the exact agent and empty normalized repo opts before Index evidence", %{
+      target: target
+    } do
+      assert {:ok, true} =
+               Embedding.agent_content_absent?(target, process_evidence: OrderedEvidence)
+
+      assert cleanup_port_events() == [
+               {:absent, target, []},
+               :registry,
+               :supervisor
+             ]
+    end
+
+    test "delete confirms absence through the same provider after config changes", %{
+      target: target
+    } do
+      Application.put_env(
+        :arbor_memory,
+        :legacy_embedding_cleanup_provider,
+        SwitchingCleanupProvider
+      )
+
+      assert {:error, :outcome_unknown} =
+               Embedding.delete_agent_content(target, process_evidence: OrderedEvidence)
+
+      assert cleanup_port_events() == [
+               {:destroy_original, target, []},
+               :registry,
+               :supervisor,
+               {:absent_original, target, []},
+               :registry,
+               :supervisor
+             ]
+    end
+
+    test "malformed or crashing provider replies fail closed before Index evidence", %{
+      target: target
+    } do
+      opts = [repo: FakeRepo, process_evidence: FakeEvidence]
+
+      for reply <- [true, {:ok, :wrong}, {:raise, "boom"}, {:throw, :boom}, {:exit, :boom}] do
+        cleanup_reply(:destroy, reply)
+        assert {:error, :backend_failure} = Embedding.delete_agent_content(target, opts)
+        assert FakeEvidence.call_log() == []
+      end
+
+      Process.delete({SpyCleanupProvider, :destroy})
+
+      for reply <- [:ok, {:ok, :wrong}, {:raise, "boom"}, {:throw, :boom}, {:exit, :boom}] do
+        cleanup_reply(:absent, reply)
+        assert {:error, :backend_failure} = Embedding.agent_content_absent?(target, opts)
+        assert FakeEvidence.call_log() == []
+      end
+    end
+
+    test "provider errors retain the existing delete and absence mappings", %{target: target} do
+      opts = [repo: FakeRepo, process_evidence: FakeEvidence]
+
+      cleanup_reply(:destroy, {:error, :invalid_request})
+      assert {:error, :invalid_agent_id} = Embedding.delete_agent_content(target, opts)
+
+      cleanup_reply(:destroy, {:error, :unrecognized_provider_reason})
+      assert {:error, :delete_failed} = Embedding.delete_agent_content(target, opts)
+
+      cleanup_reply(:absent, {:error, :indeterminate})
+      assert {:error, :backend_failure} = Embedding.agent_content_absent?(target, opts)
+
+      cleanup_reply(:absent, {:error, :unrecognized_provider_reason})
+      assert {:error, :absence_uncertain} = Embedding.agent_content_absent?(target, opts)
+
+      assert FakeEvidence.call_log() == []
+    end
+
+    test "compiled cleanup routes do not import Persistence Host cleanup callbacks" do
+      Code.ensure_loaded!(Embedding)
+      beam = :code.which(Embedding)
+      assert {:ok, {Embedding, [imports: imports]}} = :beam_lib.chunks(beam, [:imports])
+
+      refute {Arbor.Persistence, :destroy_legacy_embeddings, 2} in imports
+      refute {Arbor.Persistence, :legacy_embeddings_absent?, 2} in imports
+    end
+  end
+
   describe "live Index isolation (ETS)" do
     test "target ownership disappears while survivor remains durable-stable", %{
       target: target,
@@ -1038,6 +1319,18 @@ defmodule Arbor.Memory.EmbeddingContentCleanupTest do
     end)
 
     pid
+  end
+
+  defp cleanup_reply(operation, response) do
+    Process.put({SpyCleanupProvider, operation}, response)
+  end
+
+  defp cleanup_port_events(acc \\ []) do
+    receive do
+      {:legacy_cleanup_port_event, event} -> cleanup_port_events([event | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
   end
 
   defp wait_until_dead(pid, attempts \\ 50) do

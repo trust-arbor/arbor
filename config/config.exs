@@ -591,6 +591,8 @@ config :arbor_memory,
   ai_provider_module: Arbor.AI,
   # The product host supplies the trusted strict-vector Persistence facade.
   vector_persistence_provider: Arbor.Persistence,
+  # The product host supplies durable legacy embedding cleanup and absence.
+  legacy_embedding_cleanup_provider: Arbor.Persistence,
   index_max_entries: 10_000,
   index_default_threshold: 0.3,
   kg_default_decay_rate: 0.10,
