@@ -5,8 +5,8 @@ defmodule Arbor.Memory.IndexOps do
   Handles vector-based semantic search via the in-memory ETS index
   and the durable vector store. Index start rehydrates ETS from `list/2`.
 
-  The named surface for index operations. Consumer code uses this module for
-  index liveness instead of reaching through the broad `Arbor.Memory` facade.
+  `index_running?/1` is the named public index-liveness operation. Several
+  other operations still have legacy root aliases while their callers migrate.
   """
 
   alias Arbor.Contracts.Persistence.{VectorMatch, VectorRecord}
