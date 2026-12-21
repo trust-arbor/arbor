@@ -23,6 +23,7 @@ defmodule Arbor.Memory.Lifecycle do
   """
 
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
   alias Arbor.Memory.Signals
 
   require Logger
@@ -53,7 +54,7 @@ defmodule Arbor.Memory.Lifecycle do
     # Graph survival across restart makes `initialized?/1` true while the ETS
     # index is still absent. Re-init whenever the index process is missing so
     # start rehydration can restore persisted vectors.
-    unless Memory.index_running?(agent_id) do
+    unless IndexOps.index_running?(agent_id) do
       Memory.init_for_agent(agent_id, opts)
     end
 

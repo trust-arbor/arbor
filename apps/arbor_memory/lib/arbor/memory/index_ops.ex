@@ -5,8 +5,8 @@ defmodule Arbor.Memory.IndexOps do
   Handles vector-based semantic search via the in-memory ETS index
   and the durable vector store. Index start rehydrates ETS from `list/2`.
 
-  This module is not intended to be called directly by external consumers.
-  Use `Arbor.Memory` as the public API.
+  The named surface for index operations. Consumer code uses this module for
+  index liveness instead of reaching through the broad `Arbor.Memory` facade.
   """
 
   alias Arbor.Contracts.Persistence.{VectorMatch, VectorRecord}
@@ -26,6 +26,10 @@ defmodule Arbor.Memory.IndexOps do
   # ============================================================================
   # Index Operations
   # ============================================================================
+
+  @doc "True when this agent's semantic index process is alive."
+  @spec index_running?(String.t()) :: boolean()
+  def index_running?(agent_id), do: IndexSupervisor.has_index?(agent_id)
 
   @doc """
   Index content for semantic retrieval.

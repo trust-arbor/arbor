@@ -25,6 +25,7 @@ defmodule Arbor.Actions.Memory do
   """
 
   alias Arbor.Common.SafeAtom
+  alias Arbor.Memory.IndexOps
 
   # ============================================================================
   # Shared Helpers
@@ -55,7 +56,7 @@ defmodule Arbor.Actions.Memory do
     # Graph survival across restart makes `initialized?/1` true while the ETS
     # index is still absent. Start (and therefore rehydrate) the index whenever
     # it is not actually running.
-    unless Arbor.Memory.index_running?(agent_id) do
+    unless IndexOps.index_running?(agent_id) do
       Arbor.Memory.init_for_agent(agent_id)
     end
 

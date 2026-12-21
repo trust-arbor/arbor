@@ -12,7 +12,7 @@ defmodule Arbor.Memory.IndexRehydrationTest do
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
-  alias Arbor.Memory.{Index, IndexSupervisor, Lifecycle}
+  alias Arbor.Memory.{Index, IndexOps, IndexSupervisor, Lifecycle}
   alias Arbor.Memory.Test.DurableGraphAuthority
 
   @moduletag :fast
@@ -189,7 +189,7 @@ defmodule Arbor.Memory.IndexRehydrationTest do
              Memory.index(agent_id, content, %{type: :fact}, embedding: vector)
 
     :ok = IndexSupervisor.stop_index(agent_id)
-    refute Memory.index_running?(agent_id)
+    refute IndexOps.index_running?(agent_id)
     assert Memory.initialized?(agent_id)
 
     assert {:ok, results} =
@@ -200,7 +200,7 @@ defmodule Arbor.Memory.IndexRehydrationTest do
              )
 
     assert Enum.any?(results, &(&1.id == entry_id and &1.content == content))
-    assert Memory.index_running?(agent_id)
+    assert IndexOps.index_running?(agent_id)
   end
 
   test "pgvector backend recalls from rehydrated ETS when ANN is unsupported" do
@@ -222,7 +222,7 @@ defmodule Arbor.Memory.IndexRehydrationTest do
     Application.put_env(:arbor_memory, :strict_vector_seam, DurableSeam)
 
     assert {:error, :index_not_initialized} = Memory.recall(agent_id, "nothing")
-    refute Memory.index_running?(agent_id)
+    refute IndexOps.index_running?(agent_id)
   end
 
   test "Lifecycle.on_agent_start restarts a missing index so recall is not amnesiac" do
@@ -240,10 +240,10 @@ defmodule Arbor.Memory.IndexRehydrationTest do
              Memory.index(agent_id, content, %{type: :fact}, embedding: vector)
 
     :ok = IndexSupervisor.stop_index(agent_id)
-    refute Memory.index_running?(agent_id)
+    refute IndexOps.index_running?(agent_id)
 
     {:ok, _} = Lifecycle.on_agent_start(agent_id)
-    assert Memory.index_running?(agent_id)
+    assert IndexOps.index_running?(agent_id)
     assert {:ok, pid} = IndexSupervisor.get_index(agent_id)
     assert {:ok, %{id: ^entry_id, content: ^content}} = Index.get(pid, entry_id)
   end

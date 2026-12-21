@@ -7,6 +7,10 @@ the consumer routes, host ports, and package move land together. The archived
 standalone sibling is a move-list reference; its source and startup behavior
 have diverged from Main.
 
+The `index_running?/1` route is now owned by `Arbor.Memory.IndexOps`; Actions
+and Memory Lifecycle call it directly, and the root alias is retired. The
+other listed target operations remain an adoption design.
+
 ## Measured callers
 
 The current dev BEAM import table has 229 production caller/function rows into

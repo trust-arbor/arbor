@@ -17,6 +17,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
 
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
   alias Arbor.Persistence.Repo
   alias Arbor.Security
 
@@ -119,7 +120,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
     start_general_index!(owner.agent_id)
     assert_general_control(owner.agent_id, ordinary_id, private_id)
     assert :ok = Memory.cleanup_for_agent(owner.agent_id)
-    refute Memory.index_running?(owner.agent_id)
+    refute IndexOps.index_running?(owner.agent_id)
 
     # A live, previously successful admission cannot turn an unavailable real
     # store into empty success. Close it before replacing the root and Repo.
