@@ -2,7 +2,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Memory
-  alias Arbor.Memory.{GraphOps, KnowledgeGraph, KnowledgeGraphStore}
+  alias Arbor.Memory.{GraphOps, KnowledgeGraph, KnowledgeGraphStore, KnowledgeOps}
   alias Arbor.Memory.Test.DurableGraphAuthority
   alias Arbor.Persistence.BufferedStore
 
@@ -84,7 +84,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
                source: "test"
              })
 
-    assert :ok = Memory.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(graph))
+    assert :ok = KnowledgeOps.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(graph))
 
     true =
       :ets.insert(
@@ -107,9 +107,9 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
                skip_dedup: true
              })
 
-    assert :ok = Memory.link_knowledge(agent_id, first_id, second_id, :supports)
+    assert :ok = KnowledgeOps.link_knowledge(agent_id, first_id, second_id, :supports)
     assert {:ok, %{access_count: 1}} = GraphOps.reinforce_knowledge(agent_id, first_id)
-    assert {:ok, _stats} = Memory.cascade_recall(agent_id, first_id, 0.1)
+    assert {:ok, _stats} = KnowledgeOps.cascade_recall(agent_id, first_id, 0.1)
     assert {:ok, approved_node_id} = GraphOps.approve_pending(agent_id, approve_id)
     assert :ok = GraphOps.reject_pending(agent_id, reject_id)
 
@@ -135,10 +135,10 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
     original = graph_with_node(agent_id, "original authority")
     replacement = graph_with_node(agent_id, "replacement attempt")
 
-    assert :ok = Memory.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(original))
+    assert :ok = KnowledgeOps.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(original))
 
     assert {:error, :conflict} =
-             Memory.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(replacement))
+             KnowledgeOps.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(replacement))
 
     assert {:ok, exported} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert KnowledgeGraph.from_map(exported) == original

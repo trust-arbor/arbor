@@ -3,6 +3,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityRegressionTest do
 
   alias Arbor.Memory
   alias Arbor.Memory.KnowledgeGraph
+  alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.Test.DurableGraphAuthority
 
   @moduletag :fast
@@ -81,7 +82,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityRegressionTest do
     true = :ets.insert(@graph_ets, {agent_id, forged})
 
     assert {:error, :conflict} =
-             Memory.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(replacement))
+             KnowledgeOps.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(replacement))
 
     case :ets.lookup(@graph_ets, agent_id) do
       [] ->

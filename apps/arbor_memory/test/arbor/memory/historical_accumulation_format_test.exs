@@ -11,7 +11,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{TaintedValue, TaintEnvelope}
   alias Arbor.Memory
-  alias Arbor.Memory.{GoalStore, IntentStore, KnowledgeGraphStore, Provenance}
+  alias Arbor.Memory.{GoalStore, IntentStore, KnowledgeGraphStore, KnowledgeOps, Provenance}
   alias Arbor.Memory.Test.{DurableGraphAuthority, NodeRestartBackend}
   alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
@@ -75,7 +75,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     assert before_restart.nodes[new_id].content == "Synthetic new irrigation fact"
 
     # A caller-controlled compatibility import cannot replace existing authority.
-    assert {:error, :conflict} = Memory.import_knowledge_graph(ctx.agent_id, legacy)
+    assert {:error, :conflict} = KnowledgeOps.import_knowledge_graph(ctx.agent_id, legacy)
     assert {:ok, ^before_restart} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent_id)
   end
 

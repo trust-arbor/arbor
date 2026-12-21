@@ -197,7 +197,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
 
     if from_id && to_id do
       relationship = safe_atom(edge_data["relationship"], :related_to)
-      Arbor.Memory.link_knowledge(agent_id, from_id, to_id, relationship) == :ok
+      Arbor.Memory.KnowledgeOps.link_knowledge(agent_id, from_id, to_id, relationship) == :ok
     else
       false
     end

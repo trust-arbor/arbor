@@ -576,7 +576,7 @@ defmodule Arbor.Agent.SeedTest do
       end
     end
 
-    test "restores knowledge_graph via Memory facade" do
+    test "restores knowledge_graph via KnowledgeOps" do
       graph = KnowledgeGraph.new(@agent_id)
       graph_map = KnowledgeGraph.to_map(graph)
 

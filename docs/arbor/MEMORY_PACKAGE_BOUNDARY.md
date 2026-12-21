@@ -378,6 +378,13 @@ their existing operations. `authorize_search/4` still checks authority before
 searching through the internal graph service. Durable graph operation tags and
 their codecs are unchanged.
 
+`link_knowledge/4`, `cascade_recall/3`, and `import_knowledge_graph/2` now use
+the named `KnowledgeOps` routes in Actions, Agent Seed, and Memory reflection.
+Their root aliases, including unused root `link_knowledge/5` and
+`cascade_recall/4`, are retired. The named routes expose only the target
+arities; their unused option arities were also retired. The underlying graph
+operations and durable `:cascade_recall` tag remain unchanged.
+
 ### `Arbor.Memory.Proposals` (8 arities)
 
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,

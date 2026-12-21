@@ -273,13 +273,8 @@ defmodule Arbor.Memory do
   defdelegate add_knowledge(agent_id, node_data), to: KnowledgeOps
   defdelegate add_knowledge_with_outcome(agent_id, node_data), to: KnowledgeOps
 
-  defdelegate link_knowledge(agent_id, source_id, target_id, relationship, opts \\ []),
-    to: KnowledgeOps
-
-  defdelegate cascade_recall(agent_id, node_id, boost_amount, opts \\ []), to: KnowledgeOps
   defdelegate consolidate(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate run_consolidation(agent_id, opts \\ []), to: KnowledgeOps
-  defdelegate import_knowledge_graph(agent_id, graph_map), to: KnowledgeOps
 
   # ============================================================================
   # Identity Operations (delegated to IdentityOps)

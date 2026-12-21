@@ -259,7 +259,7 @@ defmodule Arbor.Actions.Memory do
       else
         seen = MapSet.put(seen, target_id)
 
-        case Arbor.Memory.link_knowledge(agent_id, node_id, target_id, :related_to) do
+        case Arbor.Memory.KnowledgeOps.link_knowledge(agent_id, node_id, target_id, :related_to) do
           :ok ->
             {count + 1, [Map.put(report, :status, :linked) | reports], seen}
 
@@ -398,7 +398,7 @@ defmodule Arbor.Actions.Memory do
       node_id = top_result[:id] || top_result[:entry_id]
 
       if node_id do
-        case Arbor.Memory.cascade_recall(agent_id, node_id, 0.2) do
+        case Arbor.Memory.KnowledgeOps.cascade_recall(agent_id, node_id, 0.2) do
           {:ok, _stats} -> true
           _ -> false
         end
@@ -464,7 +464,13 @@ defmodule Arbor.Actions.Memory do
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            rel_atom <- MemoryHelpers.safe_to_atom(params.relationship),
-           :ok <- Arbor.Memory.link_knowledge(agent_id, params.from_id, params.to_id, rel_atom) do
+           :ok <-
+             Arbor.Memory.KnowledgeOps.link_knowledge(
+               agent_id,
+               params.from_id,
+               params.to_id,
+               rel_atom
+             ) do
         Actions.emit_completed(__MODULE__, %{
           from_id: params.from_id,
           to_id: params.to_id,

@@ -125,7 +125,7 @@ defmodule Arbor.Memory.EntityResolutionTest do
     ]
 
     for relationship <- relationships do
-      assert :ok = Memory.link_knowledge(agent, source, target, relationship)
+      assert :ok = Arbor.Memory.KnowledgeOps.link_knowledge(agent, source, target, relationship)
     end
 
     assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
@@ -134,11 +134,15 @@ defmodule Arbor.Memory.EntityResolutionTest do
              MapSet.new(relationships)
 
     for invalid <- [:works_at, "not_a_relationship", nil, 17] do
-      assert {:error, _} = Memory.link_knowledge(agent, source, target, invalid)
+      assert {:error, _} =
+               Arbor.Memory.KnowledgeOps.link_knowledge(agent, source, target, invalid)
+
       assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
     end
 
-    assert {:error, _} = Memory.link_knowledge(agent, source, "missing-node", :related_to)
+    assert {:error, _} =
+             Arbor.Memory.KnowledgeOps.link_knowledge(agent, source, "missing-node", :related_to)
+
     assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
   end
 

@@ -26,7 +26,7 @@ defmodule Arbor.Memory.KnowledgeOps do
   defdelegate add_knowledge_with_outcome(agent_id, node_data), to: GraphOps
 
   @doc "Link two knowledge nodes."
-  defdelegate link_knowledge(agent_id, source_id, target_id, relationship, opts \\ []),
+  defdelegate link_knowledge(agent_id, source_id, target_id, relationship),
     to: GraphOps
 
   @doc "Resolve full content or explicit metadata names/aliases; reject ambiguous exact matches."
@@ -36,7 +36,7 @@ defmodule Arbor.Memory.KnowledgeOps do
   defdelegate knowledge_stats(agent_id), to: GraphOps
 
   @doc "Trigger spreading activation from a node, boosting related nodes."
-  defdelegate cascade_recall(agent_id, node_id, boost_amount, opts \\ []), to: GraphOps
+  defdelegate cascade_recall(agent_id, node_id, boost_amount), to: GraphOps
 
   @doc "Get the lowest-relevance nodes approaching decay threshold."
   defdelegate near_threshold_nodes(agent_id, count \\ 10), to: GraphOps

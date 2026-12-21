@@ -786,7 +786,7 @@ defmodule Arbor.Agent.Seed do
   defp restore_knowledge_graph(_agent_id, nil), do: :ok
 
   defp restore_knowledge_graph(agent_id, graph_map) do
-    Memory.import_knowledge_graph(agent_id, graph_map)
+    Arbor.Memory.KnowledgeOps.import_knowledge_graph(agent_id, graph_map)
   rescue
     e ->
       Logger.warning("Failed to restore knowledge graph for #{agent_id}: #{inspect(e)}")
