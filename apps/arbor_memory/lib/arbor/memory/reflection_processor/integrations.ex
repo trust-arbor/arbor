@@ -351,7 +351,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
   @doc false
   def run_post_reflection_decay(agent_id) do
     if Arbor.Memory.KnowledgeOps.should_consolidate?(agent_id) do
-      case Arbor.Memory.run_consolidation(agent_id) do
+      case Arbor.Memory.KnowledgeOps.run_consolidation(agent_id) do
         {:ok, graph, metrics} ->
           archived = Map.get(metrics, :pruned_count, 0)
           remaining = map_size(Map.get(graph, :nodes, %{}))

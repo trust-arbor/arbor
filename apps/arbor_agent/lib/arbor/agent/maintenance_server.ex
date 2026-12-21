@@ -328,7 +328,7 @@ defmodule Arbor.Agent.MaintenanceServer do
     if rem(tick_count, consolidation_interval) == 0 do
       if memory_available?(:run_consolidation, 2) do
         try do
-          case Arbor.Memory.run_consolidation(agent_id, []) do
+          case Arbor.Memory.KnowledgeOps.run_consolidation(agent_id, []) do
             {:ok, _graph, metrics} when is_map(metrics) ->
               Logger.debug(
                 "[Maintenance] #{agent_id}: consolidation complete: #{inspect(metrics)}"

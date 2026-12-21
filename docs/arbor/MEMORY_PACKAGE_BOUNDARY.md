@@ -385,6 +385,12 @@ Their root aliases, including unused root `link_knowledge/5` and
 arities; their unused option arities were also retired. The underlying graph
 operations and durable `:cascade_recall` tag remain unchanged.
 
+`run_consolidation/1,2` now use `KnowledgeOps` directly in Agent Seed,
+Agent maintenance, and Memory reflection. The Memory root delegate is
+retired; the background action `:run_consolidation` and durable operation
+`:consolidate` remain unchanged. The separate basic `consolidate` route
+still serves the Actions dynamic bridge.
+
 ### `Arbor.Memory.Proposals` (8 arities)
 
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,

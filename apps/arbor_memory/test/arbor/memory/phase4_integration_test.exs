@@ -8,7 +8,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Memory
-  alias Arbor.Memory.{BackgroundChecks, KnowledgeGraph, Proposal}
+  alias Arbor.Memory.{BackgroundChecks, KnowledgeGraph, KnowledgeOps, Proposal}
   alias Arbor.Memory.Test.DurableGraphAuthority
 
   @moduletag :integration
@@ -145,7 +145,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
       assert action.type == :run_consolidation
 
       # Actually run consolidation
-      {:ok, _graph, metrics} = Memory.run_consolidation(agent_id)
+      {:ok, _graph, metrics} = KnowledgeOps.run_consolidation(agent_id)
 
       assert metrics.decayed_count > 0
       assert metrics.total_nodes <= 45

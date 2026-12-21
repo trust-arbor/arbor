@@ -599,7 +599,7 @@ defmodule Arbor.Agent.AgentSeed do
           Logger.info("Running memory consolidation", agent_id: state.id)
 
           spawn(fn ->
-            Arbor.Memory.run_consolidation(state.id)
+            Arbor.Memory.KnowledgeOps.run_consolidation(state.id)
           end)
 
         false ->
