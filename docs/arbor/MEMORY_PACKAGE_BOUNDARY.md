@@ -82,10 +82,12 @@ After consumer routing, the production `Arbor.Memory` Boundary should use
 this named child list, with the root module itself limited to the seven
 observed lifecycle and admitted private-conversation arities. These are
 **target** modules, not a request to export today's broad implementation
-modules wholesale. `Goals`, `Intents`, `WorkingMemoryOps`, `Proposals`,
-`ThinkingOps`, `Code`, and `Relationships` need to be created or split from
-existing services; existing operation modules need their uncalled public
-functions made internal or placed behind these narrow APIs.
+modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
+its remaining goal operations still need to move from the root. `Intents`,
+`WorkingMemoryOps`, `Proposals`, `ThinkingOps`, `Code`, and `Relationships`
+still need to be created or split from existing services. Existing operation
+modules need their uncalled public functions made internal or placed behind
+these narrow APIs.
 
 ```elixir
 exports: [
@@ -330,6 +332,12 @@ coverage before the production export list is finalized.
 `goal_provenance_snapshot?/1`, `import_goal_provenance_snapshot/2`, `import_goals/2`,
 `private_goal_context/2`, `put_private_goal/3`, `update_goal_metadata/3`,
 `update_goal_progress/3`, `validate_goal_import/2`, `validate_goal_provenance_snapshot/2`.
+
+The six Seed snapshot and import routes now call `Goals` directly, and their
+Memory root aliases are retired. `Goals` delegates to the same authoritative
+`GoalStore` operations, including exact agent-bound provenance validation and
+additive restore. The Seed ETF and goal snapshot formats are unchanged. The
+other listed operations remain target routes.
 
 ### `Arbor.Memory.IdentityOps` (16 arities)
 
