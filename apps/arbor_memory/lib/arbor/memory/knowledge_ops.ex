@@ -5,8 +5,9 @@ defmodule Arbor.Memory.KnowledgeOps do
   Handles semantic knowledge graph CRUD, spreading activation,
   decay/pruning consolidation, and graph export/import.
 
-  This module is not intended to be called directly by external consumers.
-  Use `Arbor.Memory` as the public API.
+  `near_threshold_nodes/2` is the named public route for consumers inspecting
+  decay risk. Several other operations still have `Arbor.Memory` root aliases
+  while their callers migrate.
   """
 
   alias Arbor.Memory.{
