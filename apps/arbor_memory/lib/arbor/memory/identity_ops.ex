@@ -269,15 +269,6 @@ defmodule Arbor.Memory.IdentityOps do
   @doc "Get a summary of current preferences and usage."
   defdelegate inspect_preferences(agent_id), to: PreferencesStore
 
-  @doc "Get an introspection of current preferences."
-  defdelegate introspect_preferences(agent_id), to: PreferencesStore
-
-  @doc "Set a context preference for prompt building."
-  defdelegate set_context_preference(agent_id, key, value), to: PreferencesStore
-
-  @doc "Get a context preference value."
-  defdelegate get_context_preference(agent_id, key, default \\ nil), to: PreferencesStore
-
   @doc "Save preferences for an agent (public wrapper for Seed restore)."
   defdelegate save_preferences_for_agent(agent_id, prefs), to: PreferencesStore
 

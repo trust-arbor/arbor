@@ -352,6 +352,15 @@ its result remain unchanged.
 root aliases, including their unused optional-argument arities, are retired.
 The PreferencesStore operations and returned data remain unchanged.
 
+Agent Seed now uses `IdentityOps` directly for its four preferences capture
+and restore calls: `get_preferences/1`, `serialize_preferences/1`,
+`deserialize_preferences/1`, and `save_preferences_for_agent/2`. Their Memory
+root aliases are retired; the Seed ETF form and restored values remain the
+same. The unused `introspect_preferences/1`, `set_context_preference/3`, and
+`get_context_preference/2,3` aliases are also retired from both the Memory
+root and `IdentityOps`. Their underlying PreferencesStore operations remain
+available to Memory's internal code.
+
 ### `Arbor.Memory.IndexOps` (5 arities)
 
 `authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.

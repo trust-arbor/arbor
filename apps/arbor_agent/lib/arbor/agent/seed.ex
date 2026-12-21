@@ -36,6 +36,7 @@ defmodule Arbor.Agent.Seed do
   alias Arbor.Common.SafeAtom
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
+  alias Arbor.Memory.IdentityOps
 
   @seed_version 1
 
@@ -621,9 +622,9 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp capture_preferences(agent_id) do
-    case Memory.get_preferences(agent_id) do
+    case IdentityOps.get_preferences(agent_id) do
       nil -> nil
-      prefs -> Memory.serialize_preferences(prefs)
+      prefs -> IdentityOps.serialize_preferences(prefs)
     end
   rescue
     _ -> nil
@@ -796,8 +797,8 @@ defmodule Arbor.Agent.Seed do
   defp restore_preferences(_agent_id, nil), do: :ok
 
   defp restore_preferences(agent_id, prefs_map) do
-    prefs = Memory.deserialize_preferences(prefs_map)
-    Memory.save_preferences_for_agent(agent_id, prefs)
+    prefs = IdentityOps.deserialize_preferences(prefs_map)
+    IdentityOps.save_preferences_for_agent(agent_id, prefs)
   rescue
     e ->
       Logger.warning("Failed to restore preferences for #{agent_id}: #{inspect(e)}")

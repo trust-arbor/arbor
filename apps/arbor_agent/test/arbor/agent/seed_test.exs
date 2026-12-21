@@ -9,6 +9,7 @@ defmodule Arbor.Agent.SeedTest do
 
   alias Arbor.Memory.{
     GoalStore,
+    IdentityOps,
     KnowledgeGraph,
     Preferences,
     Provenance,
@@ -1165,6 +1166,36 @@ defmodule Arbor.Agent.SeedTest do
   # ============================================================================
 
   describe "full lifecycle" do
+    test "preferences survive capture, ETF roundtrip, and restore" do
+      prefs =
+        Preferences.new(@agent_id,
+          decay_rate: 0.14,
+          max_pins: 12,
+          pinned_memories: ["memory_seed_pref"]
+        )
+
+      :ets.insert(:arbor_preferences, {@agent_id, prefs})
+
+      assert {:ok, seed} = Seed.capture(@agent_id)
+
+      assert %{decay_rate: 0.14, max_pins: 12, pinned_memories: ["memory_seed_pref"]} =
+               seed.preferences
+
+      assert {:ok, decoded} = seed |> Seed.serialize() |> Seed.deserialize()
+      assert decoded.preferences == seed.preferences
+
+      :ets.delete(:arbor_preferences, @agent_id)
+      assert nil == IdentityOps.get_preferences(@agent_id)
+
+      assert {:ok, _} = Seed.restore(decoded)
+
+      assert %Preferences{
+               decay_rate: 0.14,
+               max_pins: 12,
+               pinned_memories: ["memory_seed_pref"]
+             } = IdentityOps.get_preferences(@agent_id)
+    end
+
     test "capture → serialize → deserialize preserves state" do
       # Set up some state
       wm = WorkingMemory.new(@agent_id)
