@@ -5,8 +5,9 @@ defmodule Arbor.Memory.IdentityOps do
   Handles self-knowledge CRUD, identity consolidation, cognitive preferences,
   reflection processing, and insight detection.
 
-  This module is not intended to be called directly by external consumers.
-  Use `Arbor.Memory` as the public API.
+  This module owns the named identity routes in Memory's public surface.
+  Consumers call `query_self/2` here; `Arbor.Memory` retains separate
+  lifecycle and authorization operations.
   """
 
   alias Arbor.Common.SafeAtom
@@ -177,7 +178,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      identity = Arbor.Memory.query_self("agent_001", :identity)
+      identity = Arbor.Memory.IdentityOps.query_self("agent_001", :identity)
   """
   @spec query_self(String.t(), atom()) :: map()
   def query_self(agent_id, aspect) do

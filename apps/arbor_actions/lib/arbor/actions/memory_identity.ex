@@ -153,7 +153,7 @@ defmodule Arbor.Actions.MemoryIdentity do
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         aspect = MemoryHelpers.safe_to_atom(params[:aspect] || "all")
-        result = Arbor.Memory.query_self(agent_id, aspect)
+        result = Arbor.Memory.IdentityOps.query_self(agent_id, aspect)
 
         result =
           if params[:include_source] == true do
