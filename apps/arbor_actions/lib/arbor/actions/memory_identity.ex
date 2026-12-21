@@ -194,6 +194,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
+    alias Arbor.Memory.KnowledgeOps
 
     @spec taint_roles() :: %{atom() => :control | :data}
     def taint_roles do
@@ -228,7 +229,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
         # Near-threshold nodes (at risk of decay/pruning)
         result =
-          case Arbor.Memory.near_threshold_nodes(agent_id, 5) do
+          case KnowledgeOps.near_threshold_nodes(agent_id, 5) do
             {:ok, at_risk} when at_risk != [] ->
               formatted =
                 Enum.map(at_risk, fn node ->

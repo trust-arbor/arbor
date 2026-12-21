@@ -358,6 +358,11 @@ coverage before the production export list is finalized.
 `near_threshold_nodes/2`, `run_consolidation/1`, `run_consolidation/2`,
 `should_consolidate?/1`.
 
+`near_threshold_nodes/2` is the adopted named route for the Actions
+introspection and Dashboard knowledge views. Their four calls use
+`KnowledgeOps` directly, and the old Memory root arities are retired. Several
+other KnowledgeOps operations still have root aliases while callers migrate.
+
 ### `Arbor.Memory.Proposals` (8 arities)
 
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,

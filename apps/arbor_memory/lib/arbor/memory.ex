@@ -284,7 +284,6 @@ defmodule Arbor.Memory do
   defdelegate reject_pending(agent_id, pending_id), to: KnowledgeOps
   defdelegate knowledge_stats(agent_id), to: KnowledgeOps
   defdelegate cascade_recall(agent_id, node_id, boost_amount, opts \\ []), to: KnowledgeOps
-  defdelegate near_threshold_nodes(agent_id, count \\ 10), to: KnowledgeOps
   defdelegate consolidate(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate run_consolidation(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate should_consolidate?(agent_id, opts \\ []), to: KnowledgeOps

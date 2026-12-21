@@ -14,6 +14,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   alias Arbor.Dashboard.ChatState
   alias Arbor.Dashboard.Cores.MemoryDashboardCore
+  alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.Views
   alias Arbor.Web.Helpers
 
@@ -865,7 +866,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   defp load_tab_data(socket, "knowledge", agent_id) do
     stats = unwrap_map(safe_call(fn -> Arbor.Memory.knowledge_stats(agent_id) end)) || %{}
-    near = unwrap_list(safe_call(fn -> Arbor.Memory.near_threshold_nodes(agent_id, 10) end))
+    near = unwrap_list(safe_call(fn -> KnowledgeOps.near_threshold_nodes(agent_id, 10) end))
     assign(socket, tab_data: %{stats: stats, near_threshold: near})
   end
 
@@ -905,7 +906,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
       unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
 
     near_threshold =
-      unwrap_list(safe_call(fn -> Arbor.Memory.near_threshold_nodes(agent_id, 10) end))
+      unwrap_list(safe_call(fn -> KnowledgeOps.near_threshold_nodes(agent_id, 10) end))
 
     %{
       kg_stats: kg,
@@ -948,7 +949,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp maybe_load_section_data(socket, :kg, agent_id) do
-    near = unwrap_list(safe_call(fn -> Arbor.Memory.near_threshold_nodes(agent_id, 10) end))
+    near = unwrap_list(safe_call(fn -> KnowledgeOps.near_threshold_nodes(agent_id, 10) end))
     update(socket, :tab_data, &Map.put(&1, :near_threshold, near))
   end
 
