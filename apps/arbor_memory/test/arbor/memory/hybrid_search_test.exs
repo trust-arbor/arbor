@@ -3,6 +3,7 @@ defmodule Arbor.Memory.HybridSearchTest do
 
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
+  alias Arbor.Memory.GraphOps
   alias Arbor.Memory.Test.DurableGraphAuthority
   alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
@@ -150,7 +151,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     before = durable_record(ctx.agent)
 
     for query <- ctx.corpus["queries"] do
-      assert {:ok, substring} = Memory.search_knowledge(ctx.agent, query["query"])
+      assert {:ok, substring} = GraphOps.search_knowledge(ctx.agent, query["query"])
 
       if query["id"] == "partial_name" do
         assert Enum.map(substring, & &1.id) == [ids["anna"]]
@@ -196,7 +197,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     seed(ctx)
     Application.put_env(:arbor_memory, :hybrid_knowledge_search, false)
     assert {:error, :hybrid_search_disabled} = search(ctx, "restart only crashed child")
-    assert {:ok, [_]} = Memory.search_knowledge(ctx.agent, "parameterized")
+    assert {:ok, [_]} = GraphOps.search_knowledge(ctx.agent, "parameterized")
     refute_receive {:embedding_http, _, _, _}
   end
 
@@ -402,7 +403,7 @@ defmodule Arbor.Memory.HybridSearchTest do
 
     # Existing substring and exact-name APIs deliberately retain their own
     # contracts; neither becomes a semantic name resolver through this fix.
-    assert {:ok, substring} = Memory.search_knowledge(ctx.agent, "Ann")
+    assert {:ok, substring} = GraphOps.search_knowledge(ctx.agent, "Ann")
     assert MapSet.new(substring, & &1.id) == MapSet.new(Map.values(ids))
     assert {:ok, exact} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(ctx.agent, "ANN")
     assert exact == ids["Ann"]

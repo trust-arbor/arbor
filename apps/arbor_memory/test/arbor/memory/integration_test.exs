@@ -2,7 +2,7 @@ defmodule Arbor.Memory.IntegrationTest do
   use ExUnit.Case
 
   alias Arbor.Memory
-  alias Arbor.Memory.{IndexSupervisor, KnowledgeGraphStore}
+  alias Arbor.Memory.{GraphOps, IndexSupervisor, KnowledgeGraphStore}
   alias Arbor.Memory.Test.{DurableEventLog, DurableGraphAuthority}
 
   @moduletag :integration
@@ -49,7 +49,7 @@ defmodule Arbor.Memory.IntegrationTest do
       assert results != []
 
       # Search knowledge graph
-      {:ok, nodes} = Memory.search_knowledge(agent_id, "BEAM")
+      {:ok, nodes} = GraphOps.search_knowledge(agent_id, "BEAM")
       assert nodes != []
 
       # Stats
@@ -138,8 +138,8 @@ defmodule Arbor.Memory.IntegrationTest do
       # Add knowledge so graph exists
       {:ok, _} = Memory.add_knowledge(agent_id, %{type: :fact, content: "Base fact"})
 
-      # Get pending (should be empty initially from facade perspective)
-      {:ok, pending} = Memory.get_pending_proposals(agent_id)
+      # Get pending (should be empty initially)
+      {:ok, pending} = GraphOps.get_pending_proposals(agent_id)
       assert pending == []
 
       Memory.cleanup_for_agent(agent_id)

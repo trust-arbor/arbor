@@ -2,7 +2,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Memory
-  alias Arbor.Memory.{KnowledgeGraph, KnowledgeGraphStore}
+  alias Arbor.Memory.{GraphOps, KnowledgeGraph, KnowledgeGraphStore}
   alias Arbor.Memory.Test.DurableGraphAuthority
   alias Arbor.Persistence.BufferedStore
 
@@ -108,10 +108,10 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
              })
 
     assert :ok = Memory.link_knowledge(agent_id, first_id, second_id, :supports)
-    assert {:ok, %{access_count: 1}} = Memory.reinforce_knowledge(agent_id, first_id)
+    assert {:ok, %{access_count: 1}} = GraphOps.reinforce_knowledge(agent_id, first_id)
     assert {:ok, _stats} = Memory.cascade_recall(agent_id, first_id, 0.1)
-    assert {:ok, approved_node_id} = Memory.approve_pending(agent_id, approve_id)
-    assert :ok = Memory.reject_pending(agent_id, reject_id)
+    assert {:ok, approved_node_id} = GraphOps.approve_pending(agent_id, approve_id)
+    assert :ok = GraphOps.reject_pending(agent_id, reject_id)
 
     restart_store()
     :ets.delete(@graph_ets, agent_id)

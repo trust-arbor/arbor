@@ -370,6 +370,14 @@ callers. The corresponding Memory root aliases, including its unused
 `should_consolidate?/2` alias, are retired; the other root aliases in this
 family remain for later consumer migration.
 
+Six knowledge aliases outside the target public surface (`reinforce_knowledge`,
+`search_knowledge`, `get_pending_proposals`, `approve_pending`,
+`reject_pending`, and `preview_consolidation`) are retired from both the
+Memory root and `KnowledgeOps`. Internal graph and consolidation services keep
+their existing operations. `authorize_search/4` still checks authority before
+searching through the internal graph service. Durable graph operation tags and
+their codecs are unchanged.
+
 ### `Arbor.Memory.Proposals` (8 arities)
 
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,

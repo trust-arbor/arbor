@@ -276,15 +276,9 @@ defmodule Arbor.Memory do
   defdelegate link_knowledge(agent_id, source_id, target_id, relationship, opts \\ []),
     to: KnowledgeOps
 
-  defdelegate reinforce_knowledge(agent_id, node_id), to: KnowledgeOps
-  defdelegate search_knowledge(agent_id, query, opts \\ []), to: KnowledgeOps
-  defdelegate get_pending_proposals(agent_id), to: KnowledgeOps
-  defdelegate approve_pending(agent_id, pending_id), to: KnowledgeOps
-  defdelegate reject_pending(agent_id, pending_id), to: KnowledgeOps
   defdelegate cascade_recall(agent_id, node_id, boost_amount, opts \\ []), to: KnowledgeOps
   defdelegate consolidate(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate run_consolidation(agent_id, opts \\ []), to: KnowledgeOps
-  defdelegate preview_consolidation(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate import_knowledge_graph(agent_id, graph_map), to: KnowledgeOps
 
   # ============================================================================
@@ -634,7 +628,7 @@ defmodule Arbor.Memory do
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_search(caller_id, agent_id, query, opts \\ []) do
     case authorize_self_scoped_memory(caller_id, "search", agent_id) do
-      :ok -> search_knowledge(agent_id, query, opts)
+      :ok -> GraphOps.search_knowledge(agent_id, query, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end

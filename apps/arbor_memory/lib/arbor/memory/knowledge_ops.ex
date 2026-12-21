@@ -29,23 +29,8 @@ defmodule Arbor.Memory.KnowledgeOps do
   defdelegate link_knowledge(agent_id, source_id, target_id, relationship, opts \\ []),
     to: GraphOps
 
-  @doc "Recall a knowledge node, reinforcing its relevance."
-  defdelegate reinforce_knowledge(agent_id, node_id), to: GraphOps
-
-  @doc "Search knowledge graph by content."
-  defdelegate search_knowledge(agent_id, query, opts \\ []), to: GraphOps
-
   @doc "Resolve full content or explicit metadata names/aliases; reject ambiguous exact matches."
   defdelegate find_knowledge_by_name(agent_id, name), to: GraphOps
-
-  @doc "Get all pending proposals (facts and learnings awaiting approval)."
-  defdelegate get_pending_proposals(agent_id), to: GraphOps
-
-  @doc "Approve a pending fact or learning."
-  defdelegate approve_pending(agent_id, pending_id), to: GraphOps
-
-  @doc "Reject a pending fact or learning."
-  defdelegate reject_pending(agent_id, pending_id), to: GraphOps
 
   @doc "Get knowledge graph statistics."
   defdelegate knowledge_stats(agent_id), to: GraphOps
@@ -72,11 +57,6 @@ defmodule Arbor.Memory.KnowledgeOps do
 
   @doc "Check if consolidation should run for an agent."
   defdelegate should_consolidate?(agent_id, opts \\ []), to: Consolidation, as: :should_run?
-
-  @doc "Preview what consolidation would do without actually doing it."
-  defdelegate preview_consolidation(agent_id, opts \\ []),
-    to: Consolidation,
-    as: :preview_for_agent
 
   # ============================================================================
   # Export / Import (for Seed capture & restore)

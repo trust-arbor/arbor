@@ -9,7 +9,7 @@ defmodule Arbor.Memory.FactExtractorKnowledgeGraphTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Memory
-  alias Arbor.Memory.{ContextWindow, FactExtractor, KnowledgeGraphStore}
+  alias Arbor.Memory.{ContextWindow, FactExtractor, GraphOps, KnowledgeGraphStore}
   alias Arbor.Memory.ContextWindow.Compression
   alias Arbor.Memory.Test.DurableGraphAuthority
 
@@ -41,7 +41,7 @@ defmodule Arbor.Memory.FactExtractorKnowledgeGraphTest do
     assert facts != []
     assert :ok = Compression.ingest_extracted_facts(agent_id, facts)
 
-    {:ok, pending} = Memory.get_pending_proposals(agent_id)
+    {:ok, pending} = GraphOps.get_pending_proposals(agent_id)
     contents = Enum.map(pending, & &1.content)
 
     assert Enum.any?(contents, &(&1 =~ "Alice"))
@@ -86,7 +86,7 @@ defmodule Arbor.Memory.FactExtractorKnowledgeGraphTest do
     assert window.compression_count >= 1
     refute ContextWindow.needs_compression?(window)
 
-    {:ok, pending} = Memory.get_pending_proposals(agent_id)
+    {:ok, pending} = GraphOps.get_pending_proposals(agent_id)
     contents = Enum.map(pending, & &1.content)
 
     assert pending != []
