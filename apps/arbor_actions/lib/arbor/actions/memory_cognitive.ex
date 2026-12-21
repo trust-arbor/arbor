@@ -195,7 +195,7 @@ defmodule Arbor.Actions.MemoryCognitive do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
-           {:ok, _prefs} <- Arbor.Memory.unpin_memory(agent_id, params.node_id) do
+           {:ok, _prefs} <- Arbor.Memory.IdentityOps.unpin_memory(agent_id, params.node_id) do
         Actions.emit_completed(__MODULE__, %{node_id: params.node_id})
         {:ok, %{node_id: params.node_id, unpinned: true}}
       else

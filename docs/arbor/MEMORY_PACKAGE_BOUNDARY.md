@@ -343,6 +343,10 @@ coverage before the production export list is finalized.
 The Memory root alias is retired; the underlying self-knowledge query and
 its result remain unchanged.
 
+`unpin_memory/2` now uses `IdentityOps` directly in the Actions UnpinMemory
+call. The Memory root alias is retired; the PreferencesStore mutation and
+its result remain unchanged.
+
 ### `Arbor.Memory.IndexOps` (5 arities)
 
 `authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.

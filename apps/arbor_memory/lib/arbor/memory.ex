@@ -309,7 +309,6 @@ defmodule Arbor.Memory do
   defdelegate get_preferences(agent_id), to: IdentityOps
   defdelegate adjust_preference(agent_id, param, value, opts \\ []), to: IdentityOps
   defdelegate pin_memory(agent_id, memory_id, opts \\ []), to: IdentityOps
-  defdelegate unpin_memory(agent_id, memory_id), to: IdentityOps
   defdelegate serialize_preferences(prefs), to: IdentityOps
   defdelegate deserialize_preferences(data), to: IdentityOps
   defdelegate inspect_preferences(agent_id), to: IdentityOps
