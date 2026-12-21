@@ -321,7 +321,7 @@ The `Adapters` module is a pure factory — zero compile-time dependencies. Ever
 | `:memory_update` | `Arbor.Memory.index_memory_notes/2` |
 | `:store_decompositions` | `Arbor.Memory.record_intent/2` |
 | `:process_proposal_decisions` | `Proposal.accept/2`, `reject/3` |
-| `:consolidate` | `Memory.consolidate/2` + `IdentityConsolidator.consolidate/2` |
+| `:consolidate` | `Arbor.Memory.KnowledgeOps.consolidate/2` + `Arbor.Memory.consolidate_identity/2` |
 | `:apply_identity_insights` | `Arbor.Memory.add_insight/4` |
 | `:update_goals` | `GoalStore.update_goal/2` + `add_goal/3` |
 | `:background_checks` | `BackgroundChecks.run/2` |

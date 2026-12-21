@@ -174,6 +174,25 @@ defmodule Arbor.Actions.SessionMemoryTest do
       assert result.consolidated == true
     end
 
+    test "returns knowledge graph metrics for a prepared agent" do
+      agent_id = "session_consolidate_bridge_#{System.unique_integer([:positive])}"
+      assert {:ok, _pid} = Arbor.Memory.init_for_agent(agent_id)
+      on_exit(fn -> Arbor.Memory.cleanup_for_agent(agent_id) end)
+
+      assert {:ok, _node_id} =
+               Arbor.Memory.add_knowledge(agent_id, %{
+                 type: :fact,
+                 content: "Consolidation bridge fixture"
+               })
+
+      assert {:ok, %{consolidated: true, consolidation_kg: metrics}} =
+               SessionMemory.Consolidate.run(%{agent_id: agent_id}, %{agent_id: agent_id})
+
+      assert is_integer(metrics.decayed_count)
+      assert is_integer(metrics.pruned_count)
+      assert is_integer(metrics.duration_ms)
+    end
+
     test "raises without agent_id" do
       assert_raise ArgumentError, ~r/agent_id/, fn ->
         SessionMemory.Consolidate.run(%{}, %{})

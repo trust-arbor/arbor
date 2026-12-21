@@ -31,6 +31,23 @@ defmodule Arbor.Actions.SessionMemoryFacadeTest do
     refute {[:Arbor, :Memory, :IdentityConsolidator], :consolidate, 2} in routes
   end
 
+  test "knowledge graph consolidation bridges through the named KnowledgeOps surface" do
+    ast = @source |> File.read!() |> Code.string_to_quoted!()
+
+    {_ast, targets} =
+      Macro.prewalk(ast, [], fn
+        {:safe_consolidate, _, [{:__aliases__, _, target}, :consolidate, [_agent_id, []]]} =
+            node,
+        targets ->
+          {node, [target | targets]}
+
+        node, targets ->
+          {node, targets}
+      end)
+
+    assert targets == [[:Arbor, :Memory, :KnowledgeOps]]
+  end
+
   test "goal updates, reads, and creation bridge through the public Memory facade" do
     routes = bridge_routes(@goals_source)
 

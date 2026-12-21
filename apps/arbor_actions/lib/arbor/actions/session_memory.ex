@@ -334,7 +334,7 @@ defmodule Arbor.Actions.SessionMemory do
         raise ArgumentError, "agent_id is required"
       end
 
-      kg_result = safe_consolidate(Arbor.Memory, :consolidate, [agent_id, []])
+      kg_result = safe_consolidate(Arbor.Memory.KnowledgeOps, :consolidate, [agent_id, []])
       identity_result = safe_consolidate_identity(agent_id)
 
       {:ok,

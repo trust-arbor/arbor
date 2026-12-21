@@ -2,7 +2,7 @@ defmodule Arbor.Memory.IntegrationTest do
   use ExUnit.Case
 
   alias Arbor.Memory
-  alias Arbor.Memory.{GraphOps, IndexSupervisor, KnowledgeGraphStore}
+  alias Arbor.Memory.{GraphOps, IndexSupervisor, KnowledgeGraphStore, KnowledgeOps}
   alias Arbor.Memory.Test.{DurableEventLog, DurableGraphAuthority}
 
   @moduletag :integration
@@ -120,7 +120,7 @@ defmodule Arbor.Memory.IntegrationTest do
           relevance: 0.15
         })
 
-      {:ok, metrics} = Memory.consolidate(agent_id, prune_threshold: 0.1)
+      {:ok, metrics} = KnowledgeOps.consolidate(agent_id, prune_threshold: 0.1)
 
       assert metrics.pruned_count >= 0
       assert metrics.decayed_count >= 0

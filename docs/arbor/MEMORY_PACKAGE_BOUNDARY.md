@@ -391,6 +391,12 @@ retired; the background action `:run_consolidation` and durable operation
 `:consolidate` remain unchanged. The separate basic `consolidate` route
 still serves the Actions dynamic bridge.
 
+Basic `consolidate/2` now uses `KnowledgeOps` directly in the Actions
+Consolidate action and SessionMemory's dynamic bridge. The Memory root
+`consolidate/1,2` aliases and the unused KnowledgeOps `/1` arity are retired.
+The underlying basic consolidation operation and durable `:consolidate` tag
+and codec remain unchanged.
+
 ### `Arbor.Memory.Proposals` (8 arities)
 
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,

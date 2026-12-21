@@ -46,7 +46,7 @@ defmodule Arbor.Memory.KnowledgeOps do
   # ============================================================================
 
   @doc "Run consolidation on the agent's knowledge graph."
-  defdelegate consolidate(agent_id, opts \\ []), to: Consolidation, as: :consolidate_basic
+  defdelegate consolidate(agent_id, opts), to: Consolidation, as: :consolidate_basic
 
   # ============================================================================
   # Enhanced Consolidation (Phase 3)

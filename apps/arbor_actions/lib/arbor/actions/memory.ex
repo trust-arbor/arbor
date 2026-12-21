@@ -539,7 +539,7 @@ defmodule Arbor.Actions.Memory do
             _ -> []
           end
 
-        case Arbor.Memory.consolidate(agent_id, opts) do
+        case Arbor.Memory.KnowledgeOps.consolidate(agent_id, opts) do
           {:ok, result} ->
             Actions.emit_completed(__MODULE__, %{strategy: strategy})
             {:ok, %{status: "consolidated", strategy: strategy, detail: inspect(result)}}
