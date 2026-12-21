@@ -294,7 +294,8 @@ defmodule Arbor.Agent.MaintenanceServer do
 
     if memory_available?(:deduplicate_self_knowledge, 2) do
       try do
-        removed = Arbor.Memory.deduplicate_self_knowledge(agent_id, threshold: threshold)
+        removed =
+          Arbor.Memory.IdentityOps.deduplicate_self_knowledge(agent_id, threshold: threshold)
 
         if removed > 0 do
           Logger.debug("[Maintenance] #{agent_id}: deduped #{removed} self-knowledge entries")
