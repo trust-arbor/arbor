@@ -388,8 +388,7 @@ operations and durable `:cascade_recall` tag remain unchanged.
 `run_consolidation/1,2` now use `KnowledgeOps` directly in Agent Seed,
 Agent maintenance, and Memory reflection. The Memory root delegate is
 retired; the background action `:run_consolidation` and durable operation
-`:consolidate` remain unchanged. The separate basic `consolidate` route
-still serves the Actions dynamic bridge.
+`:consolidate` remain unchanged.
 
 Basic `consolidate/2` now uses `KnowledgeOps` directly in the Actions
 Consolidate action and SessionMemory's dynamic bridge. The Memory root
