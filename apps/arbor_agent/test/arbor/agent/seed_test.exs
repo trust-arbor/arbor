@@ -243,7 +243,7 @@ defmodule Arbor.Agent.SeedTest do
       # when the durable graph authority landed (2026-08-05): that table is now
       # a write-only PROJECTION maintained by KnowledgeGraphStore, which reads
       # from the durable store and never from ETS. A direct insert is invisible
-      # to Memory.export_knowledge_graph/1, so capture saw nil.
+      # to Arbor.Memory.KnowledgeOps.export_knowledge_graph/1, so capture saw nil.
       # A DEDICATED agent id, not @agent_id. The graph now lives in the durable
       # store rather than a per-test ETS table, so seeding the shared id leaks
       # into sibling tests — "handles missing subsystems gracefully" asserts
@@ -588,7 +588,7 @@ defmodule Arbor.Agent.SeedTest do
 
       {:ok, _} = Seed.restore(seed)
 
-      {:ok, restored_map} = Arbor.Memory.export_knowledge_graph(@agent_id)
+      {:ok, restored_map} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(@agent_id)
       assert restored_map != nil
     end
 

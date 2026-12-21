@@ -134,7 +134,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
       assert percept.outcome == :success
       assert %{"suggestion_id" => ^id, "node_id" => node_id, "accepted" => true} = percept.data
       assert {:ok, %{status: :accepted}} = Memory.get_proposal(agent_id, id)
-      assert {:ok, graph} = Memory.export_knowledge_graph(agent_id)
+      assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
       assert %{content: content, type: :insight} = Map.fetch!(graph.nodes, node_id)
       assert content == proposal.content
     end
@@ -147,8 +147,8 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     grant(agent_id, "arbor://memory/write")
     own = propose(agent_id, "The executor's own suggestion")
     foreign = propose(foreign_id, "Another agent's suggestion")
-    assert {:ok, before_graph} = Memory.export_knowledge_graph(agent_id)
-    assert {:ok, foreign_graph} = Memory.export_knowledge_graph(foreign_id)
+    assert {:ok, before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
+    assert {:ok, foreign_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(foreign_id)
     start_executor(agent_id)
 
     review = execute(agent_id, "memory_review.review_suggestions", %{agent_id: foreign_id})
@@ -166,8 +166,8 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
 
     assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, own.id)
     assert {:ok, %{status: :pending}} = Memory.get_proposal(foreign_id, foreign.id)
-    assert {:ok, ^before_graph} = Memory.export_knowledge_graph(agent_id)
-    assert {:ok, ^foreign_graph} = Memory.export_knowledge_graph(foreign_id)
+    assert {:ok, ^before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
+    assert {:ok, ^foreign_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(foreign_id)
   end
 
   test "public Executor rejects listed IDs without adding knowledge" do
@@ -175,7 +175,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     grant(agent_id, "arbor://memory/read")
     grant(agent_id, "arbor://memory/write")
     start_executor(agent_id)
-    assert {:ok, before_graph} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
 
     for name <- [:memory_reject_suggestion, "memory_review.reject_suggestion"] do
       proposal = propose(agent_id, "Rejected through #{name}")
@@ -189,7 +189,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
       assert percept.outcome == :success
       assert %{"suggestion_id" => ^id, "rejected" => true} = percept.data
       assert {:ok, %{status: :rejected}} = Memory.get_proposal(agent_id, id)
-      assert {:ok, ^before_graph} = Memory.export_knowledge_graph(agent_id)
+      assert {:ok, ^before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     end
   end
 
@@ -206,13 +206,13 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     assert_authorized(agent_id, "arbor://memory/read")
     assert id == proposal.id
     assert :ok = Security.revoke_fixture(write_cap.id)
-    assert {:ok, before_graph} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
 
     percept = execute(agent_id, :memory_accept_suggestion, %{suggestion_id: id})
     assert_receive {:executor_authorized, ^agent_id, "arbor://memory/write", {:error, _}}
     assert percept.outcome == :blocked
     assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, id)
-    assert {:ok, ^before_graph} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, ^before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
   end
 
   test "security regression: catalog dispatch retains the Actions private-write and capability gates" do

@@ -120,7 +120,7 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
     assert_receive {:edge_write_attempt, _key}
     refute_receive {:edge_write_attempt, _key}
 
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
 
     assert [%{target_id: ^target, relationship: :related_to, strength: 1.0}] =
              graph.edges[result.node_id]
@@ -135,8 +135,10 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
     assert :ok = stop_supervised(BufferedStore)
     :ets.delete(:arbor_memory_graphs, ctx.agent)
     start_supervised!({BufferedStore, ctx.store_opts})
-    assert {:ok, ^graph} = Memory.export_knowledge_graph(ctx.agent)
-    assert {:ok, ^target} = Memory.find_knowledge_by_name(ctx.agent, "erlang vm")
+    assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
+
+    assert {:ok, ^target} =
+             Arbor.Memory.KnowledgeOps.find_knowledge_by_name(ctx.agent, "erlang vm")
   end
 
   test "duplicate Remember preserves node outcome and reinforces a target only once per invocation",
@@ -149,7 +151,7 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
     assert second.node_id == first.node_id
     assert second.outcome == :deduplicated and second.already_existed
     assert first.linked_count == 1 and second.linked_count == 1
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     assert [%{target_id: ^target, strength: 1.5}] = graph.edges[first.node_id]
     assert map_size(graph.nodes) == 2
   end
@@ -169,7 +171,7 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
              ":not_found"
            ]
 
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     assert graph.edges == %{}
     assert map_size(graph.nodes) == 4
     refute_receive {:edge_write_attempt, _}
@@ -186,7 +188,7 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
     assert is_binary(reason) and reason != ""
     assert_receive {:edge_write_attempt, _key}
     Agent.update(ctx.control, fn {_mode, observer} -> {:available, observer} end)
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     assert graph.edges == %{}
     assert graph.nodes[result.node_id].content == "Source stored before failed link"
     assert {:ok, record} = Persistence.get(@store, BufferedStore, "knowledge_graph:#{ctx.agent}")
@@ -207,7 +209,7 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
                })
     end
 
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
 
     assert MapSet.new(Enum.map(graph.edges[source], & &1.relationship)) ==
              MapSet.new([:related_to, :relates_to])
@@ -215,14 +217,14 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
     assert {:error, _} =
              dispatch(ctx, Connect, %{from_id: source, to_id: target, relationship: "works_at"})
 
-    assert {:ok, ^graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
   end
 
   test "security regression: private policy denies Remember and Connect before graph effects",
        ctx do
     source = add(ctx.agent, "Source", %{})
     target = add(ctx.agent, "Target", %{})
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     restricted = %{ctx | context: Map.put(ctx.context, :memory_write_policy, :deny)}
 
     assert {:error, :private_turn_memory_write_denied} =
@@ -235,7 +237,7 @@ defmodule Arbor.Actions.MemoryEntityLinksPersistenceTest do
                relationship: "related_to"
              })
 
-    assert {:ok, ^graph} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     refute_receive {:edge_write_attempt, _}
   end
 

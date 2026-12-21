@@ -14,6 +14,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.LLM.TestSupport.SensitivityFixture
   alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
+  alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.Thinking
   alias Arbor.Memory.WorkingMemory
 
@@ -23,7 +24,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     {Memory, :recall, 3},
     {Memory, :index, 3},
     {Memory, :save_working_memory, 2},
-    {Memory, :should_consolidate?, 1},
+    {KnowledgeOps, :should_consolidate?, 1},
     {Memory, :record_thinking, 3}
   ]
 
@@ -180,8 +181,8 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
 
     assert Enum.any?(calls, &match?({Memory, :save_working_memory, [_, _]}, &1))
 
-    assert Enum.filter(calls, &match?({Memory, :should_consolidate?, _}, &1)) ==
-             [{Memory, :should_consolidate?, [ctx.agent_id]}]
+    assert Enum.filter(calls, &match?({KnowledgeOps, :should_consolidate?, _}, &1)) ==
+             [{KnowledgeOps, :should_consolidate?, [ctx.agent_id]}]
 
     refute Enum.any?(calls, &match?({Memory, :index, _}, &1))
     assert {:ok, %{entry_count: 0}} = Memory.index_stats(ctx.agent_id)
@@ -226,7 +227,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     assert %DateTime{} = state.last_user_message_at
     assert %DateTime{} = state.last_assistant_output_at
     assert length(state.context_window.entries) == 2
-    assert Enum.any?(calls, &match?({Memory, :should_consolidate?, _}, &1))
+    assert Enum.any?(calls, &match?({KnowledgeOps, :should_consolidate?, _}, &1))
     refute Enum.any?(calls, fn {_, name, _} -> name in [:recall, :index] end)
     refute_receive {:embedding_called, _}
   end

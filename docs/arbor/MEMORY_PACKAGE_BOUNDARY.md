@@ -9,7 +9,8 @@ have diverged from Main.
 
 The `index_running?/1` route is now owned by `Arbor.Memory.IndexOps`; Actions
 and Memory Lifecycle call it directly, and the root alias is retired. The
-other listed target operations remain an adoption design.
+KnowledgeOps routes identified below are also adopted. Other listed target
+operations remain an adoption design.
 
 ## Measured callers
 
@@ -362,6 +363,12 @@ coverage before the production export list is finalized.
 introspection and Dashboard knowledge views. Their four calls use
 `KnowledgeOps` directly, and the old Memory root arities are retired. Several
 other KnowledgeOps operations still have root aliases while callers migrate.
+
+`knowledge_stats/1`, `find_knowledge_by_name/2`, `export_knowledge_graph/1`,
+and `should_consolidate?/1` now use `KnowledgeOps` directly in their production
+callers. The corresponding Memory root aliases, including its unused
+`should_consolidate?/2` alias, are retired; the other root aliases in this
+family remain for later consumer migration.
 
 ### `Arbor.Memory.Proposals` (8 arities)
 

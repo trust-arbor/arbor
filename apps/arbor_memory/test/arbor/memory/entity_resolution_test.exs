@@ -32,7 +32,7 @@ defmodule Arbor.Memory.EntityResolutionTest do
           "arb",
           "The Arbor project orchestrates supervised agents"
         ] do
-      assert {:ok, ^id} = Memory.find_knowledge_by_name(agent, name)
+      assert {:ok, ^id} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, name)
     end
 
     assert {:ok, record} =
@@ -50,15 +50,16 @@ defmodule Arbor.Memory.EntityResolutionTest do
 
     add(agent, "A separate synthetic reviewer", %{"name" => "Anna"})
     add(agent, "A third synthetic reviewer", %{"name" => "Joanne", "aliases" => "Ann"})
-    assert {:ok, ^ann} = Memory.find_knowledge_by_name(agent, "ANN")
-    assert {:ok, ^ann} = Memory.find_knowledge_by_name(agent, "reviewer a")
+    assert {:ok, ^ann} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, "ANN")
+    assert {:ok, ^ann} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, "reviewer a")
 
     for name <- ["An", "reviewer", "7"] do
-      assert {:error, :not_found} = Memory.find_knowledge_by_name(agent, name)
+      assert {:error, :not_found} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, name)
     end
 
     for name <- [nil, 7, "", "   ", <<255>>] do
-      assert {:error, :invalid_name} = Memory.find_knowledge_by_name(agent, name)
+      assert {:error, :invalid_name} =
+               Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, name)
     end
   end
 
@@ -67,11 +68,14 @@ defmodule Arbor.Memory.EntityResolutionTest do
     first = add(agent, "Atlas", %{}, :fact)
     second = add(agent, "Atlas", %{}, :goal)
     assert first != second
-    assert {:error, :ambiguous} = Memory.find_knowledge_by_name(agent, "atlas")
+    assert {:error, :ambiguous} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, "atlas")
     add(agent, "Synthetic project one", %{"name" => "Project One", "aliases" => ["shared"]})
     add(agent, "Synthetic project two", %{"name" => "Shared"})
-    assert {:error, :ambiguous} = Memory.find_knowledge_by_name(agent, "SHARED")
-    assert {:ok, graph} = Memory.export_knowledge_graph(agent)
+
+    assert {:error, :ambiguous} =
+             Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent, "SHARED")
+
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
     assert graph.edges == %{}
   end
 
@@ -79,7 +83,7 @@ defmodule Arbor.Memory.EntityResolutionTest do
     id =
       add(ctx.agent, "Durable named project", %{"aliases" => ["Project Alias"], name: "Project"})
 
-    assert {:ok, before} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     assert :ok = stop_supervised(BufferedStore)
     :ets.delete(:arbor_memory_graphs, ctx.agent)
 
@@ -92,8 +96,10 @@ defmodule Arbor.Memory.EntityResolutionTest do
        ack_mode: :backend}
     )
 
-    assert {:ok, ^id} = Memory.find_knowledge_by_name(ctx.agent, "project alias")
-    assert {:ok, ^before} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, ^id} =
+             Arbor.Memory.KnowledgeOps.find_knowledge_by_name(ctx.agent, "project alias")
+
+    assert {:ok, ^before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
   end
 
   test "all actual durable relationship types are accepted and invalid types or IDs leave no mutation",
@@ -122,18 +128,18 @@ defmodule Arbor.Memory.EntityResolutionTest do
       assert :ok = Memory.link_knowledge(agent, source, target, relationship)
     end
 
-    assert {:ok, graph} = Memory.export_knowledge_graph(agent)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
 
     assert MapSet.new(Enum.map(graph.edges[source], & &1.relationship)) ==
              MapSet.new(relationships)
 
     for invalid <- [:works_at, "not_a_relationship", nil, 17] do
       assert {:error, _} = Memory.link_knowledge(agent, source, target, invalid)
-      assert {:ok, ^graph} = Memory.export_knowledge_graph(agent)
+      assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
     end
 
     assert {:error, _} = Memory.link_knowledge(agent, source, "missing-node", :related_to)
-    assert {:ok, ^graph} = Memory.export_knowledge_graph(agent)
+    assert {:ok, ^graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent)
   end
 
   defp add(agent, content, metadata, type \\ :fact) do

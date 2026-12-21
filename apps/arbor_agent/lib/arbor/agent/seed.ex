@@ -603,7 +603,7 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp capture_knowledge_graph(agent_id) do
-    case Memory.export_knowledge_graph(agent_id) do
+    case Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id) do
       {:ok, graph_map} -> graph_map
       {:error, _} -> nil
     end

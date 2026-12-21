@@ -278,17 +278,13 @@ defmodule Arbor.Memory do
 
   defdelegate reinforce_knowledge(agent_id, node_id), to: KnowledgeOps
   defdelegate search_knowledge(agent_id, query, opts \\ []), to: KnowledgeOps
-  defdelegate find_knowledge_by_name(agent_id, name), to: KnowledgeOps
   defdelegate get_pending_proposals(agent_id), to: KnowledgeOps
   defdelegate approve_pending(agent_id, pending_id), to: KnowledgeOps
   defdelegate reject_pending(agent_id, pending_id), to: KnowledgeOps
-  defdelegate knowledge_stats(agent_id), to: KnowledgeOps
   defdelegate cascade_recall(agent_id, node_id, boost_amount, opts \\ []), to: KnowledgeOps
   defdelegate consolidate(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate run_consolidation(agent_id, opts \\ []), to: KnowledgeOps
-  defdelegate should_consolidate?(agent_id, opts \\ []), to: KnowledgeOps
   defdelegate preview_consolidation(agent_id, opts \\ []), to: KnowledgeOps
-  defdelegate export_knowledge_graph(agent_id), to: KnowledgeOps
   defdelegate import_knowledge_graph(agent_id, graph_map), to: KnowledgeOps
 
   # ============================================================================

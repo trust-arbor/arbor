@@ -865,7 +865,9 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp load_tab_data(socket, "knowledge", agent_id) do
-    stats = unwrap_map(safe_call(fn -> Arbor.Memory.knowledge_stats(agent_id) end)) || %{}
+    stats =
+      unwrap_map(safe_call(fn -> Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) end)) || %{}
+
     near = unwrap_list(safe_call(fn -> KnowledgeOps.near_threshold_nodes(agent_id, 10) end))
     assign(socket, tab_data: %{stats: stats, near_threshold: near})
   end

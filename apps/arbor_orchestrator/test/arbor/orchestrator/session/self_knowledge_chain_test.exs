@@ -260,8 +260,8 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
              Actions.authorize_and_execute(ctx.agent, ReviewSuggestions, %{}, context)
 
     assert MapSet.new(Enum.map(suggestions, & &1.id)) == MapSet.new([accepted.id, rejected.id])
-    assert {:ok, before} = Memory.export_knowledge_graph(ctx.agent)
-    assert {:ok, foreign_before} = Memory.export_knowledge_graph(foreign)
+    assert {:ok, before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
+    assert {:ok, foreign_before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(foreign)
 
     for id <- ["proposal_missing_fixture", foreign_proposal.id],
         action <- ["approve", "reject"] do
@@ -282,8 +282,8 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
                Map.put(context, :memory_write_policy, :deny)
              )
 
-    assert {:ok, ^before} = Memory.export_knowledge_graph(ctx.agent)
-    assert {:ok, ^foreign_before} = Memory.export_knowledge_graph(foreign)
+    assert {:ok, ^before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
+    assert {:ok, ^foreign_before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(foreign)
 
     assert {:ok, %{approved: true}} =
              Actions.authorize_and_execute(
@@ -301,7 +301,7 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
                context
              )
 
-    assert {:ok, after_accept} = Memory.export_knowledge_graph(ctx.agent)
+    assert {:ok, after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     assert Enum.any?(after_accept.nodes, fn {_id, node} -> node.content == accepted.content end)
     refute Enum.any?(after_accept.nodes, fn {_id, node} -> node.content == rejected.content end)
     assert {:ok, %{status: :accepted}} = Memory.get_proposal(ctx.agent, accepted.id)
@@ -312,8 +312,8 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
 
     assert {:ok, _record} = persisted("knowledge_graph:#{ctx.agent}")
     reopen_storage(ctx)
-    assert {:ok, ^after_accept} = Memory.export_knowledge_graph(ctx.agent)
-    assert {:ok, ^foreign_before} = Memory.export_knowledge_graph(foreign)
+    assert {:ok, ^after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
+    assert {:ok, ^foreign_before} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(foreign)
   end
 
   defp start_beat(ctx) do

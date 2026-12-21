@@ -53,7 +53,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     legacy = fixture("knowledge_graph.json") |> Map.put("agent_id", ctx.agent_id)
     seed_record!("knowledge_graph:#{ctx.agent_id}", legacy)
 
-    assert {:ok, graph} = Memory.export_knowledge_graph(ctx.agent_id)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent_id)
     assert graph.nodes["node_legacy_a"].content == "Synthetic legacy orchard fact"
     assert graph.nodes["node_legacy_b"].content == "Synthetic legacy pruning fact"
     assert [%{id: "edge_legacy"}] = graph.edges["node_legacy_a"]
@@ -68,15 +68,15 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
                metadata: %{source: :agent_tool}
              })
 
-    assert {:ok, before_restart} = Memory.export_knowledge_graph(ctx.agent_id)
+    assert {:ok, before_restart} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent_id)
     assert map_size(before_restart.nodes) == 3
     restart_owners!(ctx)
-    assert {:ok, ^before_restart} = Memory.export_knowledge_graph(ctx.agent_id)
+    assert {:ok, ^before_restart} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent_id)
     assert before_restart.nodes[new_id].content == "Synthetic new irrigation fact"
 
     # A caller-controlled compatibility import cannot replace existing authority.
     assert {:error, :conflict} = Memory.import_knowledge_graph(ctx.agent_id, legacy)
-    assert {:ok, ^before_restart} = Memory.export_knowledge_graph(ctx.agent_id)
+    assert {:ok, ^before_restart} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent_id)
   end
 
   test "legacy goal dates and new progress survive current writes and owner restart", ctx do

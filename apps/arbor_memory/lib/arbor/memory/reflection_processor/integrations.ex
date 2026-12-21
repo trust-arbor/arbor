@@ -108,7 +108,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
 
   defp route_learning_by_category(agent_id, "technical", content) do
     # Dedup: check if this learning already exists as a KG node
-    case Arbor.Memory.find_knowledge_by_name(agent_id, content) do
+    case Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, content) do
       {:ok, _existing_id} ->
         :ok
 
@@ -174,7 +174,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
     name = node_data["name"]
 
     # Dedup: check if a node with this name already exists
-    case Arbor.Memory.find_knowledge_by_name(agent_id, name) do
+    case Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, name) do
       {:ok, existing_id} ->
         {:ok, existing_id}
 
@@ -331,7 +331,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
   end
 
   defp add_goal_to_kg(agent_id, goal) do
-    case Arbor.Memory.find_knowledge_by_name(agent_id, goal.description) do
+    case Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, goal.description) do
       {:ok, _existing_id} ->
         :ok
 
@@ -350,7 +350,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
 
   @doc false
   def run_post_reflection_decay(agent_id) do
-    if Arbor.Memory.should_consolidate?(agent_id) do
+    if Arbor.Memory.KnowledgeOps.should_consolidate?(agent_id) do
       case Arbor.Memory.run_consolidation(agent_id) do
         {:ok, graph, metrics} ->
           archived = Map.get(metrics, :pruned_count, 0)

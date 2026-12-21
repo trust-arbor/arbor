@@ -107,7 +107,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
   test "security regression: private fact is refused before KG or index writes, with real absent and nil controls",
        %{agent_id: agent_id, context: context} do
-    before_graph = Memory.knowledge_stats(agent_id)
+    before_graph = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
     assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
     params = %{content: "The private code is QUARTZ-41", type: "fact"}
 
@@ -131,7 +131,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
     assert result == @denied
     assert calls == []
-    assert Memory.knowledge_stats(agent_id) == before_graph
+    assert Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) == before_graph
     assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
 
     assert {:ok, %{stored: true, indexed: true}} =
@@ -146,7 +146,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
              )
 
     assert {:ok, %{entry_count: 2}} = Memory.index_stats(agent_id)
-    refute Memory.knowledge_stats(agent_id) == before_graph
+    refute Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) == before_graph
 
     assert {:ok, %{results: results}} =
              Actions.authorize_and_execute(
@@ -290,7 +290,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
   test "security regression: system facade execution cannot bypass an inherited write restriction",
        %{agent_id: agent_id, context: context} do
     params = %{content: "private system-dispatched fact", type: "fact"}
-    before_graph = Memory.knowledge_stats(agent_id)
+    before_graph = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
 
     {result, calls} =
       observe_calls(
@@ -306,7 +306,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
     assert result == @denied
     assert calls == []
-    assert Memory.knowledge_stats(agent_id) == before_graph
+    assert Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) == before_graph
     assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
 
     assert {:ok, %{stored: true, indexed: true}} =

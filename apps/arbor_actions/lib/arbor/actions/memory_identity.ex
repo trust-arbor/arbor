@@ -211,7 +211,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
         # Knowledge graph stats
         result =
-          case Arbor.Memory.knowledge_stats(agent_id) do
+          case Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) do
             {:ok, stats} -> Map.put(result, :knowledge_graph, stats)
             _ -> result
           end

@@ -404,7 +404,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     # contracts; neither becomes a semantic name resolver through this fix.
     assert {:ok, substring} = Memory.search_knowledge(ctx.agent, "Ann")
     assert MapSet.new(substring, & &1.id) == MapSet.new(Map.values(ids))
-    assert {:ok, exact} = Memory.find_knowledge_by_name(ctx.agent, "ANN")
+    assert {:ok, exact} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(ctx.agent, "ANN")
     assert exact == ids["Ann"]
     assert durable_record(ctx.agent) == before
   end

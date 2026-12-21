@@ -1003,7 +1003,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
         restart: :temporary
       )
 
-    assert {:ok, _stats} = before_stats = Memory.knowledge_stats(ctx.agent_id)
+    assert {:ok, _stats} = before_stats = Arbor.Memory.KnowledgeOps.knowledge_stats(ctx.agent_id)
     assert {:ok, %{entry_count: 1}} = before_index = Memory.index_stats(ctx.agent_id)
 
     assert {:ok, _response} =
@@ -1018,7 +1018,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
     assert inspect(result) =~ "private_turn_memory_write_denied"
     assert_received {:private_memory_provider_opts, provider_opts}
     refute Keyword.has_key?(provider_opts, :memory_write_policy)
-    assert Memory.knowledge_stats(ctx.agent_id) == before_stats
+    assert Arbor.Memory.KnowledgeOps.knowledge_stats(ctx.agent_id) == before_stats
     assert Memory.index_stats(ctx.agent_id) == before_index
   end
 

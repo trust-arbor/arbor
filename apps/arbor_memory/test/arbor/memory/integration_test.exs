@@ -56,7 +56,7 @@ defmodule Arbor.Memory.IntegrationTest do
       {:ok, index_stats} = Memory.index_stats(agent_id)
       assert index_stats.entry_count == 1
 
-      {:ok, kg_stats} = Memory.knowledge_stats(agent_id)
+      {:ok, kg_stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert kg_stats.node_count == 1
 
       Memory.cleanup_for_agent(agent_id)
@@ -89,8 +89,8 @@ defmodule Arbor.Memory.IntegrationTest do
       {:ok, _} = Memory.add_knowledge(agent_a, %{type: :fact, content: "A fact"})
       {:ok, _} = Memory.add_knowledge(agent_b, %{type: :skill, content: "B skill"})
 
-      {:ok, a_stats} = Memory.knowledge_stats(agent_a)
-      {:ok, b_stats} = Memory.knowledge_stats(agent_b)
+      {:ok, a_stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_a)
+      {:ok, b_stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_b)
 
       assert a_stats.nodes_by_type == %{fact: 1}
       assert b_stats.nodes_by_type == %{skill: 1}

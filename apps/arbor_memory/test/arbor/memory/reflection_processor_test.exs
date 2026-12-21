@@ -524,7 +524,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       ReflectionProcessor.integrate_knowledge_graph(agent_id, nodes, [])
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.node_count >= 2
     end
 
@@ -540,7 +540,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       ReflectionProcessor.integrate_knowledge_graph(agent_id, nodes, edges)
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.edge_count >= 1
     end
 
@@ -552,7 +552,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       ReflectionProcessor.integrate_knowledge_graph(agent_id, nodes, [])
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.node_count == 0
     end
 
@@ -568,7 +568,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       # Should not raise
       ReflectionProcessor.integrate_knowledge_graph(agent_id, nodes, edges)
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.edge_count == 0
     end
 
@@ -814,25 +814,29 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       {:ok, node_id} =
         Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
 
-      assert {:ok, ^node_id} = Arbor.Memory.find_knowledge_by_name(agent_id, "Elixir")
+      assert {:ok, ^node_id} =
+               Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "Elixir")
     end
 
     test "case-insensitive match", %{agent_id: agent_id} do
       {:ok, node_id} =
         Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
 
-      assert {:ok, ^node_id} = Arbor.Memory.find_knowledge_by_name(agent_id, "elixir")
-      assert {:ok, ^node_id} = Arbor.Memory.find_knowledge_by_name(agent_id, "ELIXIR")
+      assert {:ok, ^node_id} =
+               Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "elixir")
+
+      assert {:ok, ^node_id} =
+               Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "ELIXIR")
     end
 
     test "returns not_found for missing name", %{agent_id: agent_id} do
       assert {:error, :not_found} =
-               Arbor.Memory.find_knowledge_by_name(agent_id, "nonexistent")
+               Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "nonexistent")
     end
 
     test "returns not_found on empty graph", %{agent_id: agent_id} do
       assert {:error, :not_found} =
-               Arbor.Memory.find_knowledge_by_name(agent_id, "anything")
+               Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "anything")
     end
   end
 
@@ -931,7 +935,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         []
       )
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       # Should still be 1, not 2
       assert stats.node_count == 1
     end
@@ -952,14 +956,14 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       ReflectionProcessor.integrate_knowledge_graph(agent_id, nodes, edges)
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       # 2 nodes total: existing Elixir + new OTP
       assert stats.node_count == 2
       # Edge should work because existing node ID is in map
       assert stats.edge_count >= 1
 
       # The existing node should still be accessible
-      {:ok, ^existing_id} = Arbor.Memory.find_knowledge_by_name(agent_id, "Elixir")
+      {:ok, ^existing_id} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "Elixir")
     end
 
     test "edges work when both nodes pre-exist", %{agent_id: agent_id} do
@@ -975,7 +979,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       ReflectionProcessor.integrate_knowledge_graph(agent_id, nodes, edges)
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.node_count == 2
       assert stats.edge_count >= 1
     end
@@ -1122,12 +1126,12 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       {:ok, _result} = ReflectionProcessor.deep_reflect(agent_id)
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.node_count >= 1
 
       # Should be findable by the goal description
       {:ok, _node_id} =
-        Arbor.Memory.find_knowledge_by_name(agent_id, "Build the feature")
+        Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "Build the feature")
     end
 
     test "does not duplicate goal nodes across reflections", %{agent_id: agent_id} do
@@ -1135,10 +1139,10 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       {:ok, _} = GoalStore.add_goal(agent_id, goal)
 
       {:ok, _} = ReflectionProcessor.deep_reflect(agent_id)
-      {:ok, stats1} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats1} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
 
       {:ok, _} = ReflectionProcessor.deep_reflect(agent_id)
-      {:ok, stats2} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats2} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
 
       # Node count should not increase on second reflection
       # (MockLLM returns same data both times; goal + learning both deduped)
@@ -1168,7 +1172,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         }
       ])
 
-      {:ok, stats} = Arbor.Memory.knowledge_stats(agent_id)
+      {:ok, stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
       assert stats.node_count >= 1
     end
 

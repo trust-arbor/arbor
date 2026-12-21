@@ -1,6 +1,6 @@
 # Exact knowledge entity links
 
-`Arbor.Memory.find_knowledge_by_name/2` resolves case-insensitive exact matches
+`Arbor.Memory.KnowledgeOps.find_knowledge_by_name/2` resolves case-insensitive exact matches
 against a node's full content, explicit `metadata.name`, or a string member of
 `metadata.aliases`. The resolver recognizes atom and string metadata keys;
 use string keys for extensible durable metadata such as `"aliases"`. Whole-content

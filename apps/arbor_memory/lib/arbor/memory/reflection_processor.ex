@@ -788,7 +788,7 @@ defmodule Arbor.Memory.ReflectionProcessor do
   end
 
   defp get_knowledge_summary(agent_id) do
-    case Arbor.Memory.knowledge_stats(agent_id) do
+    case Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) do
       {:ok, stats} ->
         text =
           "Nodes: #{stats.node_count}, Edges: #{stats.edge_count}, " <>

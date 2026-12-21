@@ -46,8 +46,8 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityRegressionTest do
 
     true = :ets.insert(@graph_ets, {agent_id, forged})
 
-    assert {:ok, %{node_count: 1}} = Memory.knowledge_stats(agent_id)
-    assert {:ok, exported} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, %{node_count: 1}} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
+    assert {:ok, exported} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert Map.keys(exported.nodes) == [durable_node_id]
   end
 
@@ -92,7 +92,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityRegressionTest do
         assert Map.keys(projected.nodes) == [durable_node_id]
     end
 
-    assert {:ok, exported} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, exported} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert Map.keys(exported.nodes) == [durable_node_id]
   end
 

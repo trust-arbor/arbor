@@ -116,7 +116,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
     restart_store()
     :ets.delete(@graph_ets, agent_id)
 
-    assert {:ok, exported} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, exported} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     restored = KnowledgeGraph.from_map(exported)
 
     assert Map.keys(restored.nodes) |> Enum.sort() ==
@@ -140,7 +140,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
     assert {:error, :conflict} =
              Memory.import_knowledge_graph(agent_id, KnowledgeGraph.to_map(replacement))
 
-    assert {:ok, exported} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, exported} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert KnowledgeGraph.from_map(exported) == original
   end
 
@@ -185,7 +185,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
              })
 
     assert Agent.get(control, & &1.calls) == calls_before + 1
-    assert {:ok, exported} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, exported} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     graph = KnowledgeGraph.from_map(exported)
     assert Map.keys(graph.nodes) == [node_id]
     assert graph.nodes[node_id].relevance == 0.4

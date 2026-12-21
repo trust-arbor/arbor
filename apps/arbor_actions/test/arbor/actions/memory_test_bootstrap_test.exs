@@ -49,7 +49,10 @@ defmodule Arbor.Actions.MemoryTestBootstrapTest do
       # Starting the PROCESSES is not sufficient — they can all be alive while
       # this still returns :store_unavailable, because the real failure is the
       # BufferedStore backend config, inside the call behind a catch-all rescue.
-      refute match?({:error, :store_unavailable}, Arbor.Memory.export_knowledge_graph(agent_id))
+      refute match?(
+               {:error, :store_unavailable},
+               Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
+             )
     end
 
     test "start!/0 is idempotent" do

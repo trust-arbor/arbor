@@ -40,7 +40,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
              dispatch(agent_id, AcceptSuggestion, %{suggestion_id: accepted_id}, context)
 
     assert {:ok, %{status: :accepted}} = Memory.get_proposal(agent_id, accepted_id)
-    assert {:ok, graph_after_accept} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, graph_after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert %{content: content, type: :insight} = Map.fetch!(graph_after_accept.nodes, node_id)
     assert content == accepted.content
 
@@ -48,7 +48,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
              dispatch(agent_id, RejectSuggestion, %{suggestion_id: rejected_id}, context)
 
     assert {:ok, %{status: :rejected}} = Memory.get_proposal(agent_id, rejected_id)
-    assert {:ok, ^graph_after_accept} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, ^graph_after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
 
     assert {:ok, %{suggestions: [], count: 0}} =
              dispatch(agent_id, ReviewSuggestions, %{}, context)
@@ -213,7 +213,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
     assert {:ok, proposals} = Memory.get_proposals(agent_id)
     stats = Memory.proposal_stats(agent_id)
     assert is_map(stats)
-    assert {:ok, graph} = Memory.export_knowledge_graph(agent_id)
+    assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     %{proposals: proposals, stats: stats, graph: graph}
   end
 end

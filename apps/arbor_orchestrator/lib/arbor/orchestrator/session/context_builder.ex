@@ -232,7 +232,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   @kg_context_limit 20
 
   def load_knowledge_graph(agent_id) do
-    case Arbor.Memory.export_knowledge_graph(agent_id) do
+    case Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id) do
       {:ok, %{nodes: nodes}} when is_map(nodes) and map_size(nodes) > 0 ->
         rank_knowledge_nodes(nodes, @kg_context_limit)
 

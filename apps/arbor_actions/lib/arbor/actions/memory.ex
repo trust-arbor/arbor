@@ -233,7 +233,7 @@ defmodule Arbor.Actions.Memory do
     defp maybe_link_entities(agent_id, node_id, entities) do
       {count, reports, _seen} =
         Enum.reduce(entities, {0, [], MapSet.new()}, fn name, {count, reports, seen} ->
-          case Arbor.Memory.find_knowledge_by_name(agent_id, name) do
+          case Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, name) do
             {:ok, target_id} ->
               link_resolved_entity(agent_id, node_id, name, target_id, count, reports, seen)
 
@@ -753,7 +753,7 @@ defmodule Arbor.Actions.Memory do
         # Get graph stats if requested
         result =
           if params[:include_stats] != false do
-            case Arbor.Memory.knowledge_stats(agent_id) do
+            case Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) do
               {:ok, stats} -> Map.put(result, :stats, stats)
               reason -> Map.put(result, :stats_error, inspect(reason))
             end

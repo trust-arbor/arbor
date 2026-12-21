@@ -594,7 +594,7 @@ defmodule Arbor.Agent.AgentSeed do
   defp maybe_consolidate(state) do
     if state.memory_initialized and
          rem(state.query_count + 1, @consolidation_check_interval) == 0 do
-      case Arbor.Memory.should_consolidate?(state.id) do
+      case Arbor.Memory.KnowledgeOps.should_consolidate?(state.id) do
         true ->
           Logger.info("Running memory consolidation", agent_id: state.id)
 
@@ -839,7 +839,7 @@ defmodule Arbor.Agent.AgentSeed do
       end
 
     knowledge_stats =
-      case Arbor.Memory.knowledge_stats(agent_id) do
+      case Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) do
         {:ok, stats} -> stats
         _ -> %{}
       end
