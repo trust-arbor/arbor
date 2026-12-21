@@ -204,6 +204,7 @@ defmodule Arbor.Actions.MemoryIdentityTest do
 
       assert result.agent_id
       assert Map.has_key?(result, :preferences)
+      assert result.preferences.agent_id == ctx.agent_id
     end
 
     test "includes graph stats when graph exists", %{agent_id: agent_id, context: ctx} do

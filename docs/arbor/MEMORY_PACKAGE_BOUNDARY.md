@@ -347,6 +347,11 @@ its result remain unchanged.
 call. The Memory root alias is retired; the PreferencesStore mutation and
 its result remain unchanged.
 
+`adjust_preference/3`, `pin_memory/2`, and `inspect_preferences/1` now use
+`IdentityOps` directly in the Actions and Dashboard consumers. The Memory
+root aliases, including their unused optional-argument arities, are retired.
+The PreferencesStore operations and returned data remain unchanged.
+
 ### `Arbor.Memory.IndexOps` (5 arities)
 
 `authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.

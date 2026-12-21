@@ -224,7 +224,7 @@ defmodule Arbor.Actions.MemoryIdentity do
           end
 
         # Preferences
-        prefs = Arbor.Memory.inspect_preferences(agent_id)
+        prefs = Arbor.Memory.IdentityOps.inspect_preferences(agent_id)
         result = Map.put(result, :preferences, prefs)
 
         # Near-threshold nodes (at risk of decay/pruning)

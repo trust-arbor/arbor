@@ -62,6 +62,7 @@ defmodule Arbor.Actions.MemoryCognitiveTest do
 
       assert result.adjusted == true
       assert result.param == :decay_rate
+      assert result.current.decay_rate == 0.15
     end
 
     test "returns error for invalid param", %{context: ctx} do
@@ -106,6 +107,8 @@ defmodule Arbor.Actions.MemoryCognitiveTest do
 
       assert result.pinned == true
       assert result.node_id == node_id
+      assert %{pinned_memories: pinned} = Arbor.Memory.IdentityOps.get_preferences(agent_id)
+      assert node_id in pinned
     end
 
     test "returns error without agent_id" do
@@ -135,13 +138,15 @@ defmodule Arbor.Actions.MemoryCognitiveTest do
         Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Pinned fact"})
 
       # Pin first
-      Arbor.Memory.pin_memory(agent_id, node_id)
+      assert {:ok, _prefs} = Arbor.Memory.IdentityOps.pin_memory(agent_id, node_id)
 
       assert {:ok, result} =
                MemoryCognitive.UnpinMemory.run(%{node_id: node_id}, ctx)
 
       assert result.unpinned == true
       assert result.node_id == node_id
+      assert %{pinned_memories: pinned} = Arbor.Memory.IdentityOps.get_preferences(agent_id)
+      refute node_id in pinned
     end
 
     test "returns error without agent_id" do

@@ -60,7 +60,8 @@ defmodule Arbor.Actions.MemoryCognitive do
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            param_atom <- MemoryHelpers.safe_to_atom(params.param),
-           {:ok, _prefs} <- Arbor.Memory.adjust_preference(agent_id, param_atom, params.value) do
+           {:ok, _prefs} <-
+             Arbor.Memory.IdentityOps.adjust_preference(agent_id, param_atom, params.value) do
         Actions.emit_completed(__MODULE__, %{param: param_atom})
 
         {:ok,
@@ -68,7 +69,7 @@ defmodule Arbor.Actions.MemoryCognitive do
            param: param_atom,
            value: params.value,
            adjusted: true,
-           current: Arbor.Memory.inspect_preferences(agent_id)
+           current: Arbor.Memory.IdentityOps.inspect_preferences(agent_id)
          }}
       else
         {:error, :missing_agent_id} = err ->
@@ -132,7 +133,7 @@ defmodule Arbor.Actions.MemoryCognitive do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
-           {:ok, _prefs} <- Arbor.Memory.pin_memory(agent_id, params.node_id) do
+           {:ok, _prefs} <- Arbor.Memory.IdentityOps.pin_memory(agent_id, params.node_id) do
         Actions.emit_completed(__MODULE__, %{node_id: params.node_id})
         {:ok, %{node_id: params.node_id, pinned: true}}
       else

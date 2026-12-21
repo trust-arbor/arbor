@@ -307,11 +307,8 @@ defmodule Arbor.Memory do
   defdelegate rollback_identity(agent_id, version \\ :previous), to: IdentityOps
   defdelegate identity_history(agent_id, opts \\ []), to: IdentityOps
   defdelegate get_preferences(agent_id), to: IdentityOps
-  defdelegate adjust_preference(agent_id, param, value, opts \\ []), to: IdentityOps
-  defdelegate pin_memory(agent_id, memory_id, opts \\ []), to: IdentityOps
   defdelegate serialize_preferences(prefs), to: IdentityOps
   defdelegate deserialize_preferences(data), to: IdentityOps
-  defdelegate inspect_preferences(agent_id), to: IdentityOps
   defdelegate introspect_preferences(agent_id), to: IdentityOps
   defdelegate set_context_preference(agent_id, key, value), to: IdentityOps
   defdelegate get_context_preference(agent_id, key, default \\ nil), to: IdentityOps

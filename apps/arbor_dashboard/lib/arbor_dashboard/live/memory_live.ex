@@ -14,6 +14,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   alias Arbor.Dashboard.ChatState
   alias Arbor.Dashboard.Cores.MemoryDashboardCore
+  alias Arbor.Memory.IdentityOps
   alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.Views
   alias Arbor.Web.Helpers
@@ -873,7 +874,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp load_tab_data(socket, "preferences", agent_id) do
-    prefs = unwrap_map(safe_call(fn -> Arbor.Memory.inspect_preferences(agent_id) end))
+    prefs = unwrap_map(safe_call(fn -> IdentityOps.inspect_preferences(agent_id) end))
     assign(socket, tab_data: %{prefs: prefs})
   end
 
