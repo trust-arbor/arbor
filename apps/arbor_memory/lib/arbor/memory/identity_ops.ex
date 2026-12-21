@@ -5,9 +5,8 @@ defmodule Arbor.Memory.IdentityOps do
   Handles self-knowledge CRUD, identity consolidation, cognitive preferences,
   reflection processing, and insight detection.
 
-  This module owns the named identity routes in Memory's public surface.
-  Consumers call `query_self/2` here; `Arbor.Memory` retains separate
-  lifecycle and authorization operations.
+  This module exposes the named `query_self/2` route. Other identity operations
+  still have `Arbor.Memory` delegates while their callers migrate.
   """
 
   alias Arbor.Common.SafeAtom
