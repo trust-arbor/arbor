@@ -61,6 +61,8 @@ defmodule Arbor.RepoGuards.MemorySeedPreferencesPublicSurfaceTest do
   end
 
   test "unused preference aliases are absent from compiled callers and IdentityOps" do
+    assert Code.ensure_loaded?(@identity)
+
     imports =
       for {module, module_imports} <- production_imports(),
           {target, function, arity} <- module_imports,
