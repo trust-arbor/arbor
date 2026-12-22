@@ -85,9 +85,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "b60cf7e78f10501d1de5efdbd1804e0d1871c683",
+    "blob_oid": "bd88fa092e2bf0b0ddfe36461915d405026a210e",
     "class": "system_extension",
-    "rationale": "This Historian facade exposes raw query delegates, a configured authoritative raw-event read for a trusted host, and separate agent-authorization wrappers that call an authorizer port. It resolves a configured target for direct reads and delegates event persistence, audit requests, stream-content lifecycle and optional views. It also coordinates stream IDs, metadata and statistics. The Boundary declaration depends on the Historian API contract and exports three contract ports and the separate Taint historical view in production, plus Application in test; Config, the audit puller, TaintQuery and StreamIds builder remain internal."
+    "rationale": "This Historian facade exposes raw query delegates and a configured authoritative raw-event read for a trusted host. Its single agent-authorization entry point, authorize_query/1,2,3, calls the authorizer port; direct for_agent, for_category and recent reads remain trusted-host operations and do not themselves admit agents. The facade resolves a configured target for direct reads, delegates event persistence, audit requests, stream-content lifecycle and optional views, and coordinates stream IDs, metadata and statistics. The Boundary declaration depends on the Historian API contract and exports three contract ports and the separate Taint historical view in production, plus Application in test; Config, the audit puller, TaintQuery and StreamIds builder remain internal."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/application.ex",
