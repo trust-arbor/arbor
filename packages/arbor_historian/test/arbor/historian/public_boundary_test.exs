@@ -151,5 +151,22 @@ defmodule Arbor.Historian.PublicBoundaryTest do
     assert function_exported?(Historian, :recent, 1)
   end
 
+  test "unused agent-authorized query shortcuts stay off the public facade" do
+    assert Code.ensure_loaded?(Historian)
+
+    for {function, arities} <- [
+          authorize_for_category: [2, 3, 4],
+          authorize_for_agent: [2, 3, 4],
+          authorize_recent: [1, 2, 3]
+        ],
+        arity <- arities do
+      refute function_exported?(Historian, function, arity)
+    end
+
+    for arity <- [1, 2, 3] do
+      assert function_exported?(Historian, :authorize_query, arity)
+    end
+  end
+
   defp boundary_opts({:use, _, [{:__aliases__, _, [:Boundary]}, opts]}), do: opts
 end
