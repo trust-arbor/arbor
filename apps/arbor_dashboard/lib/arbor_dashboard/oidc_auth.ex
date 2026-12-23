@@ -402,6 +402,10 @@ defmodule Arbor.Dashboard.OidcAuth do
   @spec local_dev_operator_id() :: String.t()
   def local_dev_operator_id, do: @local_dev_operator_id
 
+  @doc "Whether this dashboard works without a login and lets a local operator in."
+  @spec local_dev_operator_enabled?() :: boolean()
+  def local_dev_operator_enabled?, do: not configured?() and local_dev_operator?([]) == true
+
   defp local_dev_operator?(opts) do
     case Keyword.fetch(opts, :local_dev_operator) do
       {:ok, value} ->

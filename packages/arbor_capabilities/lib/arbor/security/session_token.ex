@@ -44,13 +44,18 @@ defmodule Arbor.Security.SessionToken do
 
   @default_ttl_seconds 3_600
   @token_version 2
+  # Answering an approval and overriding a council vote take a session that was
+  # opened recently, not only one that is still open.
   @approval_authority_ttl_seconds 300
+  @approval_authority_scopes ["arbor://approval", "arbor://consensus/admin"]
   @production_scopes [
     "arbor://agent",
     "arbor://approval",
     "arbor://chat",
     "arbor://comms",
+    "arbor://consensus/admin",
     "arbor://conversation",
+    "arbor://memory/read",
     "arbor://orchestrator",
     "arbor://signals",
     "arbor://task",
@@ -341,7 +346,7 @@ defmodule Arbor.Security.SessionToken do
       not valid_general_claims?(principal, sid, issued, expires, scopes) ->
         {:error, :invalid_token_scope}
 
-      approval_resource?(resource) and
+      approval_authority?(resource) and
           System.system_time(:second) - issued >
             @approval_authority_ttl_seconds ->
         {:error, :approval_token_too_old}
@@ -614,11 +619,8 @@ defmodule Arbor.Security.SessionToken do
 
   defp scope_matches?(_, _, _), do: false
 
-  defp approval_resource?(resource) do
-    Arbor.Contracts.Security.CapabilityUri.prefix_match?("arbor://approval", resource)
-  rescue
-    _ -> false
-  end
+  defp approval_authority?(resource),
+    do: Enum.any?(@approval_authority_scopes, &scope_matches?(&1, resource, :any))
 
   defp mac(bytes) when is_binary(bytes) do
     :crypto.mac(:hmac, :sha256, token_secret(), bytes)

@@ -43,7 +43,14 @@ defmodule Arbor.Consensus do
 
   @behaviour Arbor.Contracts.API.Consensus
 
-  alias Arbor.Consensus.{ConsultationLog, Coordinator, EventStore, ReviewerOutcomes}
+  alias Arbor.Consensus.{
+    ConsultationLog,
+    Coordinator,
+    EventStore,
+    OverrideProof,
+    ReviewerOutcomes
+  }
+
   alias Arbor.Consensus.Evaluators.Consult
 
   # Conservative upper bound for the post-deadline persist-retry window.
@@ -165,21 +172,46 @@ defmodule Arbor.Consensus do
     do: {:error, :invalid_reconciliation_settle_fields}
 
   @doc """
-  Force-approve a proposal (human override).
+  Override the council's vote and approve a proposal.
+
+  `approver_id` is recorded as the approver and must hold `arbor://consensus/admin`.
+  `proof` shows that this administrator asked for it: either
+  `[session_token: token]` or `[signed_request: request]`, a request signed over
+  `override_payload/2`. See `Arbor.Consensus.OverrideProof` for what each covers.
+
+  Refused with `{:error, {:unauthorized, reason}}`, where `reason` is
+  `:override_proof_required` without a proof and `:override_proof_invalid` if it
+  does not prove this override by this administrator.
   """
-  @spec force_approve(String.t(), String.t(), GenServer.server()) :: :ok | {:error, term()}
-  defdelegate force_approve(proposal_id, approver_id, server \\ Coordinator), to: Coordinator
+  @spec force_approve(String.t(), String.t(), keyword(), GenServer.server()) ::
+          :ok | {:error, term()}
+  defdelegate force_approve(proposal_id, approver_id, proof \\ [], server \\ Coordinator),
+    to: Coordinator
 
   @doc """
-  Force-reject a proposal (human override).
+  Override the council's vote and reject a proposal.
+
+  Takes the same proof as `force_approve/4`, for the administrator who is recorded
+  as the rejector.
   """
-  @spec force_reject(String.t(), String.t(), GenServer.server()) :: :ok | {:error, term()}
-  defdelegate force_reject(proposal_id, rejector_id, server \\ Coordinator), to: Coordinator
+  @spec force_reject(String.t(), String.t(), keyword(), GenServer.server()) ::
+          :ok | {:error, term()}
+  defdelegate force_reject(proposal_id, rejector_id, proof \\ [], server \\ Coordinator),
+    to: Coordinator
+
+  @doc """
+  The text an administrator signs to approve or reject one proposal.
+
+  Sign it with `Arbor.Contracts.Security.SignedRequest.sign/3` and pass the result
+  to `force_approve/4` or `force_reject/4` as `signed_request:`.
+  """
+  @spec override_payload(:approve | :reject, String.t()) :: String.t()
+  defdelegate override_payload(operation, proposal_id), to: OverrideProof, as: :payload
 
   @doc """
   Answer a pending authorization-request proposal.
 
-  This is narrower than `force_approve/3` and `force_reject/3`: it only applies
+  This is narrower than `force_approve/4` and `force_reject/4`: it only applies
   to proposals whose topic is `:authorization_request`, and authorizes the actor
   against `arbor://approval/answer` (or the per-agent subtree) instead of the
   broader `arbor://consensus/admin` override.
@@ -594,50 +626,71 @@ defmodule Arbor.Consensus do
   @doc """
   Force-approve a proposal with authorization check.
 
-  Verifies the caller has the `arbor://consensus/force_approve` capability.
-  This is a high-privilege operation.
+  Verifies the caller has the `arbor://consensus/force_approve` capability, on top
+  of what `force_approve/4` requires. This is a high-privilege operation.
 
   ## Parameters
 
   - `caller_id` - The ID of the entity forcing approval
   - `proposal_id` - The proposal to approve
-  - `approver_id` - The identity recorded as the approver
-  - `opts` - Options (e.g., `:server`)
+  - `approver_id` - The identity recorded as the approver. It must be the caller,
+    because the proof covers one identity only
+  - `opts` - The proof (`:session_token` or `:signed_request`) and `:server`
+
+  A `force_approve` grant whose use has to be approved each time is refused with
+  `{:error, {:unauthorized, {:pending_approval, id}}}`.
   """
   @spec authorize_force_approve(String.t(), String.t(), String.t(), keyword()) ::
           :ok | {:error, {:unauthorized, term()} | term()}
   def authorize_force_approve(caller_id, proposal_id, approver_id, opts \\ []) do
     server = Keyword.get(opts, :server, Coordinator)
+    proof = Keyword.take(opts, [:session_token, :signed_request])
 
-    case authorize(caller_id, "arbor://consensus/force_approve") do
-      :ok -> force_approve(proposal_id, approver_id, server)
-      {:error, reason} -> {:error, {:unauthorized, reason}}
-    end
+    with :ok <-
+           authorize_override(caller_id, approver_id, proof, "arbor://consensus/force_approve"),
+         do: force_approve(proposal_id, approver_id, proof, server)
   end
 
   @doc """
   Force-reject a proposal with authorization check.
 
-  Verifies the caller has the `arbor://consensus/force_reject` capability.
-  This is a high-privilege operation.
+  Verifies the caller has the `arbor://consensus/force_reject` capability, on top
+  of what `force_reject/4` requires. This is a high-privilege operation.
 
   ## Parameters
 
   - `caller_id` - The ID of the entity forcing rejection
   - `proposal_id` - The proposal to reject
-  - `rejector_id` - The identity recorded as the rejector
-  - `opts` - Options (e.g., `:server`)
+  - `rejector_id` - The identity recorded as the rejector. It must be the caller
+  - `opts` - The proof (`:session_token` or `:signed_request`) and `:server`
   """
   @spec authorize_force_reject(String.t(), String.t(), String.t(), keyword()) ::
           :ok | {:error, {:unauthorized, term()} | term()}
   def authorize_force_reject(caller_id, proposal_id, rejector_id, opts \\ []) do
     server = Keyword.get(opts, :server, Coordinator)
+    proof = Keyword.take(opts, [:session_token, :signed_request])
 
-    case authorize(caller_id, "arbor://consensus/force_reject") do
-      :ok -> force_reject(proposal_id, rejector_id, server)
+    with :ok <-
+           authorize_override(caller_id, rejector_id, proof, "arbor://consensus/force_reject"),
+         do: force_reject(proposal_id, rejector_id, proof, server)
+  end
+
+  # Only the Coordinator checks the proof, because that uses up a signed request. The
+  # rest is checked here first, so that a bare name does not make `authorize/2` start
+  # an approval request.
+  defp authorize_override(caller_id, caller_id, [_proof], resource_uri) do
+    case authorize(caller_id, resource_uri) do
+      :ok -> :ok
+      {:ok, :pending_approval, id} -> {:error, {:unauthorized, {:pending_approval, id}}}
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end
+
+  defp authorize_override(_caller_id, _recorded_id, [], _resource_uri),
+    do: {:error, {:unauthorized, :override_proof_required}}
+
+  defp authorize_override(_caller_id, _recorded_id, _proof, _resource_uri),
+    do: {:error, {:unauthorized, :override_proof_invalid}}
 
   # ============================================================================
   # Event Store
@@ -728,12 +781,12 @@ defmodule Arbor.Consensus do
     do: Coordinator.recent_decisions(limit)
 
   @impl Arbor.Contracts.API.Consensus
-  def force_approve_proposal_by_authority(proposal_id, approver_id),
-    do: Coordinator.force_approve(proposal_id, approver_id)
+  def force_approve_proposal_by_authority(proposal_id, approver_id, proof \\ []),
+    do: Coordinator.force_approve(proposal_id, approver_id, proof)
 
   @impl Arbor.Contracts.API.Consensus
-  def force_reject_proposal_by_authority(proposal_id, rejector_id),
-    do: Coordinator.force_reject(proposal_id, rejector_id)
+  def force_reject_proposal_by_authority(proposal_id, rejector_id, proof \\ []),
+    do: Coordinator.force_reject(proposal_id, rejector_id, proof)
 
   @impl Arbor.Contracts.API.Consensus
   def get_consensus_system_stats, do: Coordinator.stats()

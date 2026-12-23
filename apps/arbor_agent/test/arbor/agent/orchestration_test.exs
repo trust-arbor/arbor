@@ -135,15 +135,18 @@ defmodule Arbor.Agent.OrchestrationTest do
       send(self(), {:consensus_answer, id, decision, caller_id, opts})
       Process.get({__MODULE__, :answer_result}, :ok)
     end
+  end
 
-    def force_approve_proposal_by_authority(id, caller_id) do
-      send(self(), {:consensus_force_approve, id, caller_id})
-      Process.get({__MODULE__, :answer_result}, :ok)
-    end
+  # A backend that cannot answer an approval, but can override the council.
+  defmodule OverrideOnlyConsensus do
+    defdelegate list_pending_proposals, to: FakeConsensus
 
-    def force_reject_proposal_by_authority(id, caller_id) do
-      send(self(), {:consensus_force_reject, id, caller_id})
-      Process.get({__MODULE__, :answer_result}, :ok)
+    def force_approve_proposal_by_authority(id, caller_id), do: override(id, caller_id)
+    def force_reject_proposal_by_authority(id, caller_id), do: override(id, caller_id)
+
+    defp override(id, caller_id) do
+      send(self(), {:council_override, id, caller_id})
+      :ok
     end
   end
 
@@ -2170,6 +2173,32 @@ defmodule Arbor.Agent.OrchestrationTest do
 
       assert_received {:audit_answered, "human_1", "prop_1", :consensus, :rework, audit_opts}
       assert audit_opts[:resource_uri] == "arbor://fs/write/repo/lib.ex"
+    end
+
+    test "security regression: an answer never turns into a council override" do
+      Process.put(
+        {FakeConsensus, :pending},
+        [consensus_proposal("prop_1", "agent_1", "arbor://fs/write/repo/lib.ex")]
+      )
+
+      opts = [
+        caller_id: "human_1",
+        consensus_module: OverrideOnlyConsensus,
+        interaction_router: FakeInteractionRouter,
+        security_module: FakeSecurity,
+        audit_module: FakeAudit
+      ]
+
+      for decision <- [:approve, :deny, :rework] do
+        assert Orchestration.answer_approval("prop_1", decision, opts) ==
+                 {:error, :approval_backend_unavailable}
+      end
+
+      assert Orchestration.answer_approval("prop_1", :approve, [session_token: "token"] ++ opts) ==
+               {:error, :authenticated_approval_backend_unavailable}
+
+      refute_received {:council_override, _, _}
+      refute_received {:audit_answered, _, _, _, _, _}
     end
 
     test "accepts per-agent approval-answer capability without the global grant" do

@@ -100,6 +100,23 @@ The dashboard and `mix arbor.orchestrate` check the lists at every login, also f
 
 To shut somebody out at once, suspend their identity with `Arbor.Security.suspend_identity/2`. That also ends their open dashboard sessions and keeps them out of the terminal chat. The call needs the signing authority of somebody who holds `arbor://security/identity/suspend/<their id>`; there is no command or dashboard button for it yet.
 
+### Who may read agents' memory
+
+A login alone does not open an agent's goals, thoughts or knowledge (since 2026-12-23). That takes one of:
+
+- the permission `arbor://memory/read/<agent id>`, or `arbor://memory/read/**` for every agent (§7). An administrator's `arbor://**` includes it. A permission that needs approval, or that limits how often it is used, does not count here.
+- a place on the list `ARBOR_DASHBOARD_MEMORY_READERS`, which opens the memory of every agent to the people on it:
+
+  ```bash
+  ARBOR_DASHBOARD_MEMORY_READERS=human_<your-hash>,human_<another-hash>
+  ```
+
+  The list takes Arbor IDs, not the provider's account IDs. A refused memory page shows this line with your own ID in it. Restart Arbor after a change.
+
+Both let people read, not edit. Without OIDC, the one local operator of a development dashboard reads everything.
+
+Signals carry parts of agents' memory. Everybody who can log in sees on the Signals page which signals were sent. What a signal says is shown to those who may read the memory of the agent it names; if it names none, that takes `arbor://memory/read/**` or a place on the list.
+
 ### Production posture (P0-1)
 
 `runtime.exs` sets `:arbor_dashboard, require_auth: true` in `:prod`. If `require_auth` is true but OIDC isn't configured, the dashboard halts with **503 Service Unavailable** rather than falling through to open access. You **must** configure OIDC for any production deployment, or the dashboard will refuse to serve traffic.
@@ -208,7 +225,7 @@ Arbor.Security.Identity.Registry.list()
 
 ## 7. Bootstrap: granting yourself usable capabilities
 
-Logging in grants nothing. That's deliberate — a fresh OIDC integration must not hand capabilities to every user who can log in. To actually use the dashboard (approve proposals, run actions, browse memory), you need to be granted capabilities.
+Logging in grants nothing. That's deliberate — a fresh OIDC integration must not hand capabilities to every user who can log in. To actually use the dashboard (approve proposals, run actions, browse memory), you need to be granted capabilities. Only browsing memory has a second way, a list in `.env` (§3, "Who may read agents' memory").
 
 **Granting needs an administrator.** Since 2026-10-06 every grant, revoke and
 role assignment requires a caller-owned `actor_authority` whose principal
@@ -313,6 +330,7 @@ rm ~/.arbor/identity/oidc_tokens.enc
 | Dashboard returns **502** with "OIDC issuer uses http://" or logs `{:invalid_issuer, :scheme_not_allowed}` | `OIDC_ISSUER` is `http://…` but `allow_http` is off (production default, or a non-loopback HTTP issuer in dev) | For local Zitadel keep `http://localhost:8080` in non-prod (loopback HTTP is allowed automatically). Otherwise set `OIDC_ALLOW_HTTP=true` and restart. |
 | Provider rejects the redirect with "redirect_uri mismatch" | The provider's configured redirect URI doesn't match `http://localhost:4001/auth/callback` exactly (scheme, host, port, path must match) | Update the provider's app config. |
 | Logged in successfully but every dashboard button fails with "Unauthorized" | Login grants no capabilities and nobody has run the bootstrap from §7 | Have an administrator assign a role (§7). A bare `assign_role/2` without `actor_authority:` fails with `:capability_mutation_unauthorized`; the first administrator comes from genesis (§7). |
+| The memory page says "You may not read this memory", or the agents page hides goals and thoughts | Your login holds no permission to read that agent's memory | Do what the memory page says: get the permission, or have the operator list your ID in `ARBOR_DASHBOARD_MEMORY_READERS` (§3). |
 | Logged in but `current_agent_id` is missing from socket assigns | The OidcAuth plug isn't running for the route (e.g. you removed it from the endpoint, or you're hitting an MCP endpoint that uses signed-request auth instead) | Check `apps/arbor_dashboard/lib/arbor_dashboard/endpoint.ex:7`. |
 | "Authenticated agent" log shows the correct `human_id` but it doesn't match the one I tried to `assign_role` to | Stale typo. Derive deterministically: `human_id = "human_" <> sha256("#{iss}:#{sub}")[:40]`. Re-grep the logs for the exact hash from your most recent login. |
 | Identity gets created but immediately rejected with `:identity_suspended` | Someone (or a previous test) suspended the identity in `Arbor.Security.Identity.Registry`. After H5, suspended identities deny regardless of capability presence. | `Arbor.Security.Identity.Registry.resume(your_human_id)` from iex. |

@@ -35,27 +35,7 @@ for topic <- [:code_modification, :test_change] do
 end
 
 # Security processes and their durable backing stores — force_approve/force_reject
-# check admin capabilities.
+# check the administrator's proof and capabilities.
 :ok = Arbor.Security.TestBootstrap.start!()
-
-# Grant consensus admin capabilities to test agents used in force_approve/force_reject tests.
-# We create capabilities directly because Capability.new validates principal_id starts
-# with "agent_", but test agents use simple names like "admin" and "admin_1".
-for agent <- ["admin", "admin_1"] do
-  # Audit admission requires cap_ plus 32 lowercase hex. Capability.new/1 also
-  # refuses these principal ids because they do not start with "agent_".
-  cap = %Arbor.Contracts.Security.Capability{
-    id: "cap_" <> Base.encode16(:erlang.md5("consensus-admin-" <> agent), case: :lower),
-    resource_uri: "arbor://consensus/admin",
-    principal_id: agent,
-    granted_at: DateTime.utc_now(),
-    expires_at: nil,
-    constraints: %{},
-    delegation_depth: 0,
-    metadata: %{"test" => true}
-  }
-
-  {:ok, :stored} = Arbor.Security.TestCapabilityMutation.put_capability(cap)
-end
 
 ExUnit.start(exclude: [:database, :llm, :llm_local])

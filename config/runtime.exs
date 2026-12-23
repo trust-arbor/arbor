@@ -698,6 +698,18 @@ if dashboard_pass do
   config :arbor_dashboard, auth_user: dashboard_user, auth_pass: dashboard_pass
 end
 
+# A comma-separated variable as a list, empty if it is unset.
+env_list = fn name ->
+  (System.get_env(name) || "")
+  |> String.split(",", trim: true)
+  |> Enum.map(&String.trim/1)
+  |> Enum.reject(&(&1 == ""))
+end
+
+# Who may read the memory of every agent in the dashboard, by Arbor id
+# ("human_..."). Without the list it takes a permission.
+config :arbor_dashboard, :memory_readers, env_list.("ARBOR_DASHBOARD_MEMORY_READERS")
+
 # ============================================================================
 # OIDC — Human identity authentication
 # ============================================================================
@@ -717,27 +729,21 @@ if oidc_issuer && oidc_client_id do
       scopes -> String.split(scopes, ",", trim: true) |> Enum.map(&String.trim/1)
     end
 
-  # Who may log in, by the provider's `sub` or by the domain of a verified e-mail
-  # address. The device flow is held to the same lists, which are looked up by
-  # issuer. With both empty every login is refused.
-  oidc_list = fn name ->
-    (System.get_env(name) || "")
-    |> String.split(",", trim: true)
-    |> Enum.map(&String.trim/1)
-    |> Enum.reject(&(&1 == ""))
-  end
-
   # Provider entry for auth code + PKCE flow (dashboard)
   # `allow_http` is intentionally omitted here. runtime.exs is evaluated for
   # every umbrella app, including apps that do not compile arbor_security.
   # Arbor.Security.OIDC.Config materializes the fail-closed policy when the
   # provider is read.
+  #
+  # Who may log in, by the provider's `sub` or by the domain of a verified e-mail
+  # address. The device flow is held to the same lists, which are looked up by
+  # issuer. With both empty every login is refused.
   provider = %{
     issuer: oidc_issuer,
     client_id: oidc_client_id,
     scopes: oidc_scopes,
-    allowed_subjects: oidc_list.("OIDC_ALLOWED_SUBJECTS"),
-    allowed_email_domains: oidc_list.("OIDC_ALLOWED_EMAIL_DOMAINS")
+    allowed_subjects: env_list.("OIDC_ALLOWED_SUBJECTS"),
+    allowed_email_domains: env_list.("OIDC_ALLOWED_EMAIL_DOMAINS")
   }
 
   provider =

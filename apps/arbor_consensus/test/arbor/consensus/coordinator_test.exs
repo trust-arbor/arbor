@@ -238,7 +238,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
     end
   end
 
-  describe "force_approve/3" do
+  describe "force_approve/4" do
     test "force-approves a proposal" do
       {_pid, coord} =
         TestHelpers.start_test_coordinator(
@@ -252,29 +252,23 @@ defmodule Arbor.Consensus.CoordinatorTest do
           server: coord
         )
 
-      result = Coordinator.force_approve(id, "admin_1", coord)
-      # Without full security infrastructure running, force ops may be denied
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :approve, id)
+
+      assert :ok = Coordinator.force_approve(id, admin.agent_id, proof, coord)
+      assert {:ok, :approved} = Coordinator.get_status(id, coord)
     end
 
     test "returns not_found for unknown", %{coordinator: coord} do
-      result = Coordinator.force_approve("nope", "admin", coord)
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :approve, "nope")
 
-      assert result in [
-               {:error, :not_found},
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      assert {:error, :not_found} =
+               Coordinator.force_approve("nope", admin.agent_id, proof, coord)
     end
   end
 
-  describe "force_reject/3" do
+  describe "force_reject/4" do
     test "force-rejects a proposal" do
       {_pid, coord} =
         TestHelpers.start_test_coordinator(
@@ -288,14 +282,11 @@ defmodule Arbor.Consensus.CoordinatorTest do
           server: coord
         )
 
-      result = Coordinator.force_reject(id, "admin_1", coord)
-      # Without full security infrastructure running, force ops may be denied
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :reject, id)
+
+      assert :ok = Coordinator.force_reject(id, admin.agent_id, proof, coord)
+      assert {:ok, :rejected} = Coordinator.get_status(id, coord)
     end
   end
 
@@ -959,18 +950,12 @@ defmodule Arbor.Consensus.CoordinatorTest do
           server: coord
         )
 
-      result = Coordinator.force_approve(id, "admin", coord)
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :approve, id)
 
-      case result do
-        :ok ->
-          # Should receive execution message (covers maybe_authorize_execution(nil, _, nil) path)
-          assert_receive :executed, 5_000
-
-        {:error, {:unauthorized, reason}}
-        when reason in [:security_unavailable, :pending_approval, :escalation_disabled] ->
-          # Security infrastructure not fully running — force ops denied (fail-closed)
-          :ok
-      end
+      assert :ok = Coordinator.force_approve(id, admin.agent_id, proof, coord)
+      # Should receive execution message (covers maybe_authorize_execution(nil, _, nil) path)
+      assert_receive :executed, 5_000
 
       Process.unregister(:test_executor_receiver)
     end
@@ -989,21 +974,14 @@ defmodule Arbor.Consensus.CoordinatorTest do
           server: coord
         )
 
-      result = Coordinator.force_approve(id, "admin", coord)
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :approve, id)
 
-      case result do
-        :ok ->
-          # Give time for execution attempt
-          Process.sleep(200)
-          # Coordinator should still be alive
-          {:ok, status} = Coordinator.get_status(id, coord)
-          assert status == :approved
-
-        {:error, {:unauthorized, reason}}
-        when reason in [:security_unavailable, :pending_approval, :escalation_disabled] ->
-          # Security infrastructure not fully running — force ops denied (fail-closed)
-          :ok
-      end
+      assert :ok = Coordinator.force_approve(id, admin.agent_id, proof, coord)
+      # Give time for execution attempt
+      Process.sleep(200)
+      # Coordinator should still be alive
+      assert {:ok, :approved} = Coordinator.get_status(id, coord)
     end
   end
 

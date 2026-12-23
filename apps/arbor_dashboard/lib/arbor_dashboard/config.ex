@@ -13,6 +13,9 @@ defmodule Arbor.Dashboard.Config do
   def mutation_security_api,
     do: Application.get_env(:arbor_dashboard, :mutation_security_api, Arbor.Security)
 
+  # Arbor ids of the people whom the operator lets read every agent's memory.
+  def memory_readers, do: Application.get_env(:arbor_dashboard, :memory_readers, [])
+
   # Without a required login, whoever reaches the dashboard is its operator, so it
   # must not answer to a host name that a web page could point at it. Production
   # requires a login and keeps its own origin list.

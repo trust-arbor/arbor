@@ -138,6 +138,59 @@ defmodule Arbor.Security.SessionTokenV2SecurityRegressionTest do
              SessionToken.verify_for(token, "arbor://approval/answer/task/task_1", :execute)
   end
 
+  test "a recent session covers overriding a council vote, and nothing else in consensus", %{
+    secret: secret
+  } do
+    person = "human_council_override"
+    recent = issued_earlier(person, 240, secret)
+
+    assert {:ok, ^person} = SessionToken.verify_for(recent, "arbor://consensus/admin", :force)
+
+    for resource <- [
+          "arbor://consensus",
+          "arbor://consensus/**",
+          "arbor://consensus/administrator",
+          "arbor://consensus/decide",
+          "arbor://consensus/force_approve",
+          "arbor://consensus/propose/code_modification"
+        ] do
+      assert {:error, :invalid_token_scope} = SessionToken.verify_for(recent, resource, :force)
+    end
+  end
+
+  test "overriding a council vote takes a session of at most five minutes", %{secret: secret} do
+    old = issued_earlier("human_council_override", 301, secret)
+
+    assert {:ok, "human_council_override"} = SessionToken.verify(old)
+
+    assert {:error, :approval_token_too_old} =
+             SessionToken.verify_for(old, "arbor://consensus/admin", :force)
+  end
+
+  test "a session covers reading an agent's memory, and nothing else about it" do
+    person = "human_memory_reader"
+    {:ok, token} = SessionToken.generate(person)
+
+    assert {:ok, ^person} =
+             SessionToken.verify_for(token, "arbor://memory/read/agent_someone", :read)
+
+    for resource <- [
+          "arbor://memory",
+          "arbor://memory/**",
+          "arbor://memory/reader",
+          "arbor://memory/search/agent_someone",
+          "arbor://memory/write/agent_someone"
+        ] do
+      assert {:error, :invalid_token_scope} = SessionToken.verify_for(token, resource, :read)
+    end
+  end
+
+  defp issued_earlier(principal, seconds, secret) do
+    {:ok, token} = SessionToken.generate(principal)
+    claims = payload(token)
+    encode(%{claims | iat: claims.iat - seconds, exp: claims.exp - seconds}, secret)
+  end
+
   defp payload(token) do
     {:ok, <<_mac::binary-size(32), bytes::binary>>} = Base.url_decode64(token, padding: false)
     :erlang.binary_to_term(bytes, [:safe])
