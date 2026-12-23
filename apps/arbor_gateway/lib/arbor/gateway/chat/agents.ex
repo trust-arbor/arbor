@@ -133,8 +133,9 @@ defmodule Arbor.Gateway.Chat.Agents do
   prefix, or display_name) for `principal`. Stores the resolved full agent_id so
   the alias is concrete; a later destroy makes it stale (resolution drops it).
 
-  Returns `{:ok, agent_id}`, or `{:error, reason}` if the name is invalid or the
-  token doesn't resolve to a single authorized agent.
+  Returns `{:ok, agent_id}`, or `{:error, reason}` if the name is invalid, the
+  token doesn't resolve to a single authorized agent, or the alias could not be
+  saved (`:store_unavailable`).
   """
   @spec set_alias(String.t(), String.t(), String.t()) ::
           {:ok, String.t()} | {:error, term()}
@@ -143,25 +144,32 @@ defmodule Arbor.Gateway.Chat.Agents do
     name = String.trim(name)
 
     with :ok <- valid_alias_name(name),
-         {:ok, agent_id} <- resolve_token(principal, token) do
-      updated = Map.put(aliases_for(principal), name, agent_id)
-
-      case bridge_call(user_config(), :put, [principal, :agent_aliases, updated]) do
-        {:ok, :ok} -> {:ok, agent_id}
-        {:ok, _} -> {:ok, agent_id}
-        {:error, reason} -> {:error, {:store_unavailable, reason}}
-      end
+         {:ok, agent_id} <- resolve_token(principal, token),
+         :ok <- update_aliases(principal, &Map.put(&1, name, agent_id)) do
+      {:ok, agent_id}
     end
   end
 
-  @doc "Remove an alias by `name`. Idempotent — succeeds even if it didn't exist."
-  @spec remove_alias(String.t(), String.t()) :: :ok | {:error, term()}
-  def remove_alias(principal, name) when is_binary(principal) and is_binary(name) do
-    updated = Map.delete(aliases_for(principal), String.trim(name))
+  @doc """
+  Remove an alias by `name`. Idempotent — succeeds even if it didn't exist.
 
-    case bridge_call(user_config(), :put, [principal, :agent_aliases, updated]) do
-      {:ok, _} -> :ok
-      {:error, reason} -> {:error, {:store_unavailable, reason}}
+  On `{:error, :store_unavailable}` the alias may still be there.
+  """
+  @spec remove_alias(String.t(), String.t()) :: :ok | {:error, :store_unavailable}
+  def remove_alias(principal, name) when is_binary(principal) and is_binary(name),
+    do: update_aliases(principal, &Map.delete(&1, String.trim(name)))
+
+  # The whole map is written back, so a failed read must not count as "no
+  # aliases": the write would then remove the others.
+  defp update_aliases(principal, change) do
+    with {:ok, aliases} <- read_aliases(principal),
+         {:ok, :ok} <-
+           bridge_call(user_config(), :put, [principal, :agent_aliases, change.(aliases)]) do
+      :ok
+    else
+      {_, failure} ->
+        Logger.warning("[Chat.Agents] could not update aliases: #{inspect(failure)}")
+        {:error, :store_unavailable}
     end
   end
 
@@ -188,9 +196,17 @@ defmodule Arbor.Gateway.Chat.Agents do
   # Per-principal user-defined aliases (`name => agent_id`), backed by the
   # per-user config store.
   defp aliases_for(principal) do
+    case read_aliases(principal) do
+      {:ok, aliases} -> aliases
+      {:error, _reason} -> %{}
+    end
+  end
+
+  defp read_aliases(principal) do
     case bridge_call(user_config(), :get, [principal, :agent_aliases]) do
-      {:ok, %{} = m} -> m
-      _ -> %{}
+      {:ok, %{} = aliases} -> {:ok, aliases}
+      {:ok, nil} -> {:ok, %{}}
+      {_, failure} -> {:error, failure}
     end
   end
 

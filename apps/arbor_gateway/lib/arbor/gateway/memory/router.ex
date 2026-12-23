@@ -108,6 +108,12 @@ defmodule Arbor.Gateway.Memory.Router do
     "model_used": "claude-3-haiku"
   }
   ```
+
+  ## Failures
+
+  The body is `{"status": "error", "reason": "..."}`. When the memory system
+  fails, the reason is `store_unavailable` (503), or `recall_failed`,
+  `index_failed` or `save_failed` (500). The cause goes to the log.
   """
 
   use Plug.Router
@@ -148,14 +154,11 @@ defmodule Arbor.Gateway.Memory.Router do
                 })
 
               {:error, reason} ->
-                json_response(conn, 500, %{status: "error", reason: inspect(reason)})
+                memory_failed(conn, "recall_failed", reason)
             end
 
           {:error, reason} ->
-            json_response(conn, 403, %{
-              status: "error",
-              reason: "Unauthorized memory access: #{inspect(reason)}"
-            })
+            unauthorized(conn, reason)
         end
 
       {:error, errors} ->
@@ -186,14 +189,11 @@ defmodule Arbor.Gateway.Memory.Router do
                 })
 
               {:error, reason} ->
-                json_response(conn, 500, %{status: "error", reason: inspect(reason)})
+                memory_failed(conn, "index_failed", reason)
             end
 
           {:error, reason} ->
-            json_response(conn, 403, %{
-              status: "error",
-              reason: "Unauthorized memory access: #{inspect(reason)}"
-            })
+            unauthorized(conn, reason)
         end
 
       {:error, errors} ->
@@ -218,7 +218,7 @@ defmodule Arbor.Gateway.Memory.Router do
         end
 
       {:error, reason} ->
-        json_response(conn, 403, %{status: "error", reason: "unauthorized: #{inspect(reason)}"})
+        unauthorized(conn, reason)
     end
   end
 
@@ -232,15 +232,18 @@ defmodule Arbor.Gateway.Memory.Router do
             # Ensure agent_id in data matches the URL
             wm_data = Map.put(validated["working_memory"], "agent_id", agent_id)
             wm = Memory.deserialize_working_memory(wm_data)
-            Memory.save_working_memory(agent_id, wm)
-            json_response(conn, 200, %{status: "ok"})
+
+            case Memory.save_working_memory(agent_id, wm) do
+              :ok -> json_response(conn, 200, %{status: "ok"})
+              {:error, reason} -> memory_failed(conn, "save_failed", reason)
+            end
 
           {:error, errors} ->
             json_response(conn, 400, %{status: "error", reason: "invalid_params", details: errors})
         end
 
       {:error, reason} ->
-        json_response(conn, 403, %{status: "error", reason: "unauthorized: #{inspect(reason)}"})
+        unauthorized(conn, reason)
     end
   end
 
@@ -256,10 +259,7 @@ defmodule Arbor.Gateway.Memory.Router do
             do_summarize(conn, validated)
 
           {:error, reason} ->
-            json_response(conn, 403, %{
-              status: "error",
-              reason: "Unauthorized memory access: #{inspect(reason)}"
-            })
+            unauthorized(conn, reason)
         end
 
       {:error, errors} ->
@@ -374,6 +374,31 @@ defmodule Arbor.Gateway.Memory.Router do
   end
 
   defp authorize_memory_access(_conn, _target, _action), do: {:error, :invalid_agent_id}
+
+  # The caller learns that it was refused, and whether an approval is pending.
+  # Anything else in the reason is internal.
+  defp unauthorized(conn, :pending_approval),
+    do: refuse(conn, "Unauthorized memory access: pending_approval")
+
+  defp unauthorized(conn, reason) do
+    Logger.debug("[MemoryRouter] access refused: #{inspect(reason)}")
+    refuse(conn, "Unauthorized memory access")
+  end
+
+  defp refuse(conn, reason),
+    do: json_response(conn, 403, %{status: "error", reason: reason})
+
+  defp memory_failed(conn, code, reason) do
+    Logger.warning("[MemoryRouter] #{code}: #{inspect(reason)}")
+
+    case reason do
+      {:working_memory_store, :store_unavailable} ->
+        json_response(conn, 503, %{status: "error", reason: "store_unavailable"})
+
+      _ ->
+        json_response(conn, 500, %{status: "error", reason: code})
+    end
+  end
 
   defp caller_id_from_conn(conn) do
     case conn.assigns[:agent_id] do
