@@ -218,6 +218,13 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
   end
 
   describe "sync_capabilities/2" do
+    # "No stored profile" is the running store's answer. A store that is down
+    # says nothing, and a sync then revokes nothing.
+    setup do
+      start_profile_store!()
+      :ok
+    end
+
     test "keeps mode-stamped ask grants while policy still asks", %{
       actor_authority: actor_authority
     } do
@@ -506,10 +513,14 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
   # Minting and staleness both require a stored profile; the injected policy
   # modules above still decide the mode.
   defp profile!(agent_id) do
-    {:ok, _started} = Application.ensure_all_started(:arbor_trust)
-    if Process.whereis(Arbor.Trust.Store) == nil, do: start_supervised!({Arbor.Trust.Store, []})
+    start_profile_store!()
     {:ok, profile} = Arbor.Contracts.Trust.Profile.new(agent_id)
     :ok = Arbor.Trust.Store.store_profile(profile)
+  end
+
+  defp start_profile_store! do
+    {:ok, _started} = Application.ensure_all_started(:arbor_trust)
+    if Process.whereis(Arbor.Trust.Store) == nil, do: start_supervised!({Arbor.Trust.Store, []})
   end
 
   defp ensure_started(module) do

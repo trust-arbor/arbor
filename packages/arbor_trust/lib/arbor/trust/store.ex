@@ -115,6 +115,21 @@ defmodule Arbor.Trust.Store do
   end
 
   @doc """
+  Whether the store can say for certain that `agent_id` has no profile.
+
+  `get_profile/1` answers `{:error, :not_found}` both for a profile that does
+  not exist and for a backend that could not be read. A caller that takes
+  something away because there is no profile has to tell the two apart.
+  `false` means that a profile exists or that nobody could look.
+  """
+  @spec profile_absent?(String.t()) :: boolean()
+  def profile_absent?(agent_id) when is_binary(agent_id) do
+    GenServer.call(__MODULE__, {:profile_absent?, agent_id})
+  catch
+    :exit, _ -> false
+  end
+
+  @doc """
   Delete a trust profile.
   """
   @spec delete_profile(String.t()) :: :ok | {:error, term()}
@@ -284,6 +299,16 @@ defmodule Arbor.Trust.Store do
         new_stats = update_stats(state.cache_stats, :misses, 1)
         {:reply, {:error, :not_found}, %{state | cache_stats: new_stats}}
     end
+  end
+
+  @impl true
+  def handle_call({:profile_absent?, agent_id}, _from, state) do
+    absent? =
+      get_profile_from_cache(agent_id, state) == {:error, :not_found} and
+        not failed_deletion?(agent_id) and
+        persisted_profile_absent?(agent_id, state)
+
+    {:reply, absent?, state}
   end
 
   @impl true
@@ -651,6 +676,13 @@ defmodule Arbor.Trust.Store do
     end
   rescue
     _ -> {:error, :not_found}
+  end
+
+  defp persisted_profile_absent?(_agent_id, %{persistence_mode: :memory}), do: true
+
+  # Only the backend's own `:not_found` counts; any other error is an outage.
+  defp persisted_profile_absent?(agent_id, state) do
+    durable_get(agent_id, state) == {:error, {:trust_profile_persist_failed, :not_found}}
   end
 
   defp unwrap_record(%Arbor.Contracts.Persistence.Record{data: data}), do: data

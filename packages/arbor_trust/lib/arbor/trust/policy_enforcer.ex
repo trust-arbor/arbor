@@ -130,10 +130,12 @@ defmodule Arbor.Trust.PolicyEnforcer do
   Revoke the trust-minted capabilities a profile change has made stale.
 
   A capability is stale when the mode it was minted under no longer matches
-  the principal's current mode for its resource. With `scope: :all` every
-  trust-minted capability is revoked whatever the current mode says; use it
-  when the profile was deleted or disabled. Capabilities granted any other way
-  are never touched.
+  the principal's current mode for its resource. Without a stored profile all
+  of them are stale; if the profile store cannot say whether there is one,
+  nothing is revoked and the result is `{:error, :trust_profile_unavailable}`.
+  With `scope: :all` every trust-minted capability is revoked whatever the
+  current mode says; use it when the profile was deleted or disabled.
+  Capabilities granted any other way are never touched.
 
   Requires a caller-owned Security signing authority in `:actor_authority`.
   That actor must have granted the capability or hold a revoke right for the
@@ -177,15 +179,16 @@ defmodule Arbor.Trust.PolicyEnforcer do
   end
 
   defp do_sync_capabilities(principal_id, actor_authority, scope) do
-    with {:ok, caps} <- Arbor.Security.list_capabilities(principal_id) do
-      stale_caps =
-        caps
-        |> Enum.filter(&trust_minted?/1)
-        |> Enum.filter(&(scope == :all or stale?(&1, principal_id)))
+    case Arbor.Security.list_capabilities(principal_id) do
+      {:ok, caps} ->
+        minted = Enum.filter(caps, &trust_minted?/1)
 
-      revoke_stale_capabilities(stale_caps, principal_id, actor_authority)
-    else
-      {:error, reason} -> {:error, {:capability_list_failed, reason}}
+        with {:ok, stale_caps} <- select_stale(minted, principal_id, scope) do
+          revoke_stale_capabilities(stale_caps, principal_id, actor_authority)
+        end
+
+      {:error, reason} ->
+        {:error, {:capability_list_failed, reason}}
     end
   rescue
     e ->
@@ -195,22 +198,36 @@ defmodule Arbor.Trust.PolicyEnforcer do
     :exit, reason -> {:error, {:capability_sync_exit, reason}}
   end
 
+  defp select_stale([], _principal_id, _scope), do: {:ok, []}
+  defp select_stale(minted, _principal_id, :all), do: {:ok, minted}
+
+  # No stored profile means nothing would be minted, so everything is stale.
+  # That has to be the store's answer and not an outage: a store that is down,
+  # or whose backend cannot be read, must not cost every agent its grants.
+  defp select_stale(minted, principal_id, :stale) do
+    cond do
+      known_trust_profile?(principal_id) ->
+        {:ok, Enum.filter(minted, &stale?(&1, principal_id))}
+
+      Arbor.Trust.Store.profile_absent?(principal_id) ->
+        {:ok, minted}
+
+      true ->
+        {:error, :trust_profile_unavailable}
+    end
+  end
+
   # A capability is stale when minting it again now would be refused, or
   # would produce a grant of the other approval class. Asking `grant_decision/2`
   # keeps this in step with minting: a high-risk URI that is minted as `:ask`
   # under an `:auto` rule is not stale, an unprofiled or forbidden URI is, and
-  # an unknown mode fails closed. No stored profile means nothing would be
-  # minted, so everything is stale.
+  # an unknown mode fails closed.
   defp stale?(cap, principal_id) do
-    if known_trust_profile?(principal_id) do
-      current_mode = get_effective_mode(principal_id, cap.resource_uri, [])
+    current_mode = get_effective_mode(principal_id, cap.resource_uri, [])
 
-      case grant_decision(cap.resource_uri, current_mode) do
-        {:grant, _profile, expected_mode} -> approval_class(expected_mode) != minted_class(cap)
-        {:deny, _reason} -> true
-      end
-    else
-      true
+    case grant_decision(cap.resource_uri, current_mode) do
+      {:grant, _profile, expected_mode} -> approval_class(expected_mode) != minted_class(cap)
+      {:deny, _reason} -> true
     end
   end
 

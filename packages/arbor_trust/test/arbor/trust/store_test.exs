@@ -36,7 +36,17 @@ defmodule Arbor.Trust.StoreTest do
       end
     end
 
-    def get(key, _opts) do
+    def fail_reads?(value) do
+      update(&Map.put(&1, :fail_reads?, value))
+    end
+
+    def get(key, opts) do
+      if Map.get(state(), :fail_reads?, false),
+        do: {:error, :simulated_backend_failure},
+        else: get_record(key, opts)
+    end
+
+    defp get_record(key, _opts) do
       case Map.fetch(state().records, key) do
         {:ok, record} -> {:ok, record}
         :error -> {:error, :not_found}
@@ -188,6 +198,63 @@ defmodule Arbor.Trust.StoreTest do
 
     test "returns false for missing profile" do
       assert Store.profile_exists?("nonexistent_agent") == false
+    end
+  end
+
+  describe "profile_absent?/1" do
+    test "is true only for an agent the store has no profile for", %{profile: profile} do
+      assert Store.profile_absent?(profile.agent_id)
+      :ok = Store.store_profile(profile)
+      refute Store.profile_absent?(profile.agent_id)
+    end
+
+    test "is false when the backend cannot be read or still holds the profile", %{
+      pid: pid,
+      profile: profile
+    } do
+      GenServer.stop(pid, :normal)
+      DurableBackend.reset()
+
+      {:ok, durable_pid} =
+        Store.start_link(persistence: :durable, durable_backend: DurableBackend)
+
+      on_exit(fn -> stop_store(durable_pid) end)
+
+      assert Store.profile_absent?(profile.agent_id)
+
+      DurableBackend.fail_reads?(true)
+      assert {:error, :not_found} = Store.get_profile(profile.agent_id)
+      refute Store.profile_absent?(profile.agent_id)
+
+      DurableBackend.fail_reads?(false)
+      :ok = Store.store_profile(profile)
+      :ets.delete(:trust_profile_cache, profile.agent_id)
+      refute Store.profile_absent?(profile.agent_id)
+    end
+
+    test "is false when a durable deletion failed", %{pid: pid, profile: profile} do
+      GenServer.stop(pid, :normal)
+      DurableBackend.reset()
+
+      {:ok, durable_pid} =
+        Store.start_link(persistence: :durable, durable_backend: DurableBackend)
+
+      on_exit(fn -> stop_store(durable_pid) end)
+
+      :ok = Store.store_profile(profile)
+      DurableBackend.fail_writes?(true)
+      assert {:error, _failed} = Store.delete_profile(profile.agent_id)
+      :ets.delete(:trust_profile_cache, profile.agent_id)
+      refute Store.profile_absent?(profile.agent_id)
+
+      DurableBackend.fail_writes?(false)
+      :ok = Store.delete_profile(profile.agent_id)
+      assert Store.profile_absent?(profile.agent_id)
+    end
+
+    test "is false when the store is not running", %{pid: pid, profile: profile} do
+      GenServer.stop(pid, :normal)
+      refute Store.profile_absent?(profile.agent_id)
     end
   end
 

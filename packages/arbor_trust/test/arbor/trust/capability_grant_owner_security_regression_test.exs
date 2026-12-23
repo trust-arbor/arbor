@@ -48,6 +48,8 @@ defmodule Arbor.Trust.CapabilityGrantOwnerSecurityRegressionTest do
       end
     end
 
+    def list_capability_principals, do: Map.get(state(), :capability_principals, {:ok, []})
+
     def authorize(_principal_id, _resource_uri, :execute, _opts) do
       if state().authorization_live,
         do: {:ok, :authorized},
@@ -366,6 +368,93 @@ defmodule Arbor.Trust.CapabilityGrantOwnerSecurityRegressionTest do
     refute_received {:sync_called, _agent_id, _opts}
   end
 
+  test "security regression: an owner that becomes ready goes over every capability holder" do
+    attach_sync_events()
+    set_state(:capability_principals, {:ok, ["agent_a", "agent_b"]})
+    owner = start_owner!()
+    owner_id = CapabilityGrantOwner.status(owner).principal_id
+
+    for agent_id <- ["agent_a", "agent_b"] do
+      assert_receive {:sync_called, ^agent_id, opts}, 1_000
+      assert opts[:scope] == :stale
+      assert %SigningAuthority{principal_id: ^owner_id} = opts[:actor_authority]
+    end
+
+    assert_receive {:sync_event, :swept, %{principals: 2}, _metadata}, 1_000
+    refute_received {:sync_called, _agent_id, _opts}
+  end
+
+  test "security regression: a dormant owner does not go over the capability holders" do
+    set_state(:provisioned, false)
+    set_state(:capability_principals, {:ok, ["agent_a"]})
+    owner = start_owner!()
+
+    assert %{state: :dormant} = CapabilityGrantOwner.status(owner)
+    refute_receive {:sync_called, _agent_id, _opts}, 50
+  end
+
+  test "security regression: a holder list the owner could not read is reported" do
+    attach_sync_events()
+    set_state(:capability_principals, {:error, :capability_store_unavailable})
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        owner = start_owner!()
+        assert %{state: :ready} = CapabilityGrantOwner.status(owner)
+
+        assert_receive {:sync_event, :failed, %{count: 1},
+                        %{agent_id: nil, reason: :sweep, error: error}},
+                       1_000
+
+        assert error == {:capability_principals_unavailable, :capability_store_unavailable}
+      end)
+
+    assert log =~ "could not list the capability holders"
+  end
+
+  # The table of pending retries is bounded. A retry it cannot hold used to be
+  # dropped without a word, which left the grant alive until the next change.
+  test "security regression: a retry the table cannot hold is reported and swept up later" do
+    attach_sync_events()
+    owner = start_owner!(max_pending_sync_retries: 1, overflow_sweep_delay_ms: 20)
+    assert_receive {:sync_event, :swept, %{principals: 0}, _metadata}, 1_000
+
+    set_state(:sync_result, {:error, :busy})
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        :ok = CapabilityGrantOwner.request_sync("agent_a", :profile_updated, owner)
+        :ok = CapabilityGrantOwner.request_sync("agent_b", :profile_updated, owner)
+
+        assert_receive {:sync_event, :retry_dropped, %{count: 1},
+                        %{agent_id: "agent_b", reason: :profile_updated}},
+                       1_000
+
+        set_state(:sync_result, {:ok, 1})
+        set_state(:capability_principals, {:ok, ["agent_a", "agent_b"]})
+        assert_receive {:sync_event, :swept, %{principals: 2}, _metadata}, 1_000
+      end)
+
+    assert log =~ "retry table is full"
+  end
+
+  test "security regression: a failing sweep does not start another sweep" do
+    attach_sync_events()
+    set_state(:sync_result, {:error, :refused})
+    set_state(:capability_principals, {:ok, ["agent_a", "agent_b", "agent_c"]})
+
+    ExUnit.CaptureLog.capture_log(fn ->
+      owner = start_owner!(max_pending_sync_retries: 1, overflow_sweep_delay_ms: 0)
+
+      assert_receive {:sync_event, :swept, %{principals: 3}, _metadata}, 1_000
+      assert_received {:sync_event, :retry_dropped, _count, %{agent_id: "agent_b"}}
+      assert_received {:sync_event, :retry_dropped, _count, %{agent_id: "agent_c"}}
+
+      assert %{state: :ready} = CapabilityGrantOwner.status(owner)
+      refute_receive {:sync_event, :swept, _measurements, _metadata}, 50
+    end)
+  end
+
   test "security regression: raw owner control messages are denied without restarting custody" do
     owner = start_owner!()
 
@@ -373,6 +462,7 @@ defmodule Arbor.Trust.CapabilityGrantOwnerSecurityRegressionTest do
 
     GenServer.cast(owner, :reload)
     send(owner, :reload)
+    send(owner, {:sweep, make_ref()})
     Process.sleep(10)
 
     assert Process.alive?(owner)
@@ -487,8 +577,27 @@ defmodule Arbor.Trust.CapabilityGrantOwnerSecurityRegressionTest do
          security_facade: FakeSecurity,
          policy_enforcer: FakePolicy,
          nonce_capacity: Keyword.get(opts, :nonce_capacity, 8_192)
-       ]}
+       ] ++ Keyword.take(opts, [:max_pending_sync_retries, :overflow_sweep_delay_ms])}
     )
+  end
+
+  defp attach_sync_events do
+    test_pid = self()
+    handler_id = {__MODULE__, make_ref()}
+
+    :telemetry.attach_many(
+      handler_id,
+      for(
+        name <- [:swept, :failed, :retry_dropped],
+        do: [:arbor, :trust, :capability_sync, name]
+      ),
+      fn event, measurements, metadata, _config ->
+        send(test_pid, {:sync_event, List.last(event), measurements, metadata})
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
   end
 
   defp signed_request!(identity, resource_uri, session_id) do

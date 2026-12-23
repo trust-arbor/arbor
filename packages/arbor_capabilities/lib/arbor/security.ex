@@ -3126,6 +3126,21 @@ defmodule Arbor.Security do
     do: list_capabilities_for_principal(principal_id, opts)
 
   @doc """
+  List the principals that currently hold at least one capability.
+
+  For a component that has to go over every holder, such as the Trust grant
+  owner looking for grants an old trust profile left behind. It returns ids
+  only and says nothing about whether a capability is still valid.
+  """
+  @spec list_capability_principals() ::
+          {:ok, [String.t()]} | {:error, :capability_store_unavailable}
+  def list_capability_principals do
+    CapabilityStore.list_principals()
+  catch
+    :exit, _ -> {:error, :capability_store_unavailable}
+  end
+
+  @doc """
   Side-effect-free check that a capability can authorize a resource URI.
 
   This mirrors the non-mutating parts of the authorization matcher for
