@@ -92,7 +92,9 @@ defmodule Arbor.Gateway.MCP.ResourceReadAuthorizationSecurityRegressionTest do
     grant!(ctx, "resource/public/**")
     grant!(ctx, "resource/secret")
     grant!(ctx, "resource")
-    grant!(ctx, "resource/.")
+
+    # A grant for the name "." cannot exist, so nothing covers that one.
+    assert {:error, {:invalid_resource_uri, _uri}} = grant(ctx, "resource/.")
 
     for {uri, name} <- names do
       assert match?({:error, :unauthorized, _}, read(ctx, uri)),
@@ -141,12 +143,13 @@ defmodule Arbor.Gateway.MCP.ResourceReadAuthorizationSecurityRegressionTest do
 
   defp read(ctx, uri), do: Gateway.read_mcp_resource(@server, uri, agent_id: ctx.agent_id)
 
-  defp grant!(ctx, path) do
-    {:ok, _} =
-      Security.grant_fixture(
-        principal: ctx.agent_id,
-        resource: "arbor://mcp/#{@server}/#{path}"
-      )
+  defp grant!(ctx, path), do: {:ok, _} = grant(ctx, path)
+
+  defp grant(ctx, path) do
+    Security.grant_fixture(
+      principal: ctx.agent_id,
+      resource: "arbor://mcp/#{@server}/#{path}"
+    )
   end
 
   defp resource(uri, name), do: MockServer.sample_resource(uri: uri, name: name)

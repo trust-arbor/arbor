@@ -69,7 +69,7 @@ defmodule Arbor.Dashboard.LogoutSecurityRegressionTest do
 
     assert_receive %Broadcast{topic: ^topic, event: "disconnect"} = message
 
-    assert {:stop, {:shutdown, :disconnected}, _close_code, _state} =
+    assert {:stop, {:shutdown, :disconnected}, _state} =
              Phoenix.LiveView.Socket.handle_info(message, live_socket)
 
     refute_received %Broadcast{topic: ^other_topic}
