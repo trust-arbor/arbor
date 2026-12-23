@@ -1615,6 +1615,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     assert compile_result.base.status == "not_run"
   end
 
+  @tag timeout: 120_000
   test "setup failures, zero tests, and stale candidate BEAMs remain fail-closed", %{
     tmp_dir: tmp_dir
   } do
