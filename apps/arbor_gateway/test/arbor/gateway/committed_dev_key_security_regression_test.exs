@@ -154,6 +154,25 @@ defmodule Arbor.Gateway.CommittedDevKeySecurityRegressionTest do
     end
   end
 
+  describe "a blank key" do
+    test "security regression: it counts as none, so an empty header authenticates nobody" do
+      for blank <- ["", " "] do
+        Application.put_env(:arbor_gateway, :api_key, blank)
+
+        assert authenticate("x-api-key", "").status == 503
+        assert authenticate("authorization", "Bearer ").status == 503
+      end
+    end
+
+    test "in ARBOR_GATEWAY_API_KEY leaves the configured key in force" do
+      Application.put_env(:arbor_gateway, :api_key, @unique_key)
+      System.put_env("ARBOR_GATEWAY_API_KEY", " ")
+
+      refute authenticate("x-api-key", @unique_key).halted
+      assert authenticate("x-api-key", "").status == 401
+    end
+  end
+
   describe "the policy" do
     test "security regression: only MIX_ENV=dev on a loopback bind admits the committed key" do
       for bind_ip <- [@loopback, {127, 0, 0, 53}, {0, 0, 0, 0, 0, 0, 0, 1}] do

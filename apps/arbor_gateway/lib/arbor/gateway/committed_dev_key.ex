@@ -48,14 +48,15 @@ defmodule Arbor.Gateway.CommittedDevKey do
 
   The environment comes first: the literal committed in `config/dev.exs` must
   never shadow an operator-set `ARBOR_GATEWAY_API_KEY` (2026-10-11
-  cross-library review F-019).
+  cross-library review F-019). A blank key counts as none, because an empty
+  header would match it.
   """
   @spec configured_key() :: String.t() | nil
   def configured_key do
-    case System.get_env("ARBOR_GATEWAY_API_KEY") do
-      key when is_binary(key) and key != "" -> key
-      _ -> Application.get_env(:arbor_gateway, :api_key)
-    end
+    Enum.find(
+      [System.get_env("ARBOR_GATEWAY_API_KEY"), Application.get_env(:arbor_gateway, :api_key)],
+      &(is_binary(&1) and String.trim(&1) != "")
+    )
   end
 
   defp admit_committed_key(env, bind_ip) do
