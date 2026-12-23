@@ -29,7 +29,7 @@ defmodule Arbor.CapabilitiesOIDC.MixProject do
       {:arbor_oauth, "~> 0.1.0-dev", path: "../arbor_oauth"},
       {:jason, "~> 1.4"},
       {:joken, "~> 2.7", runtime: false},
-      {:plug_crypto, "~> 2.0", runtime: false},
+      {:plug_crypto, "~> 2.2 and >= 2.2.1", runtime: false},
       {:boundary, "~> 0.10", runtime: false}
     ]
   end

@@ -19,7 +19,7 @@ defmodule LLMStandaloneConsumer.MixProject do
          runtime: false},
         {:arbor_llm, "~> 0.1.0",
          path: System.get_env("ARBOR_LLM_PATH") || "../..", override: true},
-        {:llm_db, "~> 2026.9.6"}
+        {:llm_db, "~> 2026.10.7"}
       ],
       releases: [
         llm_standalone_consumer: [include_erts: true, applications: [arbor_signals: :load]]

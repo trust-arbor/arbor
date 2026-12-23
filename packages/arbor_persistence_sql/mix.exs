@@ -30,10 +30,10 @@ defmodule Arbor.Persistence.SQL.MixProject do
       {:boundary, "~> 0.10", runtime: false},
       {:arbor_kernel, "~> 2.0.0-dev", path: "../arbor_kernel"},
       {:arbor_persistence, "~> 0.1.0-dev", path: "../arbor_persistence", env: Mix.env()},
-      {:db_connection, "~> 2.9"},
-      {:ecto, "~> 3.10"},
+      {:db_connection, "~> 2.10 and >= 2.10.3"},
+      {:ecto, "~> 3.14 and >= 3.14.3"},
       {:ecto_sql, "~> 3.10"},
-      {:postgrex, "~> 0.18"},
+      {:postgrex, "~> 0.23 and >= 0.23.1"},
       {:ecto_sqlite3, "~> 0.18"},
       {:exqlite, "~> 0.40"},
       {:jason, "~> 1.4"}

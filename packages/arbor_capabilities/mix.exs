@@ -45,7 +45,7 @@ defmodule Arbor.Capabilities.MixProject do
        path: "../arbor_capabilities_oidc", optional: true, runtime: false},
       {:jason, "~> 1.4"},
       {:telemetry, "~> 1.0"},
-      {:plug_crypto, "~> 2.0"},
+      {:plug_crypto, "~> 2.2 and >= 2.2.1"},
       {:typed_struct, "~> 0.3", runtime: false},
       {:boundary, "~> 0.10", runtime: false}
     ]
