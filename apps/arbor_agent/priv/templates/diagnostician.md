@@ -75,7 +75,7 @@ required_capabilities:
   resource: "arbor://monitor/read"
 - description: "Claim/complete anomalies, suppress fingerprints, reset baselines, graduated remediation (ask-gated)"
   resource: "arbor://monitor/remediate"
-- description: "Query event history, causality trees and state reconstruction for root-cause work"
+- description: "Query its own event history (causality trees need arbor://historian/query/general, which opens the events of every agent; an operator grants that)"
   resource: "arbor://historian/query"
 - description: "Read source and logs while diagnosing (file_read/search/glob/exists)"
   resource: "arbor://fs/read"
