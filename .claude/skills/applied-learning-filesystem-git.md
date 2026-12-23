@@ -136,7 +136,7 @@ preserve the stopped setup receipt separately from product or compile failures.
 
 <!-- applied-learning: plain-detached-git-worktrees-do-not-inherit-ignored-dependency-directories -->
 <a id="applied-learning-plain-detached-git-worktrees-do-not-inherit-ignored-dependency-directories"></a>
-**Run detached worktrees with one pinned toolchain and an explicit dependency path.** A plain detached git worktree does not inherit ignored dependency directories. Run formatting, compilation, tests, and commit hooks through `./bin/mix` with an explicit `MIX_DEPS_PATH` and an isolated `MIX_BUILD_PATH`. A pre-commit hook can invoke Mix even when compilation was not the requested command, and an earlier format command does not export that environment into the hook. When the execution root changes, confirm the formatter options resolved for that root. Formatter configs that import dependency formatter plugins, including `apps/arbor_dashboard/.formatter.exs`, fail if those plugins are absent. Do not bypass hooks, copy dependencies into the worktree, or fetch unreviewed dependencies to satisfy the hook. (Merged 2026-10-16 from 6 entries; first found 2026-07-10, last 2026-07-28.)
+**Run detached worktrees with one pinned toolchain and an explicit dependency path.** A plain detached git worktree does not inherit ignored dependency directories. Run formatting, compilation, tests, and commit hooks through `./bin/mix` with an explicit `MIX_DEPS_PATH` and an isolated `MIX_BUILD_PATH`. A pre-commit hook can invoke Mix even when compilation was not the requested command, and an earlier format command does not export that environment into the hook. When the execution root changes, confirm the formatter options resolved for that root. Formatter configs that import dependency formatter plugins, including `apps/arbor_dashboard/.formatter.exs`, fail if those plugins are absent. Do not bypass hooks, copy dependencies into the worktree, or fetch unreviewed dependencies to satisfy the hook. One gate is an exception: `arbor.packaging.safe_recovery_artifact --check` refuses a symlinked `deps` with `:overlay_not_regular`, so run it in a worktree that holds a real copy (`cp -cR`, extended 2026-12-22). (Merged 2026-10-16 from 6 entries; first found 2026-07-10, last 2026-07-28.)
 
 <!-- applied-learning: temporary-test-roots-must-be-collision-safe-across-beam-invocations-not-only-within-one-vm -->
 <a id="applied-learning-temporary-test-roots-must-be-collision-safe-across-beam-invocations-not-only-within-one-vm"></a>
@@ -247,7 +247,7 @@ collision test wrote its temporary profile into the real `~/.grok`).
 
 <!-- applied-learning: contained-mix-requires-pinned-runtime-roots-as-well-as-project-paths -->
 <a id="applied-learning-contained-mix-requires-pinned-runtime-roots-as-well-as-project-paths"></a>
-**Contained Mix requires pinned runtime roots as well as project paths.** `ARBOR_MIX_CONTAINED=1` makes `bin/mix` bypass mise, so `MIX_BUILD_PATH` and `MIX_DEPS_PATH` are not sufficient by themselves: the wrapper also requires executable `ARBOR_ERLANG_ROOT` and `ARBOR_ELIXIR_ROOT`, otherwise it exits 127 before Mix starts. For isolated verification, derive both pinned roots from `.tool-versions` via mise, keep the build path inside the worktree, point only dependencies at the canonical cache, and remove the temporary build afterward (found 2026-07-21 while correcting the evidence-ref worker's worktree validation).
+**Contained Mix requires pinned runtime roots as well as project paths.** `ARBOR_MIX_CONTAINED=1` makes `bin/mix` bypass mise, so `MIX_BUILD_PATH` and `MIX_DEPS_PATH` are not sufficient by themselves: the wrapper also requires executable `ARBOR_ERLANG_ROOT` and `ARBOR_ELIXIR_ROOT`, otherwise it exits 127 before Mix starts. For isolated verification, derive both pinned roots from `.tool-versions` via mise, keep the build path inside the worktree, point only dependencies at the canonical cache, and remove the temporary build afterward (found 2026-07-21 while correcting the evidence-ref worker's worktree validation). Resolve both roots before you point `XDG_DATA_HOME` at a private directory: mise keeps its installs there, and `mise where erlang` then reports the pinned version as not installed (extended 2026-12-22).
 
 <!-- applied-learning: fail-closed-bulk-audits-still-need-closed-useful-error-categories -->
 <a id="applied-learning-fail-closed-bulk-audits-still-need-closed-useful-error-categories"></a>
@@ -380,6 +380,8 @@ no file under those directories and silently returns nothing, which reads as
 "no callers". Use `'apps/*/lib/**'` or `'apps/*/lib/*'`, or `-- apps` and filter the paths. Run
 the pathspec once on a symbol you know exists before you trust an empty result or put it in a brief
 for another agent (found 2026-10-24 checking reachability for eval findings).
+The pattern can fail the same way: on macOS `git grep -E` does not know `\b` and matches
+nothing, with no error. Use `-w` or `-P` (found 2026-12-22 tracing who feeds the trust freeze).
 
 <!-- applied-learning: git-checkout-double-dash-restores-from-the-index-not-head -->
 <a id="applied-learning-git-checkout-double-dash-restores-from-the-index-not-head"></a>

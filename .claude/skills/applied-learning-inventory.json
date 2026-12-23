@@ -3664,9 +3664,9 @@
         "MIX_BUILD_PATH",
         "apps/arbor_dashboard/.formatter.exs"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "9c1c8e561a937f72acecbc6e0ddff344e4d02f47fdc251a928b7b60083b54788",
+      "last_confirmed": "2026-12-22",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "c8cf3833f6380e788c8ea1489c22b466d3d704ea7e875bd596044bd5a24b4081",
       "always_loaded": false,
       "revisit_when": null
     },
@@ -10017,9 +10017,9 @@
       "scope": [
         "bin/mix"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "7ca295cb5519f53edce4930b567a9cf8b70df842d4bca8e15837547b8c43dc88",
+      "last_confirmed": "2026-12-22",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "69f8c3668289564877e650d93a610f07d93ce7ae7cb2cd34f7c57d64d697d1e8",
       "always_loaded": false
     },
     {
@@ -13273,9 +13273,9 @@
       "source_session": "unknown",
       "source_incident": "found 2026-08-14 during K2 app-env validation).",
       "scope": [],
-      "last_confirmed": "2026-11-05",
-      "confirmed_by": "sast-saas-triage-2026-11-05",
-      "content_sha256": "c4aaab80c294b5cbeceb2bd0462e9f1842fc8ea58403cd8004def6b826d12095",
+      "last_confirmed": "2026-12-22",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "8002b943476de27cc0270a8d0fa5d5c04653da0f80a2bb77d528c9fac7aaad63",
       "always_loaded": false
     },
     {
