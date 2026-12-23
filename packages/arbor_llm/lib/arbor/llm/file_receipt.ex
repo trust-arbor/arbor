@@ -5,7 +5,8 @@ defmodule Arbor.LLM.FileReceipt do
 
   @hard_maximum 16_777_216
   @maximum_path_bytes 4_096
-  @read_timeout_ms 500
+  # Includes starting the helper, which can take seconds on a busy host.
+  @read_timeout_ms 5_000
   @write_timeout_ms 5_000
   @cleanup_grace_ms 250
   @stage_attempts 8

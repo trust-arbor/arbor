@@ -2,7 +2,7 @@ defmodule Arbor.LLM.Adapter.ReqLLM.BoundedStream do
   @moduledoc false
 
   alias Arbor.LLM.Adapter.ReqLLM.SSEBuffer
-  alias Arbor.LLM.{Deadline, ResponseBudget}
+  alias Arbor.LLM.{Deadline, ExternalTerm, ResponseBudget}
 
   @default_max_response_bytes 16_777_216
   @default_max_events 100_000
@@ -599,16 +599,15 @@ defmodule Arbor.LLM.Adapter.ReqLLM.BoundedStream do
 
   # A rejected event previously surfaced only as `{:invalid_json, :malformed}`,
   # which cannot distinguish a genuinely bad payload from a limit this stream
-  # happened to exceed. Record the LIMITS in force and the shape of the data —
-  # never its full contents, which carry model output.
+  # happened to exceed. Record the LIMITS in force and the size of the data,
+  # never any of its bytes: they are model output.
   defp log_json_rejection(reason, data, json_limits) do
     require Logger
 
     Logger.warning(
-      "[BoundedStream] SSE event rejected: #{inspect(reason)} " <>
+      "[BoundedStream] SSE event rejected: #{ExternalTerm.shape(reason)} " <>
         "bytes=#{byte_size(data)} limits=#{inspect(json_limits)} " <>
-        "newlines=#{length(String.split(data, "\n")) - 1} " <>
-        "head=#{inspect(binary_part(data, 0, min(400, byte_size(data))))}"
+        "newlines=#{length(String.split(data, "\n")) - 1}"
     )
   end
 
