@@ -29,6 +29,8 @@ defmodule Arbor.Gateway.SignedRequestAuth do
   them from the conn. Body is read from the request stream and cached in
   `conn.assigns[:raw_body]` so downstream plugs (ExMCP.HttpPlug) can pick it up
   via `read_or_cached_body/1` instead of trying to re-read the consumed stream.
+  This happens before the caller is authenticated, so the body is limited to
+  1 MiB (see `cache_body/1`).
 
   ## Behaviour
 
@@ -36,6 +38,7 @@ defmodule Arbor.Gateway.SignedRequestAuth do
     `:signed_request_authenticated`, body is cached for downstream
   - **Header present, signature invalid** → pass through (lets API key
     auth fall back); body is still cached if it was read
+  - **Header present, body over the limit** → 413, whatever the signature
   - **Header absent** → pass through without touching the body
 
   This is intentionally non-destructive so the existing JWT and API key auth
@@ -71,6 +74,9 @@ defmodule Arbor.Gateway.SignedRequestAuth do
   require Logger
 
   @behaviour Plug
+
+  # About what ExMCP accepts on /mcp (1,000,000 bytes).
+  @max_body_bytes 1_048_576
 
   @impl true
   def init(opts), do: opts
@@ -108,6 +114,30 @@ defmodule Arbor.Gateway.SignedRequestAuth do
     end
   end
 
+  @doc """
+  Read the request body into `assigns[:raw_body]`, unless it is there already.
+
+  A body over 1 MiB is answered with 413, and the conn is halted. The body is
+  read in one go. Streamed bodies are not supported.
+  """
+  @spec cache_body(Plug.Conn.t()) :: Plug.Conn.t()
+  def cache_body(%Plug.Conn{assigns: %{raw_body: _body}} = conn), do: conn
+
+  def cache_body(conn) do
+    case read_body(conn, length: @max_body_bytes, read_length: 65_536) do
+      {:ok, body, conn} when byte_size(body) <= @max_body_bytes ->
+        assign(conn, :raw_body, body)
+
+      # The web server also answers `:ok` for a body whose last read takes it
+      # over the limit.
+      {status, _body, conn} when status in [:ok, :more] ->
+        refuse_body(conn, 413, "Request body too large")
+
+      {:error, _reason} ->
+        refuse_body(conn, 400, "Request body could not be read")
+    end
+  end
+
   # --- Pipeline steps ---
 
   defp agent_lifecycle_authority?(opts) when is_list(opts),
@@ -116,9 +146,22 @@ defmodule Arbor.Gateway.SignedRequestAuth do
   defp agent_lifecycle_authority?(_opts), do: false
 
   defp attempt_signature_auth(conn, encoded, lifecycle_authority?) do
-    with {:ok, partial_signed_request} <- decode_signed_request(encoded),
-         {:ok, body, conn} <- read_and_cache_body(conn),
-         {:ok, signed_request} <- bind_payload(partial_signed_request, conn, body),
+    case decode_signed_request(encoded) do
+      {:ok, partial_signed_request} ->
+        case cache_body(conn) do
+          %Plug.Conn{halted: true} = conn -> conn
+          conn -> check_signature(conn, partial_signed_request, lifecycle_authority?)
+        end
+
+      {:error, reason} ->
+        signature_failed(conn, reason)
+    end
+  end
+
+  defp check_signature(conn, partial_signed_request, lifecycle_authority?) do
+    body = conn.assigns.raw_body
+
+    with {:ok, signed_request} <- bind_payload(partial_signed_request, conn, body),
          {:ok, agent_id, conn} <- verify(conn, signed_request, body, lifecycle_authority?) do
       Logger.debug("[SignedRequestAuth] Authenticated agent #{agent_id}")
 
@@ -142,17 +185,20 @@ defmodule Arbor.Gateway.SignedRequestAuth do
       |> assign(:signed_request, signed_request)
       |> assign(:signed_request_authenticated, true)
     else
-      {:error, reason} ->
-        Logger.debug("[SignedRequestAuth] Verification failed: #{inspect(reason)}")
-        # Non-destructive passthrough — let downstream auth try.
-        # Body, if read, is already in assigns[:raw_body] for ExMCP.
-        #
-        # Record the reason. Without it the API-key plug runs next, finds no
-        # Bearer/x-api-key header (this request carried `Authorization:
-        # Signature ...`), and answers "Missing API key" — which sends the
-        # operator hunting for a credential they already supplied correctly.
-        assign(conn, :signed_request_auth_error, reason)
+      {:error, reason} -> signature_failed(conn, reason)
     end
+  end
+
+  # Non-destructive passthrough — let downstream auth try. The body, if read,
+  # is already in assigns[:raw_body].
+  #
+  # Record the reason. Without it the API-key plug runs next, finds no
+  # Bearer/x-api-key header (this request carried `Authorization:
+  # Signature ...`), and answers "Missing API key" — which sends the
+  # operator hunting for a credential they already supplied correctly.
+  defp signature_failed(conn, reason) do
+    Logger.debug("[SignedRequestAuth] Verification failed: #{inspect(reason)}")
+    assign(conn, :signed_request_auth_error, reason)
   end
 
   # A human's signed request to an agent-lifecycle route is verified by the
@@ -247,21 +293,11 @@ defmodule Arbor.Gateway.SignedRequestAuth do
     end
   end
 
-  # --- Body read with caching ---
-
-  defp read_and_cache_body(conn) do
-    case read_body(conn) do
-      {:ok, body, conn} ->
-        {:ok, body, assign(conn, :raw_body, body)}
-
-      {:more, _partial, _conn} ->
-        # Body too large to read in one shot. We don't try to support
-        # streamed bodies for signed requests — sign once, send once.
-        {:error, :body_too_large}
-
-      {:error, reason} ->
-        {:error, {:read_body_failed, reason}}
-    end
+  defp refuse_body(conn, status, message) do
+    conn
+    |> put_resp_content_type("application/json")
+    |> send_resp(status, Jason.encode!(%{error: message}))
+    |> halt()
   end
 
   # --- Payload binding ---

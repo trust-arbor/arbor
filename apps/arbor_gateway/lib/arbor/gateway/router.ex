@@ -15,6 +15,7 @@ defmodule Arbor.Gateway.Router do
 
   alias Arbor.Gateway.Auth
   alias Arbor.Gateway.JwtAuth
+  alias Arbor.Gateway.SignedRequestAuth
 
   # Coding readiness owns a 35-second callback budget around a 30-second
   # validation admission probe. Keep the outer MCP transport strictly larger
@@ -59,9 +60,11 @@ defmodule Arbor.Gateway.Router do
   # plug caches the raw body in `assigns[:raw_body]`; :conditional_parsers then
   # reuses it via the cached body_reader (so the stream isn't consumed twice).
   plug(:try_signed_request_auth)
-  plug(:conditional_parsers)
   plug(:try_jwt_auth)
   plug(:require_auth_unless_health)
+  # After every authentication plug, so that nothing is decoded for a caller
+  # that is refused.
+  plug(:conditional_parsers)
   plug(:dispatch)
 
   get "/health" do
@@ -96,18 +99,26 @@ defmodule Arbor.Gateway.Router do
   defp rate_limit_unless_health(%{request_path: "/health"} = conn, _opts), do: conn
   defp rate_limit_unless_health(conn, _opts), do: Arbor.Gateway.RateLimiter.call(conn, [])
 
-  # Skip body parsing for MCP routes (ExMCP handles its own parsing).
-  # body_reader reuses the raw body already read+cached by SignedRequestAuth so
-  # the request stream isn't consumed twice (and the parsed body is exactly the
-  # bytes whose signature was verified). When no signature was present, raw_body
-  # is absent and the reader falls back to reading the stream normally.
+  # Skip body parsing for MCP routes (ExMCP handles its own parsing) and for
+  # the liveness probe, which needs no credentials.
+  # SignedRequestAuth reads every other body, so one limit holds for all of
+  # them. A signed request's body is there already: the request stream isn't
+  # consumed twice, and the parsed body is exactly the bytes whose signature was
+  # verified.
   @parsers_opts Plug.Parsers.init(
                   parsers: [:json],
                   json_decoder: Jason,
                   body_reader: {__MODULE__, :cached_body_reader, []}
                 )
+  defp conditional_parsers(%{request_path: "/health"} = conn, _opts), do: conn
   defp conditional_parsers(%{request_path: "/mcp" <> _} = conn, _opts), do: conn
-  defp conditional_parsers(conn, _opts), do: Plug.Parsers.call(conn, @parsers_opts)
+
+  defp conditional_parsers(conn, _opts) do
+    case SignedRequestAuth.cache_body(conn) do
+      %{halted: true} = conn -> conn
+      conn -> Plug.Parsers.call(conn, @parsers_opts)
+    end
+  end
 
   @doc false
   def cached_body_reader(conn, opts) do
@@ -152,7 +163,7 @@ defmodule Arbor.Gateway.Router do
   # verify-and-open operation instead of the plain verifier: verification
   # consumes the nonce, so the authority cannot be opened afterwards.
   defp try_signed_request_auth(conn, _opts) do
-    Arbor.Gateway.SignedRequestAuth.call(conn,
+    SignedRequestAuth.call(conn,
       agent_lifecycle_authority: Arbor.Gateway.Chat.Lifecycle.authority_route?(conn)
     )
   end

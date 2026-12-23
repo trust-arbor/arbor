@@ -280,7 +280,7 @@ defmodule Arbor.Gateway.FeatureTest do
 
     assert_source_pin(
       "../../../lib/arbor/gateway/router.ex",
-      "6726f78bbe65af58198b8e2ef4d650c798f1ecb4f51018033351b16c5f94925f"
+      "d19aeb3c3b3b9d3d06fc1ae772db1c59c6a4428d393ba2366bb2bbf0568e63fb"
     )
   end
 
