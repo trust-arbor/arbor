@@ -1,10 +1,11 @@
 defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
   use Arbor.Dashboard.ConnCase, async: false
 
+  alias Arbor.Dashboard.TestBrowser
   alias Arbor.Security.SessionToken
 
   @moduletag :fast
-  @subject "human_mutation_viewer"
+  @subject TestBrowser.person_id("mutation-viewer")
 
   defmodule AuthorizationStub do
     def authorize(actor, resource, action, opts) do
@@ -60,6 +61,7 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
     Application.put_env(:arbor_dashboard, :mutation_security_api, Arbor.Security)
     Application.put_env(:arbor_dashboard, :mutation_test_observer, self())
 
+    @subject = TestBrowser.register_person!("mutation-viewer")
     {:ok, token} = SessionToken.generate(@subject)
 
     conn =

@@ -96,7 +96,9 @@ One of the two is enough. **To find your own subject**, log in once without bein
 
 Make sure that the line belongs to your own attempt, add the subject or the domain, and restart Arbor.
 
-The lists are checked at every login, also for people Arbor already knows. Taking somebody off stops their next login. It does not end a dashboard session that is already open (that lasts until the login expires, an hour at most) and takes no capabilities away.
+The dashboard and `mix arbor.orchestrate` check the lists at every login, also for people Arbor already knows, so taking somebody off stops their next login there. It does not shut them out: an open dashboard session lasts until it expires (an hour at most), their capabilities stay, and the terminal chat goes by who owns a conversation, not by the lists.
+
+To shut somebody out at once, suspend their identity with `Arbor.Security.suspend_identity/2`. That also ends their open dashboard sessions and keeps them out of the terminal chat. The call needs the signing authority of somebody who holds `arbor://security/identity/suspend/<their id>`; there is no command or dashboard button for it yet.
 
 ### Production posture (P0-1)
 

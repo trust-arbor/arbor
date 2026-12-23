@@ -3921,11 +3921,17 @@ defmodule Arbor.Security do
 
   ## Options
 
+  - `:actor_authority` - Required. The signing authority of somebody who holds
+    `arbor://security/identity/suspend/<agent_id>`
   - `:reason` - Optional reason for suspension
 
   ## Examples
 
-      :ok = Arbor.Security.suspend_identity("agent_001", reason: "Suspicious activity")
+      :ok =
+        Arbor.Security.suspend_identity("agent_001",
+          actor_authority: authority,
+          reason: "Suspicious activity"
+        )
   """
   @spec suspend_identity(String.t(), keyword()) :: :ok | {:error, term()}
   def suspend_identity(agent_id, opts \\ [])
@@ -3963,7 +3969,7 @@ defmodule Arbor.Security do
 
   ## Examples
 
-      :ok = Arbor.Security.resume_identity("agent_001")
+      :ok = Arbor.Security.resume_identity("agent_001", actor_authority: authority)
   """
   @spec resume_identity(String.t()) :: {:error, :identity_status_mutation_unauthorized}
   def resume_identity(_agent_id), do: {:error, :identity_status_mutation_unauthorized}
@@ -4002,11 +4008,17 @@ defmodule Arbor.Security do
 
   ## Options
 
+  - `:actor_authority` - Required. The signing authority of somebody who holds
+    `arbor://security/identity/revoke/<agent_id>`
   - `:reason` - Optional reason for revocation
 
   ## Examples
 
-      :ok = Arbor.Security.revoke_identity("agent_001", reason: "Account compromised")
+      :ok =
+        Arbor.Security.revoke_identity("agent_001",
+          actor_authority: authority,
+          reason: "Account compromised"
+        )
   """
   @spec revoke_identity(String.t(), keyword()) :: :ok | {:error, term()}
   def revoke_identity(agent_id, opts \\ [])

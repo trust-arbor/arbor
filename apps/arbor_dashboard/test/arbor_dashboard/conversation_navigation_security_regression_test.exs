@@ -1,10 +1,10 @@
 defmodule Arbor.Dashboard.ConversationNavigationSecurityRegressionTest do
   use Arbor.Dashboard.ConnCase, async: false
 
+  alias Arbor.Dashboard.TestBrowser
   alias Arbor.Security.SessionToken
 
   @moduletag :fast
-  @subject "human_navigation_test"
   @static_error "Conversation link is invalid. Open Home and select a conversation."
 
   test "legacy selected links preserve exactly the target in a temporary local redirect", %{
@@ -168,15 +168,16 @@ defmodule Arbor.Dashboard.ConversationNavigationSecurityRegressionTest do
     conn: conn
   } do
     configure_oidc!()
-    {:ok, token} = SessionToken.generate(@subject)
+    subject = TestBrowser.register_person!("navigation")
+    {:ok, token} = SessionToken.generate(subject)
 
     response =
       conn
-      |> init_test_session(%{"agent_id" => @subject, "session_token" => token})
+      |> init_test_session(%{"agent_id" => subject, "session_token" => token})
       |> get("/chat?agent_id=agent_selected&session_token=private-query-sentinel")
 
     assert redirected_to(response, 302) == "/conversation/agent_selected"
-    assert get_session(response, "agent_id") == @subject
+    assert get_session(response, "agent_id") == subject
     assert get_session(response, "session_token") == token
     refute response.resp_body =~ token
     refute response.resp_body =~ "private-query-sentinel"

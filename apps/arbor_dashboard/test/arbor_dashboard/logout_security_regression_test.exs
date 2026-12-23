@@ -17,6 +17,7 @@ defmodule Arbor.Dashboard.LogoutSecurityRegressionTest do
 
   defmodule UnavailableSecurity do
     defdelegate verify_human_session(principal, token), to: Security
+    defdelegate identity_active?(principal), to: Security
     def revoke_human_session(_principal, _token), do: raise("registry down")
   end
 

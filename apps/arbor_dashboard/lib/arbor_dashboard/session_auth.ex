@@ -3,9 +3,15 @@ defmodule Arbor.Dashboard.SessionAuth do
 
   alias Arbor.Dashboard.Config
 
+  # The token proves who logged in, not that they may still come in: it outlives
+  # a suspension by up to an hour.
   def verify(principal, token) do
-    case Config.session_auth_api().verify_human_session(principal, token) do
-      :ok -> :ok
+    api = Config.session_auth_api()
+
+    with :ok <- api.verify_human_session(principal, token),
+         true <- api.identity_active?(principal) do
+      :ok
+    else
       _ -> {:error, :unauthorized}
     end
   rescue

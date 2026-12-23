@@ -15,9 +15,11 @@ defmodule Arbor.Dashboard.TestBrowser do
 
   alias Arbor.Dashboard.Endpoint
   alias Arbor.Security.OIDC.IdentityStore
+  alias Arbor.Security.OIDCTestHelper
   alias Arbor.Security.TestOIDC
 
   @origin "http://localhost"
+  @people_issuer "https://dashboard-test-people.example"
   @nonce "dashboard-test-browser-nonce"
 
   # What `/auth/login` leaves in the session before the provider round trip.
@@ -148,6 +150,30 @@ defmodule Arbor.Dashboard.TestBrowser do
 
     subject
   end
+
+  @doc """
+  Register a person with a login provider's proof, for tests that put the
+  session together themselves. The dashboard lets in nobody whom Arbor does not
+  know or has suspended. Returns `person_id(name)`.
+  """
+  def register_person!(name) do
+    :ok = Arbor.Security.TestBootstrap.start!()
+
+    login = OIDCTestHelper.issue_identity(issuer: @people_issuer, subject: name)
+    person = login.identity.agent_id
+    :ok = Arbor.Security.register_oidc_identity(login.identity, login.id_token, login.provider)
+
+    on_exit(fn ->
+      _ = Arbor.Security.deregister_identity_fixture(person)
+      login.cleanup.()
+    end)
+
+    person
+  end
+
+  @doc "The id `register_person!/1` gives to that name, always the same one."
+  def person_id(name),
+    do: IdentityStore.derive_agent_id(%{"iss" => @people_issuer, "sub" => name})
 
   @doc "Start the PubSub that LiveView sockets subscribe to, unless it is already up."
   def start_pubsub! do

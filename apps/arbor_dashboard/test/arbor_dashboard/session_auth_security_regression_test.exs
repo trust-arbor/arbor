@@ -1,13 +1,13 @@
 defmodule Arbor.Dashboard.SessionAuthSecurityRegressionTest do
   use Arbor.Dashboard.ConnCase, async: false
 
-  alias Arbor.Dashboard.{Nav, OidcAuth, SessionAuth}
+  alias Arbor.Dashboard.{Nav, OidcAuth, SessionAuth, TestBrowser}
   alias Arbor.Security
   alias Arbor.Security.SessionToken
   alias Arbor.Security.TestConversationSession
 
   @moduletag :fast
-  @subject "human_dashboard_session_subject"
+  @subject TestBrowser.person_id("session-subject")
 
   defmodule HookView do
     use Phoenix.LiveView
@@ -64,7 +64,7 @@ defmodule Arbor.Dashboard.SessionAuthSecurityRegressionTest do
       end)
     end)
 
-    :ok = Arbor.Security.TestBootstrap.start!()
+    @subject = TestBrowser.register_person!("session-subject")
     :ok
   end
 

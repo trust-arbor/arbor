@@ -13,12 +13,13 @@ defmodule Arbor.Dashboard.LiveViewJoinSecurityRegressionTest do
   """
   use Arbor.Dashboard.ConnCase, async: false
 
+  alias Arbor.Dashboard.TestBrowser
   alias Arbor.Security.SessionToken
   alias Phoenix.LiveView.Socket
 
   @moduletag :fast
   @moduletag :security_regression
-  @subject "human_dashboard_join_subject"
+  @subject TestBrowser.person_id("join-subject")
 
   setup do
     config = [
@@ -41,7 +42,7 @@ defmodule Arbor.Dashboard.LiveViewJoinSecurityRegressionTest do
       end
     end)
 
-    :ok = Arbor.Security.TestBootstrap.start!()
+    @subject = TestBrowser.register_person!("join-subject")
     :ok
   end
 
