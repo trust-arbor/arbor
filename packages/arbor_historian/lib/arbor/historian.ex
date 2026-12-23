@@ -434,17 +434,17 @@ defmodule Arbor.Historian do
   Signals-shaped primitives. Event construction and Persistence backends
   stay behind this facade.
 
-  When the durable target is ready, this appends in-process and returns
-  only after that append is observed. `{:ok, _}` from the durable backend
-  means the event is already readable on that target. A ready durable
-  append that fails or raises returns `{:error, :persist_failed}`. Missing
-  or invalid durable targets log a bounded gap and still return `:ok`
-  after the hot append.
+  This appends in-process and returns `:ok` only after the durable append is
+  observed, when the event is already readable on that target. If the append
+  does not happen, it logs a bounded gap and returns `{:error, :persist_failed}`:
+  the target is missing, invalid or not running, or the write failed, raised or
+  timed out. The hot log is a projection of the committed event. A gap there is
+  logged and the answer stays `:ok`.
 
-  The durable write is `Arbor.Persistence.EventLog.Client.append/5`. It applies
-  the EventLog operation deadline (default 5s). That wait is the back-pressure
-  seam. This path does not spawn a waiter or consult
-  `:durable_task_starter`.
+  The durable write is `Arbor.Persistence.EventLog.Client.append/5`. Its
+  deadline is 250 ms unless the target's options set `:append_timeout_ms`, and
+  not the EventLog default of 5 s. That wait is the back-pressure seam. This
+  path does not spawn a waiter or consult `:durable_task_starter`.
 
   The reserved security audit streams, `security:authority_mutation:` and
   `security:invocation:`, have their own writers. An event for one of them is
