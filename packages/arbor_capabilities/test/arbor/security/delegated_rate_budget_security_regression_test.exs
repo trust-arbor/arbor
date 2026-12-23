@@ -106,7 +106,8 @@ defmodule Arbor.Security.DelegatedRateBudgetSecurityRegressionTest do
   test "a capability that returns to its first holder is counted once per use", ctx do
     root = grant(ctx.holder, ctx.tool <> "/**", %{rate_limit: 2})
     copy = delegate(root, ctx.holder, ctx.first)
-    returned = delegate(copy, ctx.first, ctx.holder)
+    # Only a part can come back. A copy of the whole would replace the root.
+    returned = delegate(copy, ctx.first, ctx.holder, %{}, ctx.tool <> "/tool")
     assert returned.principal_id == ctx.holder.id
 
     assert use?(ctx.holder, ctx.tool <> "/tool")
@@ -138,11 +139,12 @@ defmodule Arbor.Security.DelegatedRateBudgetSecurityRegressionTest do
     capability
   end
 
-  defp delegate(capability, from, to, constraints \\ %{}) do
+  defp delegate(capability, from, to, constraints \\ %{}, part \\ nil) do
     {:ok, copy} =
       Security.delegate(capability.id, to.id,
         actor_authority: from.authority,
-        constraints: constraints
+        constraints: constraints,
+        resource_uri: part || capability.resource_uri
       )
 
     copy
