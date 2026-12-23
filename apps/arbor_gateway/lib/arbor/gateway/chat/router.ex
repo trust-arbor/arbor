@@ -14,6 +14,7 @@ defmodule Arbor.Gateway.Chat.Router do
 
   alias Arbor.Gateway.Chat.Agents
   alias Arbor.Gateway.Chat.Lifecycle
+  alias Arbor.Gateway.Chat.Protocol
   alias Arbor.Gateway.SignedRequestAuth
 
   plug(:match)
@@ -33,7 +34,7 @@ defmodule Arbor.Gateway.Chat.Router do
           |> delete_req_header("authorization")
           |> WebSockAdapter.upgrade(Arbor.Gateway.Chat.Socket, state,
             timeout: Arbor.Gateway.Chat.Socket.keepalive_options().idle_timeout_ms,
-            max_frame_size: 262_144
+            max_frame_size: Protocol.max_message_bytes()
           )
           |> halt()
 
@@ -53,7 +54,8 @@ defmodule Arbor.Gateway.Chat.Router do
         principal when is_binary(principal) ->
           conn
           |> WebSockAdapter.upgrade(Arbor.Gateway.Chat.Socket, %{principal: principal},
-            timeout: 120_000
+            timeout: 120_000,
+            max_frame_size: Protocol.max_message_bytes()
           )
           |> halt()
 

@@ -42,8 +42,20 @@ defmodule Arbor.Gateway.Chat.Protocol do
 
   alias Arbor.Contracts.Security.SignedRequest
 
+  @max_message_bytes 262_144
+
+  @doc """
+  The largest client message this protocol decodes, in bytes.
+
+  `Arbor.Gateway.Chat.Router` passes it to the WebSocket as the frame limit, so
+  a larger message is refused before it is buffered.
+  """
+  @spec max_message_bytes() :: pos_integer()
+  def max_message_bytes, do: @max_message_bytes
+
   @doc "Decode an operation-bound frame without consuming its signature nonce."
-  def decode_authenticated(binary) when is_binary(binary) and byte_size(binary) <= 262_144 do
+  def decode_authenticated(binary)
+      when is_binary(binary) and byte_size(binary) <= @max_message_bytes do
     with {:ok, %Jason.OrderedObject{values: envelope_pairs}} <-
            Jason.decode(binary, objects: :ordered_objects),
          true <- length(envelope_pairs) == 2,
@@ -85,7 +97,7 @@ defmodule Arbor.Gateway.Chat.Protocol do
   def decode_authenticated(_), do: {:error, :unauthorized}
 
   @doc "Decode a session-mode frame; its caller and target must match the socket binding."
-  def decode_session(binary) when is_binary(binary) and byte_size(binary) <= 262_144 do
+  def decode_session(binary) when is_binary(binary) and byte_size(binary) <= @max_message_bytes do
     with {:ok, %Jason.OrderedObject{values: pairs}} <-
            Jason.decode(binary, objects: :ordered_objects),
          true <- length(pairs) == 2,
