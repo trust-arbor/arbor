@@ -196,6 +196,23 @@ stream. A post-commit broadcast failure is logged and emits
 acknowledged local write. Product Signals subscriptions belong to the calling
 Store PID and are removed by Signals when that owner dies.
 
+The Store attributes an inbound sync signal by the `origin_node` the transport
+stamps on the signal envelope, never by the copy a publisher writes into the
+payload. It ignores, with a warning and
+`[:arbor, :trust, :profile_sync, :ignored]` (metadata `type` and `reason`), a
+signal with no stamped origin, a payload that is not a map, or a payload origin
+that disagrees with the envelope. Any other signal published on the Store's own
+node is ignored silently. A signal from another node is ignored with the same
+warning and event when its payload carries no origin or its `agent_id` is not a
+non-empty binary. None of these stops the Store. A remote `profile_deleted`
+clears a failed-delete tombstone only after a durable read on this node reports
+the row missing. Otherwise, and always in memory mode, the tombstone stays and
+the same event reports `reason: :deletion_unconfirmed` with the `agent_id` and
+`origin_node`. The marker behind the tombstone is held in node memory. While
+the node runs, it stays until a later remote deletion is confirmed or this node
+commits its own write or delete for that agent. A remote `profile_updated` does
+not drop a failed-delete tombstone.
+
 `pubsub: nil` omits product PubSub integration and EventHandler ingestion;
 CapabilitySync retains its unavailable-subscription state and retry behavior.
 A complete consumer supplies its own explicit Phoenix.PubSub name. The product

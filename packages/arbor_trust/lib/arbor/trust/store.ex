@@ -34,6 +34,7 @@ defmodule Arbor.Trust.Store do
 
   @table_name :trust_profile_cache
   @failed_deletion_key {__MODULE__, :failed_durable_deletions}
+  @profile_sync_types [:profile_updated, :profile_deleted, :profile_disabled]
 
   defstruct [
     :profiles_table,
@@ -374,42 +375,22 @@ defmodule Arbor.Trust.Store do
   end
 
   @impl true
-  def handle_info({:signal_received, %{data: %{origin_node: origin}}}, state)
-      when origin == node() do
-    {:noreply, state}
-  end
+  def handle_info({:signal_received, signal}, state) do
+    case admit_profile_sync(signal) do
+      {:remote, type, agent_id, origin} ->
+        apply_remote_profile_sync(type, agent_id, origin, state)
 
-  @impl true
-  def handle_info({:signal_received, %{type: type, data: data}}, state) do
-    agent_id = Map.get(data, :agent_id)
-
-    case type do
-      :profile_updated ->
-        # Invalidate cache — next get will reload from DB
-        :ets.delete(state.profiles_table, agent_id)
-
-        Logger.debug(
-          "[Trust.Store] Invalidated profile cache for #{agent_id} from #{data.origin_node}"
-        )
-
-      :profile_deleted ->
-        :ets.delete(state.profiles_table, agent_id)
-        clear_failed_deletion(agent_id)
-
-        Logger.debug(
-          "[Trust.Store] Deleted profile cache for #{agent_id} from #{data.origin_node}"
-        )
-
-      :profile_disabled ->
-        :ok = put_profile_in_cache(disabled_profile(Authority.new_profile(agent_id)), state)
-        remember_failed_deletion(agent_id)
-
-        Logger.warning(
-          "[Trust.Store] Installed fail-closed profile tombstone for #{agent_id} from #{data.origin_node}"
-        )
-
-      _ ->
+      :local ->
+        # Published on this node. Every profile write on this node goes
+        # through this process, so there is nothing here to invalidate.
         :ok
+
+      :unrelated ->
+        :ok
+
+      {:ignore, type, reason} ->
+        Logger.warning("[Trust.Store] Ignored #{type} profile sync signal: #{reason}")
+        ignored_profile_sync(type, reason)
     end
 
     {:noreply, state}
@@ -419,6 +400,120 @@ defmodule Arbor.Trust.Store do
   def handle_info(_msg, state), do: {:noreply, state}
 
   # Private functions
+
+  # Whose invalidation this is comes from `origin_node` on the signal
+  # envelope, which the transport stamps and a publisher cannot choose. The
+  # copy a publisher writes into `data` never decides it: a payload that names
+  # a different node than the envelope is refused, not believed. A signal this
+  # node published is dropped without a look at the rest of its payload. A
+  # peer's signal is applied only when it is well formed; otherwise it is
+  # ignored and reported, so a mis-shaped message cannot take the profile
+  # owner down.
+  defp admit_profile_sync(%{type: type} = signal) when type in @profile_sync_types do
+    origin = Map.get(signal, :origin_node)
+    data = Map.get(signal, :data)
+
+    cond do
+      not stamped_origin?(origin) -> {:ignore, type, :missing_origin}
+      not is_map(data) -> {:ignore, type, :invalid_payload}
+      Map.get(data, :origin_node, origin) != origin -> {:ignore, type, :origin_mismatch}
+      origin == node() -> :local
+      true -> admit_remote_profile_sync(type, data, origin)
+    end
+  end
+
+  defp admit_profile_sync(_signal), do: :unrelated
+
+  defp stamped_origin?(origin), do: is_atom(origin) and origin not in [nil, true, false]
+
+  # A peer's sync payload is `%{agent_id: binary, origin_node: node}`; the
+  # transport delivers it with `origin_node` equal to the envelope stamp.
+  defp admit_remote_profile_sync(type, %{origin_node: origin, agent_id: agent_id}, origin)
+       when is_binary(agent_id) and byte_size(agent_id) > 0,
+       do: {:remote, type, agent_id, origin}
+
+  defp admit_remote_profile_sync(type, %{origin_node: _origin}, _stamped),
+    do: {:ignore, type, :invalid_agent_id}
+
+  defp admit_remote_profile_sync(type, _data, _stamped),
+    do: {:ignore, type, :missing_payload_origin}
+
+  # A failed-deletion marker means a durable row this node could not delete may
+  # still hold the old rules. The local deny-all tombstone answers for it until
+  # this node commits a write of its own, or a durable read here confirms a
+  # peer's deletion. No other remote signal removes it.
+  defp apply_remote_profile_sync(:profile_updated, agent_id, origin, state) do
+    if failed_deletion?(agent_id) do
+      Logger.debug(
+        "[Trust.Store] Kept failed-deletion tombstone for #{inspect(agent_id)} " <>
+          "on profile_updated from #{origin}"
+      )
+    else
+      # Invalidate cache — next get will reload from DB
+      :ets.delete(state.profiles_table, agent_id)
+
+      Logger.debug(
+        "[Trust.Store] Invalidated profile cache for #{inspect(agent_id)} from #{origin}"
+      )
+    end
+  end
+
+  defp apply_remote_profile_sync(:profile_deleted, agent_id, origin, state) do
+    cond do
+      not failed_deletion?(agent_id) ->
+        :ets.delete(state.profiles_table, agent_id)
+
+        Logger.debug(
+          "[Trust.Store] Deleted profile cache for #{inspect(agent_id)} from #{origin}"
+        )
+
+      durable_row_absent?(agent_id, state) ->
+        :ets.delete(state.profiles_table, agent_id)
+        clear_failed_deletion(agent_id)
+
+        Logger.info(
+          "[Trust.Store] Cleared failed-deletion tombstone for #{inspect(agent_id)}: " <>
+            "durable row confirmed gone after profile_deleted from #{origin}"
+        )
+
+      true ->
+        Logger.warning(
+          "[Trust.Store] Kept failed-deletion tombstone for #{inspect(agent_id)}: " <>
+            "no durable read confirms profile_deleted from #{origin}"
+        )
+
+        ignored_profile_sync(:profile_deleted, :deletion_unconfirmed, %{
+          agent_id: agent_id,
+          origin_node: origin
+        })
+    end
+  end
+
+  defp apply_remote_profile_sync(:profile_disabled, agent_id, origin, state) do
+    :ok = put_profile_in_cache(disabled_profile(Authority.new_profile(agent_id)), state)
+    remember_failed_deletion(agent_id)
+
+    Logger.warning(
+      "[Trust.Store] Installed fail-closed profile tombstone for #{inspect(agent_id)} from #{origin}"
+    )
+  end
+
+  # Only a durable read that reports the row missing confirms a deletion.
+  # Memory mode has no durable row to read, and an unavailable backend or any
+  # other failure proves nothing, so the tombstone stays.
+  defp durable_row_absent?(_agent_id, %{persistence_mode: :memory}), do: false
+
+  defp durable_row_absent?(agent_id, state) do
+    durable_get(agent_id, state) == {:error, {:trust_profile_persist_failed, :not_found}}
+  end
+
+  defp ignored_profile_sync(type, reason, details \\ %{}) do
+    :telemetry.execute(
+      [:arbor, :trust, :profile_sync, :ignored],
+      %{count: 1},
+      Map.merge(details, %{type: type, reason: reason})
+    )
+  end
 
   defp commit_profile_update(profile, updated, state) do
     updated = %{updated | updated_at: DateTime.utc_now()}
