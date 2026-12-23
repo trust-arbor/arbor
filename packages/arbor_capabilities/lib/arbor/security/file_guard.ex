@@ -847,15 +847,21 @@ defmodule Arbor.Security.FileGuard do
   # A constraint that cannot be read refuses the path. To skip it would grant what
   # somebody meant to withhold, for example with `exclude: "*.key"`.
   defp name_patterns(constraints, key) do
-    patterns = path_constraint(constraints, key) || []
+    patterns = path_constraint(constraints, key)
 
-    if is_list(patterns) and Enum.all?(patterns, &is_binary/1),
-      do: {:ok, patterns},
-      else: {:error, {:invalid_constraint, key}}
+    cond do
+      is_nil(patterns) -> {:ok, []}
+      is_list(patterns) and Enum.all?(patterns, &is_binary/1) -> {:ok, patterns}
+      true -> {:error, {:invalid_constraint, key}}
+    end
   end
 
-  defp path_constraint(constraints, key),
-    do: constraints[key] || constraints[Atom.to_string(key)]
+  defp path_constraint(constraints, key) do
+    case constraints[key] do
+      nil -> constraints[Atom.to_string(key)]
+      value -> value
+    end
+  end
 
   defp matches_any?(path, patterns),
     do: Enum.any?(patterns, &pattern_matches?(Path.basename(path), &1))

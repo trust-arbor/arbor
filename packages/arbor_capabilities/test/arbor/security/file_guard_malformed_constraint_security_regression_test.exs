@@ -21,10 +21,12 @@ defmodule Arbor.Security.FileGuardMalformedConstraintSecurityRegressionTest do
     exclude: [:key],
     exclude: ["*.key", nil],
     exclude: %{"0" => "*.key"},
+    exclude: false,
     patterns: "*.txt",
     patterns: [~c"*.txt"],
     max_depth: "1",
-    max_depth: 1.5
+    max_depth: 1.5,
+    max_depth: false
   ]
 
   setup do
