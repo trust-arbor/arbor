@@ -19,7 +19,10 @@ inspection exposed the malformed command before any upstream build ran.
 begins with `-`, write options first and then `--`, for example
 `rg -g '*.ex' -- '--cookie|--name' paths`. Putting `-g` after `--` makes it a
 path, while omitting `--` makes the pattern an option (found 2026-10-06 while
-tracing distribution-cookie exposure).
+tracing distribution-cookie exposure). In code that passes somebody else's
+pattern to ripgrep this is command execution: `--pre=<program>` runs a program
+on every searched file. Pass the pattern as the value of `-e` and end the
+options with `--` before the paths (2026-12-22, `file_search`).
 
 <!-- applied-learning: portable-directory-cleanup-must-account-for-platform-specific-errno-atoms -->
 <a id="applied-learning-portable-directory-cleanup-must-account-for-platform-specific-errno-atoms"></a>

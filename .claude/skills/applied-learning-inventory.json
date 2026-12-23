@@ -1495,9 +1495,9 @@
         "arbor://fs/read/**",
         "Arbor.Trust.Store.get_profile/1"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "1629d45966e5837aa457866d4bfc2e66cde5ebb5b1ab7aec41a3502c000aa661",
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "b4b8077b75b33b8e0b4001faf6af11416dff6cb7150d844d65f5e909fbfac109",
       "always_loaded": false
     },
     {
@@ -15060,9 +15060,9 @@
         "apps/arbor_gateway/lib/arbor/gateway/chat/**",
         "clients/arbor_breeze/lib/**"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "f1b60214558c8f9b447b3a3a874160045be903b96a730f30de46197ea59e3e1d",
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "736eb228b70c6e4b9e2cd6dd6fcce7119e75040f3db267ff7209696c0908f1a3",
       "always_loaded": false,
       "revisit_when": null
     },
@@ -15426,9 +15426,9 @@
       "source_session": "claude:9e504dfc-990d-45d8-a8b3-79214ae60790",
       "source_incident": "found 2026-10-06 while tracing distribution-cookie exposure",
       "scope": [],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "39f3592002470ecce968142b0f60fd37fcb9d2f9c4ad2f2c7d767dfc75813c78",
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "f1e354f1389cf6864400b51775feb794104fc0c8c01faa13da1a379855e94e04",
       "always_loaded": false
     },
     {

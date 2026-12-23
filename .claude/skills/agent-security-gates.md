@@ -259,7 +259,7 @@ another one. It doubles as user documentation — anyone standing up agents need
 - **What:** agents discovering their own tools go through
   `arbor://agent/discover_tools`. If it resolves to `:ask`, every agent pages the
   operator just to see its toolset. `Authority.effective_mode` treats it as
-  infrastructure-`:auto` (see `@infrastructure_auto_prefixes`).
+  infrastructure-`:auto`, for exactly this URI and what lies below it.
 - **Symptom:** repeated approval requests on tool discovery; agents that can't enumerate
   their own tools.
 - **Action:** keep `discover_tools` in the infrastructure-`:auto` set (single source in
@@ -964,15 +964,18 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
 
 - **What:** both facade calls capability-check the calling agent against
   `arbor://mcp/<server>/<tool-or-resource>`. A nil or blank `:agent_id` used to
-  skip the check entirely (Imp review D2). Only the literal `skip_auth: true` is a
-  bypass now. `ToolBridge`/`ResourceBridge.authorize` also deny when the
+  skip the check entirely (Imp review D2). No option skips it: `skip_auth` is
+  gone (2026-12-22). `ToolBridge`/`ResourceBridge.authorize` also deny when the
   security subsystem is unavailable (fixed `592553074`; they used to allow
   everything while `CapabilityStore` was down).
+- **Names:** a tool or resource name must be exactly one URI segment. Nothing can
+  grant one with a slash or a wildcard. A resource is read by its exact advertised
+  URI, and only if no other advertised URI has the same name.
 - **Symptom:** `{:error, :missing_agent_id}` from `Arbor.Gateway.call_mcp_tool/4`
   or `read_mcp_resource/3`.
-- **Action:** pass `agent_id:` for the principal the call acts for. Reserve
-  `skip_auth: true` for trusted system code that has already authorized the call
-  another way. Regression: `missing_agent_id_security_regression_test.exs`.
+- **Action:** pass `agent_id:` for the principal the call acts for. Regressions:
+  `missing_agent_id_security_regression_test.exs`,
+  `resource_read_authorization_security_regression_test.exs`.
 
 ## 30. Agent-bound MCP servers need the operator's exact approval (2026-09-28)
 
@@ -996,7 +999,13 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `{:error, {:invalid_mcp_server, server}}` for a server without a `:name`.
 - **Action:** re-run `Arbor.Agent.set_mcp_config(agent_id, servers)` with the
   intended servers. Don't hand-grant the URI. Operator connections made
-  without `:agent_id` are not gated here. Regressions:
+  without `:agent_id` are not gated here.
+- **One owner per connection (2026-12-22):** a call uses the agent's own connection
+  with that server name or, if it has none, the operator's; never another agent's.
+  **Symptom:** `{:not_connected, server}` for a server that `arbor_status` lists,
+  because it belongs to somebody else, or `:already_connected` when the same owner
+  connects a name twice. Regressions:
+  `connection_ownership_security_regression_test.exs`,
   `mcp_server_approval_security_regression_test.exs` (gateway) and the
   `set_mcp_config/2 is the MCP server approval` block in `manager_test.exs`.
 
@@ -1375,6 +1384,66 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `restrict_mode` tests in `home_migration_core_test.exs` and
   `home_migration_test.exs`.
 
+## 2026-12-23 security fixes — new gates and changed ones
+
+- **Home credential files are blocked, even with an exact grant.** `~/.aws/credentials`,
+  `~/.ssh/config`, `~/.netrc`, `~/.npmrc`, `~/.kube/config`, `~/.docker/config.json` and
+  the others in `Arbor.Common.HomeCredentialPaths` are `:block` reflexes; most of them
+  only warned or were not listed before. **Symptom:** `{:reflex_blocked, id, message}`
+  from `Security.authorize/4` or `FileGuard`. **Action:** give the tool its credential
+  another way. There is no per-agent or per-grant exception.
+- **A dot segment in a capability URI is refused.** `arbor://fs/read/a/../b`, a trailing
+  `/.` and their encoded forms return
+  `{:uri_rejected, {:invalid_uri, :traversal_segment}}`, on a grant and on a request.
+  **Action:** resolve the path before building the URI.
+- **A delegation may not widen anything.** A resource or constraint that the parent does
+  not cover gives `:widens_envelope`; an earlier start, another binding or a longer
+  delegatee list gives `:widens_scope`. Pass `resource_uri:` to hand over a part. Copies
+  count against the rate limit of every capability they come from. **Symptom:** a parent
+  is rate-limited although it made few requests itself. **Action:** give each worker its
+  own grant when it needs a budget of its own.
+- **A whole trust policy must be valid.** `Trust.ensure_trust_profile/2` and
+  `update_existing_policy/3` return `{:error, :invalid_policy_update}` for an unknown
+  baseline or mode and for a prefix with a wildcard, a dot segment or a trailing slash.
+  **Action:** write the bare prefix, `arbor://fs/read`.
+- **`taint_policy` can only tighten.** The strictest of the configured default, the
+  caller's value and the `taint_policy` of every covering capability applies; an unknown
+  value counts as strict.
+- **`file_search` leaves out what a read would refuse.** Files behind a link that leads
+  out of the granted directory, files the grant excludes and blocked credential files do
+  not show up, and the result does not say so.
+- **A path constraint of the wrong type refuses every path.** `exclude: "*.key"`
+  gives `{:invalid_constraint, :exclude}`; it used to be skipped. **Action:** a list
+  of texts for `patterns` and `exclude`, an integer for `max_depth`.
+- **The import screen reads a skill as text, also decoded from base64, hex and rot13.**
+  **Symptom:** `[SkillImporter] rejected imported skill <name>: blocked`, for a
+  cloud-metadata address or for `sudo`, now also at the start of a line. **Action:**
+  edit the skill before the import.
+- **MCP connections and sessions belong to one principal.** See gates 29 and 30 for
+  connections. An HTTP session id presented by another principal gives 404
+  `Session not found`; everyone with the shared API key is one principal.
+- **`arbor_run` and `arbor_status` report refusals with `isError: true`,** and name a
+  reason only if it is on a closed list. **Action:** for `action_failed`, read the log.
+- **The key in `config/dev.exs` works on a loopback `:dev` node only.** **Symptom:** the
+  Gateway does not boot (`:committed_dev_key_refused`), or answers 503
+  `Committed development API key refused`. **Action:** set a unique
+  `ARBOR_GATEWAY_API_KEY`.
+- **`POST /api/signals` needs a signed agent identity.** The shared API key gives 403.
+- **The Gateway's rate limit works now.** 600 requests a minute per address
+  (`:arbor_gateway, :rate_limit`), then 429; 503 `rate_limiter_unavailable` while the
+  limiter is down.
+- **A dashboard page needs the session cookie on its LiveView socket too.** The page
+  names only the user; the session token arrives with `connect_info: [session: ...]`.
+  **Symptom:** the page loads, then goes to the login page when its socket connects.
+  **Action:** keep `:session` in the `connect_info` of every LiveView socket, and pass
+  `connect_info: %{session: cookie}` in a test that opens one. Logging out also finds
+  the sockets of a browser this way.
+- **A dashboard without a required login answers only to localhost and IP addresses.**
+  **Symptom:** 403 for a name such as `devbox.lan`. **Action:** list it in
+  `ARBOR_DEV_ALLOWED_HOSTS`. If the page loads but stays static and the log says
+  `Could not check origin`, an HTTPS proxy is in front: set
+  `ARBOR_DEV_ALLOW_ANY_HOST=1`. Tests that request a page need a `localhost` Host.
+
 ## 2026-10-11 cross-library review — new gates and sharpened ones
 
 - **Signal approval replies are sender-bound (F-003).** `Arbor.Comms.Router` routes a
@@ -1409,8 +1478,9 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   / `auto_promote` are always-locked (never unattended, F-015). The InterviewAgent
   flow must run as the operator (session token) when it targets itself.
 - **The dashboard binds loopback (F-001).** `ARBOR_DASHBOARD_BIND_IP=0.0.0.0` is the
-  explicit LAN opt-in; set `DASHBOARD_USER`/`DASHBOARD_PASS` (now actually mounted,
-  F-012) before doing so.
+  explicit LAN opt-in; set `DASHBOARD_PASS` (now actually mounted, F-012) before
+  doing so. The user name is `arbor` unless `DASHBOARD_USER` says otherwise. A user
+  name without a password gives 503 on every page (2026-12-23).
 - **Dashboard mutations require the browser subject's real session proof
   (2026-10-15, F-020).** Proposal accept/reject/defer authorizes
   `arbor://memory/write/<target>`; channel creation authorizes
@@ -1447,7 +1517,7 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
 
 <!-- applied-learning: trust-policy-rules-match-by-uri-prefix-not-glob-never-write -->
 <a id="applied-learning-trust-policy-rules-match-by-uri-prefix-not-glob-never-write"></a>
-**Trust-policy rules match by URI PREFIX, not glob — never write `/**` in a trust rule.** A bare `arbor://fs/read` already covers the whole subtree (`ApprovalGuard` longest-prefix match); a literal `arbor://fs/read/**` is a prefix of nothing real, so the rule *silently never fires* and the request falls to the baseline. `/**` is correct for **capabilities** (path scope) but dead in **trust rules** — the two forms look identical, which is the footgun. Failure mode is config-dependent: fail-**closed** under a `block` baseline (the Test Agent selected `file_read` but every read returned `{:error, :policy_denied}` despite the trust profile literally showing `"arbor://fs/read/**" => :allow`; 2026-07-06), but fail-**OPEN** for a `/** block` rule under an `allow` baseline. Diagnose by reproducing the exact `Security.authorize(agent, "arbor://fs/read", :execute, file_path: …)` the action makes, and inspect the profile with `Arbor.Trust.Store.get_profile/1`. (Same day, unrelated: `./bin/mix` served a **stale beam** for an edited *mix task* until an explicit `mix compile` — a first "Unknown provider"/old-behavior right after editing a `Mix.Tasks.*` module is un-recompiled code, not a wrong edit; force the compile before concluding.)
+**Trust-policy rules match by URI PREFIX, not glob — never write `/**` in a trust rule.** A bare `arbor://fs/read` already covers the whole subtree (`ApprovalGuard` longest-prefix match); a literal `arbor://fs/read/**` is a prefix of nothing real, so the rule never fires and the request falls to the baseline. Since 2026-12-22 the public Trust API refuses such a rule with `{:error, :invalid_policy_update}`; one stored earlier, or written straight into `Trust.Store`, still does nothing. `/**` is correct for **capabilities** (path scope) but dead in **trust rules** — the two forms look identical, which is the footgun. Failure mode is config-dependent: fail-**closed** under a `block` baseline (the Test Agent selected `file_read` but every read returned `{:error, :policy_denied}` despite the trust profile literally showing `"arbor://fs/read/**" => :allow`; 2026-07-06), but fail-**OPEN** for a `/** block` rule under an `allow` baseline. Diagnose by reproducing the exact `Security.authorize(agent, "arbor://fs/read", :execute, file_path: …)` the action makes, and inspect the profile with `Arbor.Trust.Store.get_profile/1`. (Same day, unrelated: `./bin/mix` served a **stale beam** for an edited *mix task* until an explicit `mix compile` — a first "Unknown provider"/old-behavior right after editing a `Mix.Tasks.*` module is un-recompiled code, not a wrong edit; force the compile before concluding.)
 
 <!-- applied-learning: tests-must-explicitly-own-security-children-disabled-by-test-config -->
 <a id="applied-learning-tests-must-explicitly-own-security-children-disabled-by-test-config"></a>
