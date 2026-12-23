@@ -40,6 +40,15 @@ defmodule Arbor.Actions.OutsideContentSecurityRegressionTest do
     def healthy?, do: true
   end
 
+  # The host's ceilings already ask about every address that is a risk by itself. This
+  # policy leaves them out, so that only the rule about outside content is left.
+  defmodule WithoutCeilings do
+    def confirmation_mode(agent_id, uri, opts) do
+      {:ok, profile} = Trust.get_trust_profile(agent_id)
+      if Trust.Authority.outside_content_mode(profile, uri, opts) == :ask, do: :gated, else: :auto
+    end
+  end
+
   # It can be read, but writing to it fails.
   defmodule FullDisk do
     def put(_key, _record, _opts), do: {:error, :disk_full}
@@ -108,6 +117,20 @@ defmodule Arbor.Actions.OutsideContentSecurityRegressionTest do
       assert %{metadata: metadata, resource_uri: "arbor://comms/send"} = question(ctx, request_id)
       assert metadata.reason == :outside_content
       assert inspect(metadata) =~ "somebody@example.com"
+    end
+
+    test "security regression: asks if only the address says that an action is a risk", ctx do
+      # It does not declare its effect. To Trust that must not look like "reads something".
+      reset = %{type: "monitor_reset_baseline", params: %{skill: "none", metric: "none"}}
+      resource = "arbor://monitor/remediate"
+      {:ok, _grant} = Security.grant_fixture(principal: ctx.agent_id, resource: resource)
+      put_env(:arbor_trust, :policy_module, WithoutCeilings)
+
+      assert [{^reset, {:error, {:unknown_skill, "none"}}}] = alone(ctx, [reset])
+
+      :ok = Trust.note_outside_content(ctx.agent_id)
+      assert [{^reset, {:ok, :pending_approval, request_id}}] = alone(ctx, [reset])
+      assert %{resource_uri: ^resource} = question(ctx, request_id)
     end
 
     test "goes on with what is no risk", ctx do

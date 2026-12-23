@@ -396,7 +396,7 @@ defmodule Arbor.Agent.Executor.ActionDispatch do
   #
   # A stored plan runs while nobody watches, so Trust may ask more often
   # (see `Arbor.Trust.authorize/4`).
-  defp executor_context(context) when is_map(context) do
+  defp executor_context(context) do
     context = Map.put(context, :autonomous, true)
 
     case fetch_sandbox_level(context) do
@@ -404,8 +404,6 @@ defmodule Arbor.Agent.Executor.ActionDispatch do
       level -> Map.put(context, :sandbox_level, level)
     end
   end
-
-  defp executor_context(_context), do: %{autonomous: true}
 
   defp fetch_sandbox_level(context) do
     Map.get(context, :sandbox_level) || Map.get(context, "sandbox_level")
