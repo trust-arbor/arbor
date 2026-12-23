@@ -28,9 +28,10 @@ defmodule Arbor.Gateway.BridgeAuthorizeToolRouteSecurityRegressionTest do
         })
 
   setup do
-    if :ets.whereis(Arbor.Gateway.RateLimiter) != :undefined do
-      :ets.delete(Arbor.Gateway.RateLimiter)
-    end
+    # Clear the counts, never delete the table: it belongs to the supervised
+    # Arbor.Gateway.RateLimiter.Owner, and without it the limiter refuses every
+    # request (503).
+    :ets.delete_all_objects(Arbor.Gateway.RateLimiter)
 
     previous_key = Application.get_env(:arbor_gateway, :api_key)
     previous_env = System.get_env("ARBOR_GATEWAY_API_KEY")
@@ -54,9 +55,7 @@ defmodule Arbor.Gateway.BridgeAuthorizeToolRouteSecurityRegressionTest do
         do: Application.put_env(:arbor_gateway, :rate_limit, previous_limit),
         else: Application.delete_env(:arbor_gateway, :rate_limit)
 
-      if :ets.whereis(Arbor.Gateway.RateLimiter) != :undefined do
-        :ets.delete(Arbor.Gateway.RateLimiter)
-      end
+      :ets.delete_all_objects(Arbor.Gateway.RateLimiter)
     end)
 
     :ok

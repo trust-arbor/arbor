@@ -12,6 +12,19 @@ defmodule Arbor.Gateway.Application do
 
   @impl true
   def start(_type, _args) do
+    # The API key committed in config/dev.exs is public: refuse to start with it
+    # anywhere but on a development node bound to loopback.
+    case Arbor.Gateway.CommittedDevKey.admit() do
+      :ok ->
+        start_supervisor()
+
+      {:error, message} ->
+        Logger.error("Arbor Gateway refused to start: #{message}")
+        {:error, {:committed_dev_key_refused, message}}
+    end
+  end
+
+  defp start_supervisor do
     # MCP client supervisor (always started — manages external MCP connections)
     mcp_children =
       if Application.get_env(:arbor_gateway, :mcp_client_enabled, true) do
@@ -50,8 +63,14 @@ defmodule Arbor.Gateway.Application do
 
     lifecycle_children = [Arbor.Gateway.Chat.LifecycleAuthority]
 
+    # Owns the rate limiter's ETS table. It is listed before the HTTP server
+    # so that the table exists before the first request can arrive; without
+    # it the limiter refuses every request it would have counted (503).
+    rate_limiter_children = [Arbor.Gateway.RateLimiter.Owner]
+
     children =
-      mcp_children ++ endpoint_children ++ lifecycle_children ++ http_children
+      mcp_children ++
+        endpoint_children ++ lifecycle_children ++ rate_limiter_children ++ http_children
 
     opts = [strategy: :one_for_one, name: Arbor.Gateway.Supervisor]
     Supervisor.start_link(children, opts)

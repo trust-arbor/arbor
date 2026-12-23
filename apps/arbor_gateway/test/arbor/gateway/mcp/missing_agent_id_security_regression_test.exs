@@ -4,8 +4,8 @@ defmodule Arbor.Gateway.MCP.MissingAgentIdSecurityRegressionTest do
   and `read_mcp_resource/3` skipped capability authorization entirely when
   `:agent_id` was nil (`defp maybe_authorize(nil, ...) -> :ok`), so any caller
   that dropped the option reached a connected external MCP server with no
-  check at all. `skip_auth: true` is the one explicit bypass; a missing or
-  blank agent id must deny.
+  check at all. A missing or blank agent id must deny, and since 2026-12-22 no
+  option (formerly `skip_auth: true`) stands in for it.
 
   Asserted through the public facade against a real connected (in-process)
   MCP server: pre-fix these calls return `{:ok, _}` because the tool/resource
@@ -28,7 +28,7 @@ defmodule Arbor.Gateway.MCP.MissingAgentIdSecurityRegressionTest do
     {:ok, server_pid} =
       MockServer.start_link(
         tools: [MockServer.sample_tool(name: "sample_tool")],
-        resources: [MockServer.sample_resource()]
+        resources: [MockServer.sample_resource(name: "sample_data")]
       )
 
     on_exit(fn ->
@@ -61,8 +61,8 @@ defmodule Arbor.Gateway.MCP.MissingAgentIdSecurityRegressionTest do
       end
     end
 
-    test "only the literal skip_auth: true bypasses, truthy look-alikes do not" do
-      for skip <- [false, nil, "true", :yes] do
+    test "skip_auth does not stand in for an agent_id" do
+      for skip <- [true, false, nil, "true", :yes] do
         assert {:error, :missing_agent_id} =
                  Arbor.Gateway.call_mcp_tool(@server, "sample_tool", %{"input" => "x"},
                    skip_auth: skip
@@ -70,10 +70,12 @@ defmodule Arbor.Gateway.MCP.MissingAgentIdSecurityRegressionTest do
       end
     end
 
-    test "explicit skip_auth: true still reaches the tool (the documented bypass)" do
+    test "harness control: a granted agent reaches the tool" do
+      agent_id = granted_agent!("arbor://mcp/#{@server}/sample_tool")
+
       assert {:ok, %{value: _, taint: %{level: :untrusted}}} =
                Arbor.Gateway.call_mcp_tool(@server, "sample_tool", %{"input" => "x"},
-                 skip_auth: true
+                 agent_id: agent_id
                )
     end
   end
@@ -93,10 +95,27 @@ defmodule Arbor.Gateway.MCP.MissingAgentIdSecurityRegressionTest do
       end
     end
 
-    test "explicit skip_auth: true still reaches the resource" do
+    test "harness control: a granted agent reaches the resource" do
+      agent_id = granted_agent!("arbor://mcp/#{@server}/resource/sample_data")
+
       assert {:ok, %{value: _, taint: %{level: :untrusted}}} =
-               Arbor.Gateway.read_mcp_resource(@server, "file://sample_data.txt", skip_auth: true)
+               Arbor.Gateway.read_mcp_resource(@server, "file://sample_data.txt",
+                 agent_id: agent_id
+               )
     end
+  end
+
+  defp granted_agent!(uri) do
+    {:ok, identity} = Arbor.Security.generate_identity(name: "mcp-missing-agent-id")
+    :ok = Arbor.Security.register_identity_fixture(identity)
+    {:ok, _cap} = Arbor.Security.grant_fixture(principal: identity.agent_id, resource: uri)
+
+    on_exit(fn ->
+      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
+      Arbor.Security.deregister_identity_fixture(identity.agent_id)
+    end)
+
+    identity.agent_id
   end
 
   defp wait_until_connected!(server_name, attempts \\ 50)

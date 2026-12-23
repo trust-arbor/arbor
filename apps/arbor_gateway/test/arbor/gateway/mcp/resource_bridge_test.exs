@@ -75,9 +75,9 @@ defmodule Arbor.Gateway.MCP.ResourceBridgeTest do
                "arbor://mcp/my-server/resource/data.csv"
     end
 
-    test "handles resource names with path separators" do
-      assert ResourceBridge.capability_uri("fs", "dir/file.txt") ==
-               "arbor://mcp/fs/resource/dir/file.txt"
+    test "has no URI for a name that is not one URI segment" do
+      assert ResourceBridge.capability_uri("fs", "dir/file.txt") == nil
+      assert ResourceBridge.capability_uri("fs/resource", "file.txt") == nil
     end
   end
 

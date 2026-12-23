@@ -90,5 +90,12 @@ defmodule Arbor.Gateway.MCP.ClientConfigRegressionTest do
 
     assert ["mcp.live.sample_tool"] = Enum.map(Arbor.Gateway.list_mcp_tools(), & &1.name)
     assert [_resource] = Arbor.Gateway.list_mcp_resources()
+
+    # Security regression: any caller's catalog raised while one agent's server was down.
+    {:ok, %{content: [%{text: catalog}]}, _state} =
+      Arbor.Gateway.MCP.Handler.handle_call_tool("arbor_actions", %{"category" => "mcp"}, %{})
+
+    assert catalog =~ "### live"
+    refute catalog =~ "### dead"
   end
 end

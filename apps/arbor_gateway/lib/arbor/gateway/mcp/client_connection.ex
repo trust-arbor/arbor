@@ -55,8 +55,8 @@ defmodule Arbor.Gateway.MCP.ClientConnection do
     }
   end
 
-  def start_link(config) do
-    GenServer.start_link(__MODULE__, config)
+  def start_link(config, opts \\ []) do
+    GenServer.start_link(__MODULE__, config, opts)
   end
 
   # -- Public API --

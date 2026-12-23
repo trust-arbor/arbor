@@ -935,6 +935,27 @@ defmodule Arbor.Agent.ManagerTest do
       servers = [%{name: "test-server", transport: :stdio, command: ["echo", "hi"]}]
       assert :ok = Manager.connect_mcp_server_list("some-agent", servers)
     end
+
+    test "security regression: connecting again, as a resume does, keeps one owned connection" do
+      start_supervised!(Arbor.Gateway.MCP.ClientSupervisor)
+      %{agent_id: agent_id} = mcp_mutation_context!()
+      {:ok, mcp_server} = ExMCP.Testing.MockServer.start_link([])
+      server = %{name: "github", transport: :test, server: mcp_server}
+      {:ok, uri} = Arbor.Security.McpServerApproval.resource_uri("github", server)
+      {:ok, _} = Security.grant_fixture(principal: agent_id, resource: uri)
+
+      assert :ok = Manager.connect_mcp_server_list(agent_id, [server])
+      assert [{"github", pid, _status}] = Arbor.Gateway.list_mcp_connections()
+      assert {:ok, %{agent_id: ^agent_id}} = Arbor.Gateway.mcp_server_status("github")
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert :ok = Manager.connect_mcp_server_list(agent_id, [server])
+        end)
+
+      assert [{"github", ^pid, _status}] = Arbor.Gateway.list_mcp_connections()
+      assert log =~ "still connected from an earlier start"
+    end
   end
 
   # ============================================================================

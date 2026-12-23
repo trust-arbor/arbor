@@ -60,15 +60,14 @@ defmodule Arbor.GatewayFacadeTest do
 
   describe "call_mcp_tool/4" do
     test "returns not_connected error when server not found" do
-      result = Gateway.call_mcp_tool("missing", "tool", %{}, skip_auth: true)
+      agent_id = granted_agent!("arbor://mcp/missing/tool")
+      result = Gateway.call_mcp_tool("missing", "tool", %{}, agent_id: agent_id)
       assert {:error, {:not_connected, "missing"}} = result
     end
 
-    test "skips auth when skip_auth is true" do
-      # Even with agent_id, skip_auth bypasses authorization
-      # Will still fail on find_connection
+    test "checks the capability even when skip_auth is true" do
       result = Gateway.call_mcp_tool("missing", "tool", %{}, agent_id: "agent_1", skip_auth: true)
-      assert {:error, {:not_connected, "missing"}} = result
+      assert {:error, :unauthorized, _reason} = result
     end
 
     test "denies when no agent_id provided (missing agent_id is not a skip)" do
@@ -91,19 +90,15 @@ defmodule Arbor.GatewayFacadeTest do
 
   describe "read_mcp_resource/3" do
     test "returns not_connected error when server not found" do
-      result = Gateway.read_mcp_resource("missing", "file:///config.json", skip_auth: true)
-      assert {:error, {:not_connected, "missing"}} = result
-    end
-
-    test "skips auth when skip_auth is true" do
-      result =
-        Gateway.read_mcp_resource("missing", "file:///x", agent_id: "a1", skip_auth: true)
-
+      result = Gateway.read_mcp_resource("missing", "file:///config.json", agent_id: "agent_1")
       assert {:error, {:not_connected, "missing"}} = result
     end
 
     test "denies when no agent_id provided (missing agent_id is not a skip)" do
       assert {:error, :missing_agent_id} = Gateway.read_mcp_resource("missing", "file:///x")
+
+      assert {:error, :missing_agent_id} =
+               Gateway.read_mcp_resource("missing", "file:///x", skip_auth: true)
     end
   end
 
@@ -162,5 +157,18 @@ defmodule Arbor.GatewayFacadeTest do
       result = Gateway.connect_to_agent("agent_not_here")
       assert {:error, {:agent_endpoint_not_found, "agent_not_here"}} = result
     end
+  end
+
+  defp granted_agent!(uri) do
+    {:ok, identity} = Arbor.Security.generate_identity(name: "gateway-facade")
+    :ok = Arbor.Security.register_identity_fixture(identity)
+    {:ok, _cap} = Arbor.Security.grant_fixture(principal: identity.agent_id, resource: uri)
+
+    on_exit(fn ->
+      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
+      Arbor.Security.deregister_identity_fixture(identity.agent_id)
+    end)
+
+    identity.agent_id
   end
 end

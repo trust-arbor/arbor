@@ -34,6 +34,19 @@ defmodule Arbor.Gateway.MCP.IntegrationTest do
     server_pid
   end
 
+  defp granted_agent!(uri) do
+    {:ok, identity} = Arbor.Security.generate_identity(name: "mcp-integration")
+    :ok = Arbor.Security.register_identity_fixture(identity)
+    {:ok, _cap} = Arbor.Security.grant_fixture(principal: identity.agent_id, resource: uri)
+
+    on_exit(fn ->
+      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
+      Arbor.Security.deregister_identity_fixture(identity.agent_id)
+    end)
+
+    identity.agent_id
+  end
+
   describe "full lifecycle with mock MCP server" do
     test "connects, discovers tools, and calls a tool" do
       server_pid =
@@ -217,10 +230,12 @@ defmodule Arbor.Gateway.MCP.IntegrationTest do
       {:ok, _pid} = ClientSupervisor.start_connection("db_server", config)
       Process.sleep(500)
 
+      agent_id = granted_agent!("arbor://mcp/db_server/sample_tool")
+
       # Call through facade — "sample_tool" returns "Processed: <input>"
       {:ok, result} =
         Arbor.Gateway.call_mcp_tool("db_server", "sample_tool", %{"input" => "SELECT 1"},
-          skip_auth: true
+          agent_id: agent_id
         )
 
       assert Map.has_key?(result, :value)
@@ -284,8 +299,10 @@ defmodule Arbor.Gateway.MCP.IntegrationTest do
     end
 
     test "call_mcp_tool returns error for unknown server" do
+      agent_id = granted_agent!("arbor://mcp/ghost/tool")
+
       assert {:error, {:not_connected, "ghost"}} =
-               Arbor.Gateway.call_mcp_tool("ghost", "tool", %{}, skip_auth: true)
+               Arbor.Gateway.call_mcp_tool("ghost", "tool", %{}, agent_id: agent_id)
     end
   end
 
@@ -546,14 +563,17 @@ defmodule Arbor.Gateway.MCP.IntegrationTest do
     end
 
     test "read_mcp_resource wraps result with taint" do
-      server_pid = start_mock_server(resources: [MockServer.sample_resource()])
+      server_pid =
+        start_mock_server(resources: [MockServer.sample_resource(name: "sample_data")])
 
       config = %{transport: :test, server: server_pid, auto_discover: true}
       {:ok, _} = ClientSupervisor.start_connection("taint_res", config)
       Process.sleep(500)
 
+      agent_id = granted_agent!("arbor://mcp/taint_res/resource/sample_data")
+
       {:ok, result} =
-        Arbor.Gateway.read_mcp_resource("taint_res", "file://sample_data.txt", skip_auth: true)
+        Arbor.Gateway.read_mcp_resource("taint_res", "file://sample_data.txt", agent_id: agent_id)
 
       assert Map.has_key?(result, :value)
       assert Map.has_key?(result, :taint)
@@ -563,7 +583,9 @@ defmodule Arbor.Gateway.MCP.IntegrationTest do
 
     test "read_mcp_resource returns error for unknown server" do
       assert {:error, {:not_connected, "ghost_res"}} =
-               Arbor.Gateway.read_mcp_resource("ghost_res", "file://anything", skip_auth: true)
+               Arbor.Gateway.read_mcp_resource("ghost_res", "file://anything",
+                 agent_id: "agent_1"
+               )
     end
 
     test "mcp_server_status includes resource count" do

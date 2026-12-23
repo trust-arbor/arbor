@@ -33,7 +33,8 @@ defmodule Arbor.Gateway.FeatureTest do
     {Arbor.Gateway.HttpServerOptions, :build, 1},
     {Arbor.Gateway.MCP.ClientSupervisor, :child_spec, 1},
     {Arbor.Gateway.MCP.EndpointRegistry, :child_spec, 1},
-    {Arbor.Gateway.Chat.LifecycleAuthority, :child_spec, 1}
+    {Arbor.Gateway.Chat.LifecycleAuthority, :child_spec, 1},
+    {Arbor.Gateway.RateLimiter.Owner, :child_spec, 1}
   ]
 
   test "no-server and real port-in-use branches preserve order and require no invented HTTP facts" do
@@ -174,10 +175,10 @@ defmodule Arbor.Gateway.FeatureTest do
         }
       end)
 
-    assert length(inactive) == 2
-    assert length(busy) == 3
-    assert length(available_mcp) == 4
-    assert length(available_no_mcp) == 3
+    assert length(inactive) == 3
+    assert length(busy) == 4
+    assert length(available_mcp) == 5
+    assert length(available_no_mcp) == 4
     assert refusal == :refused
     assert health == %{status: :unobserved}
   end
@@ -258,6 +259,7 @@ defmodule Arbor.Gateway.FeatureTest do
              Arbor.Gateway.MCP.ClientSupervisor,
              Arbor.Gateway.MCP.EndpointRegistry,
              Arbor.Gateway.Chat.LifecycleAuthority,
+             Arbor.Gateway.RateLimiter.Owner,
              {:ranch_embedded_sup, Arbor.Gateway.Router.HTTP}
            ]
 
@@ -268,7 +270,7 @@ defmodule Arbor.Gateway.FeatureTest do
   test "fixed Application HTTP builder and Router source pins force drift review" do
     assert_source_pin(
       "../../../lib/arbor/gateway/application.ex",
-      "def51d6acd2b3ad76a5aef794863317b077956187e6ab568472e3b80175a381b"
+      "317205538be7085b208fffb3541d17373aede12cae364afc67079fa8e9f0fff7"
     )
 
     assert_source_pin(
@@ -278,14 +280,15 @@ defmodule Arbor.Gateway.FeatureTest do
 
     assert_source_pin(
       "../../../lib/arbor/gateway/router.ex",
-      "1b96edc4c05841d379698fb3c24c349bf0fa2013e94b9a0f10409a9157aa192b"
+      "6726f78bbe65af58198b8e2ef4d650c798f1ecb4f51018033351b16c5f94925f"
     )
   end
 
   defp fixed_specs do
     [
       Arbor.Gateway.MCP.EndpointRegistry.child_spec([]),
-      Arbor.Gateway.Chat.LifecycleAuthority.child_spec([])
+      Arbor.Gateway.Chat.LifecycleAuthority.child_spec([]),
+      Arbor.Gateway.RateLimiter.Owner.child_spec([])
     ]
   end
 

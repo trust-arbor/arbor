@@ -65,6 +65,10 @@ defmodule Arbor.Gateway.Feature do
         %{
           id: Arbor.Gateway.Chat.LifecycleAuthority,
           start: {Arbor.Gateway.Chat.LifecycleAuthority, :start_link, [[]]}
+        },
+        %{
+          id: Arbor.Gateway.RateLimiter.Owner,
+          start: {Arbor.Gateway.RateLimiter.Owner, :start_link, [[]]}
         }
       ] ++ http
   end

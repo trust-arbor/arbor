@@ -23,8 +23,8 @@ defmodule Arbor.Gateway do
 
   MCP Client Infrastructure
        ↓
-  ClientSupervisor (DynamicSupervisor)
-       └── ClientConnection (per external MCP server)
+  ClientSupervisor
+       └── ClientConnection (per owner and external MCP server)
             ├── ExMCP.Client (transport: stdio/http/sse/beam)
             └── ToolBridge (MCP tools → Arbor capabilities)
   ```
@@ -96,6 +96,12 @@ defmodule Arbor.Gateway do
 
   Starts a supervised connection that automatically discovers available tools.
 
+  The connection belongs to the agent in `:agent_id` and serves only that agent.
+  Without `:agent_id` it belongs to the operator and serves every agent that has
+  the capability and no connection of its own with this server name. Each owner
+  has at most one connection per server name; another one is refused with
+  `{:error, :already_connected}`.
+
   ## Config
 
   - `:transport` — `:stdio`, `:http`, `:sse`, or `:beam` (required)
@@ -110,17 +116,22 @@ defmodule Arbor.Gateway do
   """
   @spec connect_mcp_server(String.t(), map()) :: {:ok, pid()} | {:error, term()}
   def connect_mcp_server(server_name, config) do
-    with :ok <- authorize_mcp_server_connect(server_name, config) do
-      ClientSupervisor.start_connection(server_name, config)
+    with {:ok, owner} <- authorize_mcp_server_connect(server_name, config) do
+      # The owner that was checked is the one that is recorded: a connection
+      # without an owner serves every agent.
+      ClientSupervisor.start_connection(server_name, Map.put(config, :agent_id, owner))
     end
   end
 
   @doc """
   Disconnect from an external MCP server.
+
+  Stops the operator's connection or, with `:agent_id`, the connection that this
+  agent owns. Connections that others have with the same server name keep running.
   """
-  @spec disconnect_mcp_server(String.t()) :: :ok | {:error, :not_found}
-  def disconnect_mcp_server(server_name) do
-    ClientSupervisor.stop_connection(server_name)
+  @spec disconnect_mcp_server(String.t(), keyword()) :: :ok | {:error, :not_found}
+  def disconnect_mcp_server(server_name, opts \\ []) do
+    ClientSupervisor.stop_connection(server_name, Keyword.get(opts, :agent_id))
   end
 
   @doc """
@@ -159,7 +170,7 @@ defmodule Arbor.Gateway do
   end
 
   def list_mcp_tools(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+    case any_connection(server_name) do
       {:ok, pid} ->
         case ClientConnection.list_tools(pid) do
           {:ok, tools} -> ToolBridge.to_arbor_tools(server_name, tools)
@@ -174,23 +185,24 @@ defmodule Arbor.Gateway do
   @doc """
   Call a tool on a connected MCP server.
 
+  The call goes to the agent's own connection with this server name or, if it has
+  none, to the operator's. It never goes to another agent's connection.
+
   The result is wrapped with taint metadata (`:untrusted` level) since
   it originates from an external process.
 
   ## Options
 
   - `:timeout` — call timeout in ms (default: 30_000)
-  - `:agent_id` — agent ID for capability authorization. Required unless
-    `skip_auth: true`; omitting it returns `{:error, :missing_agent_id}`.
-  - `:skip_auth` — skip capability check (default: false). Only the literal
-    `true` skips; this is the sole bypass.
+  - `:agent_id` — the agent whose capability is checked (required). There is no
+    option that skips the check.
 
   ## Errors
 
-  - `{:error, :missing_agent_id}` — no agent id and no explicit `skip_auth: true`.
+  - `{:error, :missing_agent_id}` — no agent id.
   - `{:error, :unauthorized, reason}` — the agent lacks the tool capability.
-  - `{:error, {:not_connected, server_name}}` — no connection exists for the
-    server.
+  - `{:error, {:not_connected, server_name}}` — no connection to the server
+    serves this agent.
   - `{:error, %Arbor.Contracts.Tool.CallFailure{}}` — the call reached the
     connection and failed; `outcome` says whether it may have taken effect
     (see `Arbor.Gateway.MCP.ClientConnection.call_tool/4`).
@@ -203,12 +215,9 @@ defmodule Arbor.Gateway do
              | Arbor.Contracts.Tool.CallFailure.t()}
           | {:error, :unauthorized, term()}
   def call_mcp_tool(server_name, tool_name, arguments, opts \\ []) do
-    # Authorization check
-    agent_id = Keyword.get(opts, :agent_id)
-    skip_auth = Keyword.get(opts, :skip_auth, false)
-
-    with :ok <- maybe_authorize(agent_id, server_name, tool_name, skip_auth),
-         {:ok, pid} <- find_connection(server_name),
+    with {:ok, agent_id} <- fetch_agent_id(opts),
+         :ok <- ToolBridge.authorize(agent_id, server_name, tool_name),
+         {:ok, pid} <- find_connection(server_name, agent_id),
          {:ok, result} <- ClientConnection.call_tool(pid, tool_name, arguments, opts) do
       {:ok, ToolBridge.taint_result(result, server_name, tool_name)}
     end
@@ -242,7 +251,7 @@ defmodule Arbor.Gateway do
   end
 
   def list_mcp_resources(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+    case any_connection(server_name) do
       {:ok, pid} ->
         case ClientConnection.list_resources(pid) do
           {:ok, resources} -> ResourceBridge.to_arbor_resources(server_name, resources)
@@ -257,28 +266,38 @@ defmodule Arbor.Gateway do
   @doc """
   Read a resource from a connected MCP server.
 
+  The connection is chosen as in `call_mcp_tool/4`. `resource_uri` must be a URI
+  that the server advertised when it was last discovered, exactly as listed by
+  `list_mcp_resources/1`. The agent needs the capability for the name advertised
+  with it. The read is refused, without asking the server, when the URI is not
+  advertised, when its name is ambiguous, or when no capability can cover the name
+  (`capability_uri: nil` in the listing).
+
   The result is wrapped with taint metadata (`:untrusted` level) since
   it originates from an external process.
 
   ## Options
 
   - `:timeout` — read timeout in ms (default: 30_000)
-  - `:agent_id` — agent ID for capability authorization. Required unless
-    `skip_auth: true`; omitting it returns `{:error, :missing_agent_id}`.
-  - `:skip_auth` — skip capability check (default: false). Only the literal
-    `true` skips; this is the sole bypass.
+  - `:agent_id` — the agent whose capability is checked (required). There is no
+    option that skips the check.
+
+  ## Errors
+
+  - `{:error, :missing_agent_id}` — no agent id.
+  - `{:error, {:not_connected, server_name_or_status}}` — no connection to the
+    server serves this agent, or it is not connected.
+  - `{:error, :unauthorized, reason}` — the read is refused.
+  - `{:error, reason}` — the read reached the connection and failed.
   """
   @spec read_mcp_resource(String.t(), String.t(), keyword()) ::
-          {:ok, map()} | {:error, term()}
+          {:ok, map()} | {:error, term()} | {:error, :unauthorized, String.t()}
   def read_mcp_resource(server_name, resource_uri, opts \\ []) do
-    agent_id = Keyword.get(opts, :agent_id)
-    skip_auth = Keyword.get(opts, :skip_auth, false)
-
-    # Derive resource name from URI for authorization
-    resource_name = resource_name_from_uri(server_name, resource_uri)
-
-    with :ok <- maybe_authorize_resource(agent_id, server_name, resource_name, skip_auth),
-         {:ok, pid} <- find_connection(server_name),
+    with {:ok, agent_id} <- fetch_agent_id(opts),
+         {:ok, pid} <- find_connection(server_name, agent_id),
+         {:ok, resources} <- ClientConnection.list_resources(pid),
+         {:ok, resource_name} <- ResourceBridge.advertised_name(resources, resource_uri),
+         :ok <- ResourceBridge.authorize(agent_id, server_name, resource_name),
          {:ok, contents} <- ClientConnection.read_resource(pid, resource_uri, opts) do
       {:ok, ResourceBridge.taint_contents(contents, server_name, resource_uri)}
     end
@@ -286,10 +305,13 @@ defmodule Arbor.Gateway do
 
   @doc """
   Get the status of a specific MCP server connection.
+
+  For diagnosis: the name is looked up among the connections of every owner, and
+  the `:agent_id` in the status says whose it is.
   """
   @spec mcp_server_status(String.t()) :: {:ok, map()} | {:error, :not_found}
   def mcp_server_status(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+    case any_connection(server_name) do
       {:ok, pid} -> ClientConnection.status(pid)
       :error -> {:error, :not_found}
     end
@@ -394,13 +416,13 @@ defmodule Arbor.Gateway do
   defp authorize_mcp_server_connect(server_name, config) do
     case Map.get(config, :agent_id) || Map.get(config, "agent_id") do
       nil ->
-        :ok
+        {:ok, nil}
 
       agent_id when is_binary(agent_id) and agent_id != "" ->
         with {:ok, uri} <- Arbor.Security.McpServerApproval.resource_uri(server_name, config),
              {:ok, :authorized} <-
                Arbor.Security.authorize(agent_id, uri, :execute, verify_identity: false) do
-          :ok
+          {:ok, agent_id}
         else
           _denied -> {:error, :mcp_server_not_approved}
         end
@@ -414,55 +436,28 @@ defmodule Arbor.Gateway do
     _, _ -> {:error, :mcp_server_not_approved}
   end
 
-  # FAIL CLOSED (Imp review D2, 2026-09-27): only an explicit `skip_auth: true`
-  # bypasses the capability check. A missing or blank `:agent_id` is a denial,
-  # never an implicit skip — the old `nil -> :ok` clause let any caller that
-  # dropped the option reach an external MCP server with no authorization.
-  defp maybe_authorize(_agent_id, _server, _tool, true), do: :ok
-
-  defp maybe_authorize(agent_id, server_name, tool_name, _skip)
-       when is_binary(agent_id) and agent_id != "" do
-    ToolBridge.authorize(agent_id, server_name, tool_name)
+  # FAIL CLOSED (Imp review D2, 2026-09-27): a missing or blank `:agent_id` is a
+  # denial, never an implicit skip. The old `nil -> :ok` clause let any caller
+  # that dropped the option reach an external MCP server with no authorization.
+  defp fetch_agent_id(opts) do
+    case Keyword.get(opts, :agent_id) do
+      agent_id when is_binary(agent_id) and agent_id != "" -> {:ok, agent_id}
+      _missing -> {:error, :missing_agent_id}
+    end
   end
 
-  defp maybe_authorize(_agent_id, _server, _tool, _skip), do: {:error, :missing_agent_id}
-
-  defp find_connection(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+  defp find_connection(server_name, agent_id) do
+    case ClientSupervisor.find_connection(server_name, agent_id) do
       {:ok, pid} -> {:ok, pid}
       :error -> {:error, {:not_connected, server_name}}
     end
   end
 
-  # Same fail-closed rule as maybe_authorize/4 (Imp review D2).
-  defp maybe_authorize_resource(_agent_id, _server, _resource, true), do: :ok
-
-  defp maybe_authorize_resource(agent_id, server_name, resource_name, _skip)
-       when is_binary(agent_id) and agent_id != "" do
-    ResourceBridge.authorize(agent_id, server_name, resource_name)
-  end
-
-  defp maybe_authorize_resource(_agent_id, _server, _resource, _skip),
-    do: {:error, :missing_agent_id}
-
-  # Derive a short resource name from a URI for capability lookups.
-  # Tries to find a matching cached resource name, falls back to URI basename.
-  defp resource_name_from_uri(server_name, uri) do
-    case ClientSupervisor.find_connection(server_name) do
-      {:ok, pid} ->
-        case ClientConnection.list_resources(pid) do
-          {:ok, resources} ->
-            case Enum.find(resources, &(&1["uri"] == uri)) do
-              %{"name" => name} -> name
-              _ -> URI.parse(uri) |> Map.get(:path, uri) |> Path.basename()
-            end
-
-          _ ->
-            Path.basename(uri)
-        end
-
-      :error ->
-        Path.basename(uri)
-    end
+  # For listings and diagnosis only: ignores who owns the connection.
+  defp any_connection(server_name) do
+    Enum.find_value(ClientSupervisor.list_connections(), :error, fn
+      {^server_name, pid, _status} -> {:ok, pid}
+      _other -> nil
+    end)
   end
 end

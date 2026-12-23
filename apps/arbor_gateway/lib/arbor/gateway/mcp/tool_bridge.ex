@@ -16,23 +16,32 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
 
       arbor://mcp/github/create_issue
 
+  The external server chooses the tool name, so it has to be exactly one URI
+  segment (see `Arbor.Gateway.MCP.CapabilityName`) and may not be `resource`, the
+  segment under which resources live. No capability can cover any other tool.
+
   ## Taint
 
   All MCP tool outputs are tagged as `:untrusted` with `:external` source,
   since they come from outside the Arbor security boundary.
   """
 
+  alias Arbor.Gateway.MCP.{CapabilityName, ExternalText}
+
   @doc """
   Convert an MCP tool definition to an Arbor-compatible tool map.
 
   The returned map follows the same shape as Arbor action tool definitions,
   making MCP tools interchangeable with native actions from the agent's perspective.
+  `:capability_uri` is `nil` for a name that no capability can cover. The
+  description becomes one bounded line. The name stays as the server chose it,
+  because a call needs it.
   """
   @spec to_arbor_tool(String.t(), map()) :: map()
   def to_arbor_tool(server_name, %{"name" => name} = tool) do
     %{
       name: "mcp.#{server_name}.#{name}",
-      description: Map.get(tool, "description", "MCP tool: #{name}"),
+      description: ExternalText.line(Map.get(tool, "description", "MCP tool: #{name}")),
       input_schema: normalize_schema(Map.get(tool, "inputSchema", %{})),
       source: :mcp,
       server_name: server_name,
@@ -52,12 +61,21 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   @doc """
   Build the capability URI for an MCP tool.
 
+  Returns `nil` when a name is not exactly one URI segment. A tool called
+  `resource` has no URI either: a grant for `arbor://mcp/<server>/resource/**`,
+  meant for reading resources, would match it too.
+
       iex> ToolBridge.capability_uri("github", "create_issue")
       "arbor://mcp/github/create_issue"
+
+      iex> ToolBridge.capability_uri("github", "resource/readme")
+      nil
   """
-  @spec capability_uri(String.t(), String.t()) :: String.t()
+  @spec capability_uri(String.t(), String.t()) :: String.t() | nil
   def capability_uri(server_name, tool_name) do
-    "arbor://mcp/#{server_name}/#{tool_name}"
+    if tool_name != "resource" and CapabilityName.segment?(server_name) and
+         CapabilityName.segment?(tool_name),
+       do: "arbor://mcp/#{server_name}/#{tool_name}"
   end
 
   @doc """
@@ -72,20 +90,27 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   def authorize(agent_id, server_name, tool_name) do
     uri = capability_uri(server_name, tool_name)
 
-    if security_available?() do
-      case apply(security_module(), :authorize, [agent_id, uri, :execute]) do
-        {:ok, _} ->
-          :ok
-
-        {:error, reason} ->
-          {:error, :unauthorized,
-           "Agent #{agent_id} lacks capability: #{uri} (#{inspect(reason)})"}
-      end
-    else
+    cond do
       # FAIL CLOSED: no security subsystem means no authorization decision, so
       # deny. This branch used to return :ok ("permissive mode"), granting every
       # external MCP tool call while CapabilityStore was down or restarting.
-      {:error, :unauthorized, "security subsystem unavailable; cannot authorize #{uri}"}
+      not security_available?() ->
+        {:error, :unauthorized, "security subsystem unavailable; cannot authorize #{uri}"}
+
+      is_nil(uri) ->
+        {:error, :unauthorized,
+         "no capability can cover the tool #{inspect(tool_name)} " <>
+           "of the MCP server #{inspect(server_name)}"}
+
+      true ->
+        case apply(security_module(), :authorize, [agent_id, uri, :execute]) do
+          {:ok, _} ->
+            :ok
+
+          {:error, reason} ->
+            {:error, :unauthorized,
+             "Agent #{agent_id} lacks capability: #{uri} (#{inspect(reason)})"}
+        end
     end
   rescue
     # FAIL CLOSED: a crash while consulting security must DENY, never grant.
