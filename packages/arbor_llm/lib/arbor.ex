@@ -10,6 +10,7 @@ defmodule Arbor do
     deps: [
       Arbor.Common.OAuth,
       Arbor.Common.PromptSanitizer,
+      Arbor.Common.SensitiveData,
       Arbor.Common.SensitivityClassifier,
       Arbor.Contracts,
       Arbor.Eval.Subject,

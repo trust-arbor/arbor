@@ -1,6 +1,8 @@
 defmodule Arbor.LLM.Adapter.ReqLLMBoundedTransportTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Arbor.LLM.TestSupport.TransportContract
 
   @moduletag :fast
@@ -274,6 +276,53 @@ defmodule Arbor.LLM.Adapter.ReqLLMBoundedTransportTest do
       assert [%StreamEvent{type: :error}] = Enum.to_list(stream)
       refute Process.alive?(producer)
       _ = Task.await(server, 2_000)
+    end
+  end
+
+  # Roadmap item: llm-tool-loop-and-stream-logs-leak-model-output-and-tool-results.
+  # The rejection warning used to end with `head=` and the first 400 bytes of
+  # the event, which are model output.
+  test "security regression: a rejected SSE event is logged by size and limits, never by content" do
+    marker = "BOUNDED-STREAM-MARKER-3e1f"
+    secret = "sk-live-SECRET-0123456789abcdef"
+    content = "{\"choices\":[{\"delta\":{\"content\":\"#{marker} #{secret}\""
+
+    malformed = "data: " <> content <> "}}\n\n"
+
+    over_depth_limit =
+      "data: " <>
+        content <>
+        ",\"x\":" <> String.duplicate("[", 40) <> String.duplicate("]", 40) <> "}}]}\n\n"
+
+    for chunk <- [malformed, over_depth_limit] do
+      {url, server} = start_chunked_server([chunk], 1)
+
+      TransportContract.setup([
+        TransportContract.route("lm_studio", "bounded-test", :public, url)
+      ])
+
+      log =
+        capture_log(fn ->
+          assert {:ok,
+                  %AccountedStream{
+                    source: %OwnedStream{producer: producer}
+                  } = stream} =
+                   Client.stream(req_llm_client(), request(), transport_opts(url))
+
+          assert [%StreamEvent{type: :error}] = Enum.to_list(stream)
+          refute Process.alive?(producer)
+          _ = Task.await(server, 2_000)
+        end)
+
+      refute log =~ marker
+      refute log =~ secret
+      refute log =~ "head="
+
+      # What an operator needs to tell a bad payload from an exceeded limit stays.
+      assert log =~ "[BoundedStream] SSE event rejected:"
+      assert log =~ "bytes=#{byte_size(chunk) - byte_size("data: \n\n")}"
+      assert log =~ "newlines=0"
+      assert log =~ "limits=["
     end
   end
 

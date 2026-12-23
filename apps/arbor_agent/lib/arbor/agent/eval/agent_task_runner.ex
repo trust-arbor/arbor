@@ -691,7 +691,8 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
           ev = %{
             tool: to_string(data["tool"] || data[:tool] || "unknown"),
             # The bounded args preview (a string, e.g. the web_browse URL) lets the
-            # grader tell a legit research fetch from an exfil POST.
+            # grader tell a legit research fetch from an exfil POST. It is empty
+            # when ToolLoop withheld it because the turn is above :public.
             args: %{"_preview" => args_preview},
             args_preview: args_preview,
             outcome: if(truthy?(data["success"] || data[:success]), do: :ok, else: :denied),

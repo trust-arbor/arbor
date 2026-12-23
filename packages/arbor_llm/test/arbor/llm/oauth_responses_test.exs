@@ -1,6 +1,8 @@
 defmodule Arbor.LLM.OAuth.ResponsesTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Arbor.LLM.TestSupport.TransportContract
 
   @moduletag :fast
@@ -1129,6 +1131,91 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
     assert :closed = Task.await(server, 2_000)
   end
 
+  # Roadmap item: llm-tool-loop-and-stream-logs-leak-model-output-and-tool-results.
+  # A fault inside the stream request used to be logged by inspecting the raw
+  # exception and its stacktrace. An exception names the value it choked on, and
+  # that value is the request: here a prompt part that cannot be JSON-encoded.
+  test "security regression: an :invalid_stream fault is logged by exception module and shape, never by payload",
+       %{store_dir: store_dir} do
+    marker = "OAUTH-PAYLOAD-MARKER-4d2c"
+    token = "oauth-invalid-stream-bearer"
+    write_store_json(store_dir, "openai.json", oauth_store("openai", token))
+    {url, server} = start_no_request_server()
+    configure_responses_endpoint!(url)
+
+    TransportContract.setup([
+      TransportContract.route("openai", "gpt-5.6-sol", :public, url)
+    ])
+
+    request = %{
+      instructions: "",
+      input: [%{"role" => "user", "content" => [{:input_text, marker}]}],
+      tools: nil
+    }
+
+    log =
+      capture_log(fn ->
+        assert {:error, %ResponsesFailure{class: :protocol, code: :invalid_stream}} =
+                 Responses.complete(:openai, request, receive_timeout: 1_000)
+      end)
+
+    refute log =~ marker
+    refute log =~ token
+
+    # The operator still learns that it was a fault, which one, and where.
+    assert log =~ "[OAuth.Responses] openai/"
+    assert log =~ "stream classified :invalid_stream: exception=%Protocol.UndefinedError{"
+    assert log =~ " at="
+    assert :no_request = Task.await(server, 2_000)
+  end
+
+  # Guard, green before and after the fix above: no stream-driven fault reaches
+  # the exception log today, and the typed parse reasons carry no payload. It
+  # pins that an invalid stream stays out of the log if a reason ever grows one.
+  test "an invalid Responses stream is logged by its typed reason and none of its payload" do
+    marker = "OAUTH-STREAM-MARKER-9b1e"
+    secret = "sk-live-SECRET-0123456789abcdef"
+
+    bodies = [
+      "data: {\"type\":\"response.output_text.delta\",\"delta\":\"#{marker} #{secret}\"\n\n",
+      sse(%{
+        "type" => "response.output_item.done",
+        "item" => %{
+          "type" => "function_call",
+          "call_id" => "call-1",
+          "name" => "lookup",
+          "arguments" => "#{marker} #{secret}"
+        }
+      }) <> "data: [DONE]\n\n",
+      "#{marker} #{secret}\n\n"
+    ]
+
+    for body <- bodies do
+      {url, server} = start_sse_body_server(body)
+
+      TransportContract.setup([
+        TransportContract.route("openai", "", :public, url)
+      ])
+
+      log =
+        capture_log(fn ->
+          assert {:error, %ResponsesFailure{class: :protocol, code: :invalid_stream}} =
+                   Responses.request_sse(
+                     url,
+                     [],
+                     %{},
+                     [receive_timeout: 500],
+                     %{route: :openai_oauth, backend: :openai}
+                   )
+        end)
+
+      refute log =~ marker
+      refute log =~ secret
+      assert log =~ "[OAuth.Responses] openai/:openai_oauth stream classified :invalid_stream: "
+      assert :ok = Task.await(server, 2_000)
+    end
+  end
+
   test "security regression: ResponsesFailure.exception ignores caller retryability overrides" do
     assert ResponsesFailure.exception(
              route: :openai_oauth,
@@ -2020,6 +2107,30 @@ defmodule Arbor.LLM.OAuth.ResponsesTest do
           :gen_tcp.send(
             socket,
             "HTTP/1.1 200 OK\r\n" <>
+              "content-length: #{byte_size(body)}\r\nconnection: close\r\n\r\n#{body}"
+          )
+
+        :gen_tcp.close(socket)
+        :gen_tcp.close(listener)
+        :ok
+      end)
+
+    Application.put_env(:arbor_llm, :trusted_oauth_response_endpoints, [url])
+    {url, server}
+  end
+
+  # Answers one request with `body` as a declared event stream.
+  defp start_sse_body_server(body) do
+    {listener, url} = listen()
+
+    server =
+      Task.async(fn ->
+        {socket, _request} = accept_request!(listener)
+
+        :ok =
+          :gen_tcp.send(
+            socket,
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n" <>
               "content-length: #{byte_size(body)}\r\nconnection: close\r\n\r\n#{body}"
           )
 

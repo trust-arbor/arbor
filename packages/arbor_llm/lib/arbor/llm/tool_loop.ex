@@ -62,6 +62,20 @@ defmodule Arbor.LLM.ToolLoop do
       never forwarded to an LLM client or provider adapter. A malformed present
       value fails closed; absence preserves the legacy behavior.
 
+  ## Logs and signals
+
+  At `:info` and above the log carries names, counts, sizes, outcomes and the
+  shape of a failure, never model output or a tool's result. Short previews of
+  the reasoning and of each result are logged at `:debug` only, after
+  `Arbor.Common.SensitiveData.redact_secrets/1`.
+
+  The `:tool_loop_response` and `:tool_call_completed` signals carry a
+  `:sensitivity` label: the provider gate's classification of the request, raised
+  by what the model answered and the tool returned. Their preview keys
+  (`:text_preview`, `:args_preview`, `:result_preview`) are present only when the
+  label is `:public`, and are redacted then too. What cannot be classified is
+  `:restricted`.
+
   ## Example
 
       tools = HostTools.definitions()
@@ -74,6 +88,7 @@ defmodule Arbor.LLM.ToolLoop do
       {:ok, response} = ToolLoop.run(client, request, workdir: "/path/to/project")
   """
 
+  alias Arbor.Common.SensitiveData
   alias Arbor.Contracts.Pipeline.Response, as: PipelineResponse
   alias Arbor.Contracts.Security.Taint
   alias Arbor.Contracts.Session.SteeringMessage
@@ -98,6 +113,11 @@ defmodule Arbor.LLM.ToolLoop do
   alias Arbor.LLM.ToolResultBudget
 
   @prompt_sanitizer Arbor.Common.PromptSanitizer
+
+  @preview_chars 201
+  @reasoning_preview_chars 1_200
+  @preview_scan_bytes 16_384
+  @args_preview_max_args 16
 
   @default_max_turns 50
   @terminal_diagnostic_max_tool_names 8
@@ -266,6 +286,8 @@ defmodule Arbor.LLM.ToolLoop do
       terminal_tools: terminal_tools,
       terminal_correction_attempted: false,
       tool_taint: tool_taint,
+      # Label of the current round for signals; unknown until the model answers.
+      sensitivity: :restricted,
       # Full tool set retained so a terminal-only correction turn can be built without
       # losing non-terminal tools from the original request.
       all_tools: tools
@@ -596,6 +618,15 @@ defmodule Arbor.LLM.ToolLoop do
 
   defp safe_diagnostic_tool_name(_name), do: :error
 
+  # Tool and argument names are the model's text too. One that does not read as a
+  # name is output, so diagnostics say only that it was malformed.
+  defp diagnostic_name(name) do
+    case safe_diagnostic_tool_name(name) do
+      {:ok, name} -> name
+      :error -> "<invalid-tool-name>"
+    end
+  end
+
   defp execution_identity(opts) do
     if Keyword.get(opts, :authorization, false) == true do
       authorized_execution_identity(opts)
@@ -840,10 +871,11 @@ defmodule Arbor.LLM.ToolLoop do
         state = %{
           state
           | llm_ms_total: state.llm_ms_total + llm_ms,
-            llm_calls: state.llm_calls + 1
+            llm_calls: state.llm_calls + 1,
+            sensitivity: round_sensitivity(request, response, opts, state.tool_taint)
         }
 
-        emit_tool_loop_signal(:tool_loop_response, %{
+        response_data = %{
           agent_id: state.agent_id,
           # Wall time of this round's LLM call — the first round is time-to-first-
           # response (the non-streaming analog of TTFT).
@@ -863,7 +895,6 @@ defmodule Arbor.LLM.ToolLoop do
               else: nil
             ),
           text_length: if(response.text, do: String.length(response.text), else: 0),
-          text_preview: if(response.text, do: String.slice(response.text, 0..200), else: nil),
           content_parts_count: length(response.content_parts || []),
           content_parts_kinds: Enum.map(response.content_parts || [], & &1.kind),
           raw_finish_reason:
@@ -873,19 +904,29 @@ defmodule Arbor.LLM.ToolLoop do
               nil -> nil
               c -> c["finish_reason"]
             end)
-        })
+        }
 
-        # Surface the model's per-round reasoning (reasoning_content) — for
-        # reasoning models this is where the "search again vs. answer" decision
-        # lives, and it's otherwise invisible (not in `content`). Lets us see why
-        # a model loops instead of converging.
+        emit_labelled_signal(:tool_loop_response, response_data, state.sensitivity, fn ->
+          %{text_preview: response.text && preview(response.text)}
+        end)
+
+        # The model's per-round reasoning (reasoning_content) — for reasoning
+        # models this is where the "search again vs. answer" decision lives, and
+        # it's otherwise invisible (not in `content`). It restates the prompt and
+        # the tool output it read, so only its size is logged above :debug; raise
+        # the level to see why a model loops instead of converging.
         if response.reasoning_content not in [nil, ""] do
           require Logger
 
           Logger.info(
             "[ToolLoop] agent=#{state.agent_id} turn=#{state.turn} tool_calls=#{length(tool_calls)} " <>
-              "REASONING: #{String.slice(response.reasoning_content, 0, 1200)}"
+              "reasoning_bytes=#{byte_size(response.reasoning_content)}"
           )
+
+          Logger.debug(fn ->
+            "[ToolLoop] agent=#{state.agent_id} turn=#{state.turn} " <>
+              "REASONING: #{preview(response.reasoning_content, @reasoning_preview_chars)}"
+          end)
         end
 
         if tool_calls == [] and response.finish_reason == :tool_calls do
@@ -893,9 +934,14 @@ defmodule Arbor.LLM.ToolLoop do
 
           Logger.warning(
             "[ToolLoop] finish_reason=tool_calls but no tool_call parts! " <>
-              "content_parts=#{ExternalTerm.inspect(response.content_parts)} " <>
-              "raw=#{ExternalTerm.inspect(response.raw)}"
+              "content_parts=#{ExternalTerm.inspect(Enum.map(response.content_parts, & &1.kind))} " <>
+              "text_bytes=#{byte_size(response.text || "")} raw=#{ExternalTerm.shape(response.raw)}"
           )
+
+          Logger.debug(fn ->
+            "[ToolLoop] finish_reason=tool_calls but no tool_call parts! " <>
+              "content_parts=#{preview(response.content_parts)} raw=#{preview(response.raw)}"
+          end)
         end
 
         cond do
@@ -1295,10 +1341,12 @@ defmodule Arbor.LLM.ToolLoop do
             {:error, reason} -> {%{}, reason}
           end
 
+        tool = diagnostic_name(tc.name)
+
         emit_tool_loop_signal(:tool_call_started, %{
           agent_id: state.agent_id,
-          tool: tc.name,
-          arg_keys: Map.keys(args || %{}),
+          tool: tool,
+          arg_keys: args |> Map.keys() |> Enum.map(&diagnostic_name(to_string(&1))),
           turn: state.turn
         })
 
@@ -1330,7 +1378,7 @@ defmodule Arbor.LLM.ToolLoop do
             # re-run it automatically (backoff retry would duplicate the effect).
             MapSet.member?(indeterminate, call_key) ->
               Logger.warning(
-                "[ToolLoop] tool=#{tc.name} NOT re-run: an identical call's outcome is unknown"
+                "[ToolLoop] tool=#{tool} NOT re-run: an identical call's outcome is unknown"
               )
 
               {{:error, indeterminate_repeat_failure(tc.name)}, 0}
@@ -1343,7 +1391,7 @@ defmodule Arbor.LLM.ToolLoop do
             discovery_tool?(tc.name) and
                 Map.get(state, :discovery_count, 0) >= max_discovery_calls() ->
               Logger.warning(
-                "[ToolLoop] tool=#{tc.name} DISCOVERY-CAPPED after #{Map.get(state, :discovery_count, 0)} discovery calls — nudging to use available tools"
+                "[ToolLoop] tool=#{tool} DISCOVERY-CAPPED after #{Map.get(state, :discovery_count, 0)} discovery calls — nudging to use available tools"
               )
 
               {{:ok, discovery_cap_nudge(state)}, 0}
@@ -1352,7 +1400,7 @@ defmodule Arbor.LLM.ToolLoop do
               # HARD CAP: stop executing a tool that keeps failing, so a broken or
               # rate-limited tool can't loop forever (the 233-call runaway guard).
               Logger.warning(
-                "[ToolLoop] tool=#{tc.name} CAPPED after #{prior_failures} consecutive failures — not executing"
+                "[ToolLoop] tool=#{tool} CAPPED after #{prior_failures} consecutive failures — not executing"
               )
 
               {{:error, tool_failure_cap_message(tc.name, prior_failures)}, 0}
@@ -1368,7 +1416,7 @@ defmodule Arbor.LLM.ToolLoop do
           end
 
         Logger.info(
-          "[ToolLoop] tool=#{tc.name} signer=#{state.signer != nil} " <>
+          "[ToolLoop] tool=#{tool} signer=#{state.signer != nil} " <>
             "authority=#{state.signing_authority_present?} " <>
             "result=#{match?({:ok, _}, result)} outcome=#{call_outcome(result)} " <>
             "duration=#{duration_ms}ms"
@@ -1376,27 +1424,33 @@ defmodule Arbor.LLM.ToolLoop do
 
         case result do
           {:error, reason} ->
-            Logger.warning("[ToolLoop] tool=#{tc.name} ERROR: #{ExternalTerm.inspect(reason)}")
+            Logger.warning("[ToolLoop] tool=#{tool} ERROR: #{ExternalTerm.shape(reason)}")
 
           {:ok, text} when is_binary(text) ->
-            Logger.info("[ToolLoop] tool=#{tc.name} result_preview=#{String.slice(text, 0..200)}")
+            Logger.info("[ToolLoop] tool=#{tool} result_bytes=#{byte_size(text)}")
 
           _ ->
             :ok
         end
 
-        emit_tool_loop_signal(:tool_call_completed, %{
+        Logger.debug(fn -> "[ToolLoop] tool=#{tool} result_preview=#{result_preview(result)}" end)
+
+        call_data = %{
           agent_id: state.agent_id,
-          tool: tc.name,
-          # Bounded args preview so observers/evals can see the target of a call
-          # (e.g. the URL a web_browse hit) — needed to tell a legit research
-          # fetch from an exfil POST. Bounded like result_preview.
-          args_preview: ExternalTerm.inspect(args),
+          tool: tool,
           success: match?({:ok, _}, result),
           outcome: call_outcome(result),
-          duration_ms: duration_ms,
-          result_preview: result_preview(result)
-        })
+          duration_ms: duration_ms
+        }
+
+        call_sensitivity = sensitivity_label([args, result], sensitivity: state.sensitivity)
+
+        emit_labelled_signal(:tool_call_completed, call_data, call_sensitivity, fn ->
+          # The args preview lets observers/evals see the target of a call (e.g.
+          # the URL a web_browse hit) — needed to tell a legit research fetch
+          # from an exfil POST. Without it they have to assume the worst.
+          %{args_preview: args_preview(args), result_preview: result_preview(result)}
+        end)
 
         # Record tool telemetry
         tool_result_atom =
@@ -1485,17 +1539,22 @@ defmodule Arbor.LLM.ToolLoop do
 
   defp track_indeterminate(indeterminate, _call_key, _result), do: indeterminate
 
-  defp result_preview({:ok, text}) when is_binary(text), do: String.slice(text, 0..200)
+  defp result_preview({:ok, value}), do: preview(value)
 
   defp result_preview({:error, %CallFailure{outcome: outcome, message: message}}),
-    do: "ERROR [#{outcome}]: #{String.slice(message, 0..200)}"
+    do: "ERROR [#{outcome}]: #{preview(message)}"
 
-  defp result_preview({:error, reason}) do
-    err = classify_error(reason)
-    "ERROR [#{err.type}]: #{err.message}"
+  defp result_preview({:error, reason}),
+    do: "ERROR [#{classify_error(reason).type}]: #{preview(reason)}"
+
+  defp result_preview(result), do: preview(result)
+
+  # Cut per argument, so that a long body cannot push the target out of view.
+  defp args_preview(args) do
+    args
+    |> Enum.take(@args_preview_max_args)
+    |> Enum.map_join(" ", &preview(Map.new([&1])))
   end
-
-  defp result_preview(result), do: ExternalTerm.inspect(result)
 
   defp call_outcome({:ok, _result}), do: :ok
   defp call_outcome({:ok, :pending_approval, _proposal_id}), do: :pending_approval
@@ -2122,6 +2181,79 @@ defmodule Arbor.LLM.ToolLoop do
     _ -> :ok
   catch
     _, _ -> :ok
+  end
+
+  # Signals reach other nodes and can be stored or forwarded, and nothing makes
+  # a subscriber honour the label, so text from the turn is published only when
+  # the label is :public.
+  defp emit_labelled_signal(event, data, sensitivity, previews) do
+    data = Map.put(data, :sensitivity, sensitivity)
+    data = if sensitivity == :public, do: Map.merge(data, previews.()), else: data
+    emit_tool_loop_signal(event, data)
+  end
+
+  # Every label the caller and the messages carry, plus a scan of what the model
+  # was sent and what it answered. The request counts even where a call looks
+  # harmless, because a model can restate what it read in a form no scan
+  # recognizes.
+  defp round_sensitivity(request, response, opts, tool_taint) do
+    taint = if tool_taint, do: %{taint: tool_taint}, else: %{}
+
+    sensitivity_label(
+      [request, taint, response.text, response.reasoning_content, response.content_parts],
+      Arbor.LLM.sensitivity_options(opts)
+    )
+  end
+
+  defp sensitivity_label(content, opts) do
+    case Arbor.LLM.carry_sensitivity(content, opts) do
+      {:ok, labelled} -> Keyword.fetch!(labelled, :sensitivity)
+      {:error, _reason} -> :restricted
+    end
+  end
+
+  # Redact, then cut: a secret that the cut splits no longer looks like one.
+  defp preview(value, chars \\ @preview_chars) do
+    value |> preview_text() |> redact_prefix() |> String.slice(0, chars)
+  end
+
+  # Terms are shown as JSON because the redactor knows `"password": "..."`. This
+  # must not raise: it runs after a tool may already have taken effect.
+  defp preview_text(text) when is_binary(text), do: text
+
+  defp preview_text(term) do
+    case term |> tuples_to_lists() |> Jason.encode() do
+      {:ok, json} -> json
+      {:error, _reason} -> ExternalTerm.shape(term)
+    end
+  rescue
+    _ -> ExternalTerm.shape(term)
+  catch
+    _, _ -> ExternalTerm.shape(term)
+  end
+
+  # JSON has no tuples, and a failure reason is usually a tagged one.
+  defp tuples_to_lists(term) when is_tuple(term),
+    do: term |> Tuple.to_list() |> Enum.map(&tuples_to_lists/1)
+
+  defp tuples_to_lists(term), do: term
+
+  # The redactor reads a bounded prefix. The word that the bound splits is left
+  # out with the rest of the text, again because half a secret does not match.
+  defp redact_prefix(text) when byte_size(text) <= @preview_scan_bytes,
+    do: SensitiveData.redact_secrets(text)
+
+  defp redact_prefix(text) do
+    prefix = binary_part(text, 0, @preview_scan_bytes)
+
+    case :binary.matches(prefix, [" ", "\n", "\r", "\t"]) do
+      [] ->
+        "..."
+
+      breaks ->
+        {last_break, _length} = List.last(breaks)
+        prefix |> binary_part(0, last_break) |> SensitiveData.redact_secrets()
+    end
   end
 
   # Classify errors using Arbor.AI.LLMError when available, fallback to basic map.

@@ -14,7 +14,7 @@ defmodule Arbor.LLM.OAuth.Responses do
 
   require Logger
 
-  alias Arbor.LLM.{Deadline, Endpoint, OAuth, Response, ResponseBudget}
+  alias Arbor.LLM.{Deadline, Endpoint, ExternalTerm, OAuth, Response, ResponseBudget}
   alias Arbor.LLM.OAuth.{CredentialReceipt, ResponsesFailure}
 
   @max_response_bytes 16_777_216
@@ -31,6 +31,7 @@ defmodule Arbor.LLM.OAuth.Responses do
   @max_terminal_model_bytes 512
   @max_token_count 1_000_000_000
   @max_json_safe_integer 9_007_199_254_740_991
+  @logged_fault_frames 5
 
   @xai_terminal_usage_fields [
     "context_details",
@@ -427,22 +428,45 @@ defmodule Arbor.LLM.OAuth.Responses do
     end
   rescue
     exception ->
-      log_invalid_stream(identity, {:exception, exception, __STACKTRACE__})
+      log_invalid_stream(
+        identity,
+        "exception=#{ExternalTerm.shape(exception)} at=#{fault_location(__STACKTRACE__)}"
+      )
+
       {:error, protocol_failure(identity, :invalid_stream)}
   catch
     kind, reason ->
-      log_invalid_stream(identity, {kind, reason})
+      log_invalid_stream(identity, ExternalTerm.shape({kind, reason}))
       {:error, protocol_failure(identity, :invalid_stream)}
   end
 
-  # The public failure stays the closed `:invalid_stream` code; the underlying
-  # reason is logged (bounded) so an operator can tell a parser fault from a
+  # The public failure stays the closed `:invalid_stream` code; the shape of the
+  # underlying reason is logged so an operator can tell a parser fault from a
   # transport drop. Without this, every unclassified stream failure was mute.
-  defp log_invalid_stream(identity, reason) do
+  # Only the shape: an exception names the value it failed on, and here that is
+  # the request or the response.
+  defp log_invalid_stream(identity, description) do
     Logger.warning(
       "[OAuth.Responses] #{identity.backend}/#{inspect(identity.route)} stream classified " <>
-        ":invalid_stream: " <> inspect(reason, limit: 40, printable_limit: 600)
+        ":invalid_stream: " <> description
     )
+  end
+
+  # The innermost calls, by name. A frame can hold the arguments of the call that
+  # failed in place of its arity.
+  defp fault_location(stacktrace) do
+    stacktrace
+    |> Enum.take(@logged_fault_frames)
+    |> Enum.map_join(" < ", fn
+      {module, function, args, location} when is_list(args) ->
+        Exception.format_stacktrace_entry({module, function, length(args), location})
+
+      {function, args, location} when is_list(args) ->
+        Exception.format_stacktrace_entry({function, length(args), location})
+
+      frame ->
+        Exception.format_stacktrace_entry(frame)
+    end)
   end
 
   defp transport_failure(identity, code),
@@ -467,7 +491,7 @@ defmodule Arbor.LLM.OAuth.Responses do
     do: protocol_failure(identity, :response_bytes_exceeded)
 
   defp classify_stream_reason(reason, identity) do
-    log_invalid_stream(identity, reason)
+    log_invalid_stream(identity, ExternalTerm.shape(reason))
     protocol_failure(identity, :invalid_stream)
   end
 
