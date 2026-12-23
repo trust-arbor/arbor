@@ -97,25 +97,6 @@ defmodule Arbor.Actions.AcpTest.FakeAI do
      }}
   end
 
-  # Legacy PID APIs kept so availability / accidental fallback stay testable.
-  def acp_start_session(_provider, _opts), do: {:error, :use_managed}
-
-  def acp_send_message(pid, content, opts) do
-    notify({:legacy_send, pid, content, opts})
-
-    :persistent_term.get(
-      {__MODULE__, :send_result},
-      {:ok, %{text: "legacy", stop_reason: "end_turn", session_id: "", usage: %{}}}
-    )
-  end
-
-  def acp_close_session(pid), do: notify({:legacy_close, pid})
-
-  def acp_checkin(pid) do
-    notify({:legacy_checkin, pid})
-    :ok
-  end
-
   defp notify(msg) do
     case :persistent_term.get({__MODULE__, :parent}, nil) do
       pid when is_pid(pid) -> send(pid, msg)
@@ -907,11 +888,12 @@ defmodule Arbor.Actions.AcpTest do
 
     test "schema requires prompt" do
       assert {:error, _} = Acp.SendMessage.validate_params(%{})
-      assert {:error, _} = Acp.SendMessage.validate_params(%{session_pid: self()})
       assert {:error, _} = Acp.SendMessage.validate_params(%{worker_session_id: "acp_worker_x"})
     end
 
-    test "schema accepts worker_session_id or legacy session_pid" do
+    test "schema requires worker_session_id" do
+      assert {:error, _} = Acp.SendMessage.validate_params(%{prompt: "Add tests"})
+
       assert {:ok, _} =
                Acp.SendMessage.validate_params(%{
                  worker_session_id: "acp_worker_abc",
@@ -920,7 +902,7 @@ defmodule Arbor.Actions.AcpTest do
 
       assert {:ok, _} =
                Acp.SendMessage.validate_params(%{
-                 session_pid: self(),
+                 worker_session_id: "acp_worker_abc",
                  prompt: "Add tests",
                  timeout: 123_456,
                  inactivity_timeout_ms: 654_321
@@ -961,38 +943,24 @@ defmodule Arbor.Actions.AcpTest do
       roles = Acp.SendMessage.taint_roles()
       assert roles[:prompt] == {:control, requires: [:prompt_injection]}
       assert roles[:worker_session_id] == :control
-      assert roles[:session_pid] == :control
       assert roles[:timeout] == :data
       assert roles[:inactivity_timeout_ms] == :data
       assert roles[:run_deadline_unix_ms] == :data
       assert roles[:worker_completion_reserve_ms] == :data
     end
 
-    test "returns error for dead PID" do
-      # Spawn and kill a process to get a dead PID
-      pid = spawn(fn -> :ok end)
-      Process.sleep(10)
-
-      result = Acp.SendMessage.run(%{session_pid: pid, prompt: "test"}, %{})
-      assert {:error, msg} = result
-      assert msg =~ "not found" or msg =~ "dead"
+    test "a missing handle is a clear error" do
+      assert {:error, "worker_session_id is required"} =
+               Acp.SendMessage.run(%{prompt: "hello"}, %{})
     end
 
-    test "handle-only one-of validation errors are clear" do
-      result = Acp.SendMessage.run(%{prompt: "hello"}, %{})
-      assert {:error, msg} = result
-      assert msg =~ "worker_session_id" or msg =~ "session_pid"
-    end
-
-    test "prefers worker_session_id and passes matching authority opts" do
+    test "passes matching authority opts" do
       install_fake_ai()
-      live = self()
 
       assert {:ok, result} =
                Acp.SendMessage.run(
                  %{
                    worker_session_id: "acp_worker_send",
-                   session_pid: live,
                    prompt: "implement feature",
                    timeout: 30_000
                  },
@@ -1009,8 +977,6 @@ defmodule Arbor.Actions.AcpTest do
       assert Keyword.get(opts, :task_id) == "task_send"
       assert Keyword.get(opts, :principal_id) == "agent_send"
       assert Keyword.get(opts, :timeout) == 30_000
-      # worker_session_id wins over live session_pid; no legacy PID path is used.
-      refute_received {:legacy_send, _, _, _}
     end
 
     test "delivery receipt classifies the exact sanitized provider account exhaustion shape" do
@@ -1053,10 +1019,8 @@ defmodule Arbor.Actions.AcpTest do
       assert {:ok, _json} = Jason.encode(receipt)
     end
 
-    test "delivery receipt uses HTTP 402 and applies consistently to the legacy path" do
+    test "delivery receipt classifies HTTP 402 with atom keys" do
       install_fake_ai()
-      session = spawn(fn -> Process.sleep(:infinity) end)
-      on_exit(fn -> Process.exit(session, :kill) end)
 
       reason = %{
         code: -32_603,
@@ -1071,7 +1035,11 @@ defmodule Arbor.Actions.AcpTest do
 
       assert {:ok, receipt} =
                Acp.SendMessage.run(
-                 %{session_pid: session, prompt: "continue", failure_mode: "delivery_receipt"},
+                 %{
+                   worker_session_id: "acp_worker_402",
+                   prompt: "continue",
+                   failure_mode: "delivery_receipt"
+                 },
                  %{}
                )
 
@@ -1079,7 +1047,6 @@ defmodule Arbor.Actions.AcpTest do
       assert receipt.failure_reason =~ "(HTTP 402)"
       assert receipt.text == ""
       assert receipt.usage == %{}
-      assert_receive {:legacy_send, ^session, "continue", _opts}
     end
 
     test "security regression: provider-attested Claude spend exhaustion is not a successful turn" do
@@ -1168,10 +1135,9 @@ defmodule Arbor.Actions.AcpTest do
       assert error =~ "unattested_provider_account_exhaustion"
     end
 
-    test "provider-attested Claude spend exhaustion applies consistently to the legacy path" do
+    test "a spend exhaustion names its provider session when no status is available" do
       install_fake_ai()
-      session = spawn(fn -> Process.sleep(:infinity) end)
-      on_exit(fn -> Process.exit(session, :kill) end)
+      :persistent_term.put({FakeAI, :status_result}, {:error, :session_unavailable})
 
       :persistent_term.put(
         {FakeAI, :send_result},
@@ -1181,7 +1147,7 @@ defmodule Arbor.Actions.AcpTest do
       assert {:ok, receipt} =
                Acp.SendMessage.run(
                  %{
-                   session_pid: session,
+                   worker_session_id: "acp_worker_no_status",
                    prompt: "continue",
                    failure_mode: "delivery_receipt"
                  },
@@ -1191,7 +1157,6 @@ defmodule Arbor.Actions.AcpTest do
       assert receipt.delivery_status == "provider_account_exhausted"
       assert receipt.failure_reason =~ "(HTTP 429)"
       assert receipt.session_id == "claude-provider-session"
-      assert_receive {:legacy_send, ^session, "continue", _opts}
     end
 
     test "ordinary permission-denied 403 stays an error in delivery receipt mode" do
@@ -1273,7 +1238,7 @@ defmodule Arbor.Actions.AcpTest do
       assert error == Acp.format_error(reason)
     end
 
-    test "successful managed and legacy sends add delivered in receipt mode" do
+    test "a successful send adds delivered in receipt mode" do
       install_fake_ai()
 
       assert {:ok, managed} =
@@ -1288,18 +1253,6 @@ defmodule Arbor.Actions.AcpTest do
 
       assert managed.delivery_status == "delivered"
       assert managed.text == "echo:continue"
-
-      session = spawn(fn -> Process.sleep(:infinity) end)
-      on_exit(fn -> Process.exit(session, :kill) end)
-
-      assert {:ok, legacy} =
-               Acp.SendMessage.run(
-                 %{session_pid: session, prompt: "continue", failure_mode: "delivery_receipt"},
-                 %{}
-               )
-
-      assert legacy.delivery_status == "delivered"
-      assert legacy.text == "legacy"
     end
 
     test "threads trusted MFA capture metadata and projects only its closed descriptor" do
@@ -1394,39 +1347,6 @@ defmodule Arbor.Actions.AcpTest do
                )
     end
 
-    test "security regression: requested legacy capture requires a valid descriptor" do
-      install_fake_ai()
-      session = spawn(fn -> Process.sleep(:infinity) end)
-      on_exit(fn -> Process.exit(session, :kill) end)
-
-      context = %{
-        transcript_sink: {__MODULE__, :unused_sink, ["/tmp", "task-capture"]},
-        transcript_execution_id: "exec-capture"
-      }
-
-      :persistent_term.put(
-        {FakeAI, :send_result},
-        {:ok, %{text: "done", stop_reason: "end_turn", usage: %{}}}
-      )
-
-      assert {:error, "ACP error: :missing_transcript_descriptor"} =
-               Acp.SendMessage.run(%{session_pid: session, prompt: "continue"}, context)
-
-      :persistent_term.put(
-        {FakeAI, :send_result},
-        {:ok,
-         %{
-           text: "done",
-           stop_reason: "end_turn",
-           usage: %{},
-           transcript: %{"path" => "/tmp/incomplete.json"}
-         }}
-      )
-
-      assert {:error, "ACP error: :invalid_transcript_descriptor"} =
-               Acp.SendMessage.run(%{session_pid: session, prompt: "continue"}, context)
-    end
-
     test "bounded capture-error sentinel rejects ACP send before the AI facade" do
       install_fake_ai()
 
@@ -1439,24 +1359,22 @@ defmodule Arbor.Actions.AcpTest do
       refute_receive {:managed_send, "acp_worker_invalid_sink", _, _}
     end
 
-    test "legacy metadata absent preserves normal timeout path without budget enforcement" do
+    test "without budget metadata the requested timeout is passed on as it is" do
       install_fake_ai()
-      session = spawn(fn -> Process.sleep(:infinity) end)
-      on_exit(fn -> Process.exit(session, :kill) end)
 
       assert {:ok, result} =
                Acp.SendMessage.run(
                  %{
-                   session_pid: session,
+                   worker_session_id: "acp_worker_no_budget",
                    prompt: "continue",
                    timeout: 30_000
                  },
                  %{}
                )
 
-      assert result.text == "legacy"
+      assert result.text == "echo:continue"
 
-      assert_receive {:legacy_send, ^session, "continue", opts}
+      assert_receive {:managed_send, "acp_worker_no_budget", "continue", opts}
       assert Keyword.get(opts, :timeout) == 30_000
     end
 
@@ -1602,73 +1520,6 @@ defmodule Arbor.Actions.AcpTest do
 
       assert_receive {:managed_send, "acp_worker_budgeted", "continue", managed_opts}
       assert Keyword.fetch!(managed_opts, :timeout) in 1..7_000
-    end
-
-    test "legacy send path enforces budget before side effects and caps timeout" do
-      install_fake_ai()
-      session = spawn(fn -> Process.sleep(:infinity) end)
-      on_exit(fn -> Process.exit(session, :kill) end)
-
-      assert {:error, _} =
-               Acp.SendMessage.run(
-                 %{
-                   session_pid: session,
-                   prompt: "continue",
-                   timeout: 10_000,
-                   run_deadline_unix_ms: 1,
-                   worker_completion_reserve_ms: 10
-                 },
-                 %{}
-               )
-
-      refute_receive {:legacy_send, ^session, _, _}
-
-      assert {:error, _} =
-               Acp.SendMessage.run(
-                 %{
-                   session_pid: session,
-                   prompt: "continue",
-                   timeout: 10_000,
-                   worker_completion_reserve_ms: 1_000
-                 },
-                 %{}
-               )
-
-      refute_receive {:legacy_send, ^session, _, _}
-
-      assert {:error, _} =
-               Acp.SendMessage.run(
-                 %{
-                   session_pid: session,
-                   prompt: "continue",
-                   timeout: 10_000,
-                   run_deadline_unix_ms: "bad-deadline",
-                   worker_completion_reserve_ms: "bad-reserve"
-                 },
-                 %{}
-               )
-
-      refute_receive {:legacy_send, ^session, _, _}
-
-      run_deadline_ms = System.system_time(:millisecond) + 8_000
-      reserve_ms = 1_000
-
-      assert {:ok, legacy} =
-               Acp.SendMessage.run(
-                 %{
-                   session_pid: session,
-                   prompt: "continue",
-                   timeout: 10_000,
-                   run_deadline_unix_ms: run_deadline_ms,
-                   worker_completion_reserve_ms: reserve_ms
-                 },
-                 %{}
-               )
-
-      assert legacy.text == "legacy"
-
-      assert_receive {:legacy_send, ^session, "continue", legacy_opts}
-      assert Keyword.fetch!(legacy_opts, :timeout) in 1..7_000
     end
 
     test "standalone response never exposes internal stream capture" do
@@ -1935,10 +1786,8 @@ defmodule Arbor.Actions.AcpTest do
       assert "status" in Acp.SessionStatus.tags()
     end
 
-    test "schema accepts worker_session_id or legacy session_pid" do
-      # Neither required at schema level (one-of is run-time).
-      assert {:ok, _} = Acp.SessionStatus.validate_params(%{})
-      assert {:ok, _} = Acp.SessionStatus.validate_params(%{session_pid: self()})
+    test "schema requires worker_session_id" do
+      assert {:error, _} = Acp.SessionStatus.validate_params(%{})
       assert {:ok, _} = Acp.SessionStatus.validate_params(%{worker_session_id: "acp_worker_s"})
     end
 
@@ -1951,22 +1800,10 @@ defmodule Arbor.Actions.AcpTest do
     test "taint roles classify session targets as control" do
       roles = Acp.SessionStatus.taint_roles()
       assert roles[:worker_session_id] == :control
-      assert roles[:session_pid] == :control
     end
 
-    test "returns error for dead PID" do
-      pid = spawn(fn -> :ok end)
-      Process.sleep(10)
-
-      result = Acp.SessionStatus.run(%{session_pid: pid}, %{})
-      assert {:error, msg} = result
-      assert msg =~ "not found" or msg =~ "dead"
-    end
-
-    test "handle-only validation errors are clear" do
-      result = Acp.SessionStatus.run(%{}, %{})
-      assert {:error, msg} = result
-      assert msg =~ "worker_session_id" or msg =~ "session_pid"
+    test "a missing handle is a clear error" do
+      assert {:error, "worker_session_id is required"} = Acp.SessionStatus.run(%{}, %{})
     end
 
     test "managed status preserves provider, model, session_id, status, pressure, tokens, usage, pooled, worker_session_id" do
@@ -2006,9 +1843,8 @@ defmodule Arbor.Actions.AcpTest do
       assert "close" in Acp.CloseSession.tags()
     end
 
-    test "schema accepts worker_session_id or legacy session_pid" do
-      assert {:ok, _} = Acp.CloseSession.validate_params(%{})
-      assert {:ok, _} = Acp.CloseSession.validate_params(%{session_pid: self()})
+    test "schema requires worker_session_id" do
+      assert {:error, _} = Acp.CloseSession.validate_params(%{})
 
       assert {:ok, _} =
                Acp.CloseSession.validate_params(%{
@@ -2026,17 +1862,7 @@ defmodule Arbor.Actions.AcpTest do
     test "taint roles classify return_to_pool as data" do
       roles = Acp.CloseSession.taint_roles()
       assert roles[:worker_session_id] == :control
-      assert roles[:session_pid] == :control
       assert roles[:return_to_pool] == :data
-    end
-
-    test "returns error for dead PID" do
-      pid = spawn(fn -> :ok end)
-      Process.sleep(10)
-
-      result = Acp.CloseSession.run(%{session_pid: pid}, %{})
-      assert {:error, msg} = result
-      assert msg =~ "not found" or msg =~ "dead"
     end
 
     test "managed close honors return_to_pool and remains idempotent" do
@@ -2179,41 +2005,17 @@ defmodule Arbor.Actions.AcpTest do
     end
   end
 
-  describe "resolve_pid/1" do
-    test "passes through actual PIDs" do
-      assert Acp.resolve_pid(self()) == self()
-    end
-
-    test "resolves stringified PIDs" do
-      pid_string = inspect(self())
-      resolved = Acp.resolve_pid(pid_string)
-      assert resolved == self()
-    end
-
-    test "returns nil for invalid input" do
-      assert Acp.resolve_pid("not_a_pid") == nil
-      assert Acp.resolve_pid(123) == nil
-      assert Acp.resolve_pid(nil) == nil
-    end
-  end
-
   describe "resolve_session_target/1" do
-    test "prefers worker_session_id when both present" do
-      assert {:ok, {:worker, "acp_worker_1"}} =
-               Acp.resolve_session_target(%{
-                 worker_session_id: "acp_worker_1",
-                 session_pid: self()
-               })
+    test "takes the handle under an atom or a string key" do
+      for key <- [:worker_session_id, "worker_session_id"] do
+        assert {:ok, "acp_worker_1"} = Acp.resolve_session_target(%{key => "acp_worker_1"})
+      end
     end
 
-    test "falls back to live session_pid" do
-      assert {:ok, {:pid, pid}} = Acp.resolve_session_target(%{session_pid: self()})
-      assert pid == self()
-    end
-
-    test "errors when neither target is present" do
-      assert {:error, msg} = Acp.resolve_session_target(%{})
-      assert msg =~ "worker_session_id" or msg =~ "session_pid"
+    test "errors when there is no handle" do
+      for params <- [%{}, %{worker_session_id: ""}, %{worker_session_id: self()}, nil] do
+        assert {:error, "worker_session_id is required"} = Acp.resolve_session_target(params)
+      end
     end
   end
 
