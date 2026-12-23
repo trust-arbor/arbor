@@ -56,7 +56,7 @@ defmodule Arbor.Trust.Policy do
         Policy.grant_base_capabilities("agent_123", actor_authority: authority)
   """
 
-  alias Arbor.Contracts.Security.Classification
+  alias Arbor.Contracts.Security.{CapabilityUri, Classification}
   alias Arbor.Trust.{Config, Observation, PolicyHost, ProfileResolver}
 
   require Logger
@@ -79,6 +79,11 @@ defmodule Arbor.Trust.Policy do
   ## Options
 
   - `:model_class` — atom identifying the model class (e.g., `:frontier_cloud`)
+  - `:security_ceilings` — map of URI prefix to mode that can only tighten the
+    host's own ceilings. A prefix covers its subtree, with or without a trailing
+    `/*` or `/**`. A prefix that could never match (one that does not parse, or
+    has a wildcard inside it, a `.` or `..` segment, or a trailing slash) makes
+    the options malformed, and malformed options resolve to `:block`.
 
   ## Examples
 
@@ -499,16 +504,29 @@ defmodule Arbor.Trust.Policy do
 
   defp admit_optional_ceiling_map(:error), do: :ok
 
-  defp admit_optional_ceiling_map({:ok, map}) when is_map(map) do
+  defp admit_optional_ceiling_map({:ok, map}) when is_map(map) and not is_struct(map) do
     valid? =
       Enum.all?(map, fn {key, value} ->
-        is_binary(key) and byte_size(key) > 0 and value in [:block, :ask, :allow, :auto]
+        ceiling_prefix?(key) and value in [:block, :ask, :allow, :auto]
       end)
 
     if valid?, do: :ok, else: :error
   end
 
   defp admit_optional_ceiling_map(_fetched), do: :error
+
+  # A prefix that can never match would silently drop the limit its caller asked
+  # for, so it is refused instead of ignored.
+  defp ceiling_prefix?(key) do
+    case CapabilityUri.parse(key) do
+      {:ok, parsed} ->
+        CapabilityUri.canonical(parsed) == key and
+          not Enum.any?(parsed.segments, &(&1 in [".", ".."]))
+
+      {:error, _reason} ->
+        false
+    end
+  end
 
   defp admit_optional_boolean(:error), do: :ok
   defp admit_optional_boolean({:ok, value}) when is_boolean(value), do: :ok
