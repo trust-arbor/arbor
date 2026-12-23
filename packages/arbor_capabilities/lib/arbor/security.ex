@@ -6133,11 +6133,38 @@ defmodule Arbor.Security do
 
   defp maybe_enforce_constraints(cap, principal_id, resource_uri) do
     if Config.constraint_enforcement_enabled?() and cap.constraints != %{} do
-      Constraint.enforce(cap.constraints, principal_id, resource_uri)
+      Constraint.enforce(cap.constraints, principal_id, resource_uri, ancestor_rate_limits(cap))
     else
       :ok
     end
   end
+
+  # A use of a delegated capability also counts against the rate limit of every
+  # capability it descends from. Otherwise each copy brings a budget of its own,
+  # and a holder multiplies its limit by handing out copies. A copy without a
+  # limit has no ancestor with one: a copy cannot drop a limit.
+  #
+  # The signed chain names the ancestors, the store has their limits. An
+  # ancestor that is gone was used up or replaced, because revoking it takes its
+  # copies along. Its limit was no lower than this copy's, which stands in.
+  defp ancestor_rate_limits(%{constraints: %{rate_limit: own_limit}, delegation_chain: chain})
+       when is_list(chain) do
+    for record <- chain,
+        limit = ancestor_rate_limit(chain_field(record, :parent_capability_id), own_limit),
+        do: {chain_field(record, :delegator_id), limit}
+  end
+
+  defp ancestor_rate_limits(_cap), do: []
+
+  defp ancestor_rate_limit(capability_id, own_limit) do
+    case CapabilityStore.get(capability_id) do
+      {:ok, ancestor} -> ancestor.constraints[:rate_limit]
+      {:error, _reason} -> own_limit
+    end
+  end
+
+  # A record that was reloaded from the durable store has some string keys.
+  defp chain_field(record, field), do: record[field] || record[Atom.to_string(field)]
 
   # Synthesize the path-embedded URI when the caller passed a bare
   # `arbor://fs/<op>` URI plus the `:file_path` opt. Lets path-scoped

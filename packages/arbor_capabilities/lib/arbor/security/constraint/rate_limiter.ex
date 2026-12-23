@@ -4,7 +4,8 @@ defmodule Arbor.Security.Constraint.RateLimiter do
 
   Tracks per-`{principal_id, resource_uri}` token buckets. Each bucket holds
   up to `max_tokens` tokens and refills at a steady rate over the configured
-  refill period.
+  refill period. A use of a delegated capability takes a token from several
+  buckets at once, see `consume_all/2`.
 
   Uses `System.monotonic_time(:millisecond)` internally to avoid clock-jump
   sensitivity.
@@ -43,11 +44,20 @@ defmodule Arbor.Security.Constraint.RateLimiter do
   """
   @spec consume(String.t(), String.t(), pos_integer()) ::
           :ok | {:error, :rate_limited | :rate_limiter_unavailable}
-  def consume(principal_id, resource_uri, max_tokens) do
-    owner_call(
-      {:consume, {principal_id, resource_uri}, max_tokens},
-      {:error, :rate_limiter_unavailable}
-    )
+  def consume(principal_id, resource_uri, max_tokens),
+    do: consume_all([{principal_id, max_tokens}], resource_uri)
+
+  @doc """
+  Consume one token from the bucket of every `{principal_id, max_tokens}` pair.
+
+  Takes a token from all of them or, if one has none left, from none: a refused
+  use must not spend what others share. A principal may be named only once.
+  """
+  @spec consume_all([{String.t(), pos_integer()}], String.t()) ::
+          :ok | {:error, :rate_limited | :rate_limiter_unavailable}
+  def consume_all(limits, resource_uri) do
+    limits = Enum.map(limits, fn {principal_id, max} -> {{principal_id, resource_uri}, max} end)
+    owner_call({:consume, limits}, {:error, :rate_limiter_unavailable})
   end
 
   @doc """
@@ -88,18 +98,22 @@ defmodule Arbor.Security.Constraint.RateLimiter do
   end
 
   @impl true
-  def handle_call({:consume, key, max_tokens}, _from, state) do
+  def handle_call({:consume, limits}, _from, state) do
     now = System.monotonic_time(:millisecond)
-    {bucket, state} = get_or_create_bucket(state, key, max_tokens, now)
-    bucket = refill(bucket, now)
 
-    if bucket.tokens >= 1.0 do
-      bucket = %{bucket | tokens: bucket.tokens - 1.0, last_activity: now}
-      {:reply, :ok, put_bucket(state, key, bucket)}
-    else
-      bucket = %{bucket | last_activity: now}
-      {:reply, {:error, :rate_limited}, put_bucket(state, key, bucket)}
-    end
+    buckets =
+      Map.new(limits, fn {key, max_tokens} ->
+        {bucket, _state} = get_or_create_bucket(state, key, max_tokens, now)
+        {key, %{refill(bucket, now) | last_activity: now}}
+      end)
+
+    {reply, price} =
+      if Enum.all?(buckets, fn {_key, bucket} -> bucket.tokens >= 1.0 end),
+        do: {:ok, 1.0},
+        else: {{:error, :rate_limited}, 0.0}
+
+    spent = Map.new(buckets, fn {key, b} -> {key, %{b | tokens: b.tokens - price}} end)
+    {:reply, reply, %{state | buckets: Map.merge(state.buckets, spent)}}
   end
 
   def handle_call({:remaining, key, max_tokens}, _from, state) do
