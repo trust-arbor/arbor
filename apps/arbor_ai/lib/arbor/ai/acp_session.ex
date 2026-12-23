@@ -1030,6 +1030,7 @@ defmodule Arbor.AI.AcpSession do
       |> Keyword.put(:session_pid, session_pid)
       |> Keyword.put(:agent_id, Keyword.get(opts, :agent_id))
       |> Keyword.put(:provider, Keyword.fetch!(opts, :provider))
+      |> Keyword.put(:adapter, Keyword.get(client_opts, :adapter))
       |> Keyword.put(:cwd, cwd)
 
     # Launch-time tool profile derived from the agent's own capabilities and
@@ -1361,9 +1362,13 @@ defmodule Arbor.AI.AcpSession do
     end
   end
 
+  # Every client starts here, so no option of a caller or a provider gets around the check.
   defp start_acp_client(opts) do
-    # credo:disable-for-next-line Credo.Check.Refactor.Apply
-    result = apply(acp_client_module(), :start_link, [opts])
+    result =
+      with {:ok, opts} <- Config.enforce_codex_approval(opts) do
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        apply(acp_client_module(), :start_link, [opts])
+      end
 
     case result do
       {:ok, pid} ->

@@ -160,7 +160,7 @@ trust_preset:
     "arbor://action/coding/review/submit": auto
     # For the session actions. A rule also covers what lies below it, so every other
     # tool kind has a rule of its own: such a tool needs a grant and then a person.
-    # Commands are not listed, because the shell gate asks for each of them.
+    # Commands are not listed, because the shell gate decides about each of them.
     "arbor://acp/tool": auto
     "arbor://acp/tool/read": auto
     "arbor://acp/tool/search": auto

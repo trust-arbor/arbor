@@ -475,6 +475,13 @@ the tool alone, and a provider asks only about the uses its own rules send to Ar
 Worktree isolation, tool allowlists, and the Grok no-shell profile therefore remain
 necessary defense in depth.
 
+Codex asks only about what its own sandbox does not allow; the sandbox limits writes and
+the network, not reads. Arbor holds Codex to the mode in which these requests come to
+Arbor. The modes in which Codex answers them itself are refused, unless the host sets
+`config :arbor_ai, :codex_allow_builtin_approval_reviewer, true`. An edit that Codex asks
+about is refused, because the request names no file. Wider permissions for its sandbox
+are refused too, because they open as much as a command and the request names none.
+
 ### Egress and URI work
 
 - `external_peer` ACP egress is classified and emits telemetry but remains advisory in

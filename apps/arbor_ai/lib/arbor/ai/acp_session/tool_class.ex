@@ -4,21 +4,21 @@ defmodule Arbor.AI.AcpSession.ToolClass do
   that work on files.
 
   Execution kind takes precedence over a non-execution display/name field.
-  Opaque provider capabilities (`kiro`/`codex`) and subagent dispatch (`task`)
-  cover execution too, so they must not confer weaker authority than shell.
+  Opaque provider capabilities (`kiro`/`codex`), subagent dispatch (`task`) and
+  wider permissions for Codex's sandbox (`permissions`) cover execution too, so
+  they must not confer weaker authority than shell.
   Command input must be structured; descriptive titles never supply it.
 
   The file tools are the only place where their names are kept. Grants and trust
   rules for a coding agent are made from them (`Arbor.AI.acp_tool_uris/1`), and a
   test compares the agent templates with them. A tool that is on neither list
-  (web access, subagents, MCP, deleting and moving files, a request for more
-  rights) needs a grant of its own.
+  (web access, MCP, deleting and moving files) needs a grant of its own.
   """
 
   @shell_tools ~w(
     bash execute shell terminal run_terminal_cmd run_terminal_command
     exec_command run_shell_command shell_command local_shell commandexecution
-    run_in_terminal terminal_exec kiro codex task write_stdin
+    run_in_terminal terminal_exec kiro codex permissions task write_stdin
   )
 
   # A provider names a tool in two places. `kind` is the tool kind of the ACP

@@ -346,11 +346,28 @@ runs in.
 
 Everything else is refused: commands, web access, subagents, MCP tools, deleting
 and moving files. A worker does not need them, because validation and commit are
-nodes of the pipeline. If a task does need commands from the worker itself, give
-the executing agent `arbor://acp/tool/execute` (for Claude Code also
-`arbor://acp/tool/Bash`, or it is not offered the tool) and
-`arbor://shell/exec/<command>` for each command. A person is then asked about every
-use. Grok workers have no command tool at all.
+nodes of the pipeline. Grants open little here. With `arbor://acp/tool/execute` (for
+Claude Code also `arbor://acp/tool/Bash`, or it is not offered the tool) and
+`arbor://shell/exec/<command>`, a person is asked about a plain utility such as `ls`,
+`cat` or `grep`. `git`, `mix`, a shell, an interpreter and compound commands are
+refused before anybody is asked (`Arbor.Shell.authorize/3`). Grok workers have no
+command tool at all.
+
+A Codex worker asks about less, because it runs its commands and edits in a sandbox of
+its own. The sandbox allows writing in the worktree and in the temporary directories,
+and no network access. It does not limit what is read. Nothing of this reaches Arbor.
+Codex asks when it needs more:
+
+- an edit elsewhere. It is always refused, because the request does not name the file;
+- wider permissions for the sandbox, such as network access. They are always refused,
+  because they open as much as a command and the request names none;
+- a command outside of the sandbox (`arbor://acp/tool/execute`, with the limits above);
+- a tool of an MCP server in Codex's own configuration (`arbor://acp/tool/other`).
+
+The built-in agent holds neither of the last two, so all of this is refused, and the
+worker goes on without it. Codex also has modes in which it answers these requests
+itself. A session with such a mode does not start, unless the host sets
+`config :arbor_ai, :codex_allow_builtin_approval_reviewer, true`.
 
 An agent that was created from an older template keeps the grant
 `arbor://acp/tool/**` until someone revokes it: a start adds missing grants from

@@ -15,6 +15,7 @@ defmodule Arbor.AI.AcpSession.ToolClassTest do
   test "no tool that runs commands is a file tool" do
     for name <- @read ++ @edit, do: refute(ToolClass.shell?(name))
     for name <- ~w(Bash execute task), do: assert(ToolClass.file_operation(name, %{}) == nil)
+    for name <- ~w(Bash execute task permissions), do: assert(ToolClass.shell?(name))
   end
 
   test "a request that also names an edit counts as one" do
