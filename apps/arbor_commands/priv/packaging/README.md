@@ -281,7 +281,7 @@ The root `quality` alias runs only the cheap check:
 `--build-verify` and `--write` are never invoked by quality; quality never
 composes and never nests a release build.
 
-Both run two release builds without network access, about 13 minutes in all
+Both run two release builds without network access, 8 to 13 minutes in all
 (measured on 2026-12-23). They need:
 
 - A Hex cache with the packages in `packages/arbor_trust/mix.lock`. Without one
@@ -304,7 +304,8 @@ ARBOR_SESSION_TOKEN_SECRET=$(openssl rand -hex 32) ./bin/mix run --no-start -e '
 ```
 
 Commit the sources first and the two evidence files after that: `--check`
-compares the evidence with the committed sources.
+compares the evidence with the committed sources. The test files of the
+selected packages count as sources too, so do this last.
 
 The committed artifact pair landed on 2026-08-17 (`b1ed199a2`) after
 a live `--write` / `--build-verify` produced identical two-build

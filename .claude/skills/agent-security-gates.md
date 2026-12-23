@@ -1397,6 +1397,24 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `restrict_mode` tests in `home_migration_core_test.exs` and
   `home_migration_test.exs`.
 
+## 43. A model adapter must be on the list of guarded adapters (2026-10-27)
+
+- **What:** `Arbor.LLM.Client` hands content that is not public only to adapters in
+  `:arbor_llm, :sensitivity_guarded_adapters` (`config/config.exs`). These check the
+  destination again where they send. In a session turn two adapters must be listed:
+  the wrapper `Arbor.Orchestrator.LlmRouting.SensitivityAdapter` and the provider's own.
+- **Symptom:** `LLM call failed: Blocked by sensitivity: :unresolved_adapter_destination`.
+  The chat turn returns `{:error, :turn_failed}`, and a test with a stand-in model waits
+  in vain for its request. `:destination_disallowed` is the check after that one: the
+  provider may not get content of this sensitivity (`:arbor_ai, :backend_capabilities`).
+- **Action:** list a new adapter only if it makes that check itself, see
+  [sensitivity enforcement](../../docs/sensitivity-enforcement-2026-10-27.md). In a test,
+  add the stand-in to the configured list instead of replacing the list, and restore it
+  afterwards. Six journey files missed this for two months. CI does not run them: most
+  need an SQLite file of their own, and the lane that selects them uses Postgres. After a
+  change to sessions, LLM calls or authorization, run the `:isolated_repo` files yourself,
+  one at a time, with `ARBOR_DB=sqlite` and `--include isolated_repo`.
+
 ## 2026-12-23 security fixes — new gates and changed ones
 
 - **Home credential files are blocked, even with an exact grant.** `~/.aws/credentials`,
