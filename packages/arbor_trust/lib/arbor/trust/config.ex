@@ -156,6 +156,7 @@ defmodule Arbor.Trust.Config do
   @doc """
   Required host-supplied URI prefixes whose unmatched standing defaults to auto.
 
+  A prefix covers itself and its descendants by whole URI segment.
   An explicit empty list means the host grants no infrastructure-auto standing.
   """
   @spec infrastructure_auto_prefixes() :: term()

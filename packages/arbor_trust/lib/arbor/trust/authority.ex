@@ -14,6 +14,7 @@ defmodule Arbor.Trust.Authority do
   All functions are pure — no ETS, no GenServer calls, no side effects.
   """
 
+  alias Arbor.Contracts.Security.CapabilityUri
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Trust.{Config, TaintConjunct}
 
@@ -201,16 +202,19 @@ defmodule Arbor.Trust.Authority do
   end
 
   # A host may explicitly supply URI prefixes for operations that only expose
-  # infrastructure. The pure resolver has no product-specific default. This
-  # preserves the existing String.starts_with?/2 matching rule; an explicit
-  # profile rule and the other decision layers can still restrict the mode.
+  # infrastructure. The pure resolver has no product-specific default. A prefix
+  # covers what the capability `prefix <> "/**"` would grant: the named resource
+  # and its descendants by whole segment. A sibling that only shares leading
+  # characters, a URI with a `..` segment and one that does not parse are not
+  # covered and keep the baseline. An explicit profile rule and the other
+  # decision layers can still restrict the mode.
   @spec infrastructure_auto?(String.t(), keyword()) :: boolean()
   defp infrastructure_auto?(resource_uri, opts) when is_binary(resource_uri) do
     case Config.admit_infrastructure_auto_prefixes(
            Keyword.get(opts, :infrastructure_auto_prefixes, [])
          ) do
       {:ok, prefixes} ->
-        Enum.any?(prefixes, &String.starts_with?(resource_uri, &1))
+        Enum.any?(prefixes, &CapabilityUri.capability_match?(&1 <> "/**", resource_uri))
 
       {:error, :malformed_policy_snapshot} ->
         false

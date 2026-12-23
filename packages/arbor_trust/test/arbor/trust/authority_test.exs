@@ -54,8 +54,9 @@ defmodule Arbor.Trust.AuthorityTest do
       assert Authority.effective_mode(profile, @discover_tools, opts) == :auto
       assert Authority.explain(profile, @discover_tools, opts).user_mode == :auto
 
-      # This slice retains the existing String.starts_with?/2 matching rule.
-      assert Authority.effective_mode(profile, @discover_tools <> "_next", opts) == :auto
+      # The prefix covers whole segments, so a sibling keeps the baseline.
+      assert Authority.effective_mode(profile, @discover_tools <> "/next", opts) == :auto
+      assert Authority.effective_mode(profile, @discover_tools <> "_next", opts) == :ask
     end
 
     test "an explicit profile rule still overrides a supplied infrastructure-auto prefix" do
