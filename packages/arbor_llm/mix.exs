@@ -48,14 +48,14 @@ defmodule Arbor.LLM.MixProject do
       {:telemetry, "~> 1.2"},
       {:plug_cowboy, "~> 2.9"},
       # Req chooses Plug.Test support at compile time; keep Plug direct.
-      {:plug, "~> 1.14"},
+      {:plug, "~> 1.21"},
       {:ranch, "~> 2.3"},
-      {:cowboy, "~> 2.19"},
+      {:cowboy, "~> 2.21"},
       {:req, "~> 0.7.5"},
       {:finch, "~> 0.24"},
-      {:mint, "~> 1.9"},
+      {:mint, "~> 1.12"},
       {:llm_db, "~> 2026.9"},
-      {:req_llm, "~> 1.25"},
+      {:req_llm, "~> 1.29"},
       {:boundary, "~> 0.10", runtime: false},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false}
     ]

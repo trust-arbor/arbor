@@ -14,7 +14,7 @@ defmodule Arbor.Persistence.EventStore.MixProject do
         {:boundary, "~> 0.10", runtime: false},
         {:arbor_persistence, "~> 0.1.0-dev", path: "../arbor_persistence", env: Mix.env()},
         {:eventstore, "~> 1.4"},
-        {:postgrex, "~> 0.19"},
+        {:postgrex, "~> 0.23 and >= 0.23.1"},
         {:jason, "~> 1.4"}
       ],
       description: "EventStore adapter for Arbor Persistence's EventLog protocol",
