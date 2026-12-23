@@ -70,7 +70,8 @@ defmodule Arbor.Actions.CommsAttachmentSecurityRegressionTest do
     end
 
     assert {:ok, %{status: :sent}} = send_with.([notes])
-    assert_received {:mock_send, "x@example.com", "m", [attachments: [^notes]]}
+    assert_received {:mock_send, "x@example.com", "m", [attachments: [copy]]}
+    assert Path.basename(copy) == "notes.txt"
 
     for path <- [credentials, link] do
       assert {:error, {:attachment_unauthorized, ^path}} = send_with.([notes, path])
