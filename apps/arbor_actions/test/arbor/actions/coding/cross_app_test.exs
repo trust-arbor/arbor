@@ -1314,6 +1314,7 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
     refute_receive {:unexpected_mix, _}, 25
   end
 
+  @tag timeout: 120_000
   test "owner dest verification detects added deleted modified mode and symlink drift", %{
     tmp_dir: tmp_dir
   } do

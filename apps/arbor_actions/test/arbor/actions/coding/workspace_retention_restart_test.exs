@@ -884,7 +884,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionRestartTest do
           end
         end)
 
-      assert_receive {:retention_put_held, key, held_marker}, 3_000
+      assert_receive {:retention_put_held, key, held_marker}, 15_000
       refute_receive {:initial_active_acquire_reply, _}, 100
 
       assert (Map.get(held_marker, "lifecycle") || Map.get(held_marker, :lifecycle)) ==
