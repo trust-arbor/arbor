@@ -209,9 +209,9 @@
         "arbor://acp/tool",
         "arbor://acp/tool/**"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "961793ba3ed34b349e94f60d30bf42d04e34998d2b01147557b88192fdd0f609",
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "2dbdf98ba6c5a92989f731680adbbeb03edc43c59decec63f5bec57fad5c892d",
       "always_loaded": false
     },
     {
@@ -16197,9 +16197,9 @@
       "scope": [
         "membrane_portaudio_plugin"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "00637b46960705e4fac1034bf45dfaa4fa5b40122fcd18862670636ba0409937",
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "bc1386fefe846cac8342aab781a82d928f671e821671a5ca2ec53f34a947aba1",
       "always_loaded": false
     },
     {

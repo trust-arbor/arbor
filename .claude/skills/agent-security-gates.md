@@ -316,7 +316,7 @@ another one. It doubles as user documentation — anyone standing up agents need
   Existing VM-lifetime policy claims keep their frozen settings: a legacy claim
   has no feature ownership until a fresh binding, and never adopts live config.
 
-## 9. Native ACP tool callbacks need subtree authority
+## 9. Native ACP tool callbacks need exact authority
 
 - **What:** starting an ACP session and authorizing the worker's native tool callbacks
   are separate operations. `AcpSession.Handler` maps a bounded, machine-readable tool
@@ -331,14 +331,16 @@ another one. It doubles as user documentation — anyone standing up agents need
   unless the payload also supplies a canonical `name`, `toolName`, `tool_name`, `kind`,
   typed `toolCallId` prefix, or a provider-bound opaque ID namespace. Never infer
   authority from the title or from an untrusted provider field in the callback.
-- **Action:** for agents trusted to use their native ACP harness, grant the bounded
-  subtree explicitly:
-  ```elixir
-  Arbor.Security.grant(principal: agent_id, resource: "arbor://acp/tool/**")
-  ```
-  Set the `arbor://acp/tool` trust rule intentionally as a separate policy decision.
-  This subtree includes native execution tools, so do not grant it to read-only agents;
-  grant exact child URIs instead when the provider exposes stable canonical names.
+- **Action:** grant exact children. `Arbor.AI.acp_tool_uris(:read)` and `(:edit)` list
+  the file tools under every provider's names; write trust rules for the same
+  addresses. Never grant `arbor://acp/tool/**` or `/*`: both open web access, subagents
+  and MCP tools. The bare `arbor://acp/tool` belongs to the session actions and opens no
+  tool. For commands add `arbor://acp/tool/execute` (for Claude Code also
+  `arbor://acp/tool/Bash`) and `arbor://shell/exec/<command>`. The shell gate then asks a
+  person about a few plain utilities and refuses git, mix, shells, interpreters and
+  compound commands.
+- **Older agents keep the subtree grant** that their template had before 2026-12-23,
+  until somebody revokes it (`Arbor.Security.revoke/2`).
 
 ### ACP execution also needs the Shell gate (2026-10-15)
 
@@ -661,9 +663,11 @@ read-only workloads on exact read/list/search child capabilities.
 6. For **local** models egress is `:on_host → :allow`; for **cloud**, allow
    `external_provider` egress — and remember tainted→external is blocked by design.
 7. To watch `security.*` signals, subscribe with a `principal_id:` and **tolerate refusal**.
-8. For native ACP workers, grant exact callback URIs or `arbor://acp/tool/**`; the base
-   capability alone only names the namespace. Provider-bound opaque callbacks use a
-   coarse child such as `arbor://acp/tool/kiro`, never their descriptive title.
+8. For native ACP workers, grant the exact addresses from `Arbor.AI.acp_tool_uris/1`,
+   never `arbor://acp/tool/**`; the base address opens only the session actions.
+   Provider-bound opaque callbacks use a coarse child such as `arbor://acp/tool/kiro`,
+   never their descriptive title, and must also pass the shell gate, which refuses a
+   request without a structured command.
 9. For nested reviewed graphs, grant every pinned child action's exact canonical URI;
    outer-action and domain capabilities do not substitute for action authority.
 10. For binding council runs, grant and auto-trust the exact
@@ -964,7 +968,8 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
 ## 29. `Gateway.call_mcp_tool` / `read_mcp_resource` require `:agent_id` (2026-09-27)
 
 - **What:** both facade calls capability-check the calling agent against
-  `arbor://mcp/<server>/<tool-or-resource>`. A nil or blank `:agent_id` used to
+  `arbor://mcp/<server>/<tool-or-resource>`. Since 2026-12-23 the agent's trust rules
+  decide too; see "External MCP tools" further down. A nil or blank `:agent_id` used to
   skip the check entirely (Imp review D2). No option skips it: `skip_auth` is
   gone (2026-12-22). `ToolBridge`/`ResourceBridge.authorize` also deny when the
   security subsystem is unavailable (fixed `592553074`; they used to allow
@@ -998,9 +1003,10 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   agents configured before 2026-09-28, and for any metadata edited outside
   `set_mcp_config/2`. `set_mcp_config/2` itself returns
   `{:error, {:invalid_mcp_server, server}}` for a server without a `:name`.
-- **Action:** re-run `Arbor.Agent.set_mcp_config(agent_id, servers)` with the
-  intended servers. Don't hand-grant the URI. Operator connections made
-  without `:agent_id` are not gated here.
+- **Action:** re-run `Arbor.Agent.set_mcp_config(agent_id, servers,
+  actor_authority: authority)` with the intended servers. Don't hand-grant the URI. It
+  also sets and removes the trust rule that lets the agent use a server without a
+  question. Operator connections made without `:agent_id` are not gated here.
 - **One owner per connection (2026-12-22):** a call uses the agent's own connection
   with that server name or, if it has none, the operator's; never another agent's.
   **Symptom:** `{:not_connected, server}` for a server that `arbor_status` lists,
@@ -1045,9 +1051,9 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
 - **Action:** have `arbor_security` running before routing MCP calls. In tests,
   start `Arbor.Security.TestBootstrap` as `apps/arbor_gateway/test/test_helper.exs`
   does. A denial during a restart window is correct: retry once the store is back
-  instead of adding a fallback. Do not reintroduce a dev/test permissive mode. A
-  test that needs a specific decision should inject `:security_module` with an
-  `authorize/3` that returns it. Regression:
+  instead of adding a fallback. Do not reintroduce a dev/test permissive mode. An
+  injected `:security_module` with an `authorize/3` can only refuse: a test that needs
+  a call to pass gives the agent a real grant and an `:allow` rule. Regression:
   `security_unavailable_security_regression_test.exs`.
 - **The same restart invariant applies inside ACP sessions.** A missing
   `CapabilityStore` must deny an ACP permission request instead of skipping
@@ -1473,7 +1479,8 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   asks `Security.authorize/4` directly does not notice a freeze: use
   `Trust.authorize/4`, or refuse on `Trust.frozen?/2`.
 - **An agent that works alone asks after it has read something from outside.** For 24
-  hours after a web page, a web search or `comms_poll_messages`, `:allow` and `:auto`
+  hours after a web page, a web search, `comms_poll_messages` or an answer of an external
+  MCP server, `:allow` and `:auto`
   count as `:ask` for network egress, process spawn, financial and identity-mutating
   actions in heartbeats, stored plans and tool loops of pipelines. Chats, fixed pipeline
   steps and MCP clients are not affected. **Symptom:** an approval request with the
@@ -1484,6 +1491,71 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   long as the agent runs. A new action that brings in outside content declares
   `output_taint/0`, and one that only fetches also `fetches_only?/0`. A new loop in which
   a model chooses calls while nobody watches puts `autonomous: true` in the context.
+- **ACP sessions are addressed only by their handle.** `acp_send_message`,
+  `acp_session_status` and `acp_close_session` accept only the `worker_session_id` of
+  `acp_start_session`, and `Arbor.AI` checks that the calling agent and task own it. With
+  a process id they reached, and stopped, any process. **Symptom:** "session_pid is not
+  accepted. Use worker_session_id, the handle from acp_start_session". **Action:** keep
+  the handle from the start call. Never give an agent-facing tool a process parameter.
+- **A worker's file tools are bound to the session's directory.** `AcpSession.Handler`
+  checks the named paths before the tool. Inside the directory only a blocking trust rule
+  counts. Outside of it, edits are refused and reads need the agent's own
+  `arbor://fs/read/<path>/**`. A session without a directory needs that right for both.
+  **Symptom:** `denied permission for edit: file access denied: …` although the agent
+  holds `arbor://acp/tool/edit`; with a `block` baseline also inside the directory
+  (`policy_denied`). **Action:** start the session with the right `cwd`, grant the path,
+  or add an `arbor://fs/…` rule. Do not widen the tool grant.
+- **Codex asks Arbor, not itself.** Codex can answer its approval requests with a
+  reviewer of its own. Arbor starts it in the mode `read-only` and sets that again before
+  each prompt. Codex then asks only for what its sandbox does not allow; it reads
+  anywhere, edits in the worktree and runs commands without network access unasked. Edits
+  that name no file and wider permissions are refused, whatever is granted. **Symptom:**
+  `{:codex_builtin_approval_reviewer_refused, mode}` at the start, or the worker reports
+  a declined command, edit or network request. **Action:** keep the mode and leave
+  validation and commit to the pipeline nodes. Do not set
+  `:codex_allow_builtin_approval_reviewer` to get a command through.
+- **Recon runs only with providers that can be held to reading.** `AgentTaskRunner.run/2`
+  accepts `Arbor.AI.acp_read_only_providers/0` (Claude, Grok), and Codex is its default.
+  **Symptom:** `{:error, {:acp_recon_provider_refused, "codex"}}`. **Action:** name Claude
+  or Grok. Add a provider only once its launch can be limited to the read tools.
+- **External MCP tools follow the agent's trust rules.** `Arbor.Gateway.call_mcp_tool/4`
+  and `read_mcp_resource/3` ask `Arbor.Trust.authorize/4`: the agent needs the capability
+  `arbor://mcp/<server>/<tool>`, then its rules block, ask or allow. No rule creates the
+  capability. `set_mcp_config/3` adds `arbor://mcp/<server>` => `:allow` for each approved
+  server, unless that address already has a rule. Where identities have to be proven, the
+  call also needs `auth_context:`, the verified context of the request; `arbor_run`
+  passes it on. **Symptom:** `{:ok, :pending_approval, id}`, and nothing ran; "The trust
+  rules of agent … block …"; `:missing_signed_request`; `{:mcp_server_rule_failed,
+  reason}`; `{:outside_content_not_recorded, reason}`; or the log line "No trust rule for
+  the approved MCP servers of …". **Action:** approve the server with `set_mcp_config/3`
+  or set the rule with `Arbor.Trust.set_rule/3`; repeat `set_mcp_config/3` after a rule
+  failure. `arbor_run` cannot run an answered request yet.
+- **History tools ask for the scope they read.** `arbor://historian/query` opens the tools
+  and the agent's own stream. `historian_reconstruct_state` needs `/query/<stream>`,
+  `historian_causality_tree` needs `/query/general`, and security events also need
+  `/query/security`. **Symptom:** `Unauthorized: …` although the parent is held, or a
+  chain that ends early because security events are left out. **Action:** grant the exact
+  scope; `general` opens the events of every agent. New agent-facing history reads go
+  through `authorize_query/3` or `authorize_causality_chain/4` with
+  `Actions.auth_scope(context)`.
+- **Overriding a council vote needs proof of who asks.** `Arbor.Consensus.force_approve/4`
+  and `force_reject/4` take the `session_token:` of the person named, at most five minutes
+  old, or a `signed_request:` over `Arbor.Consensus.override_payload/2` (one operation,
+  one proposal, once). That identity also needs `arbor://consensus/admin`; the Coordinator
+  checks this itself. **Symptom:** `:override_proof_required` without a proof;
+  `:override_proof_invalid` with a wrong, used or old one (the log says why);
+  `:consensus_admin_required` without the capability. **Action:** sign the payload with
+  the administrator's key, or log in again. A grant that needs approval never allows an
+  override.
+- **Reading an agent's memory in the dashboard takes a permission:**
+  `arbor://memory/read/<agent id>` with the person's session, a place on
+  `ARBOR_DASHBOARD_MEMORY_READERS`, or being the local operator of a dev dashboard without
+  a login. **Symptom:** "You may not read this memory"; "Goals and recent thoughts are
+  hidden"; a signal that says only `hidden: takes arbor://memory/read/…`. **Action:**
+  follow the memory page, which shows the `.env` line with the person's id. Grants that
+  need approval, have a rate limit or count uses do not open it. A new page that shows
+  memory calls `Arbor.Dashboard.MemoryAccess.may_read?/2` before every load and sends raw
+  signals through `show_signals/3`.
 - **A coding agent's file request needs the trust policy.** While Trust is not running it
   is refused with `:trust_policy_unavailable`, as tool requests are. **In tests:** set
   `config :arbor_ai, :trust_policy_module` to a stub, for example `AutoTrustPolicy`.
@@ -1558,10 +1630,16 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `accept_edits` still flow. **Symptom:** a pipeline that used `bypass` now fails at the
   compute node. **Action:** drop the attribute; grant the worker real Arbor capabilities
   instead of bypassing the ACP permission callback.
-- **`comms_send_message` attachments need a path-scoped `arbor://fs/read` cap (F-010).**
-  Each attachment goes through `FileGuard.authorize(principal, path, :read)`; with no
-  bound principal attachments are refused. `egress_destination/2` is now the
-  recipient, so scope `arbor://comms/send` per recipient instead of a blanket allow.
+- **`comms_send_message` sends the bytes that it was allowed to read (F-010,
+  2026-12-23).** It reads each attachment once, as `file_read` does, and sends private
+  copies. The grant has to cover the file: `arbor://fs/read/<path>`, or `/**` above it.
+  Trust rules are asked about the name and about the file that was opened; a file under
+  `:ask` needs an approved message. **Symptom:** `{:attachment_unauthorized, path}`,
+  `{:attachment_needs_approval, path}`, `{:attachment_not_found, path}` or
+  `:attachments_require_principal`; nothing is sent, even if only one file is refused.
+  **Action:** grant the path or put the file into the workspace; never hand a caller's
+  path to a channel. The recipient is the `egress_destination/2`, so scope
+  `arbor://comms/send` per recipient instead of a blanket allow.
 - **`session_memory.*` targets are the bound principal (F-009).** A params `agent_id`
   that differs from `context[:agent_id]` raises `principal_mismatch`. Pipelines that
   passed `session.agent_id` through still work (same id).
@@ -1584,8 +1662,8 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   failures refuse it. External-agent registration also requires a session token;
   `local_dev_operator?` never supplies `identity_verified`. **Action:** use a
   proved session with the required resource scope and explicit capability.
-  The existing human-session scope list excludes memory, so the proposal
-  mutation path remains closed pending an explicit scope/policy decision.
+  A person's session covers `arbor://memory/read` but not `arbor://memory/write`,
+  so the proposal mutation path stays closed.
   Do not mint proof or grant capabilities from a page visit to clear a refusal.
 - **Sensitivity now sees the prompt (F-006).** A turn whose prompt carries a detected
   secret classifies `:restricted`; the router may send it local or refuse the cloud

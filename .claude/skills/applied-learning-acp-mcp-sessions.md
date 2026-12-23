@@ -97,10 +97,11 @@ owned readiness result return in 6.3 seconds.
 **Native ACP session access and native tool authority are separate gates.** The
 handler authorizes callbacks at `arbor://acp/tool/<canonical-name-or-kind>`, so an
 exact `arbor://acp/tool` capability does not cover them under segment-aware
-capability semantics. Grant exact child URIs or the bounded `arbor://acp/tool/**`
-subtree, and derive the child only from machine-readable protocol identity fields;
-human-readable titles may contain entire commands (found 2026-07-17 when Grok's
-structured `kind=execute` callback was misidentified by its descriptive title).
+capability semantics. Grant exact child URIs (file tools: `Arbor.AI.acp_tool_uris/1`),
+never the subtree `arbor://acp/tool/**`, and derive the child only from
+machine-readable protocol identity fields; human-readable titles may contain entire
+commands (found 2026-07-17 when Grok's structured `kind=execute` callback was
+misidentified by its descriptive title; the subtree advice was withdrawn 2026-12-23).
 
 <!-- applied-learning: native-hermes-acp-edit-approval-can-fail-before-arbor-validation -->
 <a id="applied-learning-native-hermes-acp-edit-approval-can-fail-before-arbor-validation"></a>
