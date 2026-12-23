@@ -4,6 +4,9 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
 
   Displays published signals, subscription state, and bus health.
   Subscribes to the signal bus for live updates.
+
+  Signals carry parts of agents' memory. Every signal goes through
+  `Arbor.Dashboard.MemoryAccess.show_signals/3` before it gets onto the page.
   """
 
   use Phoenix.LiveView, log: false
@@ -13,6 +16,7 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
   import Arbor.Web.Helpers
 
   alias Arbor.Dashboard.Cores.SignalsCore
+  alias Arbor.Dashboard.MemoryAccess
   alias Arbor.Web.{Helpers, Icons, SignalLive}
 
   @stats_refresh_interval :timer.seconds(5)
@@ -27,7 +31,7 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
       if connected?(socket) do
         stats = safe_stats()
         Process.send_after(self(), :refresh_stats, @stats_refresh_interval)
-        {safe_recent(limit: 50, category: subscribed_categories), stats}
+        {safe_recent(socket, limit: 50, category: subscribed_categories), stats}
       else
         {[], default_stats()}
       end
@@ -46,7 +50,8 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
         subscribed_categories: subscribed_categories,
         filter_open: false,
         time_filter: :all,
-        agent_filter: nil
+        agent_filter: nil,
+        may_read: %{}
       )
       |> stream(:signals, signals)
 
@@ -68,8 +73,13 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
   @max_buffer 1000
 
   def handle_info({:signal_received, signal}, socket) do
+    {[signal], may_read} =
+      MemoryAccess.show_signals([signal], socket, socket.assigns.may_read)
+
     socket =
-      update(socket, :attention_signals, &SignalsCore.track_attention(&1, signal))
+      socket
+      |> assign(:may_read, may_read)
+      |> update(:attention_signals, &SignalsCore.track_attention(&1, signal))
 
     if socket.assigns.paused do
       buffer = socket.assigns.buffered_signals
@@ -92,7 +102,8 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
 
   def handle_info(:refresh_stats, socket) do
     Process.send_after(self(), :refresh_stats, @stats_refresh_interval)
-    {:noreply, assign(socket, :stats, safe_stats())}
+    # Forgetting the answers makes the next signals ask again who may read them.
+    {:noreply, assign(socket, stats: safe_stats(), may_read: %{})}
   end
 
   @impl true
@@ -102,6 +113,7 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
         # Unpausing — flush buffer into stream (oldest first so newest ends up on top)
         socket.assigns.buffered_signals
         |> Enum.filter(&MapSet.member?(socket.assigns.active_categories, &1.category))
+        |> show(socket)
         |> Enum.reduce(socket, fn signal, sock ->
           stream_insert(sock, :signals, signal, at: 0)
         end)
@@ -130,7 +142,13 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
             do: MapSet.delete(active, cat),
             else: MapSet.put(active, cat)
 
-        signals = reload_signals(active, socket.assigns.time_filter, socket.assigns.agent_filter)
+        signals =
+          reload_signals(
+            socket,
+            active,
+            socket.assigns.time_filter,
+            socket.assigns.agent_filter
+          )
 
         {:noreply,
          socket
@@ -141,7 +159,9 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
 
   def handle_event("filter-select-all", _params, socket) do
     active = MapSet.new(socket.assigns.subscribed_categories)
-    signals = reload_signals(active, socket.assigns.time_filter, socket.assigns.agent_filter)
+
+    signals =
+      reload_signals(socket, active, socket.assigns.time_filter, socket.assigns.agent_filter)
 
     socket =
       socket
@@ -170,7 +190,12 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
       end
 
     signals =
-      reload_signals(socket.assigns.active_categories, range_atom, socket.assigns.agent_filter)
+      reload_signals(
+        socket,
+        socket.assigns.active_categories,
+        range_atom,
+        socket.assigns.agent_filter
+      )
 
     socket =
       socket
@@ -184,7 +209,12 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
     agent_filter = if agent == "", do: nil, else: agent
 
     signals =
-      reload_signals(socket.assigns.active_categories, socket.assigns.time_filter, agent_filter)
+      reload_signals(
+        socket,
+        socket.assigns.active_categories,
+        socket.assigns.time_filter,
+        agent_filter
+      )
 
     socket =
       socket
@@ -195,7 +225,7 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
   end
 
   def handle_event("clear-filters", _params, socket) do
-    signals = reload_signals(socket.assigns.active_categories, :all, nil)
+    signals = reload_signals(socket, socket.assigns.active_categories, :all, nil)
 
     socket =
       socket
@@ -211,7 +241,7 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
       try do
         case Arbor.Signals.get_signal(signal_id) do
           {:ok, s} ->
-            if s.category in socket.assigns.subscribed_categories, do: s
+            if s.category in socket.assigns.subscribed_categories, do: hd(show([s], socket))
 
           _ ->
             nil
@@ -431,11 +461,11 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
     """
   end
 
-  defp reload_signals(active_categories, time_filter, agent_filter) do
+  defp reload_signals(socket, active_categories, time_filter, agent_filter) do
     if MapSet.size(active_categories) == 0 do
       []
     else
-      safe_recent(limit: 50, category: MapSet.to_list(active_categories))
+      safe_recent(socket, limit: 50, category: MapSet.to_list(active_categories))
       |> Enum.filter(fn s ->
         MapSet.member?(active_categories, s.category) &&
           matches_time?(s, time_filter) &&
@@ -443,6 +473,8 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
       end)
     end
   end
+
+  defp show(signals, socket), do: signals |> MemoryAccess.show_signals(socket) |> elem(0)
 
   # Display formatters and filter predicates delegate to SignalsCore.
   defp time_label(filter), do: SignalsCore.time_label(filter)
@@ -452,9 +484,9 @@ defmodule Arbor.Dashboard.Live.SignalsLive do
   defp format_signal_json(data), do: SignalsCore.format_signal_json(data)
   defp format_time(value), do: SignalsCore.format_time(value)
 
-  defp safe_recent(opts) do
+  defp safe_recent(socket, opts) do
     case Arbor.Signals.recent(opts) do
-      {:ok, signals} -> signals
+      {:ok, signals} -> show(signals, socket)
       _ -> []
     end
   rescue

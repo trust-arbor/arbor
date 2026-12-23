@@ -880,9 +880,12 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp load_agents(socket) do
-    agents = Enum.filter(discover_agents(), &MemoryAccess.may_read?(socket, &1.agent_id))
-    refused = agents == [] and not MemoryAccess.may_read?(socket, :every)
-    assign(socket, available_agents: agents, refused: refused)
+    every? = MemoryAccess.may_read?(socket, :every)
+
+    agents =
+      Enum.filter(discover_agents(), &(every? or MemoryAccess.may_read?(socket, &1.agent_id)))
+
+    assign(socket, available_agents: agents, refused: agents == [] and not every?)
   end
 
   defp read_tab(socket, "working_memory", agent_id) do

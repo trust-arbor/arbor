@@ -115,6 +115,8 @@ A login alone does not open an agent's goals, thoughts or knowledge (since 2026-
 
 Both let people read, not edit. Without OIDC, the one local operator of a development dashboard reads everything.
 
+Signals carry parts of agents' memory. Everybody who can log in sees on the Signals page which signals were sent. What a signal says is shown to those who may read the memory of the agent it names; if it names none, that takes `arbor://memory/read/**` or a place on the list.
+
 ### Production posture (P0-1)
 
 `runtime.exs` sets `:arbor_dashboard, require_auth: true` in `:prod`. If `require_auth` is true but OIDC isn't configured, the dashboard halts with **503 Service Unavailable** rather than falling through to open access. You **must** configure OIDC for any production deployment, or the dashboard will refuse to serve traffic.

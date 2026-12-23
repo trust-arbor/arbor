@@ -117,20 +117,57 @@ defmodule Arbor.Dashboard.MemoryAccessTest do
     refute may_read?(operator, nil, true)
   end
 
-  # What `Nav` makes of a browser's session.
+  test "the permission for every agent covers each one" do
+    person = TestBrowser.register_person!("admin-#{System.unique_integer([:positive])}")
+    {:ok, token} = SessionToken.generate(person)
+    grant!(person, "arbor://memory/read/**", %{})
+    assert may_read?(person, token)
+    assert MemoryAccess.may_read?(socket(person, token, false), "no valid/agent id")
+
+    # A check looks at the newest grant that matches. This one allows less.
+    grant!(person, "arbor://memory/read/agent_someone", %{requires_approval: true})
+    assert may_read?(person, token)
+  end
+
+  test "answers that a page hands back in are not asked for again" do
+    nobody = socket(nil, nil, false)
+    signal = %{data: %{agent_id: "agent_someone", said: "whispered"}, metadata: %{}}
+
+    assert {[hidden], answers} = MemoryAccess.show_signals([signal], nobody)
+    refute inspect(hidden) =~ "whispered"
+    assert answers == %{"agent_someone" => false}
+
+    assert {[^signal], _} =
+             MemoryAccess.show_signals([signal], nobody, %{"agent_someone" => true})
+  end
+
   defp may_read?(person, token, local_operator? \\ false) do
-    assigns = %{
-      __changed__: %{},
-      current_agent_id: person,
-      session_token: token,
-      local_dev_operator?: local_operator?
-    }
-
-    answers =
-      for agent <- ["agent_someone", :every],
-          do: MemoryAccess.may_read?(%Phoenix.LiveView.Socket{assigns: assigns}, agent)
-
+    socket = socket(person, token, local_operator?)
+    answers = for agent <- ["agent_someone", :every], do: MemoryAccess.may_read?(socket, agent)
     assert [answer] = Enum.uniq(answers)
     answer
+  end
+
+  defp grant!(person, resource, constraints) do
+    assert {:ok, grant} =
+             Security.grant_fixture(
+               principal: person,
+               resource: resource,
+               constraints: constraints
+             )
+
+    on_exit(fn -> Security.revoke_fixture(grant.id) end)
+  end
+
+  # What `Nav` makes of a browser's session.
+  defp socket(person, token, local_operator?) do
+    %Phoenix.LiveView.Socket{
+      assigns: %{
+        __changed__: %{},
+        current_agent_id: person,
+        session_token: token,
+        local_dev_operator?: local_operator?
+      }
+    }
   end
 end
