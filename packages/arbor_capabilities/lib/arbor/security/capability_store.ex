@@ -262,6 +262,14 @@ defmodule Arbor.Security.CapabilityStore do
     server_call({:list_for_principal, principal_id, opts})
   end
 
+  @doc """
+  List the principals that hold at least one stored capability.
+  """
+  @spec list_principals() :: {:ok, [String.t()]} | {:error, :capability_store_unavailable}
+  def list_principals do
+    server_call(:list_principals)
+  end
+
   @doc false
   def authorization_view_current?(owner, revision)
       when is_pid(owner) and is_reference(revision) do
@@ -986,6 +994,10 @@ defmodule Arbor.Security.CapabilityStore do
     {:reply, {:ok, caps}, state}
   end
 
+  defp dispatch_call(:list_principals, _from, state) do
+    {:reply, {:ok, for({principal_id, [_ | _]} <- state.by_principal, do: principal_id)}, state}
+  end
+
   defp dispatch_call({:authorization_view, actor_id, capability_id}, _from, state) do
     caps = principal_capabilities(state, actor_id, false)
     cap = lookup_capability(state, capability_id)
@@ -1266,7 +1278,10 @@ defmodule Arbor.Security.CapabilityStore do
     {:reply, {:error, :unsupported_request}, state}
   end
 
-  defp raw_read_request?(request) when request in [:mutation_audit_status, :stats], do: true
+  defp raw_read_request?(request)
+       when request in [:list_principals, :mutation_audit_status, :stats],
+       do: true
+
   defp raw_read_request?({:get, _capability_id}), do: true
   defp raw_read_request?({:list_for_principal, _principal_id, _opts}), do: true
   defp raw_read_request?({:authorization_view, _actor_id, _capability_id}), do: true

@@ -32,6 +32,10 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     def confirmation_mode(_principal, _uri), do: raise("simulated trust subsystem failure")
   end
 
+  defmodule UnreadableProfileBackend do
+    def get(_key, _opts), do: {:error, :connection_refused}
+  end
+
   defmodule AskPolicy do
     def effective_mode(_principal, _uri, _opts), do: :ask
     def confirmation_mode(_principal, _uri), do: :gated
@@ -317,6 +321,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
       Arbor.Security.grant(
         principal: agent_id,
         resource: uri,
+        delegation_depth: 0,
         metadata: %{source: :trust_policy_enforcer, mode: :auto},
         actor_authority: actor_authority
       )
@@ -425,6 +430,38 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     set_profile_rules(agent_id, %{"arbor://fs/read" => :block})
     assert {:ok, 0} = Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_updated)
     assert {:error, :not_found} = CapabilityStore.find_authorizing(agent_id, uri)
+  end
+
+  # Trust minted with a delegation depth of 3 until 2026-11-22. Such a grant
+  # matches the profile's mode, so nothing took it back, and its holder could
+  # still hand out copies the owner cannot reach.
+  test "security regression: a trust-marked grant that can still be delegated is stale",
+       %{agent_id: agent_id, actor_authority: actor_authority} do
+    set_profile_rules(agent_id, %{"arbor://fs/read" => :auto})
+
+    [old, current] =
+      for {uri, depth} <- [
+            {"arbor://fs/read/delegable/old.txt", 3},
+            {"arbor://fs/read/delegable/current.txt", 0}
+          ] do
+        {:ok, cap} =
+          Arbor.Security.grant(
+            principal: agent_id,
+            resource: uri,
+            delegation_depth: depth,
+            metadata: %{source: :trust_policy_enforcer, mode: :auto},
+            actor_authority: actor_authority
+          )
+
+        assert cap.delegation_depth == depth
+        cap
+      end
+
+    assert {:ok, 1} =
+             PolicyEnforcer.sync_capabilities(agent_id, actor_authority: actor_authority)
+
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(old.id)
+    assert {:ok, ^current} = TestCapabilityMutation.get_capability(current.id)
   end
 
   # Agent creation hands a parent's capabilities to a new agent with
@@ -551,6 +588,103 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     assert {:error, :not_found} = CapabilityStore.find_authorizing(agent_id, uri)
   end
 
+  # The store tells the owner about a profile change with a cast. While the
+  # owner is down that cast goes nowhere, and before 2026-12-22 nothing asked
+  # again: the grant stayed in the store until the next change to that profile.
+  test "security regression: a profile tightened while the owner was down is caught up " <>
+         "when the owner starts",
+       %{agent_id: agent_id, agent_identity: agent_identity, actor_authority: actor_authority} do
+    uri = "arbor://fs/read/owner-down/note.txt"
+    set_profile_rules(agent_id, %{"arbor://fs/read" => :auto})
+    minted = mint!(agent_id, agent_identity, actor_authority, uri)
+
+    direct_opts = [verify_identity: false, session_id: minted.session_id]
+    assert {:ok, :authorized} = Arbor.Security.authorize(agent_id, uri, :read, direct_opts)
+
+    {:ok, operator_cap} =
+      Arbor.Security.grant(
+        principal: agent_id,
+        resource: "arbor://memory/index",
+        actor_authority: actor_authority
+      )
+
+    while_grant_owner_down(fn ->
+      set_profile_rules(agent_id, %{"arbor://fs/read" => :block})
+    end)
+
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(minted.id)
+    assert {:error, _denied} = Arbor.Security.authorize(agent_id, uri, :read, direct_opts)
+    assert {:ok, ^operator_cap} = TestCapabilityMutation.get_capability(operator_cap.id)
+  end
+
+  test "security regression: a profile deleted while the owner was down leaves no grant behind",
+       %{agent_id: agent_id, agent_identity: agent_identity, actor_authority: actor_authority} do
+    uri = "arbor://fs/read/owner-down-delete/note.txt"
+    set_profile_rules(agent_id, %{"arbor://fs/read" => :auto})
+    minted = mint!(agent_id, agent_identity, actor_authority, uri)
+
+    while_grant_owner_down(fn -> :ok = Arbor.Trust.Store.delete_profile(agent_id) end)
+
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(minted.id)
+  end
+
+  # "No stored profile" makes every trust-minted grant stale. A store whose
+  # backend cannot be read answers a lookup the same way, and an owner that
+  # took that at its word would revoke every grant on the node at boot.
+  test "an unreadable profile store is an error, not a reason to revoke every grant",
+       %{agent_id: agent_id, agent_identity: agent_identity, actor_authority: actor_authority} do
+    uri = "arbor://fs/read/owner-unreadable/note.txt"
+    set_profile_rules(agent_id, %{"arbor://fs/read" => :auto})
+    minted = mint!(agent_id, agent_identity, actor_authority, uri)
+    {:ok, profile} = Arbor.Trust.Store.get_profile(agent_id)
+
+    before = :sys.get_state(Arbor.Trust.Store)
+
+    :sys.replace_state(Arbor.Trust.Store, fn state ->
+      :ets.delete(state.profiles_table, agent_id)
+      %{state | persistence_mode: :durable, durable_backend: UnreadableProfileBackend}
+    end)
+
+    on_exit(fn ->
+      if Process.whereis(Arbor.Trust.Store) do
+        :sys.replace_state(Arbor.Trust.Store, fn state ->
+          %{
+            state
+            | persistence_mode: before.persistence_mode,
+              durable_backend: before.durable_backend
+          }
+        end)
+      end
+    end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:error, :trust_profile_unavailable} =
+                 Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_updated)
+      end)
+
+    assert log =~ "were not all revoked"
+    assert {:ok, ^minted} = TestCapabilityMutation.get_capability(minted.id)
+
+    :sys.replace_state(Arbor.Trust.Store, fn state ->
+      :ets.insert(state.profiles_table, {agent_id, profile})
+      state
+    end)
+
+    assert {:ok, 0} = Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_updated)
+  end
+
+  test "an owner restart keeps a grant the profile still allows",
+       %{agent_id: agent_id, agent_identity: agent_identity, actor_authority: actor_authority} do
+    uri = "arbor://fs/read/owner-restart/note.txt"
+    set_profile_rules(agent_id, %{"arbor://fs/read" => :auto})
+    minted = mint!(agent_id, agent_identity, actor_authority, uri)
+
+    while_grant_owner_down(fn -> :ok end)
+
+    assert {:ok, ^minted} = TestCapabilityMutation.get_capability(minted.id)
+  end
+
   test "security regression: the owner cannot revoke a trust-marked grant it did not make, " <>
          "says so, and still revokes its own",
        %{agent_id: agent_id, agent_identity: agent_identity, actor_authority: actor_authority} do
@@ -560,6 +694,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
       Arbor.Security.grant(
         principal: agent_id,
         resource: "arbor://memory/recall",
+        delegation_depth: 0,
         metadata: %{source: :trust_policy_enforcer, mode: :auto},
         actor_authority: actor_authority
       )
@@ -689,6 +824,49 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     Arbor.Trust.Store.update_profile(agent_id, fn profile ->
       %{profile | baseline: :ask, rules: rules}
     end)
+  end
+
+  defp mint!(agent_id, agent_identity, actor_authority, uri) do
+    opts = [verify_identity: false, actor_authority: actor_authority]
+    grant_opts = authorize_opts_with_grant!(opts, agent_identity, uri)
+
+    assert {:ok, :authorized} = Trust.authorize(agent_id, uri, :read, grant_opts)
+    assert {:ok, minted} = CapabilityStore.find_authorizing(agent_id, uri)
+    assert minted.metadata[:source] == :trust_policy_enforcer
+    minted
+  end
+
+  # Runs `fun` with the real grant owner stopped, starts it again under its own
+  # supervisor and waits until it has gone over the capability holders.
+  defp while_grant_owner_down(fun) do
+    test_pid = self()
+    handler_id = {__MODULE__, make_ref()}
+
+    :telemetry.attach(
+      handler_id,
+      [:arbor, :trust, :capability_sync, :swept],
+      fn _event, measurements, _metadata, _config -> send(test_pid, {:swept, measurements}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    :ok = Supervisor.terminate_child(Arbor.Trust.Supervisor, Arbor.Trust.CapabilityGrantOwner)
+    fun.()
+
+    {:ok, _owner} =
+      Supervisor.restart_child(Arbor.Trust.Supervisor, Arbor.Trust.CapabilityGrantOwner)
+
+    assert %{state: :ready} = Trust.capability_grant_owner_status()
+
+    # Only a wait: what the owner did about the grant is for the test to assert.
+    receive do
+      {:swept, _measurements} -> :ok
+    after
+      2_000 -> :ok
+    end
+
+    :telemetry.detach(handler_id)
   end
 
   defp grant_capability(agent_id, resource_uri, actor_authority) do

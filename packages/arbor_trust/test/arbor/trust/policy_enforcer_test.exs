@@ -218,6 +218,13 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
   end
 
   describe "sync_capabilities/2" do
+    # "No stored profile" is the running store's answer. A store that is down
+    # says nothing, and a sync then revokes nothing.
+    setup do
+      start_profile_store!()
+      :ok
+    end
+
     test "keeps mode-stamped ask grants while policy still asks", %{
       actor_authority: actor_authority
     } do
@@ -232,6 +239,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
                Arbor.Security.grant(
                  principal: agent_id,
                  resource: uri,
+                 delegation_depth: 0,
                  metadata: %{source: :trust_policy_enforcer, mode: :ask},
                  actor_authority: actor_authority
                )
@@ -254,6 +262,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: uri,
+          delegation_depth: 0,
           metadata: %{source: :policy_enforcer},
           actor_authority: actor_authority
         )
@@ -279,6 +288,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: uri,
+          delegation_depth: 0,
           metadata: %{source: :policy_enforcer},
           actor_authority: actor_authority
         )
@@ -303,6 +313,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-block",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :allow},
           actor_authority: actor_authority
         )
@@ -338,6 +349,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-all",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :auto},
           actor_authority: actor_authority
         )
@@ -382,6 +394,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-no-profile",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :auto},
           actor_authority: actor_authority
         )
@@ -401,6 +414,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-strings",
+          delegation_depth: 0,
           metadata: %{"source" => "trust_policy_enforcer", "mode" => "allow"},
           actor_authority: actor_authority
         )
@@ -430,6 +444,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-odd-mode",
+          delegation_depth: 0,
           metadata: %{"source" => "trust_policy_enforcer", "mode" => "unexpected"},
           actor_authority: actor_authority
         )
@@ -454,6 +469,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-unknown-mode",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :allow},
           actor_authority: actor_authority
         )
@@ -474,6 +490,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-disabled",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :allow},
           actor_authority: actor_authority
         )
@@ -506,10 +523,14 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
   # Minting and staleness both require a stored profile; the injected policy
   # modules above still decide the mode.
   defp profile!(agent_id) do
-    {:ok, _started} = Application.ensure_all_started(:arbor_trust)
-    if Process.whereis(Arbor.Trust.Store) == nil, do: start_supervised!({Arbor.Trust.Store, []})
+    start_profile_store!()
     {:ok, profile} = Arbor.Contracts.Trust.Profile.new(agent_id)
     :ok = Arbor.Trust.Store.store_profile(profile)
+  end
+
+  defp start_profile_store! do
+    {:ok, _started} = Application.ensure_all_started(:arbor_trust)
+    if Process.whereis(Arbor.Trust.Store) == nil, do: start_supervised!({Arbor.Trust.Store, []})
   end
 
   defp ensure_started(module) do

@@ -21,6 +21,14 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
   its own authority. No signal is in that path, and the governed agent takes
   no part in it.
 
+  A cast sent while the owner is down or dormant is lost. So when the owner
+  becomes ready it runs the same sync once for every principal that holds a
+  capability. It goes over holders and not over profiles, because a deleted
+  profile leaves nothing to go over. A failed sync is retried from a bounded
+  table; a retry the table cannot hold is made up for by another sweep. The
+  events are `[:arbor, :trust, :capability_sync, name]` with `name` one of
+  `:completed`, `:failed`, `:retry_dropped` and `:swept`.
+
   The owner holds no revoke right. The security kernel lets a granter revoke
   the exact capability it granted, and that is all the owner ever revokes. A
   trust-marked capability someone else granted is left in place and reported
@@ -47,6 +55,9 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
   # until the next profile change.
   @sync_retry_delays_ms [2_000, 10_000]
   @max_pending_sync_retries 256
+  # When that table is full a sweep replaces the retries it cannot hold. The
+  # delay is longer than the last retry, so the table has drained by then.
+  @overflow_sweep_delay_ms 30_000
   @purpose :trust_capability_grant
   @max_seen_nonces 8_192
   @custody_table Arbor.Trust.CapabilityGrantOwner.Custody
@@ -120,10 +131,16 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
       nonce_capacity: nonce_capacity(opts)
     }
 
+    limits = %{
+      max_pending_sync_retries: limit(opts, :max_pending_sync_retries, @max_pending_sync_retries),
+      overflow_sweep_delay_ms: limit(opts, :overflow_sweep_delay_ms, @overflow_sweep_delay_ms)
+    }
+
     @custody_table = :ets.new(@custody_table, [:named_table, :set, :private])
     true = :ets.insert(@custody_table, {@custody_tag, :bootstrap, dependencies})
 
-    {:ok, %{mode: :pending, principal_id: nil, dormant_reason: nil}, {:continue, :initialize}}
+    state = %{mode: :pending, principal_id: nil, dormant_reason: nil, limits: limits}
+    {:ok, state, {:continue, :initialize}}
   end
 
   @impl true
@@ -132,8 +149,12 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
     # supervisor path. The continuation runs after this child has acknowledged
     # startup, so the parent can answer that provenance check.
     case read_bootstrap_custody() do
-      {:ok, dependencies} -> {:noreply, initialize(dependencies)}
-      {:error, reason} -> {:noreply, dormant_state(state, reason)}
+      {:ok, dependencies} ->
+        state = dependencies |> initialize() |> Map.put(:limits, state.limits)
+        {:noreply, schedule_sweep(state, {:list_holders, 0}, 0)}
+
+      {:error, reason} ->
+        {:noreply, dormant_state(state, reason)}
     end
   end
 
@@ -176,7 +197,7 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
   def handle_cast(_request, state), do: {:noreply, state}
 
   # Only a reference this process issued is honoured, so a raw message cannot
-  # drive a sync.
+  # drive a sync or a sweep.
   @impl true
   def handle_info({:retry_sync, ref}, state) when is_reference(ref) do
     case Map.pop(Map.get(state, :sync_retries, %{}), ref) do
@@ -187,6 +208,10 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
       {nil, _retries} ->
         {:noreply, state}
     end
+  end
+
+  def handle_info({:sweep, ref}, %{sweep: {ref, step}} = state) when is_reference(ref) do
+    {:noreply, sweep(step, Map.delete(state, :sweep))}
   end
 
   def handle_info(_message, state), do: {:noreply, state}
@@ -274,25 +299,121 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
   # a burst of profile writes cannot grow it without limit.
   defp schedule_sync_retry(agent_id, reason, attempt, state) do
     retries = Map.get(state, :sync_retries, %{})
+    delay = Enum.at(@sync_retry_delays_ms, attempt)
 
     pending? =
       Enum.any?(retries, fn {_ref, {id, why, _n}} -> id == agent_id and why == reason end)
 
-    case Enum.at(@sync_retry_delays_ms, attempt) do
-      delay
-      when is_integer(delay) and not pending? and map_size(retries) < @max_pending_sync_retries ->
+    cond do
+      is_nil(delay) or pending? ->
+        state
+
+      map_size(retries) >= state.limits.max_pending_sync_retries ->
+        defer_to_sweep(agent_id, reason, state)
+
+      true ->
         ref = make_ref()
         Process.send_after(self(), {:retry_sync, ref}, delay)
         Map.put(state, :sync_retries, Map.put(retries, ref, {agent_id, reason, attempt + 1}))
-
-      _ ->
-        state
     end
   end
 
+  # A retry the table cannot hold would leave a stale grant alive until the
+  # next profile change, so it is counted, and one sweep later stands in for
+  # every retry dropped until then. What a sweep itself could not revoke never
+  # starts another one: it has been reported, and a refusal would loop.
+  defp defer_to_sweep(agent_id, reason, state) do
+    :telemetry.execute(
+      [:arbor, :trust, :capability_sync, :retry_dropped],
+      %{count: 1},
+      %{agent_id: agent_id, reason: reason}
+    )
+
+    case state do
+      _state when reason == :sweep ->
+        state
+
+      %{sweep: {_ref, {:list_holders, _attempt}}} ->
+        state
+
+      _state ->
+        delay = state.limits.overflow_sweep_delay_ms
+
+        Logger.warning(
+          "[Trust.CapabilityGrantOwner] the capability sync retry table is full " <>
+            "(#{state.limits.max_pending_sync_retries}). Going over every capability holder " <>
+            "in #{delay} ms instead."
+        )
+
+        # A sweep already under way may have passed this agent, so start over.
+        schedule_sweep(state, {:list_holders, 0}, delay)
+    end
+  end
+
+  defp schedule_sweep(%{mode: :ready} = state, step, delay_ms) do
+    ref = make_ref()
+    Process.send_after(self(), {:sweep, ref}, delay_ms)
+    Map.put(state, :sweep, {ref, step})
+  end
+
+  defp schedule_sweep(state, _step, _delay_ms), do: state
+
+  defp sweep({:list_holders, attempt}, state) do
+    case list_capability_principals() do
+      {:ok, principal_ids} ->
+        sweep({:sync, length(principal_ids), principal_ids}, state)
+
+      {:error, error} ->
+        :telemetry.execute(
+          [:arbor, :trust, :capability_sync, :failed],
+          %{count: 1},
+          %{agent_id: nil, reason: :sweep, error: error}
+        )
+
+        Logger.warning(
+          "[Trust.CapabilityGrantOwner] could not list the capability holders: " <>
+            "#{inspect(error)}. A profile change made while this owner was down may have " <>
+            "left grants behind."
+        )
+
+        case Enum.at(@sync_retry_delays_ms, attempt) do
+          nil -> state
+          delay -> schedule_sweep(state, {:list_holders, attempt + 1}, delay)
+        end
+    end
+  end
+
+  defp sweep({:sync, count, []}, state) do
+    :telemetry.execute([:arbor, :trust, :capability_sync, :swept], %{principals: count}, %{})
+    state
+  end
+
+  # One principal per message, so grant requests are served in between.
+  defp sweep({:sync, count, [principal_id | rest]}, state) do
+    principal_id
+    |> sync_with_retry(:sweep, 0, state)
+    |> schedule_sweep({:sync, count, rest}, 0)
+  end
+
+  defp list_capability_principals do
+    with {:ok, custody} <- read_ready_custody(),
+         {:ok, principal_ids} when is_list(principal_ids) <-
+           custody.security.list_capability_principals() do
+      {:ok, principal_ids}
+    else
+      {:error, reason} -> {:error, {:capability_principals_unavailable, reason}}
+      _other -> {:error, {:capability_principals_unavailable, :unexpected_result}}
+    end
+  rescue
+    error -> {:error, {:capability_principals_unavailable, error.__struct__}}
+  catch
+    :exit, _reason -> {:error, {:capability_principals_unavailable, :exit}}
+  end
+
   # A deleted or disabled profile leaves nothing to compare a minted mode
-  # with, so everything this owner minted for the agent goes.
-  defp sync_scope(:profile_updated), do: :stale
+  # with, so everything this owner minted for the agent goes. A sweep does not
+  # know what happened and lets the current profile, or its absence, decide.
+  defp sync_scope(reason) when reason in [:profile_updated, :sweep], do: :stale
   defp sync_scope(reason) when reason in [:profile_deleted, :profile_disabled], do: :all
 
   defp run_sync(agent_id, reason, %{mode: :ready} = state) do
@@ -707,6 +828,14 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
     do: principal_id
 
   defp principal_from_error(_reason), do: nil
+
+  # An option can lower one of these limits, never raise it.
+  defp limit(opts, key, max) do
+    case Keyword.get(opts, key, max) do
+      value when is_integer(value) and value >= 0 and value <= max -> value
+      _ -> max
+    end
+  end
 
   defp nonce_capacity(opts) do
     case Keyword.get(opts, :nonce_capacity, @max_seen_nonces) do

@@ -1149,19 +1149,15 @@ defmodule Arbor.Actions.File do
     defp ripgrep_search(files, pattern, use_regex, ctx_lines, max_results) do
       # `-N --no-heading` → uniform `file:line:content` output
       # `--color=never`   → no ANSI noise
-      # `-F` or `-e`      → literal vs regex matching
-      pattern_flag = if use_regex, do: "-e", else: "-F"
+      # `-F`              → literal instead of regex matching
+      # `-e`              → the next argument is the pattern. Without it, a
+      #                     pattern like `--pre=/bin/sh` is an option, and
+      #                     ripgrep runs that command on every file.
+      literal = if use_regex, do: [], else: ["-F"]
 
-      args = [
-        "-n",
-        "--no-heading",
-        "--color=never",
-        "--with-filename",
-        pattern_flag,
-        pattern,
-        "--"
-        | files
-      ]
+      args =
+        ["-n", "--no-heading", "--color=never", "--with-filename"] ++
+          literal ++ ["-e", pattern, "--" | files]
 
       try do
         case System.cmd("rg", args, stderr_to_stdout: false) do
