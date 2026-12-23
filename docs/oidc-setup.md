@@ -311,6 +311,24 @@ A login that is not `:admin` needs these capabilities:
 - `arbor://approval/answer` to answer when the agent asks for approval. The question
   appears in the chat.
 
+There is no command for this yet. An administrator can grant both in a console on the
+server (`./bin/mix arbor.attach` prints how to open one), signed with their key file:
+
+```elixir
+grant = fn principal, resource ->
+  {:ok, key} = :file.open(Path.expand("~/.arbor/operator.key"), [:read, :raw, :binary])
+
+  {:ok, capability, proof} =
+    Arbor.Security.prepare_key_file_capability_grant(key, principal: principal, resource: resource)
+
+  :ok = :file.close(key)
+  Arbor.Security.submit_signed_capability_grant(capability, proof)
+end
+
+grant.("human_<your_hash>", "arbor://approval/answer")
+grant.("human_<your_hash>", "arbor://chat/agent/<agent_id>")
+```
+
 `ARBOR_USER_ID` must also name a person (`docs/QUICKSTART.md`, step 5). Otherwise Arbor
 refuses the action without asking.
 
@@ -320,13 +338,9 @@ refuses the action without asking.
 
 If `OIDC_DEVICE_FLOW=true` (the default), CLI tools that need to authenticate as a human (e.g. `mix arbor.orchestrate` invoked outside a browser session) use the OAuth 2.0 Device Authorization Grant.
 
-Tokens are cached at `~/.arbor/identity/oidc_tokens.enc` (encrypted at rest with the master key). Cached tokens auto-refresh while the refresh token is valid; expired tokens trigger a fresh device flow.
+The command prints an address and a code, and waits until you have confirmed the login in a browser. Arbor keeps the provider's tokens only for that one command and never stores them, so every command that needs a login asks for a new one.
 
-To force a re-login from the CLI:
-
-```bash
-rm ~/.arbor/identity/oidc_tokens.enc
-```
+A file `~/.arbor/identity/oidc_tokens.enc` comes from a version before 2026-10-07. Arbor no longer reads it, and you can delete it.
 
 ---
 
@@ -345,7 +359,7 @@ rm ~/.arbor/identity/oidc_tokens.enc
 | The memory page says "You may not read this memory", or the agents page hides goals and thoughts | Your login holds no permission to read that agent's memory | Do what the memory page says: get the permission, or have the operator list your ID in `ARBOR_DASHBOARD_MEMORY_READERS` (§3). |
 | Logged in but `current_agent_id` is missing from socket assigns | The OidcAuth plug isn't running for the route (e.g. you removed it from the endpoint, or you're hitting an MCP endpoint that uses signed-request auth instead) | Check `apps/arbor_dashboard/lib/arbor_dashboard/endpoint.ex:7`. |
 | "Authenticated agent" log shows the correct `human_id` but it doesn't match the one I tried to `assign_role` to | Stale typo. Derive deterministically: `human_id = "human_" <> sha256("#{iss}:#{sub}")[:40]`. Re-grep the logs for the exact hash from your most recent login. |
-| Identity gets created but immediately rejected with `:identity_suspended` | Someone (or a previous test) suspended the identity in `Arbor.Security.Identity.Registry`. After H5, suspended identities deny regardless of capability presence. | `Arbor.Security.Identity.Registry.resume(your_human_id)` from iex. |
+| Identity gets created but immediately rejected with `:identity_suspended` | Someone (or a previous test) suspended the identity in `Arbor.Security.Identity.Registry`. After H5, suspended identities deny regardless of capability presence. | Somebody who holds `arbor://security/identity/resume/<your human_id>` calls `Arbor.Security.resume_identity(your_human_id, actor_authority: authority)`, with an `authority` as in §7. |
 | Identity status looks correct but `Arbor.Security.authorize/4` still denies | The strict-mode flags are flipped in your environment. Check `config :arbor_capabilities, :strict_identity_mode`. | Either grant the missing cap, or relax the flags in dev. |
 
 ---
