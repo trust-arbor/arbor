@@ -1513,8 +1513,31 @@ defmodule Arbor.Security.CapabilityStore do
     end
   end
 
+  # The receipt was issued against an earlier state of this store, and it does
+  # not cover the delegation chain. So what a later revocation relies on is
+  # checked in the call that stores the capability:
+  #
+  # - Its parent is live. Otherwise it would be stored after that parent was
+  #   revoked.
+  # - Its chain names every ancestor.
+  # - It does not replace an ancestor. That one would be gone without a
+  #   revocation, and nobody could revoke it any more.
+  defp check_delegation_source(state, :delegate, cap) do
+    with %Capability{} = parent <- Map.get(state.by_id, cap.parent_capability_id),
+         true <- exact_delegation_chain_valid?(cap),
+         true <- Signer.extends_chain?(cap, parent),
+         false <- existing_capability_id(state, cap) in Enum.map(ancestors(cap), &elem(&1, 0)) do
+      :ok
+    else
+      _ -> {:error, :capability_mutation_unauthorized}
+    end
+  end
+
+  defp check_delegation_source(_state, _operation, _cap), do: :ok
+
   defp exec_put_authorized(cap, operation, receipt, state) do
     with :ok <- consume_capability_mutation(receipt, operation, cap),
+         :ok <- check_delegation_source(state, operation, cap),
          {:ok, signed_cap} <- sign_capability_from_store(cap) do
       case exec_put(signed_cap, state) do
         {:reply, {:ok, :stored}, next} -> {:reply, {:ok, signed_cap}, next}
@@ -1762,7 +1785,8 @@ defmodule Arbor.Security.CapabilityStore do
   # outlive an explicit revocation of that parent. Every explicit revocation
   # (single, acknowledged, by principal, by scope) therefore takes the
   # descendants with it, whoever holds them. Replacing or consuming a
-  # capability is not a revocation and leaves delegations alone.
+  # capability is not a revocation and leaves delegations alone. They go when
+  # one of their other ancestors is revoked, see delegation_index/1.
   #
   # Descendants go first, leaves before the capabilities they were delegated
   # from, and a capability is deleted only once everything below it is gone.
@@ -1774,9 +1798,11 @@ defmodule Arbor.Security.CapabilityStore do
   #
   # Returns the state with the deleted descendants removed and signalled.
   defp revoke_descendants(state, roots) do
+    index = delegation_index(state)
+
     {status, {deleted, failed}} =
       Enum.reduce(roots, {:ok, {[], []}}, fn root, {status, acc} ->
-        merge_subtree_status(status, delete_children(state, root, acc))
+        merge_subtree_status(status, delete_children(index, root, [], acc))
       end)
 
     # `deleted` can contain a root: a delegated copy inherits its parent's
@@ -1799,24 +1825,56 @@ defmodule Arbor.Security.CapabilityStore do
     end
   end
 
-  defp delete_children(state, id, acc) do
-    Enum.reduce(Map.get(state.by_parent, id, []), {:ok, acc}, fn child, {status, acc} ->
-      merge_subtree_status(status, delete_subtree(state, child, acc))
+  # What descends from a capability, by its id, and what a principal has
+  # delegated, by `{:delegator, principal_id}`.
+  #
+  # `by_parent` does not lead to all of it. A capability can leave the store
+  # without being revoked: used up, replaced, or not restored after a restart.
+  # What was delegated from it stays valid, but is listed only under the id that
+  # is gone. The signed chain of a capability names every ancestor, whether it
+  # is still there or not. `by_parent` adds what was stored without a chain.
+  defp delegation_index(state) do
+    for {id, cap} <- state.by_id,
+        {ancestor_id, delegator_id} <- ancestors(cap),
+        source <- [ancestor_id, {:delegator, delegator_id}],
+        reduce: state.by_parent do
+      index -> Map.update(index, source, [id], &[id | List.wrap(&1)])
+    end
+  end
+
+  # The capabilities this one descends from, each with the principal that
+  # delegated it. A record that was stored and loaded again has string keys.
+  defp ancestors(cap) do
+    for record <- List.wrap(cap.delegation_chain), is_map(record) do
+      {Map.get(record, :parent_capability_id) || Map.get(record, "parent_capability_id"),
+       Map.get(record, :delegator_id) || Map.get(record, "delegator_id")}
+    end
+  end
+
+  # `path` is the line of capabilities this walk came through. They are deleted
+  # after `id`. Whoever delegates chooses the id of the new capability, so the
+  # index can lead back into that line.
+  defp delete_children(index, id, path, acc) do
+    index
+    |> Map.get(id)
+    |> List.wrap()
+    |> Enum.reduce({:ok, acc}, fn child, {status, acc} ->
+      merge_subtree_status(status, delete_subtree(index, child, [id | path], acc))
     end)
   end
 
   # `failed` holds both the capabilities whose delete failed and the ancestors
   # that were therefore not attempted.
-  defp delete_subtree(state, id, {deleted, failed} = acc) do
+  defp delete_subtree(index, id, path, {deleted, failed} = acc) do
     cond do
-      id in deleted ->
+      id in deleted or id in path ->
         {:ok, acc}
 
       id in failed ->
         {:blocked, acc}
 
       true ->
-        case delete_children(state, id, acc) do
+        case delete_children(index, id, path, acc) do
           {:ok, {deleted, failed}} ->
             if delete_persisted_capability(id) == :ok,
               do: {:ok, {[id | deleted], failed}},
@@ -1840,15 +1898,18 @@ defmodule Arbor.Security.CapabilityStore do
 
   defp descendant_ids(state, roots) do
     state
-    |> collect_cascade_ids(roots, [])
-    |> Enum.uniq()
-    |> Kernel.--(roots)
+    |> delegation_index()
+    |> collect_cascade_ids(roots, MapSet.new())
+    |> MapSet.difference(MapSet.new(roots))
+    |> MapSet.to_list()
   end
 
   defp exec_revoke_all(principal_id, state) do
     requested_ids = Map.get(state.by_principal, principal_id, [])
 
-    case revoke_descendants(state, requested_ids) do
+    # What this principal delegated goes too, also from a capability it no
+    # longer holds.
+    case revoke_descendants(state, [{:delegator, principal_id} | requested_ids]) do
       {:ok, state, descendants} ->
         # A descendant held by this same principal was a root too; it is gone.
         remaining = Enum.filter(requested_ids, &Map.has_key?(state.by_id, &1))
@@ -1912,7 +1973,9 @@ defmodule Arbor.Security.CapabilityStore do
       _cap ->
         # This one and everything delegated from it, leaves first; see
         # revoke_descendants/2 for why a failure keeps the ancestors.
-        {_status, {all_ids, failed}} = delete_subtree(state, capability_id, {[], []})
+        {_status, {all_ids, failed}} =
+          delete_subtree(delegation_index(state), capability_id, [], {[], []})
+
         count = length(all_ids)
 
         state =
@@ -1967,6 +2030,7 @@ defmodule Arbor.Security.CapabilityStore do
 
   defp exec_acknowledged_put_authorized(cap, operation, receipt, state) do
     with :ok <- consume_capability_mutation(receipt, operation, cap),
+         :ok <- check_delegation_source(state, operation, cap),
          {:ok, signed_cap} <- sign_capability_from_store(cap) do
       exec_acknowledged_put(signed_cap, state)
     else
@@ -2355,34 +2419,13 @@ defmodule Arbor.Security.CapabilityStore do
       state
     else
       {expired_ids, _failed} = delete_capability_ids(expired_ids)
-      expired_entries = Enum.filter(expired_entries, fn {id, _cap} -> id in expired_ids end)
 
+      # The shared helper clears every index, see exec_revoke_all/2. No
+      # capability outlives its parent, so nothing live is left below these.
       state
-      |> remove_expired_from_resource_index(expired_entries)
-      |> remove_expired_capabilities(expired_ids)
-      |> remove_expired_from_principals(expired_ids)
+      |> revoke_capability_ids(expired_ids)
       |> update_in([:stats, :total_expired], &(&1 + length(expired_ids)))
     end
-  end
-
-  defp remove_expired_from_resource_index(state, expired_entries) do
-    Enum.reduce(expired_entries, state, fn {_id, cap}, acc -> deindex_resource(acc, cap) end)
-  end
-
-  defp remove_expired_capabilities(state, expired_ids) do
-    update_in(state, [:by_id], fn by_id ->
-      Enum.reduce(expired_ids, by_id, &Map.delete(&2, &1))
-    end)
-  end
-
-  defp remove_expired_from_principals(state, expired_ids) do
-    update_in(state, [:by_principal], fn by_principal ->
-      Map.new(by_principal, &remove_expired_from_principal(&1, expired_ids))
-    end)
-  end
-
-  defp remove_expired_from_principal({principal, ids}, expired_ids) do
-    {principal, ids -- expired_ids}
   end
 
   if Mix.env() == :test do
@@ -2441,11 +2484,15 @@ defmodule Arbor.Security.CapabilityStore do
 
   # Recursively collect all capability IDs that should be revoked
   # (the root + all children in the delegation tree)
-  defp collect_cascade_ids(_state, [], acc), do: acc
+  defp collect_cascade_ids(_index, [], seen), do: seen
 
-  defp collect_cascade_ids(state, [cap_id | rest], acc) do
-    children = Map.get(state.by_parent, cap_id, [])
-    collect_cascade_ids(state, children ++ rest, [cap_id | acc])
+  defp collect_cascade_ids(index, [cap_id | rest], seen) do
+    if MapSet.member?(seen, cap_id) do
+      collect_cascade_ids(index, rest, seen)
+    else
+      children = index |> Map.get(cap_id) |> List.wrap()
+      collect_cascade_ids(index, children ++ rest, MapSet.put(seen, cap_id))
+    end
   end
 
   # Revoke multiple capability IDs, cleaning up all indexes

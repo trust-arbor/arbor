@@ -109,6 +109,30 @@ defmodule Arbor.Security.Capability.Signer do
   end
 
   @doc """
+  Whether a capability carries the delegation chain of `parent` and exactly one
+  record more.
+
+  `verify_delegation_chain/2` checks the records a chain has. It accepts a chain
+  that leaves earlier ones out, or that starts with a record from another tree,
+  and such a chain does not name every ancestor. Records count as equal when
+  their delegators signed the same content, because one that was stored and
+  loaded again has other keys than a new one. The `constraints` of a record are
+  not signed, so they are not compared.
+  """
+  @spec extends_chain?(Capability.t(), Capability.t()) :: boolean()
+  def extends_chain?(%Capability{delegation_chain: chain}, %Capability{delegation_chain: earlier})
+      when length(chain) == length(earlier) + 1 do
+    chain
+    |> Enum.zip(earlier)
+    |> Enum.all?(fn {record, parent_record} ->
+      signed = delegation_record_payload(record)
+      is_binary(signed) and signed == delegation_record_payload(parent_record)
+    end)
+  end
+
+  def extends_chain?(%Capability{}, %Capability{}), do: false
+
+  @doc """
   Compute the canonical signing payload for a capability.
 
   This is the deterministic binary that gets signed/verified. It delegates

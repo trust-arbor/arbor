@@ -9,6 +9,7 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security
+  alias Arbor.Security.Capability.Signer
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.CapabilityStore.Serializer
   alias Arbor.Security.CapabilityStorePersistenceRegressionTest.CasUnsupportedJSONFile
@@ -470,6 +471,167 @@ defmodule Arbor.Security.CapabilityStorePersistenceRegressionTest do
              Security.authorize(principal, resource, nil, verify_identity: false)
 
     assert {:ok, :idempotent, ^id} = Security.acknowledged_grant_fixture(opts)
+  end
+
+  # A capability that was replaced or used up is not there to lead a revocation
+  # to what was delegated from it, and after a restart no index remembers it.
+  describe "a line of delegations after a restart" do
+    setup do
+      configure_isolated_json_store(
+        unique_tmp_dir("capability-store-line"),
+        DeleteFailingJSONFile
+      )
+
+      on_exit(&DeleteFailingJSONFile.clear/0)
+
+      identities =
+        Map.new([:root, :middle, :leaf, :operator], fn name ->
+          {:ok, identity} = Identity.generate(name: "restart-line-#{name}")
+          :ok = Registry.register_fixture(identity)
+          {name, identity}
+        end)
+
+      {:ok, _} =
+        Security.grant_fixture(
+          principal: identities.operator.agent_id,
+          resource: "arbor://security/revoke/**"
+        )
+
+      %{identities: identities, uri: "arbor://fs/read/capability-store-line"}
+    end
+
+    @tag :fast
+    test "security regression: the root takes what a replaced capability left behind", ctx do
+      [root, _middle, leaf] = line!(ctx, [])
+      replacement = delegate!(ctx, root, :root, :middle)
+      restart_capability_store()
+      assert allowed?(ctx, :leaf)
+
+      assert :ok = Security.revoke(root.id, actor_authority: authority!(ctx, :operator))
+      refute allowed?(ctx, :leaf)
+
+      for %{id: id} <- [root, replacement, leaf] do
+        assert {:error, :not_found} =
+                 AuthorityStore.authoritative_get(id, name: @capability_store)
+      end
+
+      restart_capability_store()
+      refute allowed?(ctx, :leaf)
+    end
+
+    @tag :fast
+    test "security regression: a failed delete there keeps the root, and a retry finishes", ctx do
+      [root, _middle, _leaf] = line!(ctx, [])
+      delegate!(ctx, root, :root, :middle)
+      operator = authority!(ctx, :operator)
+
+      # The root now has two descendants, the replacement and the leaf. Either
+      # one can be the one that is not deleted.
+      DeleteFailingJSONFile.fail_deletes(1)
+
+      assert {:error, {:partial_revocation, 1, 1}} =
+               Security.revoke(root.id, actor_authority: operator)
+
+      assert allowed?(ctx, :root)
+      assert [_not_deleted] = Enum.filter([:middle, :leaf], &allowed?(ctx, &1))
+
+      assert :ok = Security.revoke(root.id, actor_authority: operator)
+      for name <- [:root, :middle, :leaf], do: refute(allowed?(ctx, name))
+    end
+
+    # Limited uses are counted in memory only, so such a capability does not
+    # come back, and one delegated from it is limited as well.
+    @tag :fast
+    test "nothing comes back below a used-up capability", ctx do
+      [root, middle, _leaf] = line!(ctx, max_uses: 2)
+      for _ <- 1..2, do: assert(allowed?(ctx, :middle))
+      assert {:error, :not_found} = CapabilityStore.get(middle.id)
+      assert allowed?(ctx, :leaf)
+
+      restart_capability_store()
+      refute allowed?(ctx, :leaf)
+
+      assert :ok = Security.revoke(root.id, actor_authority: authority!(ctx, :operator))
+      assert {:ok, []} = Security.list_capabilities(ctx.identities.leaf.agent_id)
+    end
+
+    # A loaded delegation record has other keys than the one that was stored,
+    # so the authority compares what the delegators signed.
+    @tag :fast
+    test "a capability can be delegated further, also from a copy read before the restart", ctx do
+      {:ok, root} = grant_root(ctx)
+      middle = delegate!(ctx, root, :root, :middle)
+      restart_capability_store()
+      assert {:ok, loaded} = CapabilityStore.get(middle.id)
+      assert loaded.delegation_chain != middle.delegation_chain
+
+      leaf = delegate!(ctx, middle, :middle, :leaf)
+      assert length(leaf.delegation_chain) == 2
+      assert allowed?(ctx, :leaf)
+
+      {:ok, child} =
+        Capability.delegate(middle, ctx.identities.leaf.agent_id,
+          metadata: %{"granter_id" => middle.principal_id}
+        )
+
+      link = Signer.sign_delegation(middle, child, ctx.identities.middle.private_key)
+      child = %{child | delegation_chain: middle.delegation_chain ++ [link]}
+
+      assert {:ok, admitted, receipt} =
+               SystemAuthority.authorize_capability_mutation(
+                 authority!(ctx, :middle),
+                 :delegate,
+                 child
+               )
+
+      assert {:ok, _stored} = CapabilityStore.put_authorized(admitted, :delegate, receipt)
+      assert allowed?(ctx, :leaf)
+    end
+  end
+
+  # root -> middle -> leaf, each delegated by its holder.
+  defp line!(ctx, middle_opts) do
+    {:ok, root} = grant_root(ctx)
+    middle = delegate!(ctx, root, :root, :middle, middle_opts)
+    [root, middle, delegate!(ctx, middle, :middle, :leaf)]
+  end
+
+  defp grant_root(ctx) do
+    Security.grant_fixture(
+      principal: ctx.identities.root.agent_id,
+      resource: ctx.uri,
+      delegation_depth: 3
+    )
+  end
+
+  defp delegate!(ctx, parent, from, to, opts \\ []) do
+    {:ok, child} =
+      Security.delegate(
+        parent.id,
+        ctx.identities[to].agent_id,
+        [actor_authority: authority!(ctx, from)] ++ opts
+      )
+
+    child
+  end
+
+  defp allowed?(ctx, name) do
+    match?(
+      {:ok, _},
+      Security.authorize(ctx.identities[name].agent_id, ctx.uri, nil, verify_identity: false)
+    )
+  end
+
+  defp authority!(ctx, name) do
+    identity = ctx.identities[name]
+
+    {:ok, proof} =
+      Security.build_signing_authority_acquisition_proof(identity.agent_id, identity.private_key,
+        purpose: :capability_store_line_security_regression
+      )
+
+    {:ok, authority} = Security.open_ephemeral_signing_authority(proof, identity.private_key)
+    authority
   end
 
   defp configure_isolated_json_store(tmp_dir, backend \\ JSONFile) do

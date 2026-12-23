@@ -2252,9 +2252,9 @@ defmodule Arbor.Security do
   `revoke_all/2`, `cascade_revoke/2` or scope revocation.
 
   Revoking a capability also revokes every capability delegated from it,
-  whoever holds the copies. If a delegated copy cannot be removed the
-  capability itself is left in place and an error is returned, so the call can
-  be repeated.
+  whoever holds the copies, and also when a capability in between was used up
+  or replaced. If a delegated copy cannot be removed the capability itself is
+  left in place and an error is returned, so the call can be repeated.
 
   The authority is checked again by `SystemAuthority`, and the resulting
   one-use receipt is bound to the exact current capability payload before the
@@ -2307,7 +2307,12 @@ defmodule Arbor.Security do
     end
   end
 
-  @doc "Revoke all capabilities held by a principal using an authenticated actor authority."
+  @doc """
+  Revoke all capabilities held by a principal using an authenticated actor authority.
+
+  This includes every capability the principal delegated, and what was delegated
+  from those in turn, even if the principal used up or replaced its own since.
+  """
   @spec revoke_all(String.t(), keyword()) :: {:ok, non_neg_integer()} | {:error, term()}
   def revoke_all(principal_id, opts \\ []) do
     with {:ok, actor_authority, _actor_id} <- mutation_actor(opts),

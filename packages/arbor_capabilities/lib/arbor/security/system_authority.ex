@@ -3251,6 +3251,8 @@ defmodule Arbor.Security.SystemAuthority do
          :ok <- verify_capability_signature_safe(parent, state),
          :ok <- Signer.verify_delegation_chain(parent, &registry_lookup(state, &1)),
          :ok <- Signer.verify_delegation_chain(cap, &registry_lookup(state, &1)),
+         # A valid chain can still leave an ancestor out.
+         true <- Signer.extends_chain?(cap, parent),
          true <- capability_view_current?(state) do
       :ok
     else
