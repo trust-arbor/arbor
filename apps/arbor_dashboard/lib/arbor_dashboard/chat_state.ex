@@ -39,7 +39,12 @@ defmodule Arbor.Dashboard.ChatState do
   def init do
     for table <- @tables do
       if :ets.whereis(table) == :undefined do
-        :ets.new(table, [:named_table, :public, :set])
+        try do
+          :ets.new(table, [:named_table, :public, :set])
+        rescue
+          # Another mount can create this named table after the whereis check.
+          ArgumentError -> :ok
+        end
       end
     end
 
