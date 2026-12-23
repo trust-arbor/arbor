@@ -417,8 +417,11 @@ read-only workloads on exact read/list/search child capabilities.
   its debug fallback includes complete unsupported notification payloads.
 - **Claude sessions are strict (2026-09-27).** Every ClaudeSDK launch gets
   `--strict-mcp-config`, so servers from the user's own Claude configuration
-  never join, even when the bound list is empty (see gate 28). Codex still reads
-  `~/.codex/config.toml`; RuntimeHome has no private Codex home yet.
+  never join, even when the bound list is empty (see gate 28).
+- **Codex workers have a home of their own (2026-12-23).** `CodexHome` starts Codex with
+  `CODEX_HOME=~/.arbor/codex`, never in the operator's `~/.codex`, and tells it not to use
+  a repository's `.codex`. See "Codex asks Arbor, not itself" in the section for
+  2026-12-23.
 
 ## 13. Cluster security-sync is optional until subscribers are configured
 
@@ -1514,6 +1517,19 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   a declined command, edit or network request. **Action:** keep the mode and leave
   validation and commit to the pipeline nodes. Do not set
   `:codex_allow_builtin_approval_reviewer` to get a command through.
+- **Codex asks nothing about what its settings allow.** In a trial on 2026-12-23 a
+  worker ran `git commit` outside of the sandbox without a question, because of a rule
+  in the operator's `~/.codex/rules`; the operator's MCP servers, connected apps and
+  computer use were there, too. So the workers have their own `~/.arbor/codex`
+  (`:codex_home`), which shares only the login and has no web search. **Symptom:** a
+  server, plugin or rule of yours is missing in the worker; `{:codex_home_has_rules,
+  path}`; `{:codex_home_in_use, path}` if `:codex_home` names a folder that is not
+  Arbor's; the log line "Arbor's Codex workers have no login" or "Codex gets neither
+  .codex nor AGENTS.md of …". **Action:** put what the workers need into `adapter_opts:
+  [codex_config: %{…}]`. Remove the rules and allow the command in Arbor. If the login
+  is in the keychain, run `CODEX_HOME=~/.arbor/codex codex login`. Try any new external
+  agent with a command from the operator's own allow list before you trust its approval
+  mode.
 - **Recon runs only with providers that can be held to reading.** `AgentTaskRunner.run/2`
   accepts `Arbor.AI.acp_read_only_providers/0` (Claude, Grok) and has no default.
   **Symptom:** `{:error, {:acp_recon_provider_refused, "codex"}}`. **Action:** name Claude

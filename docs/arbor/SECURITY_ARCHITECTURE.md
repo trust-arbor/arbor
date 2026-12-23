@@ -500,6 +500,12 @@ Arbor. The modes in which Codex answers them itself are refused, unless the host
 about is refused, because the request names no file. Wider permissions for its sandbox
 are refused too, because they open as much as a command and the request names none.
 
+Codex asks nothing about what its settings allow. The workers therefore have a settings
+folder of their own (`Arbor.AI.AcpSession.CodexHome`) that shares only the login with the
+operator's: no allow rules, MCP servers, plugins, hooks or connected apps. The settings of
+a repository (`.codex`) are not used either, and an approval that Codex would keep as a
+rule is never given.
+
 ### Egress and URI work
 
 - `external_peer` ACP egress is classified and emits telemetry but remains advisory in

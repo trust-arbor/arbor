@@ -34,12 +34,15 @@ defmodule Arbor.Common.HomeCredentialPaths do
     %{id: "npm_tokens", path: "~/.npmrc", kind: :file},
     %{id: "pypirc", path: "~/.pypirc", kind: :file},
     %{id: "gnupg", path: "~/.gnupg", kind: :directory},
+    %{id: "codex_login", path: "~/.codex/auth.json", kind: :file},
     # The key that all stored private keys are encrypted with.
     %{id: "arbor_security", path: "~/.arbor/security", kind: :directory},
     %{id: "arbor_identity", path: "~/.arbor/identity", kind: :directory},
     %{id: "arbor_identity_key", path: "~/.arbor/identity.key", kind: :file},
     %{id: "arbor_operator_key", path: "~/.arbor/operator.key", kind: :file},
     %{id: "arbor_oauth", path: "~/.arbor/oauth", kind: :directory},
+    # Of Arbor's Codex workers; usually a link to `~/.codex/auth.json`.
+    %{id: "arbor_codex_login", path: "~/.arbor/codex/auth.json", kind: :file},
     %{id: "arbor_env", path: "~/.arbor/.env", kind: :file},
     # Whoever has the cookie in it can run code on the node.
     %{id: "arbor_distribution", path: "~/.arbor/distribution", kind: :directory},

@@ -155,6 +155,9 @@ config :arbor_kernel_runtime,
 config :arbor_persistence_host, start_children: false
 config :arbor_ai, start_children: false
 
+# Codex workers keep their settings in Arbor's folder. No suite may write there.
+config :arbor_ai, codex_home: Path.join(System.tmp_dir!(), "arbor_test_codex_home")
+
 # Default LLM provider and model for :llm tagged tests.
 # Uses a free model to avoid costs in CI. Individual tests can override.
 # Set UNIFIED_LLM_DEFAULT_PROVIDER / UNIFIED_LLM_DEFAULT_MODEL env vars to change.

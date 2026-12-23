@@ -65,6 +65,9 @@ defmodule Arbor.AI.AcpSession.Config do
       config :arbor_ai, :codex_allow_builtin_approval_reviewer, true
 
   See `enforce_codex_approval/1`.
+
+  Arbor's Codex workers do not use the operator's `~/.codex`, but a folder of their own
+  (`Arbor.AI.AcpSession.CodexHome`).
   """
 
   require Logger

@@ -362,12 +362,23 @@ Codex asks when it needs more:
 - wider permissions for the sandbox, such as network access. They are always refused,
   because they open as much as a command and the request names none;
 - a command outside of the sandbox (`arbor://acp/tool/execute`, with the limits above);
-- a tool of an MCP server in Codex's own configuration (`arbor://acp/tool/other`).
+- a tool of an MCP server, if the host gives the workers one (`arbor://acp/tool/other`).
 
 The built-in agent holds neither of the last two, so all of this is refused, and the
-worker goes on without it. Codex also has modes in which it answers these requests
-itself. A session with such a mode does not start, unless the host sets
-`config :arbor_ai, :codex_allow_builtin_approval_reviewer, true`.
+worker goes on without it. That includes `git commit` in a linked worktree, whose Git
+data lie outside of it, and `mix`, which opens a local port. Codex also has modes in
+which it answers these requests itself. A session with such a mode does not start, unless
+the host sets `config :arbor_ai, :codex_allow_builtin_approval_reviewer, true`.
+
+Codex does not ask about what its settings already allow. So Codex workers do not use your
+`~/.codex`, with its allow rules, MCP servers, plugins, hooks and connected apps, but a
+folder of their own, `~/.arbor/codex` (`config :arbor_ai, :codex_home`). Codex's web search
+is off there, too. From your folder they take only the login, through a link. If Codex
+keeps your login in the keychain, log the workers in once with
+`CODEX_HOME=~/.arbor/codex codex login`. What the workers need besides goes into the
+provider's entry in `:acp_providers`, as `adapter_opts: [codex_config: %{…}]`.
+If a repository has a `.codex` folder, the workers use neither that nor the repository's
+`AGENTS.md`, because Codex takes both or none.
 
 An agent that was created from an older template keeps the grant
 `arbor://acp/tool/**` until someone revokes it: a start adds missing grants from

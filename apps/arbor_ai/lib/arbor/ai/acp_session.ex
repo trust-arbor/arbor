@@ -95,6 +95,7 @@ defmodule Arbor.AI.AcpSession do
 
   require Logger
 
+  alias Arbor.AI.AcpSession.CodexHome
   alias Arbor.AI.AcpSession.Config
   alias Arbor.AI.AcpSession.GrokSandbox
   alias Arbor.AI.AcpSession.McpLaunchCore
@@ -1362,10 +1363,11 @@ defmodule Arbor.AI.AcpSession do
     end
   end
 
-  # Every client starts here, so no option of a caller or a provider gets around the check.
+  # Every client starts here, so no option of a caller or a provider gets around this.
   defp start_acp_client(opts) do
     result =
-      with {:ok, opts} <- Config.enforce_codex_approval(opts) do
+      with {:ok, opts} <- Config.enforce_codex_approval(opts),
+           {:ok, opts} <- CodexHome.inject(opts) do
         # credo:disable-for-next-line Credo.Check.Refactor.Apply
         apply(acp_client_module(), :start_link, [opts])
       end
