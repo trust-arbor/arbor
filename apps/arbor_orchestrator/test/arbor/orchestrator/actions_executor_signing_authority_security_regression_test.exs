@@ -64,8 +64,8 @@ defmodule Arbor.Orchestrator.ActionsExecutorSigningAuthoritySecurityRegressionTe
              Arbor.Trust.ensure_trust_profile(identity.agent_id,
                baseline: :block,
                rules: %{
-                 "arbor://shell/exec/**" => :auto,
-                 "arbor://fs/read/**" => :auto
+                 "arbor://shell/exec" => :auto,
+                 "arbor://fs/read" => :auto
                }
              )
 
@@ -126,8 +126,8 @@ defmodule Arbor.Orchestrator.ActionsExecutorSigningAuthoritySecurityRegressionTe
       Arbor.Trust.ensure_trust_profile(ctx.agent_id,
         baseline: :block,
         rules: %{
-          "arbor://shell/exec/**" => :auto,
-          "arbor://fs/read/**" => :auto
+          "arbor://shell/exec" => :auto,
+          "arbor://fs/read" => :auto
         }
       )
 

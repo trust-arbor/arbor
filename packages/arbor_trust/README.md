@@ -32,10 +32,12 @@ For an existing profile, `Arbor.Trust.update_existing_policy/3` changes the
 baseline and rules in one Store update. Pass `{:replace, rules_map}` to install
 the exact rule map, or `{:merge, ordered_rule_pairs}` to retain unrelated rules
 and apply each pair in order. A valid update to a missing profile returns
-`{:error, :not_found}`;
-malformed merge pairs return `{:error, :invalid_policy_update}` without a
-write. Store exits remain exits. Use `ensure_trust_profile/2` when creation is
-intended.
+`{:error, :not_found}`. An update with an unknown baseline or mode, or with a rule
+prefix that is not a canonical, wildcard-free capability URI, returns
+`{:error, :invalid_policy_update}` without a write. Write a rule for a subtree as
+its bare prefix (`arbor://fs/read`, not `arbor://fs/read/**`). Store exits remain
+exits. Use `ensure_trust_profile/2` when creation is intended; it applies the same
+checks.
 
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601
@@ -195,6 +197,23 @@ stream. A post-commit broadcast failure is logged and emits
 `[:arbor, :trust, :profile_sync, :failed]`; it does not undo or misreport an
 acknowledged local write. Product Signals subscriptions belong to the calling
 Store PID and are removed by Signals when that owner dies.
+
+The Store attributes an inbound sync signal by the `origin_node` the transport
+stamps on the signal envelope, never by the copy a publisher writes into the
+payload. It ignores, with a warning and
+`[:arbor, :trust, :profile_sync, :ignored]` (metadata `type` and `reason`), a
+signal with no stamped origin, a payload that is not a map, or a payload origin
+that disagrees with the envelope. Any other signal published on the Store's own
+node is ignored silently. A signal from another node is ignored with the same
+warning and event when its payload carries no origin or its `agent_id` is not a
+non-empty binary. None of these stops the Store. A remote `profile_deleted`
+clears a failed-delete tombstone only after a durable read on this node reports
+the row missing. Otherwise, and always in memory mode, the tombstone stays and
+the same event reports `reason: :deletion_unconfirmed` with the `agent_id` and
+`origin_node`. The marker behind the tombstone is held in node memory. While
+the node runs, it stays until a later remote deletion is confirmed or this node
+commits its own write or delete for that agent. A remote `profile_updated` does
+not drop a failed-delete tombstone.
 
 `pubsub: nil` omits product PubSub integration and EventHandler ingestion;
 CapabilitySync retains its unavailable-subscription state and retry behavior.

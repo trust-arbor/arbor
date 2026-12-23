@@ -89,6 +89,8 @@ defmodule Arbor.Trust.ProfileResolver do
   Returns the mode from the longest matching prefix, or the baseline if
   no prefix matches. Prefix matching is segment-boundary-aware: a prefix
   matches only the exact URI or a child URI whose next character is `/`.
+  This is the matcher `Arbor.Trust.Authority` applies to profile rules and
+  security ceilings, so a trailing `/**` or `/*` on a prefix is ignored.
 
   ## Examples
 
@@ -102,12 +104,7 @@ defmodule Arbor.Trust.ProfileResolver do
   """
   @spec resolve_prefix(rules(), String.t(), mode()) :: mode()
   def resolve_prefix(rules, uri, baseline) when is_map(rules) do
-    rules
-    |> Enum.filter(fn {prefix, _mode} -> prefix_matches?(uri, prefix) end)
-    |> case do
-      [] -> baseline
-      matches -> matches |> Enum.max_by(fn {prefix, _} -> byte_size(prefix) end) |> elem(1)
-    end
+    Arbor.Trust.Authority.resolve_prefix(rules, uri, baseline)
   end
 
   @doc """
@@ -240,11 +237,5 @@ defmodule Arbor.Trust.ProfileResolver do
   def preset(preset_name) do
     {baseline, rules} = Arbor.Trust.Authority.preset_rules(preset_name)
     %{baseline: baseline, rules: rules}
-  end
-
-  # ── Private ─────────────────────────────────────────────────────────
-
-  defp prefix_matches?(uri, prefix) do
-    uri == prefix or String.starts_with?(uri, prefix <> "/")
   end
 end

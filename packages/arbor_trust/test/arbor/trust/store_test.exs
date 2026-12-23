@@ -301,10 +301,16 @@ defmodule Arbor.Trust.StoreTest do
     } do
       assert :ok = Store.store_profile(profile)
 
+      # `origin_node` on the envelope is what the transport stamps; the Store
+      # attributes the signal by it, not by the publisher's copy in `data`.
       send(
         Process.whereis(Store),
         {:signal_received,
-         %{type: :profile_disabled, data: %{agent_id: profile.agent_id, origin_node: :peer}}}
+         %{
+           type: :profile_disabled,
+           origin_node: :peer,
+           data: %{agent_id: profile.agent_id, origin_node: :peer}
+         }}
       )
 
       assert_eventually(fn ->

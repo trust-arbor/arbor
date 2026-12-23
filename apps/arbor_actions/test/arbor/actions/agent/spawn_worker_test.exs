@@ -169,6 +169,30 @@ defmodule Arbor.Actions.Agent.SpawnWorkerTest do
     end
   end
 
+  describe "the scoped policy a worker is given" do
+    test "every action's capability URI is accepted as a trust rule" do
+      # SpawnWorker ignores the result of the policy write. A URI that Arbor.Trust
+      # refuses would leave the worker on its template's policy, not the scoped one.
+      :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
+      worker_id = "agent_scoped_policy_#{System.unique_integer([:positive])}"
+      on_exit(fn -> Arbor.Trust.delete_trust_profile(worker_id) end)
+      {:ok, _profile} = Arbor.Trust.ensure_trust_profile(worker_id)
+
+      refused =
+        Arbor.Actions.all_actions()
+        |> Enum.map(&Arbor.Actions.canonical_uri_for(&1, %{}))
+        |> Enum.uniq()
+        |> Enum.reject(fn uri ->
+          match?(
+            {:ok, _profile},
+            Arbor.Trust.update_existing_policy(worker_id, :block, {:replace, %{uri => :ask}})
+          )
+        end)
+
+      assert refused == []
+    end
+  end
+
   describe "security regression: segment-aware tool exposure coverage" do
     test "scoped wait URI does not cover sibling wait_for_navigation tool URI" do
       # Raw String.starts_with?(".../wait_for_navigation", ".../wait") is true;

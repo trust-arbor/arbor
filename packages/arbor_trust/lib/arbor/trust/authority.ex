@@ -14,6 +14,7 @@ defmodule Arbor.Trust.Authority do
   All functions are pure — no ETS, no GenServer calls, no side effects.
   """
 
+  alias Arbor.Contracts.Security.CapabilityUri
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Trust.{Config, TaintConjunct}
 
@@ -133,7 +134,7 @@ defmodule Arbor.Trust.Authority do
     user_mode = resolve_prefix(profile.rules, resource_uri, layer1_default)
 
     # Layer 2: Security ceilings
-    ceilings = Keyword.get(opts, :security_ceilings, default_security_ceilings())
+    ceilings = Keyword.get_lazy(opts, :security_ceilings, &default_security_ceilings/0)
     ceiling_mode = resolve_prefix(ceilings, resource_uri, :auto)
 
     # Layer 3: Model constraints
@@ -158,7 +159,7 @@ defmodule Arbor.Trust.Authority do
   @doc "Explain the mode resolution chain for debugging."
   @spec explain(Profile.t(), String.t(), keyword()) :: map()
   def explain(%Profile{} = profile, resource_uri, opts \\ []) do
-    ceilings = Keyword.get(opts, :security_ceilings, default_security_ceilings())
+    ceilings = Keyword.get_lazy(opts, :security_ceilings, &default_security_ceilings/0)
     model_class = Keyword.get(opts, :model_class)
 
     layer1_default =
@@ -201,16 +202,19 @@ defmodule Arbor.Trust.Authority do
   end
 
   # A host may explicitly supply URI prefixes for operations that only expose
-  # infrastructure. The pure resolver has no product-specific default. This
-  # preserves the existing String.starts_with?/2 matching rule; an explicit
-  # profile rule and the other decision layers can still restrict the mode.
+  # infrastructure. The pure resolver has no product-specific default. A prefix
+  # covers what the capability `prefix <> "/**"` would grant: the named resource
+  # and its descendants by whole segment. A sibling that only shares leading
+  # characters, a URI with a `..` segment and one that does not parse are not
+  # covered and keep the baseline. An explicit profile rule and the other
+  # decision layers can still restrict the mode.
   @spec infrastructure_auto?(String.t(), keyword()) :: boolean()
   defp infrastructure_auto?(resource_uri, opts) when is_binary(resource_uri) do
     case Config.admit_infrastructure_auto_prefixes(
            Keyword.get(opts, :infrastructure_auto_prefixes, [])
          ) do
       {:ok, prefixes} ->
-        Enum.any?(prefixes, &String.starts_with?(resource_uri, &1))
+        Enum.any?(prefixes, &CapabilityUri.capability_match?(&1 <> "/**", resource_uri))
 
       {:error, :malformed_policy_snapshot} ->
         false
@@ -326,7 +330,7 @@ defmodule Arbor.Trust.Authority do
 
   @doc false
   @spec normalize_mode(atom() | String.t() | term()) :: atom()
-  def normalize_mode(mode) when is_atom(mode), do: mode
+  def normalize_mode(mode) when mode in [:block, :ask, :allow, :auto], do: mode
   def normalize_mode("block"), do: :block
   def normalize_mode("ask"), do: :ask
   def normalize_mode("allow"), do: :allow
@@ -334,14 +338,23 @@ defmodule Arbor.Trust.Authority do
   # Unknown / garbage modes default to :ask — fail safe.
   def normalize_mode(_), do: :ask
 
+  @doc """
+  Mode of the most specific rule that covers `uri`, or `default` if none does.
+
+  The one matcher for profile rules and security ceilings. A rule covers its own
+  URI and the descendants by whole segment, and a trailing `/**` or `/*` changes
+  nothing: `arbor://shell/**` is the same rule as `arbor://shell`. The longest
+  prefix wins. Two spellings of one prefix resolve to the stricter mode.
+  """
+  @spec resolve_prefix(map(), String.t(), atom()) :: atom()
+  def resolve_prefix(rules, uri, default) do
+    {mode, _match} = resolve_prefix_with_match(rules, uri, default)
+    mode
+  end
+
   # ===========================================================================
   # Private
   # ===========================================================================
-
-  defp resolve_prefix(rules, uri, baseline) do
-    {mode, _match} = resolve_prefix_with_match(rules, uri, baseline)
-    mode
-  end
 
   defp resolve_prefix_with_match(rules, uri, baseline) when is_map(rules) do
     # Longest prefix match

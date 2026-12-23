@@ -1,6 +1,11 @@
 defmodule Arbor.Trust.Store.DistributedTest do
   @moduledoc """
   Tests for distributed trust profile cache invalidation via signals.
+
+  The Store attributes a signal by `origin_node` on the signal envelope, which
+  the transport stamps. The copy inside `data` is what the publisher wrote and
+  is only checked for agreement, so these messages carry both as the bus
+  delivers them.
   """
   use ExUnit.Case, async: false
   @moduletag :fast
@@ -25,6 +30,7 @@ defmodule Arbor.Trust.Store.DistributedTest do
         {:signal_received,
          %{
            type: :profile_updated,
+           origin_node: :remote@node,
            data: %{
              agent_id: profile.agent_id,
              origin_node: :remote@node
@@ -47,6 +53,7 @@ defmodule Arbor.Trust.Store.DistributedTest do
         {:signal_received,
          %{
            type: :profile_deleted,
+           origin_node: :remote@node,
            data: %{
              agent_id: profile.agent_id,
              origin_node: :remote@node
@@ -68,6 +75,7 @@ defmodule Arbor.Trust.Store.DistributedTest do
         {:signal_received,
          %{
            type: :profile_updated,
+           origin_node: node(),
            data: %{
              agent_id: profile.agent_id,
              origin_node: node()
