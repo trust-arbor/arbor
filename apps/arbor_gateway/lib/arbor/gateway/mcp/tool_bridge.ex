@@ -2,8 +2,8 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   @moduledoc """
   Bridges MCP server tools into Arbor's capability-based action system.
 
-  Converts MCP tool schemas to Arbor-compatible tool definitions and handles
-  capability authorization for tool invocations.
+  Converts MCP tool schemas to Arbor-compatible tool definitions and decides whether
+  an agent may call a tool.
 
   ## Capability URIs
 
@@ -26,7 +26,7 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   since they come from outside the Arbor security boundary.
   """
 
-  alias Arbor.Gateway.MCP.{CapabilityName, ExternalText}
+  alias Arbor.Gateway.MCP.{Authorization, CapabilityName, ExternalText}
 
   @doc """
   Convert an MCP tool definition to an Arbor-compatible tool map.
@@ -79,52 +79,25 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   end
 
   @doc """
-  Check if an agent has the capability to call an MCP tool.
+  Whether an agent may call an MCP tool with these arguments.
 
-  Delegates to `Arbor.Security.authorize/3`. Fails closed: when the security
-  subsystem is not loaded or its `CapabilityStore` is not running (startup,
-  restart), the call is denied rather than granted.
+  The agent needs the capability for the tool, and its trust profile decides whether
+  the call goes ahead, waits for a person or is blocked. Only `:ok` lets it go ahead.
+  Of `opts` only `:approved_invocation` counts. Fails closed. See
+  `Arbor.Gateway.MCP.Authorization`.
   """
-  @spec authorize(String.t(), String.t(), String.t()) ::
-          :ok | {:error, :unauthorized, String.t()}
-  def authorize(agent_id, server_name, tool_name) do
-    uri = capability_uri(server_name, tool_name)
+  @spec authorize(String.t(), String.t(), String.t(), map(), keyword()) ::
+          Authorization.decision()
+  def authorize(agent_id, server_name, tool_name, arguments \\ %{}, opts \\ []) do
+    call = %{
+      uri: capability_uri(server_name, tool_name),
+      action: :execute,
+      name: "mcp.#{server_name}.#{tool_name}",
+      target: "the tool #{inspect(tool_name)} of the MCP server #{inspect(server_name)}",
+      arguments: arguments
+    }
 
-    cond do
-      # FAIL CLOSED: no security subsystem means no authorization decision, so
-      # deny. This branch used to return :ok ("permissive mode"), granting every
-      # external MCP tool call while CapabilityStore was down or restarting.
-      not security_available?() ->
-        {:error, :unauthorized, "security subsystem unavailable; cannot authorize #{uri}"}
-
-      is_nil(uri) ->
-        {:error, :unauthorized,
-         "no capability can cover the tool #{inspect(tool_name)} " <>
-           "of the MCP server #{inspect(server_name)}"}
-
-      true ->
-        case apply(security_module(), :authorize, [agent_id, uri, :execute]) do
-          {:ok, _} ->
-            :ok
-
-          {:error, reason} ->
-            {:error, :unauthorized,
-             "Agent #{agent_id} lacks capability: #{uri} (#{inspect(reason)})"}
-        end
-    end
-  rescue
-    # FAIL CLOSED: a crash while consulting security must DENY, never grant.
-    # Returning :ok here let any exception during the capability check
-    # auto-authorize an external MCP tool call (2026-06-09 Sentinel finding).
-    e ->
-      {:error, :unauthorized,
-       "authorization check failed for #{capability_uri(server_name, tool_name)}: " <>
-         Exception.message(e)}
-  catch
-    :exit, reason ->
-      {:error, :unauthorized,
-       "authorization check exited for #{capability_uri(server_name, tool_name)}: " <>
-         inspect(reason)}
+    Authorization.authorize(agent_id, call, opts)
   end
 
   @doc """
@@ -177,22 +150,4 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   end
 
   defp normalize_schema(_), do: %{"type" => "object", "properties" => %{}}
-
-  # Security module, overridable via config for tests / deployment swaps
-  # (mirrors the Config-module seam used across arbor_security).
-  defp security_module do
-    Application.get_env(:arbor_gateway, :security_module, Arbor.Security)
-  end
-
-  defp security_available? do
-    mod = security_module()
-
-    Code.ensure_loaded?(mod) and function_exported?(mod, :authorize, 3) and
-      security_running?(mod)
-  end
-
-  defp security_running?(Arbor.Security),
-    do: Arbor.Security.capability_authorization_available?()
-
-  defp security_running?(_injected), do: true
 end

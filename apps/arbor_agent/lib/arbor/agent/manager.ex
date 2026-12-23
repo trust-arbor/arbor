@@ -483,6 +483,17 @@ defmodule Arbor.Agent.Manager do
   edited afterwards) does not connect (Imp review D7, 2026-09-28). Every server
   needs a non-empty `:name`.
 
+  Each approved server also gets the trust rule `arbor://mcp/<name>` => `:allow`, so
+  that the agent uses its tools without asking a person each time. The rule opens
+  nothing by itself: the agent still needs a capability for each tool. If its trust
+  profile has a rule for exactly that address already, that rule stays. To be asked
+  about a server, set its rule to `:ask` (`Arbor.Trust.set_rule/3`); a deleted rule
+  comes back at the agent's next start. A server that is no longer listed loses the
+  rule if it is still `:allow`.
+
+  - `{:error, {:mcp_server_rule_failed, reason}}`: the approvals are as listed, but a
+    rule could not be stored or removed. The same call again does the rest.
+
   Every server is checked first (`Arbor.Security.McpServerApproval.admit/1`). One
   refused server refuses the whole list: nothing is granted, revoked or stored.
   The message in the error says what to write instead.
@@ -532,21 +543,44 @@ defmodule Arbor.Agent.Manager do
       when is_binary(agent_id) and is_list(servers) and is_list(opts) do
     actor_authority = Keyword.get(opts, :actor_authority)
 
+    # The approvals come first: they check the authority, and a server is cut off even
+    # if trust is down. The old list says whose rules have to go, so it stays until
+    # they are gone. New rules come last. Without them the calls only ask.
     with {:ok, profile} <- ProfileStore.load_profile(agent_id),
          false <- is_nil(actor_authority),
          {:ok, approval_uris} <- mcp_server_approval_uris(servers),
-         :ok <- reconcile_mcp_server_approvals(agent_id, approval_uris, actor_authority) do
-      metadata = Map.put(profile.metadata || %{}, :mcp_servers, servers)
-      ProfileStore.store_profile(%{profile | metadata: metadata})
+         :ok <- reconcile_mcp_server_approvals(agent_id, approval_uris, actor_authority),
+         rules = mcp_server_rules(servers),
+         dropped = mcp_server_rules(stored_mcp_servers(profile)) -- rules,
+         :ok <- remove_mcp_server_rules(agent_id, dropped),
+         :ok <- store_mcp_servers(profile, servers) do
+      add_mcp_server_rules(agent_id, rules)
     else
       true -> {:error, :capability_mutation_unauthorized}
       {:error, _} = error -> error
     end
   end
 
+  # A profile that was read from disk has the list under a string key.
+  defp stored_mcp_servers(profile) do
+    metadata = profile.metadata || %{}
+    metadata[:mcp_servers] || metadata["mcp_servers"] || []
+  end
+
+  # Both keys become the same one on disk, so the old list must not stay behind.
+  defp store_mcp_servers(profile, servers) do
+    metadata =
+      (profile.metadata || %{}) |> Map.delete("mcp_servers") |> Map.put(:mcp_servers, servers)
+
+    ProfileStore.store_profile(%{profile | metadata: metadata})
+  end
+
+  defp mcp_server_name(server),
+    do: is_map(server) && (Map.get(server, :name) || Map.get(server, "name"))
+
   defp mcp_server_approval_uris(servers) do
     Enum.reduce_while(servers, {:ok, []}, fn server, {:ok, acc} ->
-      name = is_map(server) && (Map.get(server, :name) || Map.get(server, "name"))
+      name = mcp_server_name(server)
 
       with true <- is_binary(name),
            :ok <- Arbor.Security.McpServerApproval.admit(server),
@@ -606,22 +640,121 @@ defmodule Arbor.Agent.Manager do
     end)
   end
 
+  # The addresses of the trust rules for these servers. A server whose name is not one
+  # plain segment has none: no capability can cover its tools either.
+  defp mcp_server_rules(servers) do
+    for server <- servers,
+        name = mcp_server_name(server),
+        is_binary(name),
+        uri = "arbor://mcp/" <> name,
+        match?(
+          {:ok, %CapabilityUri{segments: ["mcp", ^name], wildcard: :none}},
+          CapabilityUri.parse(uri)
+        ),
+        uniq: true,
+        do: uri
+  end
+
+  # An existing rule for exactly the address is the operator's and stays.
+  defp add_mcp_server_rules(agent_id, uris) do
+    change_mcp_server_rules(agent_id, uris, fn rules, uri ->
+      if Map.has_key?(rules, uri), do: :ok, else: Arbor.Trust.set_rule(agent_id, uri, :allow)
+    end)
+  end
+
+  defp remove_mcp_server_rules(agent_id, uris) do
+    remove = fn rules, uri ->
+      if rules[uri] == :allow, do: Arbor.Trust.revoke_graduation(agent_id, uri), else: :ok
+    end
+
+    case change_mcp_server_rules(agent_id, uris, remove) do
+      # An agent without a trust profile has no rules.
+      {:error, {:mcp_server_rule_failed, :not_found}} -> :ok
+      result -> result
+    end
+  end
+
+  defp change_mcp_server_rules(_agent_id, [], _change), do: :ok
+
+  defp change_mcp_server_rules(agent_id, uris, change) do
+    with {:ok, rules} <- trust_rules(agent_id) do
+      Enum.reduce_while(uris, :ok, fn uri, :ok ->
+        case change.(rules, uri) do
+          {:error, reason} -> {:halt, {:error, {:mcp_server_rule_failed, reason}}}
+          _changed -> {:cont, :ok}
+        end
+      end)
+    end
+  catch
+    :exit, reason -> {:error, {:mcp_server_rule_failed, reason}}
+  end
+
+  defp trust_rules(agent_id) do
+    case Arbor.Trust.get_trust_profile(agent_id) do
+      {:ok, profile} -> {:ok, profile.rules || %{}}
+      {:error, reason} -> {:error, {:mcp_server_rule_failed, reason}}
+    end
+  end
+
+  # For agents whose servers were approved before an approval came with a rule. Nobody
+  # acts here, so a server that some rule covers already is left alone, and only an
+  # approval that the agent still holds for the current config counts.
+  defp restore_mcp_server_rules(_agent_id, []), do: :ok
+
+  defp restore_mcp_server_rules(agent_id, servers) do
+    with {:ok, capabilities} <- Arbor.Security.list_capabilities(agent_id),
+         {:ok, rules} <- trust_rules(agent_id),
+         uris =
+           servers |> Enum.filter(&mcp_server_approved?(&1, capabilities)) |> mcp_server_rules(),
+         uncovered = Enum.reject(uris, &covered_by_rule?(&1, rules)),
+         :ok <- add_mcp_server_rules(agent_id, uncovered) do
+      :ok
+    else
+      {:error, reason} -> warn_no_mcp_server_rule(agent_id, reason)
+    end
+  catch
+    :exit, reason -> warn_no_mcp_server_rule(agent_id, reason)
+  end
+
+  defp mcp_server_approved?(server, capabilities) do
+    with name when is_binary(name) <- mcp_server_name(server),
+         {:ok, uri} <- Arbor.Security.McpServerApproval.resource_uri(name, server) do
+      Enum.any?(capabilities, fn capability ->
+        capability.resource_uri == uri and
+          Arbor.Security.capability_authorizes?(capability, uri, unattended: true)
+      end)
+    else
+      _ -> false
+    end
+  end
+
+  defp covered_by_rule?(uri, rules),
+    do: Enum.any?(rules, fn {prefix, _mode} -> CapabilityUri.prefix_match?(prefix, uri) end)
+
+  defp warn_no_mcp_server_rule(agent_id, reason) do
+    Logger.warning(
+      "[Manager] No trust rule for the approved MCP servers of #{agent_id}: " <>
+        "#{inspect(reason)}. Calls of their tools wait for approval if the trust profile asks."
+    )
+  end
+
   @doc """
   Connect to MCP servers configured in an agent's profile.
 
   Reads `profile.metadata["mcp_servers"]` or `profile.metadata[:mcp_servers]`
   and connects to each via `Arbor.Gateway.connect_mcp_server/2`.
 
+  Before that, a server that the agent holds the approval for gets its trust rule
+  (see `set_mcp_config/3`) if no rule covers it, `arbor://mcp` included. Agents whose
+  servers were approved before 2026-12-23 have none.
+
   Called automatically on agent start/resume. Can also be called manually.
   """
   @spec connect_mcp_servers(String.t()) :: :ok
   def connect_mcp_servers(agent_id) when is_binary(agent_id) do
     with {:ok, profile} <- ProfileStore.load_profile(agent_id) do
-      servers =
-        get_in(profile.metadata, [:mcp_servers]) ||
-          get_in(profile.metadata, ["mcp_servers"]) ||
-          []
-
+      servers = stored_mcp_servers(profile)
+      restore_mcp_server_rules(agent_id, servers)
       connect_mcp_server_list(agent_id, servers)
     else
       _ -> :ok
