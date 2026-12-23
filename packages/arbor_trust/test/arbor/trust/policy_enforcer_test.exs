@@ -40,6 +40,14 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
     def effective_mode(_principal, _uri, _opts), do: :block
   end
 
+  # Another process revokes the grants while this sync looks at them.
+  defmodule RacingPolicy do
+    def effective_mode(principal, _uri, _opts) do
+      Arbor.Security.TestCapabilityMutation.revoke_all(principal)
+      :ask
+    end
+  end
+
   defmodule UnknownModePolicy do
     def effective_mode(_principal, _uri, _opts), do: :surprise
   end
@@ -275,6 +283,30 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
                PolicyEnforcer.sync_capabilities(agent_id,
                  actor_authority: actor_authority
                )
+
+      refute capability_present?(agent_id, cap.id)
+    end
+
+    test "a grant that somebody else has revoked in the meantime is no failure", %{
+      actor_authority: actor_authority
+    } do
+      agent_id = unique_agent()
+      profile!(agent_id)
+
+      {:ok, cap} =
+        Arbor.Security.grant(
+          principal: agent_id,
+          resource: "arbor://fs/read/policy-sync-race",
+          delegation_depth: 0,
+          metadata: %{source: :policy_enforcer},
+          actor_authority: actor_authority
+        )
+
+      Application.put_env(:arbor_trust, :policy_enforcer_enabled, true)
+      Application.put_env(:arbor_trust, :policy_module, RacingPolicy)
+
+      assert {:ok, 0} =
+               PolicyEnforcer.sync_capabilities(agent_id, actor_authority: actor_authority)
 
       refute capability_present?(agent_id, cap.id)
     end

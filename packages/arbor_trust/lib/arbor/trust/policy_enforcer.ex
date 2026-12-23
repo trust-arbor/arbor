@@ -282,12 +282,14 @@ defmodule Arbor.Trust.PolicyEnforcer do
 
   # Every stale capability is attempted. One the actor may not revoke (it did
   # not grant it and holds no revoke right) must not shield the rest, so the
-  # first failure is remembered and returned after the pass.
+  # first failure is remembered and returned after the pass. One that is gone is
+  # no failure: after a profile change the grant owner does the same work.
   defp revoke_stale_capabilities(stale_caps, principal_id, actor_authority) do
     {revoked, first_failure} =
       Enum.reduce(stale_caps, {0, nil}, fn cap, {revoked, first_failure} ->
         case Arbor.Security.revoke(cap.id, actor_authority: actor_authority) do
           :ok -> {revoked + 1, first_failure}
+          {:error, :not_found} -> {revoked, first_failure}
           {:error, reason} -> {revoked, first_failure || {cap.id, reason}}
           other -> {revoked, first_failure || {cap.id, other}}
         end
