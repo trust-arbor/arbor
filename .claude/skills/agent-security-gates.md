@@ -1008,6 +1008,19 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `connection_ownership_security_regression_test.exs`,
   `mcp_server_approval_security_regression_test.exs` (gateway) and the
   `set_mcp_config/2 is the MCP server approval` block in `manager_test.exs`.
+- **Checked before it is approved (2026-12-23):** `set_mcp_config/2` refuses the
+  whole list, and changes nothing, if a command fetches a package without an exact
+  version, names an archived reference server, or gets a variable that makes it run
+  other code (`NODE_OPTIONS`, `LD_*`, `PYTHONPATH`, `npm_config_package` and others).
+  The variables are checked again at every connect, also for the operator and for the
+  servers that an ACP agent starts itself.
+  **Symptom:** `{:unpinned_mcp_package, message}`, `{:archived_mcp_package, message}`
+  or `{:forbidden_mcp_env, message}`. A server approved earlier with such a variable
+  stops connecting; one approved without a version connects until its list is set again.
+  **Action:** write `["npx", "-y", "server@1.2.3"]`. If a server needs such a variable,
+  make a script of your own its command. Regressions:
+  `mcp_server_package_admission_security_regression_test.exs` and
+  `mcp_server_env_admission_security_regression_test.exs` (capabilities).
 
 ## 31. MCP bridges deny when the security subsystem is unavailable (2026-09-27)
 

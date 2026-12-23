@@ -281,6 +281,31 @@ The root `quality` alias runs only the cheap check:
 `--build-verify` and `--write` are never invoked by quality; quality never
 composes and never nests a release build.
 
+Both run two release builds without network access, about 13 minutes in all
+(measured on 2026-12-23). They need:
+
+- A Hex cache with the packages in `packages/arbor_trust/mix.lock`. Without one
+  the build finds no packages. `mix deps.get` in `packages/arbor_trust` fills an
+  empty `HEX_HOME` if `MIX_DEPS_PATH` is empty too. Pass its absolute path as
+  `:arbor_shell, :trusted_build_hex_cache`.
+- The Security system, which `arbor_shell` starts. It needs
+  `ARBOR_SESSION_TOKEN_SECRET` and a `~/.arbor/security` with mode 0700.
+- In the test environment, `:arbor_shell, :start_children` set to true. Without
+  it the task only says `:invalid_head`.
+- A clean, committed tree, a `deps` directory that is not a link, and no `deps`
+  or `_build` inside the selected packages.
+- `umask 077`, because the payload records file modes.
+
+```bash
+umask 077
+ARBOR_SESSION_TOKEN_SECRET=$(openssl rand -hex 32) ./bin/mix run --no-start -e '
+  Application.put_env(:arbor_shell, :trusted_build_hex_cache, "/absolute/hex/home")
+  Mix.Task.run("arbor.packaging.safe_recovery_artifact", ["--write"])'
+```
+
+Commit the sources first and the two evidence files after that: `--check`
+compares the evidence with the committed sources.
+
 The committed artifact pair landed on 2026-08-17 (`b1ed199a2`) after
 a live `--write` / `--build-verify` produced identical two-build
 payloads from `fe0ed0a9d`. `--check` now admits those files. It is
