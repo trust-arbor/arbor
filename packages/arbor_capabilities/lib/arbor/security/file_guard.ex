@@ -81,6 +81,8 @@ defmodule Arbor.Security.FileGuard do
   - `{:error, :no_capability}` - Agent has no fs capability for this path/operation
   - `{:error, :path_traversal}` - Path escapes the allowed root
   - `{:error, :pattern_mismatch}` - File doesn't match allowed patterns
+  - `{:error, {:invalid_constraint, key}}` - The grant carries a path constraint
+    of the wrong type
   - `{:error, :expired}` - Capability has expired
   - `{:error, {:reflex_blocked, id, message}}` - A reflex blocks this path for
     every agent, unless `Arbor.Security.Config.reflex_checking_enabled?/0` is off
@@ -802,58 +804,61 @@ defmodule Arbor.Security.FileGuard do
   end
 
   defp check_pattern_constraints(resolved_path, constraints) do
-    patterns = constraints[:patterns] || constraints["patterns"]
-
-    if is_list(patterns) && patterns != [] do
-      filename = Path.basename(resolved_path)
-
-      if Enum.any?(patterns, &pattern_matches?(filename, &1)) do
-        :ok
-      else
-        {:error, :pattern_mismatch}
-      end
-    else
-      :ok
+    with {:ok, patterns} <- name_patterns(constraints, :patterns) do
+      if patterns == [] or matches_any?(resolved_path, patterns),
+        do: :ok,
+        else: {:error, :pattern_mismatch}
     end
   end
 
   defp check_exclude_constraints(resolved_path, constraints) do
-    excludes = constraints[:exclude] || constraints["exclude"]
-
-    if is_list(excludes) && excludes != [] do
-      filename = Path.basename(resolved_path)
-
-      if Enum.any?(excludes, &pattern_matches?(filename, &1)) do
-        {:error, :excluded_pattern}
-      else
-        :ok
-      end
-    else
-      :ok
+    with {:ok, patterns} <- name_patterns(constraints, :exclude) do
+      if matches_any?(resolved_path, patterns),
+        do: {:error, :excluded_pattern},
+        else: :ok
     end
   end
 
   defp check_depth_constraints(resolved_path, root, constraints) do
-    max_depth = constraints[:max_depth] || constraints["max_depth"]
-
-    if max_depth && is_integer(max_depth) do
-      # Calculate depth relative to root
-      depth =
-        resolved_path
-        |> Path.relative_to(root)
-        |> Path.split()
-        |> Enum.reject(&(&1 in ["", "."]))
-        |> length()
-
-      if depth <= max_depth do
+    case path_constraint(constraints, :max_depth) do
+      nil ->
         :ok
-      else
-        {:error, :max_depth_exceeded}
-      end
-    else
-      :ok
+
+      max_depth when is_integer(max_depth) ->
+        # Calculate depth relative to root
+        depth =
+          resolved_path
+          |> Path.relative_to(root)
+          |> Path.split()
+          |> Enum.reject(&(&1 in ["", "."]))
+          |> length()
+
+        if depth <= max_depth do
+          :ok
+        else
+          {:error, :max_depth_exceeded}
+        end
+
+      _unreadable ->
+        {:error, {:invalid_constraint, :max_depth}}
     end
   end
+
+  # A constraint that cannot be read refuses the path. To skip it would grant what
+  # somebody meant to withhold, for example with `exclude: "*.key"`.
+  defp name_patterns(constraints, key) do
+    patterns = path_constraint(constraints, key) || []
+
+    if is_list(patterns) and Enum.all?(patterns, &is_binary/1),
+      do: {:ok, patterns},
+      else: {:error, {:invalid_constraint, key}}
+  end
+
+  defp path_constraint(constraints, key),
+    do: constraints[key] || constraints[Atom.to_string(key)]
+
+  defp matches_any?(path, patterns),
+    do: Enum.any?(patterns, &pattern_matches?(Path.basename(path), &1))
 
   defp pattern_matches?(filename, pattern) do
     # Convert glob pattern to regex
