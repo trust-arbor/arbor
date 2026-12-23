@@ -130,12 +130,13 @@ defmodule Arbor.Trust.PolicyEnforcer do
   Revoke the trust-minted capabilities a profile change has made stale.
 
   A capability is stale when the mode it was minted under no longer matches
-  the principal's current mode for its resource. Without a stored profile all
-  of them are stale; if the profile store cannot say whether there is one,
-  nothing is revoked and the result is `{:error, :trust_profile_unavailable}`.
-  With `scope: :all` every trust-minted capability is revoked whatever the
-  current mode says; use it when the profile was deleted or disabled.
-  Capabilities granted any other way are never touched.
+  the principal's current mode for its resource, or when it can still be
+  delegated. Without a stored profile all of them are stale; if the profile
+  store cannot say whether there is one, nothing is revoked and the result is
+  `{:error, :trust_profile_unavailable}`. With `scope: :all` every
+  trust-minted capability is revoked whatever the current mode says; use it
+  when the profile was deleted or disabled. Capabilities granted any other way
+  are never touched.
 
   Requires a caller-owned Security signing authority in `:actor_authority`.
   That actor must have granted the capability or hold a revoke right for the
@@ -218,7 +219,9 @@ defmodule Arbor.Trust.PolicyEnforcer do
   end
 
   # A capability is stale when minting it again now would be refused, or
-  # would produce a grant of the other approval class. Asking `grant_decision/2`
+  # would produce a grant of the other approval class, or one that cannot be
+  # delegated: grants minted before 2026-11-22 had a delegation depth of 3, and
+  # a delegated copy is out of the owner's reach. Asking `grant_decision/2`
   # keeps this in step with minting: a high-risk URI that is minted as `:ask`
   # under an `:auto` rule is not stale, an unprofiled or forbidden URI is, and
   # an unknown mode fails closed.
@@ -226,8 +229,11 @@ defmodule Arbor.Trust.PolicyEnforcer do
     current_mode = get_effective_mode(principal_id, cap.resource_uri, [])
 
     case grant_decision(cap.resource_uri, current_mode) do
-      {:grant, _profile, expected_mode} -> approval_class(expected_mode) != minted_class(cap)
-      {:deny, _reason} -> true
+      {:grant, _profile, expected_mode} ->
+        cap.delegation_depth > 0 or approval_class(expected_mode) != minted_class(cap)
+
+      {:deny, _reason} ->
+        true
     end
   end
 

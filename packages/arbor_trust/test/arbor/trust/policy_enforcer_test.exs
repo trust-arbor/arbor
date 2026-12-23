@@ -239,6 +239,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
                Arbor.Security.grant(
                  principal: agent_id,
                  resource: uri,
+                 delegation_depth: 0,
                  metadata: %{source: :trust_policy_enforcer, mode: :ask},
                  actor_authority: actor_authority
                )
@@ -261,6 +262,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: uri,
+          delegation_depth: 0,
           metadata: %{source: :policy_enforcer},
           actor_authority: actor_authority
         )
@@ -286,6 +288,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: uri,
+          delegation_depth: 0,
           metadata: %{source: :policy_enforcer},
           actor_authority: actor_authority
         )
@@ -310,6 +313,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-block",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :allow},
           actor_authority: actor_authority
         )
@@ -345,6 +349,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-all",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :auto},
           actor_authority: actor_authority
         )
@@ -389,6 +394,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-no-profile",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :auto},
           actor_authority: actor_authority
         )
@@ -408,6 +414,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-strings",
+          delegation_depth: 0,
           metadata: %{"source" => "trust_policy_enforcer", "mode" => "allow"},
           actor_authority: actor_authority
         )
@@ -437,6 +444,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-odd-mode",
+          delegation_depth: 0,
           metadata: %{"source" => "trust_policy_enforcer", "mode" => "unexpected"},
           actor_authority: actor_authority
         )
@@ -461,6 +469,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-unknown-mode",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :allow},
           actor_authority: actor_authority
         )
@@ -481,6 +490,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
         Arbor.Security.grant(
           principal: agent_id,
           resource: "arbor://fs/read/policy-sync-disabled",
+          delegation_depth: 0,
           metadata: %{source: :trust_policy_enforcer, mode: :allow},
           actor_authority: actor_authority
         )

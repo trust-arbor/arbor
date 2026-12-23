@@ -321,6 +321,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
       Arbor.Security.grant(
         principal: agent_id,
         resource: uri,
+        delegation_depth: 0,
         metadata: %{source: :trust_policy_enforcer, mode: :auto},
         actor_authority: actor_authority
       )
@@ -429,6 +430,38 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     set_profile_rules(agent_id, %{"arbor://fs/read" => :block})
     assert {:ok, 0} = Arbor.Trust.CapabilityGrantOwner.sync(agent_id, :profile_updated)
     assert {:error, :not_found} = CapabilityStore.find_authorizing(agent_id, uri)
+  end
+
+  # Trust minted with a delegation depth of 3 until 2026-11-22. Such a grant
+  # matches the profile's mode, so nothing took it back, and its holder could
+  # still hand out copies the owner cannot reach.
+  test "security regression: a trust-marked grant that can still be delegated is stale",
+       %{agent_id: agent_id, actor_authority: actor_authority} do
+    set_profile_rules(agent_id, %{"arbor://fs/read" => :auto})
+
+    [old, current] =
+      for {uri, depth} <- [
+            {"arbor://fs/read/delegable/old.txt", 3},
+            {"arbor://fs/read/delegable/current.txt", 0}
+          ] do
+        {:ok, cap} =
+          Arbor.Security.grant(
+            principal: agent_id,
+            resource: uri,
+            delegation_depth: depth,
+            metadata: %{source: :trust_policy_enforcer, mode: :auto},
+            actor_authority: actor_authority
+          )
+
+        assert cap.delegation_depth == depth
+        cap
+      end
+
+    assert {:ok, 1} =
+             PolicyEnforcer.sync_capabilities(agent_id, actor_authority: actor_authority)
+
+    assert {:error, :not_found} = TestCapabilityMutation.get_capability(old.id)
+    assert {:ok, ^current} = TestCapabilityMutation.get_capability(current.id)
   end
 
   # Agent creation hands a parent's capabilities to a new agent with
@@ -661,6 +694,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
       Arbor.Security.grant(
         principal: agent_id,
         resource: "arbor://memory/recall",
+        delegation_depth: 0,
         metadata: %{source: :trust_policy_enforcer, mode: :auto},
         actor_authority: actor_authority
       )
