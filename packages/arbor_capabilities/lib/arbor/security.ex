@@ -2952,6 +2952,9 @@ defmodule Arbor.Security do
 
   - `:constraints` - Additional constraints to apply
   - `:expires_at` - Override expiration (cannot exceed parent)
+  - `:not_before`, `:session_id`, `:task_id`, `:principal_scope`,
+    `:allowed_delegatees` - Narrow the parent's value. One that is wider, or a
+    binding to something else, is refused with `{:error, :widens_scope}`
   - `:metadata` - Metadata for the new capability. A `provenance` marker is
     dropped: only an authorized grant may carry one
   - `:actor_authority` - Caller-owned signing authority for the current parent

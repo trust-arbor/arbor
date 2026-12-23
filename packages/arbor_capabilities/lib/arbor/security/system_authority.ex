@@ -3245,7 +3245,7 @@ defmodule Arbor.Security.SystemAuthority do
          true <- cap.principal_id != actor_id,
          true <- Capability.valid?(parent),
          true <- Capability.envelope_subset?(cap, parent),
-         true <- delegation_scope_attenuated?(cap, parent),
+         true <- Capability.delegation_scope_attenuated?(cap, parent),
          # Only an authorized grant may carry the pre-approval marker.
          false <- Capability.provenance_marked?(cap),
          :ok <- verify_capability_signature_safe(parent, state),
@@ -3301,63 +3301,6 @@ defmodule Arbor.Security.SystemAuthority do
   end
 
   defp normalize_final_delegation_record(_records), do: nil
-
-  # Capability.delegate/3 applies these rules during ordinary construction, but
-  # the authority boundary rechecks every signed field independently. That
-  # prevents a caller from constructing a Capability struct by hand and using a
-  # correctly signed delegation link to widen a session/task/principal binding
-  # or the downstream delegatee allowlist.
-  defp delegation_scope_attenuated?(%Capability{} = child, %Capability{} = parent) do
-    child.parent_capability_id == parent.id and
-      child.delegation_depth >= 0 and
-      child.delegation_depth < parent.delegation_depth and
-      datetime_not_earlier?(child.not_before, parent.not_before) and
-      datetime_not_later?(child.expires_at, parent.expires_at) and
-      integer_limit_attenuated?(child.max_uses, parent.max_uses) and
-      binding_attenuated?(child.session_id, parent.session_id) and
-      binding_attenuated?(child.task_id, parent.task_id) and
-      binding_attenuated?(child.principal_scope, parent.principal_scope) and
-      delegatees_attenuated?(child.allowed_delegatees, parent.allowed_delegatees)
-  end
-
-  defp datetime_not_earlier?(_child, nil), do: true
-  defp datetime_not_earlier?(nil, %DateTime{}), do: false
-
-  defp datetime_not_earlier?(%DateTime{} = child, %DateTime{} = parent),
-    do: DateTime.compare(child, parent) in [:eq, :gt]
-
-  defp datetime_not_earlier?(_child, _parent), do: false
-
-  defp datetime_not_later?(_child, nil), do: true
-  defp datetime_not_later?(nil, %DateTime{}), do: false
-
-  defp datetime_not_later?(%DateTime{} = child, %DateTime{} = parent),
-    do: DateTime.compare(child, parent) in [:eq, :lt]
-
-  defp datetime_not_later?(_child, _parent), do: false
-
-  defp integer_limit_attenuated?(_child, nil), do: true
-
-  defp integer_limit_attenuated?(child, parent)
-       when is_integer(child) and is_integer(parent),
-       do: child > 0 and child <= parent
-
-  defp integer_limit_attenuated?(_child, _parent), do: false
-
-  defp binding_attenuated?(_child, nil), do: true
-  defp binding_attenuated?(binding, binding) when is_binary(binding), do: true
-  defp binding_attenuated?(_child, _parent), do: false
-
-  defp delegatees_attenuated?(_child, nil), do: true
-  defp delegatees_attenuated?(nil, parent) when is_list(parent), do: false
-
-  defp delegatees_attenuated?(child, parent) when is_list(child) and is_list(parent) do
-    child_set = MapSet.new(child)
-    parent_set = MapSet.new(parent)
-    MapSet.subset?(child_set, parent_set)
-  end
-
-  defp delegatees_attenuated?(_child, _parent), do: false
 
   defp capability_granter_id(%Capability{metadata: metadata}) when is_map(metadata),
     do: Map.get(metadata, "granter_id")

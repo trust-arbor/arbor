@@ -489,14 +489,96 @@ defmodule Arbor.Contracts.Security.Capability do
   `delegate/3` has to state every limit of its parent or envelope itself.
 
   Note: this does NOT check `expires_at`, `not_before`, `delegation_depth`,
-  `session_id`, `task_id`, or `principal_scope` — those have their own
-  attenuation rules in `delegate/3` and `scope_matches?/2`.
+  `max_uses`, `session_id`, `task_id`, `principal_scope`, or
+  `allowed_delegatees`. `delegation_scope_attenuated?/2` compares those.
   """
   @spec envelope_subset?(t(), t()) :: boolean()
   def envelope_subset?(%__MODULE__{} = child, %__MODULE__{} = parent) do
     uri_subset?(child.resource_uri, parent.resource_uri) and
       constraints_subset?(child.constraints, parent.constraints)
   end
+
+  @doc """
+  Check that a delegated capability `child` reaches no further than its
+  `parent` in time, uses, bindings and onward delegation.
+
+  `child` must name `parent` as its parent, and:
+
+    - Its holder is one of the parent's `allowed_delegatees`.
+    - `delegation_depth` is lower than the parent's and not negative.
+    - `not_before` is not earlier, `expires_at` is not later, and `max_uses` is
+      positive and not higher than the parent's.
+    - `session_id`, `task_id` and `principal_scope` equal the parent's.
+    - `allowed_delegatees` names nobody that the parent's list leaves out.
+
+  Where the parent has no limit (`nil`), the child may have any. Where it has
+  one, a child with `nil` has dropped it and does not pass. Resource and
+  constraints are the part of `envelope_subset?/2`.
+
+  Both `delegate/3` and the system authority's admission check apply this rule.
+  The authority cannot rely on `delegate/3`, because a caller can assemble a
+  child by hand and sign a correct delegation record for it.
+  """
+  @spec delegation_scope_attenuated?(t(), t()) :: boolean()
+  def delegation_scope_attenuated?(%__MODULE__{} = child, %__MODULE__{} = parent) do
+    child.parent_capability_id == parent.id and
+      delegatee_allowed?(child.principal_id, parent.allowed_delegatees) and
+      child.delegation_depth >= 0 and
+      child.delegation_depth < parent.delegation_depth and
+      datetime_not_earlier?(child.not_before, parent.not_before) and
+      datetime_not_later?(child.expires_at, parent.expires_at) and
+      integer_limit_attenuated?(child.max_uses, parent.max_uses) and
+      binding_attenuated?(child.session_id, parent.session_id) and
+      binding_attenuated?(child.task_id, parent.task_id) and
+      binding_attenuated?(child.principal_scope, parent.principal_scope) and
+      delegatees_attenuated?(child.allowed_delegatees, parent.allowed_delegatees)
+  end
+
+  defp delegatee_allowed?(_principal_id, nil), do: true
+
+  defp delegatee_allowed?(principal_id, allowed) when is_list(allowed),
+    do: principal_id in allowed
+
+  defp delegatee_allowed?(_principal_id, _allowed), do: false
+
+  defp datetime_not_earlier?(_child, nil), do: true
+  defp datetime_not_earlier?(nil, %DateTime{}), do: false
+
+  defp datetime_not_earlier?(%DateTime{} = child, %DateTime{} = parent),
+    do: DateTime.compare(child, parent) in [:eq, :gt]
+
+  defp datetime_not_earlier?(_child, _parent), do: false
+
+  defp datetime_not_later?(_child, nil), do: true
+  defp datetime_not_later?(nil, %DateTime{}), do: false
+
+  defp datetime_not_later?(%DateTime{} = child, %DateTime{} = parent),
+    do: DateTime.compare(child, parent) in [:eq, :lt]
+
+  defp datetime_not_later?(_child, _parent), do: false
+
+  defp integer_limit_attenuated?(_child, nil), do: true
+
+  defp integer_limit_attenuated?(child, parent)
+       when is_integer(child) and is_integer(parent),
+       do: child > 0 and child <= parent
+
+  defp integer_limit_attenuated?(_child, _parent), do: false
+
+  defp binding_attenuated?(_child, nil), do: true
+  defp binding_attenuated?(binding, binding) when is_binary(binding), do: true
+  defp binding_attenuated?(_child, _parent), do: false
+
+  defp delegatees_attenuated?(_child, nil), do: true
+  defp delegatees_attenuated?(nil, parent) when is_list(parent), do: false
+
+  defp delegatees_attenuated?(child, parent) when is_list(child) and is_list(parent) do
+    child_set = MapSet.new(child)
+    parent_set = MapSet.new(parent)
+    MapSet.subset?(child_set, parent_set)
+  end
+
+  defp delegatees_attenuated?(_child, _parent), do: false
 
   @doc """
   Check if a capability's scope bindings match the given context.
@@ -526,6 +608,10 @@ defmodule Arbor.Contracts.Security.Capability do
   - Reduced delegation depth
   - Same or shorter expiration time
   - Additional constraints as specified
+  - The parent's `not_before`, session, task and principal bindings, and
+    allowed delegatees, or a narrower value from the options of these names. A
+    wider one is refused with `{:error, :widens_scope}`, see
+    `delegation_scope_attenuated?/2`.
   - `:metadata` as given, without a `provenance` marker (see
     `provenance_marked?/1`). The parent's metadata is not inherited.
   """
@@ -563,7 +649,8 @@ defmodule Arbor.Contracts.Security.Capability do
             record -> parent.delegation_chain ++ [record]
           end
 
-        # Scope binding: inherit parent's session/task/principal binding (can't unbind)
+        # Scope binding: inherit parent's session/task/principal binding. It
+        # can't be dropped, and the check below refuses a different one.
         session_id = opts[:session_id] || parent.session_id
         task_id = opts[:task_id] || parent.task_id
         principal_scope = opts[:principal_scope] || parent.principal_scope
@@ -589,8 +676,19 @@ defmodule Arbor.Contracts.Security.Capability do
           delegation_chain: delegation_chain,
           metadata: drop_provenance(opts[:metadata] || %{})
         )
+        |> refuse_wider_scope(parent)
     end
   end
+
+  # The options can name any start time, binding or delegatee, so the finished
+  # child is compared with its parent.
+  defp refuse_wider_scope({:ok, child}, parent) do
+    if delegation_scope_attenuated?(child, parent),
+      do: {:ok, child},
+      else: {:error, :widens_scope}
+  end
+
+  defp refuse_wider_scope({:error, _reason} = error, _parent), do: error
 
   @doc """
   Whether the capability's metadata carries the `provenance` marker.
