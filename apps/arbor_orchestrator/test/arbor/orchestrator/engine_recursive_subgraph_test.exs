@@ -58,9 +58,11 @@ defmodule Arbor.Orchestrator.EngineRecursiveSubgraphTest do
 
     on_exit(fn -> File.rm_rf(logs_root) end)
 
-    # Wall-clock guard — if the test takes more than a few seconds the
-    # recursion is NOT bounded and we have a real bug. The engine should
-    # fail at depth 4 within milliseconds.
+    # Wall-clock guard: a recursion that is NOT bounded never ends. Alone the
+    # run takes well under a second. But it makes about 760 file operations and
+    # reads 22 modules from disk, each through one process that all tests share,
+    # and on a busy machine that has taken 17 s. A run that is cut off here also
+    # stays behind as interrupted and fails RecoveryCoordinatorTest.
     task =
       Task.async(fn ->
         Arbor.Orchestrator.run(@recursive_dot,
@@ -72,7 +74,7 @@ defmodule Arbor.Orchestrator.EngineRecursiveSubgraphTest do
         )
       end)
 
-    result = Task.await(task, 5_000)
+    result = Task.await(task, 45_000)
 
     # The exact shape of the result depends on how the failing
     # SubgraphHandler propagates the inner engine error. Either:
