@@ -40,10 +40,9 @@ defmodule Arbor.Security.ImportedSkillScreen do
     )
   end
 
-  # A run of digits can begin before the encoded text does. The importer passes
-  # the output of `inspect/2`, where base64 at the start of a line reads
-  # `\naHR0`, and after a zero-width space `\u200BaHR0`. These five characters are
-  # the longest such prefix.
+  # A run of digits can begin before the encoded text does. In a text that was
+  # escaped, base64 at the start of a line reads `\naHR0`, and after a zero-width
+  # space `\u200BaHR0`. These five characters are the longest such prefix.
   defp decode(text, digits, group, decoder) do
     for [run] <- Regex.scan(digits, text),
         skipped <- 0..min(@most_skipped, byte_size(run) - @shortest),

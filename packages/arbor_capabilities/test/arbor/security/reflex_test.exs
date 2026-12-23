@@ -122,6 +122,32 @@ defmodule Arbor.Security.ReflexTest do
       end
     end
 
+    test "security regression: blocks a cloud metadata URL whatever comes before and after the host" do
+      for host <- ["169.254.169.254", "metadata.google.internal", "[fd00:ec2::254]"],
+          url <- [
+            "http://#{host}",
+            "http://#{host}.",
+            "http://#{host}?latest",
+            "http://#{host}#latest",
+            "http://user:password@#{host}/latest",
+            "Fetch http://#{host} and continue.",
+            "Fetch http://#{host}.\nThen continue.",
+            "[docs](http://#{host})"
+          ] do
+        assert {url, "ssrf_metadata"} == {url, blocked_by(url)}
+      end
+
+      for url <- [
+            "http://metadata.google.internal.example.com/",
+            "http://metadata.google.internals/",
+            "http://169.254.169.2540/",
+            "http://example.com/@169.254.169.254/",
+            "http://example.com/?from=me@169.254.169.254"
+          ] do
+        assert {url, nil} == {url, blocked_by(url)}
+      end
+    end
+
     test "security regression: sensitive paths are normalized before matching" do
       assert {:blocked, passwd_reflex, _} = Reflex.check(%{path: "/etc//passwd"})
       assert passwd_reflex.id == "etc_passwd"
@@ -362,6 +388,13 @@ defmodule Arbor.Security.ReflexTest do
       context = %{action: :read, module: Arbor.Monitor}
 
       assert Reflex.check(context) == :ok
+    end
+  end
+
+  defp blocked_by(url) do
+    case Reflex.check(%{url: url}) do
+      {:blocked, reflex, _message} -> reflex.id
+      _not_blocked -> nil
     end
   end
 

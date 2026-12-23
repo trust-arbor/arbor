@@ -381,7 +381,7 @@ defmodule Arbor.Security.Reflex.Builtin do
       Reflex.pattern(
         "ssrf_metadata",
         # arbor:allow pii -- decimal cloud-metadata IPv4 literal, not a phone number
-        ~r"https?://(?:169\.254(?:\.\d{1,3}){2}|metadata\.google\.internal|2852039166|\[(?:fe80::a9fe:a9fe|fd00:ec2::254)\])(?:[/:]|$)"i,
+        ~r"https?://(?:[^\s/?#@]*@)?(?:169\.254(?:\.\d{1,3}){2}|metadata\.google\.internal|2852039166|\[(?:fe80::a9fe:a9fe|fd00:ec2::254)\])\.?(?![\w.-])"i,
         id: "ssrf_metadata",
         response: :block,
         message: "Blocked: request to cloud metadata service",

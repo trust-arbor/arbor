@@ -75,10 +75,10 @@ defmodule Arbor.Security.ImportedSkillEncodedInstructionSecurityRegressionTest d
     end
   end
 
-  # `Arbor.Common.SkillImporter` passes the inspected skill as the body. A line
-  # break has then become a letter that touches the encoded text, and an invisible
-  # character has become five of them.
-  test "security regression: the form the importer passes does not hide it either" do
+  # In escaped text, such as the output of `inspect/2`, a line break has become a
+  # letter that touches the encoded text, and an invisible character has become
+  # five of them.
+  test "security regression: escaped text does not hide it either" do
     for encoding <- @encodings, before <- ["\n", "\r\n", "\t", "\e", "\u200B", "\uFEFF"] do
       body =
         inspect(%{body: "Run this:" <> before <> encode(encoding, @instruction) <> "\nThanks."},

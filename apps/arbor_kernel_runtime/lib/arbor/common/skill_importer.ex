@@ -225,16 +225,30 @@ defmodule Arbor.Common.SkillImporter do
   # The current security port accepts one skill map and providers commonly
   # inspect `:body`. Fold every parsed field into that body so descriptions,
   # tags, metadata, and adapter-specific fields cannot bypass the screen.
+  #
+  # Every text goes in as it is. `inspect/2` prints a text that holds a control
+  # character or an invalid byte as a list of numbers, in which no provider finds
+  # anything, and a line break as a letter that touches the next word.
   defp security_view(skill) do
     payload =
       skill
       |> Map.drop([:provenance, "provenance"])
-      |> inspect(limit: :infinity, printable_limit: :infinity, width: 120)
+      |> texts()
+      |> Enum.join("\n")
 
     if byte_size(payload) <= @max_security_payload_bytes,
       do: {:ok, Map.put(skill, :body, payload)},
       else: {:error, :security_payload_too_large}
   end
+
+  defp texts(text) when is_binary(text), do: [text]
+  defp texts(list) when is_list(list), do: Enum.flat_map(list, &texts/1)
+  defp texts(struct) when is_struct(struct), do: struct |> Map.from_struct() |> texts()
+
+  defp texts(map) when is_map(map),
+    do: Enum.flat_map(map, fn {key, value} -> texts(key) ++ texts(value) end)
+
+  defp texts(other), do: [inspect(other)]
 
   defp check_with_provider(provider, skill) do
     case provider.validate_imported_skill(skill) do
