@@ -1,5 +1,7 @@
 defmodule Arbor.Historian.SecurityInvocationSink do
   @moduledoc false
+  require Logger
+
   alias Arbor.Historian.Config
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
@@ -48,13 +50,15 @@ defmodule Arbor.Historian.SecurityInvocationSink do
   def read(id) do
     with true <- valid_id?(id),
          {:ok, target} <- durable_target(),
-         {:ok, events} <-
+         {:ok, stored} <-
            EventLogClient.read_stream(
              target.name,
              target.backend,
              stream(id),
              Keyword.put(target.opts, :limit, 256)
            ) do
+      {events, foreign} = Enum.split_with(stored, &invocation_record?(&1, id))
+      if foreign != [], do: log_foreign(id, length(foreign))
       outcome = Enum.find(events, &(&1.type == "security.invocation.outcome"))
 
       {:ok,
@@ -138,17 +142,40 @@ defmodule Arbor.Historian.SecurityInvocationSink do
     end
   end
 
+  # Being in the stream is not proof that persist/1 wrote an event. Believe one
+  # only if persist/1 would write it for this invocation: data it accepts, under
+  # the event id and type it takes from that data.
+  defp invocation_record?(%Event{data: data} = event, id) when is_map(data) do
+    validate(data) == :ok and data["invocation_id"] == id and event.id == data["id"] and
+      event.type == "security.invocation." <> data["stage"]
+  end
+
+  defp invocation_record?(_event, _id), do: false
+
+  defp log_foreign(id, count) do
+    Logger.warning(
+      "[Historian.invocation_audit] ignored #{count} event(s) in #{stream(id)} " <>
+        "that are not invocation records"
+    )
+  end
+
   defp validate(data) do
     if data["schema"] == "arbor.security.invocation.v1" and
          valid_id?(data["invocation_id"]) and data["stage"] in @stages and
          is_integer(data["sequence"]) and data["sequence"] in 0..255 and
          data["id"] ==
            data["invocation_id"] <> ":" <> data["stage"] <> ":" <> to_string(data["sequence"]) and
+         utc_timestamp?(data["timestamp"]) and
          Enum.all?(Map.keys(data), &(&1 in @keys)) and
          byte_size(Jason.encode!(data)) <= 8_192,
        do: :ok,
        else: {:error, :invalid_invocation_event}
   end
+
+  defp utc_timestamp?(value) when is_binary(value),
+    do: match?({:ok, _timestamp, 0}, DateTime.from_iso8601(value))
+
+  defp utc_timestamp?(_), do: false
 
   defp valid_id?(id) when is_binary(id), do: Regex.match?(~r/\Ainv_[0-9a-f]{32}\z/, id)
   defp valid_id?(_), do: false

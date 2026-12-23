@@ -445,9 +445,14 @@ defmodule Arbor.Historian do
   the EventLog operation deadline (default 5s). That wait is the back-pressure
   seam. This path does not spawn a waiter or consult
   `:durable_task_starter`.
+
+  The reserved security audit streams, `security:authority_mutation:` and
+  `security:invocation:`, have their own writers. An event for one of them is
+  refused with `{:error, :reserved_stream}` and logged as a gap before either
+  store is contacted.
   """
   @spec persist_durable_event(String.t(), term(), map(), keyword()) ::
-          :ok | {:error, :persist_failed}
+          :ok | {:error, :persist_failed | :reserved_stream}
   def persist_durable_event(stream_id, event_type, data, opts \\ []),
     do: DurableSignalSink.persist(stream_id, event_type, data, opts)
 
@@ -480,7 +485,13 @@ defmodule Arbor.Historian do
   def persist_security_invocation(event),
     do: Arbor.Historian.SecurityInvocationSink.persist(event)
 
-  @doc "Read durable invocation evidence; a missing terminal outcome is indeterminate."
+  @doc """
+  Read durable invocation evidence; a missing terminal outcome is indeterminate.
+
+  Only records that `persist_security_invocation/1` would write for this
+  invocation count as evidence. Any other event found in its stream is left out
+  of the result and its presence is logged.
+  """
   def security_invocation(id), do: Arbor.Historian.SecurityInvocationSink.read(id)
 
   @doc "Read source-owned invocation audit target identity; volatile backends are refused."

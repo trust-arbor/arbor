@@ -3,7 +3,7 @@ defmodule Arbor.Historian.DurableSignalSink do
 
   require Logger
 
-  alias Arbor.Historian.Config
+  alias Arbor.Historian.{Config, StreamIds}
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
@@ -13,8 +13,26 @@ defmodule Arbor.Historian.DurableSignalSink do
   # one locked append stalls the engine before Session can start its commit guard.
   @best_effort_append_timeout_ms 250
 
-  @spec persist(String.t(), term(), map(), keyword()) :: :ok | {:error, :persist_failed}
+  @spec persist(String.t(), term(), map(), keyword()) ::
+          :ok | {:error, :persist_failed | :reserved_stream}
   def persist(stream_id, event_type, data, opts) do
+    # Any emitter can name a stream, and what an audit stream holds counts as
+    # evidence. Its own writers append to the durable target directly.
+    if StreamIds.audit_stream?(stream_id) do
+      log_gap(stream_id, :reserved_stream)
+      {:error, :reserved_stream}
+    else
+      persist_ordinary(stream_id, event_type, data, opts)
+    end
+  rescue
+    _ ->
+      {:error, :persist_failed}
+  catch
+    kind, _reason when kind in [:throw, :exit] ->
+      {:error, :persist_failed}
+  end
+
+  defp persist_ordinary(stream_id, event_type, data, opts) do
     case construct(stream_id, event_type, data, opts) do
       {:ok, event} ->
         case persist_durable(stream_id, event) do
@@ -30,12 +48,6 @@ defmodule Arbor.Historian.DurableSignalSink do
       {:error, :persist_failed} = error ->
         error
     end
-  rescue
-    _ ->
-      {:error, :persist_failed}
-  catch
-    kind, _reason when kind in [:throw, :exit] ->
-      {:error, :persist_failed}
   end
 
   defp construct(stream_id, event_type, data, opts) do

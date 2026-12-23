@@ -8,6 +8,8 @@ defmodule Arbor.Historian.StreamContent.Core do
   # monotonic deadline; put_remaining_budget/3 only overwrites the per-call
   # remaining budget keys — timeouts are never reminted per stage.
 
+  alias Arbor.Historian.StreamIds
+
   @max_stream_id_bytes 255
   @default_timeout_ms 5_000
   @max_timeout_ms 60_000
@@ -53,13 +55,11 @@ defmodule Arbor.Historian.StreamContent.Core do
           | {:error, :invalid_stream_id | :invalid_precondition | :delete_not_supported}
   def admit_delete(stream_id, opts) do
     with {:ok, admitted} <- admit(stream_id, opts) do
-      if audit_stream?(stream_id), do: {:error, :delete_not_supported}, else: {:ok, admitted}
+      if StreamIds.audit_stream?(stream_id),
+        do: {:error, :delete_not_supported},
+        else: {:ok, admitted}
     end
   end
-
-  defp audit_stream?("security:authority_mutation:" <> _), do: true
-  defp audit_stream?("security:invocation:" <> _), do: true
-  defp audit_stream?(_stream_id), do: false
 
   @spec remaining_ms(integer(), integer()) :: {:ok, pos_integer()} | :exhausted
   def remaining_ms(deadline_mono, now_mono)
