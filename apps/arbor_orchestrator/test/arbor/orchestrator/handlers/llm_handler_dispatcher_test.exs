@@ -53,7 +53,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerDispatcherTest do
 
   setup do
     previous_dispatcher = Application.fetch_env(:arbor_llm, :llm_dispatcher)
-    {:ok, _} = RecordingDispatcher.start_link()
+    start_supervised!(%{id: RecordingDispatcher, start: {RecordingDispatcher, :start_link, []}})
     Application.put_env(:arbor_llm, :llm_dispatcher, RecordingDispatcher)
 
     on_exit(fn ->
