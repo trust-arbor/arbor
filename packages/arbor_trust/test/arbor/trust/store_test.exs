@@ -481,6 +481,26 @@ defmodule Arbor.Trust.StoreTest do
     end
   end
 
+  describe "making a resource unattended" do
+    test "security regression: a rule covers the URI it names, never the family around it",
+         %{profile: profile} do
+      # `always_allow/2` turned one URI into an :auto rule for its whole family:
+      # arbor://shell/exec/git became arbor://shell/exec. Nothing called it and it
+      # asked for no authority, so it was removed rather than narrowed.
+      for module <- [Store, Trust], function <- [:always_allow, :revoke_always_allow] do
+        assert Code.ensure_loaded?(module)
+        refute function_exported?(module, function, 2)
+      end
+
+      :ok = Store.store_profile(profile)
+      before = Map.keys(profile.rules)
+
+      assert {:ok, updated} = Trust.set_rule(profile.agent_id, "arbor://code/read/lib", :auto)
+      assert Map.keys(updated.rules) -- before == ["arbor://code/read/lib"]
+      assert updated.rules["arbor://code/read/lib"] == :auto
+    end
+  end
+
   describe "freeze_profile/2 and unfreeze_profile/1" do
     test "freezes and unfreezes a profile", %{profile: profile} do
       :ok = Store.store_profile(profile)
