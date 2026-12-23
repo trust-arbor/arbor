@@ -9,6 +9,8 @@ defmodule Arbor.Consensus.TestHelpers do
   alias Arbor.Consensus.Coordinator
   alias Arbor.Consensus.EventStore
   alias Arbor.Contracts.Consensus.{Evaluation, Proposal}
+  alias Arbor.Contracts.Security.{Identity, SignedRequest}
+  alias Arbor.Security
 
   # ============================================================================
   # Proposal Factories
@@ -673,6 +675,38 @@ defmodule Arbor.Consensus.TestHelpers do
   # ============================================================================
   # Utilities
   # ============================================================================
+
+  @doc """
+  Register an agent that holds `capabilities` and has the key to prove who it is.
+
+  Returns its identity. Use `override_proof/3` to act for it.
+  """
+  def override_admin!(capabilities \\ ["arbor://consensus/admin"]) do
+    {:ok, identity} = Identity.generate()
+    :ok = Security.register_identity_fixture(identity)
+
+    grants =
+      for resource <- capabilities do
+        {:ok, capability} =
+          Security.grant_fixture(principal: identity.agent_id, resource: resource)
+
+        capability.id
+      end
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Enum.each(grants, &Security.revoke_fixture/1)
+      Security.deregister_identity_fixture(identity.agent_id)
+    end)
+
+    identity
+  end
+
+  @doc "Proof that `identity` asks to `:approve` or `:reject` the proposal over the council."
+  def override_proof(identity, operation, proposal_id) do
+    payload = Arbor.Consensus.override_payload(operation, proposal_id)
+    {:ok, request} = SignedRequest.sign(payload, identity.agent_id, identity.private_key)
+    [signed_request: request]
+  end
 
   @doc """
   Start a fresh coordinator for testing.

@@ -1861,15 +1861,8 @@ defmodule Arbor.Agent.Orchestration do
       session_token_entries(opts) != [] ->
         {:error, :authenticated_approval_backend_unavailable}
 
-      decision == :approve ->
-        consensus
-        |> apply_if_exported(:force_approve_proposal_by_authority, [id, caller_id])
-        |> normalize_backend_result()
-
       true ->
-        consensus
-        |> apply_if_exported(:force_reject_proposal_by_authority, [id, caller_id])
-        |> normalize_backend_result()
+        {:error, :approval_backend_unavailable}
     end
   end
 

@@ -111,7 +111,7 @@ defmodule Arbor.ConsensusTest do
       assert status == :vetoed
     end
 
-    test "force_approve/3 overrides decision" do
+    test "force_approve/4 overrides decision" do
       {_pid, coord} =
         TestHelpers.start_test_coordinator(
           evaluator_backend: TestHelpers.SlowBackend,
@@ -124,17 +124,14 @@ defmodule Arbor.ConsensusTest do
           server: coord
         )
 
-      result = Consensus.force_approve(id, "admin", coord)
-      # Without Identity.Registry, force ops are denied (fail-closed)
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :approve, id)
+
+      assert :ok = Consensus.force_approve(id, admin.agent_id, proof, coord)
+      assert {:ok, :approved} = Consensus.get_status(id, coord)
     end
 
-    test "force_reject/3 overrides decision" do
+    test "force_reject/4 overrides decision" do
       {_pid, coord} =
         TestHelpers.start_test_coordinator(
           evaluator_backend: TestHelpers.SlowBackend,
@@ -147,14 +144,11 @@ defmodule Arbor.ConsensusTest do
           server: coord
         )
 
-      result = Consensus.force_reject(id, "admin", coord)
-      # Without Identity.Registry, force ops are denied (fail-closed)
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :reject, id)
+
+      assert :ok = Consensus.force_reject(id, admin.agent_id, proof, coord)
+      assert {:ok, :rejected} = Consensus.get_status(id, coord)
     end
 
     test "stats/1 returns statistics", %{coordinator: coord} do
@@ -349,40 +343,30 @@ defmodule Arbor.ConsensusTest do
       assert is_list(result)
     end
 
-    test "force_approve_proposal_by_authority/2" do
+    test "force_approve_proposal_by_authority/3" do
       {:ok, id} =
         Consensus.submit_proposal_for_consensus_evaluation(
           %{proposer: "force_agent", change_type: :code_modification, description: "force"},
           []
         )
 
-      result = Consensus.force_approve_proposal_by_authority(id, "admin")
-      # Without Identity.Registry running, force ops are denied (fail-closed)
-      assert result in [
-               :ok,
-               {:error, :already_decided},
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :approve, id)
+
+      assert :ok = Consensus.force_approve_proposal_by_authority(id, admin.agent_id, proof)
     end
 
-    test "force_reject_proposal_by_authority/2" do
+    test "force_reject_proposal_by_authority/3" do
       {:ok, id} =
         Consensus.submit_proposal_for_consensus_evaluation(
           %{proposer: "reject_agent", change_type: :code_modification, description: "reject"},
           []
         )
 
-      result = Consensus.force_reject_proposal_by_authority(id, "admin")
-      # Without Identity.Registry running, force ops are denied (fail-closed)
-      assert result in [
-               :ok,
-               {:error, :already_decided},
-               {:error, {:unauthorized, :security_unavailable}},
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ]
+      admin = TestHelpers.override_admin!()
+      proof = TestHelpers.override_proof(admin, :reject, id)
+
+      assert :ok = Consensus.force_reject_proposal_by_authority(id, admin.agent_id, proof)
     end
 
     test "get_consensus_system_stats/0" do

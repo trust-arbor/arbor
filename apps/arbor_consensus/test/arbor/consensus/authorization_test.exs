@@ -4,6 +4,7 @@ defmodule Arbor.Consensus.AuthorizationTest do
   @moduletag :fast
   @moduletag :integration
 
+  alias Arbor.Consensus.TestHelpers
   alias Arbor.Security
 
   @caller_id "agent_test_caller"
@@ -122,15 +123,23 @@ defmodule Arbor.Consensus.AuthorizationTest do
       # Wait briefly for evaluation to complete
       Process.sleep(50)
 
-      result = Arbor.Consensus.authorize_force_approve(@caller_id, proposal_id, "admin")
-      # May be authorized, or gated by approval guard (trust-tier dependent).
-      # The key invariant: should not fail on capability check itself.
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ] or
-               not match?({:error, {:unauthorized, :no_capability}}, result)
+      admin =
+        TestHelpers.override_admin!([
+          "arbor://consensus/force_approve",
+          "arbor://consensus/admin"
+        ])
+
+      proof = TestHelpers.override_proof(admin, :approve, proposal_id)
+
+      assert :ok =
+               Arbor.Consensus.authorize_force_approve(
+                 admin.agent_id,
+                 proposal_id,
+                 admin.agent_id,
+                 proof
+               )
+
+      assert {:ok, :approved} = Arbor.Consensus.get_status(proposal_id)
     end
   end
 
@@ -150,14 +159,20 @@ defmodule Arbor.Consensus.AuthorizationTest do
 
       Process.sleep(50)
 
-      result = Arbor.Consensus.authorize_force_reject(@caller_id, proposal_id, "admin")
+      admin =
+        TestHelpers.override_admin!(["arbor://consensus/force_reject", "arbor://consensus/admin"])
 
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ] or
-               not match?({:error, {:unauthorized, :no_capability}}, result)
+      proof = TestHelpers.override_proof(admin, :reject, proposal_id)
+
+      assert :ok =
+               Arbor.Consensus.authorize_force_reject(
+                 admin.agent_id,
+                 proposal_id,
+                 admin.agent_id,
+                 proof
+               )
+
+      assert {:ok, :rejected} = Arbor.Consensus.get_status(proposal_id)
     end
   end
 

@@ -24,7 +24,15 @@ defmodule Arbor.Consensus.Coordinator do
 
   use GenServer
 
-  alias Arbor.Consensus.{Config, EventEmitter, EventLogTarget, EventStore, StateRecovery}
+  alias Arbor.Consensus.{
+    Config,
+    EventEmitter,
+    EventLogTarget,
+    EventStore,
+    OverrideProof,
+    StateRecovery
+  }
+
   alias Arbor.Consensus.Coordinator.{TopicRouting, Voting}
   alias Arbor.Contracts.Coding.PendingApprovalIdentity
   alias Arbor.Contracts.Consensus.{ConsensusEvent, CouncilDecision, Proposal}
@@ -185,19 +193,33 @@ defmodule Arbor.Consensus.Coordinator do
   end
 
   @doc """
-  Force-approve a proposal (human override).
+  Override the council's vote and approve a proposal.
+
+  `proof` shows that `approver_id` asked for it, see `Arbor.Consensus.OverrideProof`.
   """
-  @spec force_approve(String.t(), String.t(), GenServer.server()) :: :ok | {:error, term()}
-  def force_approve(proposal_id, approver_id, server \\ __MODULE__) do
-    GenServer.call(server, {:force_approve, proposal_id, approver_id})
+  @spec force_approve(String.t(), String.t(), keyword(), GenServer.server()) ::
+          :ok | {:error, term()}
+  def force_approve(proposal_id, approver_id, proof \\ [], server \\ __MODULE__) do
+    call_override(server, {:force_approve, proposal_id, approver_id, proof})
   end
 
   @doc """
-  Force-reject a proposal (human override).
+  Override the council's vote and reject a proposal.
+
+  `proof` shows that `rejector_id` asked for it, see `Arbor.Consensus.OverrideProof`.
   """
-  @spec force_reject(String.t(), String.t(), GenServer.server()) :: :ok | {:error, term()}
-  def force_reject(proposal_id, rejector_id, server \\ __MODULE__) do
-    GenServer.call(server, {:force_reject, proposal_id, rejector_id})
+  @spec force_reject(String.t(), String.t(), keyword(), GenServer.server()) ::
+          :ok | {:error, term()}
+  def force_reject(proposal_id, rejector_id, proof \\ [], server \\ __MODULE__) do
+    call_override(server, {:force_reject, proposal_id, rejector_id, proof})
+  end
+
+  # The exit of a failed call names its arguments, and with them the proof. It must
+  # not reach the caller's crash log.
+  defp call_override(server, request) do
+    GenServer.call(server, request)
+  catch
+    :exit, _reason -> {:error, :coordinator_unavailable}
   end
 
   @doc """
@@ -545,9 +567,8 @@ defmodule Arbor.Consensus.Coordinator do
   end
 
   @impl true
-  def handle_call({:force_approve, proposal_id, approver_id}, _from, state) do
-    # H6: Require consensus/admin capability for force operations
-    with :ok <- check_force_authorization(approver_id),
+  def handle_call({:force_approve, proposal_id, approver_id, proof}, _from, state) do
+    with :ok <- authorize_override(:approve, proposal_id, approver_id, proof),
          proposal when not is_nil(proposal) <- Map.get(state.proposals, proposal_id) do
       state = kill_active_council(state, proposal_id)
       proposal = Proposal.update_status(proposal, :approved)
@@ -589,9 +610,8 @@ defmodule Arbor.Consensus.Coordinator do
   end
 
   @impl true
-  def handle_call({:force_reject, proposal_id, rejector_id}, _from, state) do
-    # H6: Require consensus/admin capability for force operations
-    with :ok <- check_force_authorization(rejector_id),
+  def handle_call({:force_reject, proposal_id, rejector_id, proof}, _from, state) do
+    with :ok <- authorize_override(:reject, proposal_id, rejector_id, proof),
          proposal when not is_nil(proposal) <- Map.get(state.proposals, proposal_id) do
       state = kill_active_council(state, proposal_id)
       proposal = Proposal.update_status(proposal, :rejected)
@@ -627,6 +647,13 @@ defmodule Arbor.Consensus.Coordinator do
       nil -> {:reply, {:error, :not_found}, state}
       {:error, _} = error -> {:reply, error, state}
     end
+  end
+
+  # An override without a proof. An unknown message would stop the Coordinator.
+  @impl true
+  def handle_call({operation, _proposal_id, _actor_id}, _from, state)
+      when operation in [:force_approve, :force_reject] do
+    {:reply, {:error, {:unauthorized, :override_proof_required}}, state}
   end
 
   @impl true
@@ -816,10 +843,12 @@ defmodule Arbor.Consensus.Coordinator do
     end
   end
 
+  # An id keeps its proposal: answers and overrides name a proposal by its id.
   defp check_duplicate(state, proposal) do
     fingerprint = compute_fingerprint(proposal)
 
-    if Map.has_key?(state.pending_fingerprints, fingerprint) do
+    if Map.has_key?(state.pending_fingerprints, fingerprint) or
+         Map.has_key?(state.proposals, proposal.id) do
       {:error, :duplicate_proposal}
     else
       :ok
@@ -836,27 +865,11 @@ defmodule Arbor.Consensus.Coordinator do
     end
   end
 
-  # M5: Check force_approve/force_reject authorization.
-  # Human users (OIDC-authenticated) skip crypto verification since they're
-  # already authenticated at the session level.
-  defp check_force_authorization(actor_id) do
-    # Use AuthDecision (pure function) instead of Security.authorize to avoid
-    # deadlock: Security.authorize → Escalation → Consensus.submit would call
-    # back into this GenServer. AuthDecision only reads from ETS — no GenServer calls.
-    # Skip signed_request verification: force_approve/force_reject are called
-    # from the dashboard process where the human is already authenticated at
-    # the OIDC session layer (or trusted in dev mode). The Coordinator's job
-    # here is to verify the principal HAS the consensus admin capability —
-    # not to re-verify their identity. Without this opt the check fails with
-    # :missing_signed_request because no signed_request is plumbed through
-    # GenServer.call boundaries. (2026-04-07: this is what was breaking the
-    # in-chat Approve button on chat_live.)
-    #
-    # arbor_security is a hard dep; the direct call replaces the old
-    # Code.ensure_loaded? bridge. The rescue/catch below still fail CLOSED.
-    Arbor.Security.AuthDecision.check(actor_id, "arbor://consensus/admin", :force,
-      verify_identity: false
-    )
+  # The proof is checked here and not by the callers, so that a direct message to
+  # this process does not get around it. Any failure to check it refuses.
+  defp authorize_override(operation, proposal_id, actor_id, proof) do
+    operation
+    |> OverrideProof.decide(proposal_id, actor_id, proof)
     |> evaluate_force_authorization(actor_id)
   rescue
     _ ->
@@ -866,9 +879,8 @@ defmodule Arbor.Consensus.Coordinator do
       {:error, {:unauthorized, :security_unavailable}}
   end
 
-  # Map an AuthDecision.check/4 result for arbor://consensus/admin into a
-  # force-operation outcome. Public for testability (H12 regression) — kept
-  # out of the public docs via @doc false.
+  # Map an OverrideProof.decide/4 result into a force-operation outcome. Public
+  # for testability (H12 regression) — kept out of the public docs via @doc false.
   @doc false
   @spec evaluate_force_authorization(term(), String.t()) :: :ok | {:error, term()}
   def evaluate_force_authorization(:authorized, _actor_id), do: :ok
@@ -881,6 +893,17 @@ defmodule Arbor.Consensus.Coordinator do
     # the explicit approval flow.
     Logger.warning("Force operation by #{actor_id} requires approval")
     {:error, {:unauthorized, :pending_approval}}
+  end
+
+  def evaluate_force_authorization({:error, :override_proof_required}, _actor_id),
+    do: {:error, {:unauthorized, :override_proof_required}}
+
+  def evaluate_force_authorization({:error, {:override_proof_invalid, reason}}, actor_id) do
+    Logger.warning(
+      "Force operation refused, no valid proof that it is by #{actor_id}: #{inspect(reason)}"
+    )
+
+    {:error, {:unauthorized, :override_proof_invalid}}
   end
 
   def evaluate_force_authorization({:error, reason}, actor_id) do
@@ -938,9 +961,6 @@ defmodule Arbor.Consensus.Coordinator do
       approval_answer_authorized?(actor_id, "arbor://approval/answer") ->
         :ok
 
-      force_admin_authorized?(actor_id) ->
-        :ok
-
       true ->
         {:error, {:unauthorized, :approval_answer_required}}
     end
@@ -956,13 +976,6 @@ defmodule Arbor.Consensus.Coordinator do
     actor_id
     |> Arbor.Security.AuthDecision.check(resource_uri, :execute, verify_identity: false)
     |> authorization_granted?()
-  end
-
-  defp force_admin_authorized?(actor_id) do
-    case check_force_authorization(actor_id) do
-      :ok -> true
-      _ -> false
-    end
   end
 
   defp authorization_granted?(:authorized), do: true

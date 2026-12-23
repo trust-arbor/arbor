@@ -14,6 +14,7 @@ defmodule Arbor.Consensus.AuthorizationE2ETest do
 
   @moduletag :fast
 
+  alias Arbor.Consensus.TestHelpers
   alias Arbor.Security
   alias Arbor.Security.CapabilityStore
 
@@ -236,141 +237,101 @@ defmodule Arbor.Consensus.AuthorizationE2ETest do
   # Force operations require explicit capabilities
   # ============================================================================
 
+  # The caller proves who it is in all of these, so a refusal is about a capability.
   describe "authorize_force_approve/4" do
     test "returns unauthorized when caller lacks arbor://consensus/force_approve" do
-      {:ok, proposal_id} =
-        Arbor.Consensus.submit(%{
-          proposer: "agent_other",
-          topic: :code_modification,
-          description: "Proposal for force_approve auth test"
-        })
+      caller = TestHelpers.override_admin!(["arbor://consensus/admin"])
+      proposal_id = submit_for_override!("Proposal for force_approve auth test")
 
-      assert {:error, {:unauthorized, _reason}} =
-               Arbor.Consensus.authorize_force_approve(@caller_id, proposal_id, @caller_id)
+      assert {:error, {:unauthorized, :unauthorized}} = force_approve(caller, proposal_id)
     end
 
-    test "passes facade auth when caller has arbor://consensus/force_approve capability" do
-      # Facade-level auth requires arbor://consensus/force_approve on caller_id
-      {:ok, _cap} =
-        Security.grant_fixture(
-          principal: @caller_id,
-          resource: "arbor://consensus/force_approve"
-        )
+    test "returns unauthorized when caller lacks arbor://consensus/admin" do
+      caller = TestHelpers.override_admin!(["arbor://consensus/force_approve"])
+      proposal_id = submit_for_override!("Proposal for admin auth test")
 
-      # Coordinator-level auth requires arbor://consensus/admin on approver_id
-      {:ok, _admin_cap} =
-        Security.grant_fixture(
-          principal: @caller_id,
-          resource: "arbor://consensus/admin"
-        )
+      assert {:error, {:unauthorized, :consensus_admin_required}} =
+               force_approve(caller, proposal_id)
+    end
 
-      {:ok, proposal_id} =
-        Arbor.Consensus.submit(%{
-          proposer: "agent_other",
-          topic: :code_modification,
-          description: "Proposal to force approve in E2E test"
-        })
+    test "approves when caller has the force_approve and the admin capability" do
+      caller =
+        TestHelpers.override_admin!([
+          "arbor://consensus/force_approve",
+          "arbor://consensus/admin"
+        ])
 
-      # Wait briefly for evaluation
-      Process.sleep(50)
+      proposal_id = submit_for_override!("Proposal to force approve in E2E test")
 
-      result =
-        Arbor.Consensus.authorize_force_approve(@caller_id, proposal_id, @caller_id)
-
-      # May be authorized, or gated by approval guard (trust-tier dependent)
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ] or
-               not match?({:error, {:unauthorized, :no_capability}}, result)
+      assert :ok = force_approve(caller, proposal_id)
+      assert {:ok, :approved} = Arbor.Consensus.get_status(proposal_id)
     end
 
     test "propose capability does NOT authorize force_approve" do
-      {:ok, _cap} =
-        Security.grant_fixture(
-          principal: @caller_id,
-          resource: "arbor://consensus/propose"
-        )
+      caller =
+        TestHelpers.override_admin!(["arbor://consensus/propose", "arbor://consensus/admin"])
 
       {:ok, proposal_id} =
-        Arbor.Consensus.authorize_propose(@caller_id, %{
-          proposer: @caller_id,
+        Arbor.Consensus.authorize_propose(caller.agent_id, %{
+          proposer: caller.agent_id,
           topic: :code_modification,
           description: "Proposal to test capability isolation"
         })
 
-      assert {:error, {:unauthorized, _reason}} =
-               Arbor.Consensus.authorize_force_approve(@caller_id, proposal_id, @caller_id)
+      assert {:error, {:unauthorized, :unauthorized}} = force_approve(caller, proposal_id)
     end
   end
 
   describe "authorize_force_reject/4" do
     test "returns unauthorized when caller lacks arbor://consensus/force_reject" do
-      {:ok, proposal_id} =
-        Arbor.Consensus.submit(%{
-          proposer: "agent_other",
-          topic: :code_modification,
-          description: "Proposal for force_reject auth test"
-        })
+      caller = TestHelpers.override_admin!(["arbor://consensus/admin"])
+      proposal_id = submit_for_override!("Proposal for force_reject auth test")
 
-      assert {:error, {:unauthorized, _reason}} =
-               Arbor.Consensus.authorize_force_reject(@caller_id, proposal_id, @caller_id)
+      assert {:error, {:unauthorized, :unauthorized}} = force_reject(caller, proposal_id)
     end
 
-    test "passes facade auth when caller has arbor://consensus/force_reject capability" do
-      # Facade-level auth requires arbor://consensus/force_reject on caller_id
-      {:ok, _cap} =
-        Security.grant_fixture(
-          principal: @caller_id,
-          resource: "arbor://consensus/force_reject"
-        )
+    test "rejects when caller has the force_reject and the admin capability" do
+      caller =
+        TestHelpers.override_admin!(["arbor://consensus/force_reject", "arbor://consensus/admin"])
 
-      # Coordinator-level auth requires arbor://consensus/admin on rejector_id
-      {:ok, _admin_cap} =
-        Security.grant_fixture(
-          principal: @caller_id,
-          resource: "arbor://consensus/admin"
-        )
+      proposal_id = submit_for_override!("Proposal to force reject in E2E test")
 
-      {:ok, proposal_id} =
-        Arbor.Consensus.submit(%{
-          proposer: "agent_other",
-          topic: :code_modification,
-          description: "Proposal to force reject in E2E test"
-        })
-
-      Process.sleep(50)
-
-      result =
-        Arbor.Consensus.authorize_force_reject(@caller_id, proposal_id, @caller_id)
-
-      # May be authorized, or gated by approval guard (trust-tier dependent)
-      assert result in [
-               :ok,
-               {:error, {:unauthorized, :pending_approval}},
-               {:error, {:unauthorized, :escalation_disabled}}
-             ] or
-               not match?({:error, {:unauthorized, :no_capability}}, result)
+      assert :ok = force_reject(caller, proposal_id)
+      assert {:ok, :rejected} = Arbor.Consensus.get_status(proposal_id)
     end
 
     test "force_approve capability does NOT authorize force_reject" do
-      {:ok, _cap} =
-        Security.grant_fixture(
-          principal: @caller_id,
-          resource: "arbor://consensus/force_approve"
-        )
+      caller =
+        TestHelpers.override_admin!([
+          "arbor://consensus/force_approve",
+          "arbor://consensus/admin"
+        ])
 
-      {:ok, proposal_id} =
-        Arbor.Consensus.submit(%{
-          proposer: "agent_other",
-          topic: :code_modification,
-          description: "Proposal to test force capability isolation"
-        })
+      proposal_id = submit_for_override!("Proposal to test force capability isolation")
 
-      assert {:error, {:unauthorized, _reason}} =
-               Arbor.Consensus.authorize_force_reject(@caller_id, proposal_id, @caller_id)
+      assert {:error, {:unauthorized, :unauthorized}} = force_reject(caller, proposal_id)
     end
+  end
+
+  defp submit_for_override!(description) do
+    {:ok, proposal_id} =
+      Arbor.Consensus.submit(%{
+        proposer: "agent_other",
+        topic: :code_modification,
+        description: description
+      })
+
+    proposal_id
+  end
+
+  defp force_approve(%{agent_id: id} = caller, proposal_id) do
+    proof = TestHelpers.override_proof(caller, :approve, proposal_id)
+    Arbor.Consensus.authorize_force_approve(id, proposal_id, id, proof)
+  end
+
+  defp force_reject(%{agent_id: id} = caller, proposal_id) do
+    proof = TestHelpers.override_proof(caller, :reject, proposal_id)
+    Arbor.Consensus.authorize_force_reject(id, proposal_id, id, proof)
   end
 
   # ============================================================================

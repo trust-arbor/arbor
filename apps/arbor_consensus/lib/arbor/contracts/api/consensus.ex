@@ -34,6 +34,7 @@ defmodule Arbor.Contracts.API.Consensus do
   """
 
   alias Arbor.Contracts.Consensus.{ConsensusEvent, CouncilDecision, Proposal}
+  alias Arbor.Contracts.Security.SignedRequest
 
   # ===========================================================================
   # Types
@@ -54,6 +55,25 @@ defmodule Arbor.Contracts.API.Consensus do
           server: GenServer.server(),
           evaluator_backend: module()
         ]
+
+  @typedoc """
+  Proof that the administrator named in an override asked for it. Exactly one entry:
+
+    * `:session_token` - the recent session of the person who is named
+    * `:signed_request` - a request signed by the person or agent who is named, over
+      the operation and the proposal
+  """
+  @type override_proof :: [session_token: String.t()] | [signed_request: SignedRequest.t()]
+
+  @type override_error ::
+          :not_found
+          | :coordinator_unavailable
+          | {:unauthorized,
+             :override_proof_required
+             | :override_proof_invalid
+             | :consensus_admin_required
+             | :pending_approval
+             | :security_unavailable}
 
   @type event_filters :: [
           proposal_id: proposal_id(),
@@ -203,26 +223,29 @@ defmodule Arbor.Contracts.API.Consensus do
               :ok | {:error, :not_found | :already_decided}
 
   @doc """
-  Force-approve a proposal via human override.
+  Force-approve a proposal, overriding the council.
 
-  Bypasses the normal evaluation process. The approver ID is recorded
-  for audit purposes.
+  Bypasses the normal evaluation process and also replaces a decision that was
+  already made. The approver is recorded for audit purposes, so the call needs a
+  proof that this approver asked for it. Without one it is refused.
   """
   @callback force_approve_proposal_by_authority(
               proposal_id(),
-              approver_id :: String.t()
-            ) :: :ok | {:error, :not_found | :already_decided}
+              approver_id :: String.t(),
+              override_proof()
+            ) :: :ok | {:error, override_error()}
 
   @doc """
-  Force-reject a proposal via human override.
+  Force-reject a proposal, overriding the council.
 
-  Bypasses the normal evaluation process. The rejector ID is recorded
-  for audit purposes.
+  The counterpart of `c:force_approve_proposal_by_authority/3`, with the same proof
+  for the rejector.
   """
   @callback force_reject_proposal_by_authority(
               proposal_id(),
-              rejector_id :: String.t()
-            ) :: :ok | {:error, :not_found | :already_decided}
+              rejector_id :: String.t(),
+              override_proof()
+            ) :: :ok | {:error, override_error()}
 
   @doc """
   Get aggregate statistics about the consensus system.
@@ -289,8 +312,8 @@ defmodule Arbor.Contracts.API.Consensus do
     list_all_decisions: 0,
     get_recent_decisions_with_limit: 1,
     # Management
-    force_approve_proposal_by_authority: 2,
-    force_reject_proposal_by_authority: 2,
+    force_approve_proposal_by_authority: 3,
+    force_reject_proposal_by_authority: 3,
     get_consensus_system_stats: 0,
     # Events
     query_consensus_events_with_filters: 1,
