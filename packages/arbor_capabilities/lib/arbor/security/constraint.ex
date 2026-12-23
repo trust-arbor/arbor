@@ -22,15 +22,28 @@ defmodule Arbor.Security.Constraint do
   2. `allowed_paths` — does the resource URI match an allowed path pattern?
   3. `rate_limit` — consume a token from the rate limiter
   4. `requires_approval` — always `:ok` (Phase 5 placeholder)
-  """
-  @spec enforce(map(), String.t(), String.t()) ::
-          :ok | {:error, {:constraint_violated, atom(), map()}}
-  def enforce(constraints, _principal_id, _resource_uri) when constraints == %{}, do: :ok
 
-  def enforce(constraints, principal_id, resource_uri) do
+  `shared_limits` are the rate limits that the use counts against besides the
+  capability's own, as `{principal_id, limit}`: those of the capabilities it was
+  delegated from.
+  """
+  @spec enforce(map(), String.t(), String.t(), [{String.t(), pos_integer()}]) ::
+          :ok | {:error, {:constraint_violated, atom(), map()}}
+  def enforce(constraints, principal_id, resource_uri, shared_limits \\ [])
+
+  def enforce(constraints, _principal_id, _resource_uri, _shared) when constraints == %{},
+    do: :ok
+
+  def enforce(constraints, principal_id, resource_uri, shared_limits) do
     with :ok <- evaluate_time_window(constraints[:time_window]),
          :ok <- evaluate_allowed_paths(constraints[:allowed_paths], resource_uri),
-         :ok <- evaluate_rate_limit(constraints[:rate_limit], principal_id, resource_uri) do
+         :ok <-
+           evaluate_rate_limit(
+             constraints[:rate_limit],
+             principal_id,
+             resource_uri,
+             shared_limits
+           ) do
       # Phase 5 placeholder — requires_approval is recognized but always passes
       evaluate_requires_approval(constraints[:requires_approval])
     end
@@ -95,22 +108,27 @@ defmodule Arbor.Security.Constraint do
   end
 
   @doc false
-  @spec evaluate_rate_limit(pos_integer() | nil, String.t(), String.t()) ::
-          :ok | {:error, {:constraint_violated, :rate_limit, map()}}
-  def evaluate_rate_limit(nil, _principal_id, _resource_uri), do: :ok
+  @spec evaluate_rate_limit(pos_integer() | nil, String.t(), String.t(), [
+          {String.t(), pos_integer()}
+        ]) :: :ok | {:error, {:constraint_violated, :rate_limit, map()}}
+  def evaluate_rate_limit(max_tokens, principal_id, resource_uri, shared_limits \\ [])
 
-  def evaluate_rate_limit(max_tokens, principal_id, resource_uri)
+  def evaluate_rate_limit(nil, _principal_id, _resource_uri, _shared_limits), do: :ok
+
+  def evaluate_rate_limit(max_tokens, principal_id, resource_uri, shared_limits)
       when is_integer(max_tokens) and max_tokens > 0 do
-    case RateLimiter.consume(principal_id, resource_uri, max_tokens) do
+    # A capability can come back to an earlier holder. That holder has one
+    # bucket, of the size that its widest limit gives it, and pays once.
+    limits =
+      [{principal_id, max_tokens} | shared_limits]
+      |> Enum.sort_by(fn {_principal_id, limit} -> limit end, :desc)
+      |> Enum.uniq_by(fn {principal_id, _limit} -> principal_id end)
+
+    case RateLimiter.consume_all(limits, resource_uri) do
       :ok ->
         :ok
 
-      {:error, :rate_limited} ->
-        remaining = RateLimiter.remaining(principal_id, resource_uri, max_tokens)
-
-        {:error, {:constraint_violated, :rate_limit, %{limit: max_tokens, remaining: remaining}}}
-
-      {:error, :rate_limiter_unavailable} ->
+      {:error, reason} when reason in [:rate_limited, :rate_limiter_unavailable] ->
         {:error, {:constraint_violated, :rate_limit, %{limit: max_tokens, remaining: 0}}}
     end
   end
