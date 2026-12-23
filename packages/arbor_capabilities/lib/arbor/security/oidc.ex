@@ -97,9 +97,9 @@ defmodule Arbor.Security.OIDC do
            :ok <- print_device_flow_instructions(device_response),
            {:ok, token_response} <- DeviceFlow.poll(config, device_response),
            id_token when is_binary(id_token) <- Map.get(token_response, "id_token"),
-           {:ok, _claims} <- TokenVerifier.verify(id_token, config),
+           {:ok, claims} <- TokenVerifier.verify(id_token, config),
            {:ok, identity, status} <- IdentityStore.load_or_create(id_token, config),
-           :ok <- ensure_registered(identity, id_token, config) do
+           :ok <- ensure_registered(identity, id_token, config, claims) do
         with {:ok, authority} <- open_operator_authority(identity, id_token, config) do
           log_auth_result(identity, status)
           {:ok, identity.agent_id, authority}
@@ -125,9 +125,9 @@ defmodule Arbor.Security.OIDC do
     if is_nil(config) do
       {:error, :no_matching_provider}
     else
-      with {:ok, _claims} <- TokenVerifier.verify(id_token, config),
+      with {:ok, claims} <- TokenVerifier.verify(id_token, config),
            {:ok, identity, _status} <- IdentityStore.load_or_create(id_token, config),
-           :ok <- ensure_registered(identity, id_token, config) do
+           :ok <- ensure_registered(identity, id_token, config, claims) do
         with {:ok, authority} <- open_operator_authority(identity, id_token, config) do
           {:ok, identity.agent_id, authority}
         end
@@ -221,13 +221,44 @@ defmodule Arbor.Security.OIDC do
     :ok
   end
 
-  defp ensure_registered(identity, id_token, provider_config) do
+  defp ensure_registered(identity, id_token, provider_config, claims) do
     case Arbor.Security.register_oidc_identity(identity, id_token, provider_config) do
-      :ok -> :ok
-      {:error, {:already_registered, _}} -> :ok
-      {:error, reason} -> {:error, {:registration_failed, reason}}
+      :ok ->
+        :ok
+
+      {:error, {:already_registered, _}} ->
+        :ok
+
+      {:error, reason} ->
+        log_refusal(reason, claims)
+        {:error, {:registration_failed, reason}}
     end
   end
+
+  # The operator has to put this person on the list, and neither the provider's
+  # login page nor Arbor's own shows a subject. Only the domain of the address is
+  # logged: that is what goes on the list, and the log filter blacks out whole
+  # addresses. The values come from the provider's account, so they are quoted
+  # and cannot write log lines of their own.
+  defp log_refusal({:registration_denied, :oidc_subject_not_allowlisted}, claims) do
+    verified = if claims["email_verified"] == true, do: "verified", else: "not verified"
+
+    Logger.warning(
+      "[OIDC] Login refused, this person is not on the allowlist: " <>
+        "subject #{quoted(claims["sub"])}, " <>
+        "e-mail domain #{quoted(email_domain(claims["email"]))} (#{verified}). " <>
+        "To admit them, add the subject to OIDC_ALLOWED_SUBJECTS or a verified " <>
+        "e-mail domain to OIDC_ALLOWED_EMAIL_DOMAINS, then restart Arbor."
+    )
+  end
+
+  defp log_refusal(_reason, _claims), do: :ok
+
+  defp email_domain(email) when is_binary(email), do: email |> String.split("@") |> List.last()
+  defp email_domain(_email), do: nil
+
+  defp quoted(nil), do: "none"
+  defp quoted(value), do: inspect(value, printable_limit: 320, limit: 5)
 
   defp resolve_provider_for_token(id_token) do
     with {:ok, claims} <- TokenVerifier.decode_unverified(id_token),

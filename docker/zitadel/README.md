@@ -57,11 +57,16 @@ OIDC_ISSUER=http://localhost:8080
 OIDC_CLIENT_ID=<dashboard-client-id>
 OIDC_CLIENT_SECRET=<dashboard-client-secret>  # omit for PKCE
 OIDC_DEVICE_CLIENT_ID=<cli-client-id>         # from the Native app
+OIDC_ALLOWED_SUBJECTS=<your-user-id>          # who may log in, comma-separated
 # OIDC_ALLOW_HTTP=true                        # needed only in prod; non-prod loopback HTTP is allowed by default
 ```
 
 If using a single Native app for both dashboard and CLI, you can omit
 `OIDC_DEVICE_CLIENT_ID` (it defaults to `OIDC_CLIENT_ID`).
+
+Without a list of people every login is refused. Your user ID is shown in the
+Zitadel console on your user's page. Arbor's log also names it after a refused
+login; see [Who may log in](../../docs/oidc-setup.md#who-may-log-in).
 
 Restart Arbor. The dashboard will redirect to Zitadel for authentication.
 CLI tools (`mix arbor.orchestrate`) will use the device flow.

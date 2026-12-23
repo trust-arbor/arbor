@@ -41,6 +41,44 @@ defmodule Arbor.Security.OIDC.ConfigHostTest do
     assert status == 0, output
   end
 
+  test "security regression: the allowlist can be set in .env" do
+    root = find_root(__DIR__)
+    runtime_path = Path.join(root, "config/runtime.exs")
+    elixir = System.find_executable("elixir") || flunk("elixir executable not found")
+
+    cwd =
+      Path.join(System.tmp_dir!(), "arbor_oidc_allowlist_#{System.unique_integer([:positive])}")
+
+    File.mkdir_p!(cwd)
+    on_exit(fn -> File.rm_rf!(cwd) end)
+
+    File.write!(Path.join(cwd, ".env"), """
+    OIDC_ISSUER=http://localhost:8080
+    OIDC_CLIENT_ID=allowlist-test
+    OIDC_ALLOWED_SUBJECTS=3141592653589793, second-person
+    OIDC_ALLOWED_EMAIL_DOMAINS=example.com,,example.org
+    """)
+
+    expression = """
+    config = Config.Reader.read!(#{inspect(runtime_path)}, env: :test)
+    [provider] = config[:arbor_capabilities][:oidc][:providers]
+    IO.puts("subjects: " <> inspect(provider[:allowed_subjects]))
+    IO.puts("domains: " <> inspect(provider[:allowed_email_domains]))
+    """
+
+    unset =
+      for name <-
+            ~w(OIDC_ISSUER OIDC_CLIENT_ID OIDC_ALLOWED_SUBJECTS OIDC_ALLOWED_EMAIL_DOMAINS),
+          do: {name, nil}
+
+    {output, status} =
+      System.cmd(elixir, ["-e", expression], cd: cwd, env: unset, stderr_to_stdout: true)
+
+    assert status == 0, output
+    assert output =~ ~s(subjects: ["3141592653589793", "second-person"])
+    assert output =~ ~s(domains: ["example.com", "example.org"])
+  end
+
   defp find_root(dir) do
     cond do
       File.exists?(Path.join([dir, "packages", "arbor_kernel", "mix.exs"])) ->

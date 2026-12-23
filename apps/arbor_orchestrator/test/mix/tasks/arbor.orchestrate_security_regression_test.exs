@@ -24,7 +24,10 @@ defmodule Mix.Tasks.Arbor.OrchestrateSecurityRegressionTest do
   # instead of :oidc_not_configured, and the security regression looked broken
   # when the code was behaving correctly. The assertions are unchanged; only the
   # precondition is now actually established.
-  @oidc_env_vars ~w(OIDC_ISSUER OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_SCOPES OIDC_ALLOW_HTTP)
+  @oidc_env_vars ~w(
+    OIDC_ISSUER OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_SCOPES OIDC_ALLOW_HTTP
+    OIDC_ALLOWED_SUBJECTS OIDC_ALLOWED_EMAIL_DOMAINS OIDC_DEVICE_FLOW
+  )
 
   setup do
     previous_oidc = Application.get_env(:arbor_capabilities, :oidc)
@@ -58,6 +61,25 @@ defmodule Mix.Tasks.Arbor.OrchestrateSecurityRegressionTest do
 
     assert {:error, {:oidc_authentication_failed, :no_device_flow_configured}} =
              Mix.Tasks.Arbor.Orchestrate.authenticate_operator()
+  end
+
+  test "security regression: the settings the task rebuilds keep the allowlist" do
+    # Compiling can drop what runtime.exs has set, and the task then reads the
+    # variables itself. Without the lists nobody could log in from here.
+    System.put_env(%{
+      "OIDC_ISSUER" => "https://issuer.invalid",
+      "OIDC_CLIENT_ID" => "orchestrator-test",
+      "OIDC_DEVICE_FLOW" => "false",
+      "OIDC_ALLOWED_SUBJECTS" => "3141592653589793, second-person",
+      "OIDC_ALLOWED_EMAIL_DOMAINS" => "example.com"
+    })
+
+    assert {:error, {:oidc_authentication_failed, :no_device_flow_configured}} =
+             Mix.Tasks.Arbor.Orchestrate.authenticate_operator()
+
+    assert [entry] = Arbor.Security.OIDC.providers()
+    assert entry.allowed_subjects == ["3141592653589793", "second-person"]
+    assert entry.allowed_email_domains == ["example.com"]
   end
 
   test "security regression: authenticated orchestration uses the immutable principal path" do

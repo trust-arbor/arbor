@@ -223,6 +223,7 @@ defmodule Arbor.Dashboard.OidcAuth do
         else
           {:error, reason} ->
             Logger.error("[OidcAuth] Callback failed: #{inspect(reason)}")
+            {status, message} = refusal(reason)
 
             conn
             |> delete_session("oidc_state")
@@ -232,11 +233,21 @@ defmodule Arbor.Dashboard.OidcAuth do
             |> delete_session("session_token")
             |> delete_session("user_display_name")
             |> delete_session("local_dev_operator")
-            |> send_resp(401, "Authentication failed")
+            |> send_resp(status, message)
             |> halt()
         end
     end
   end
+
+  # The provider knows this person and Arbor's operator has not listed them.
+  # Logging in again changes nothing, asking the operator does.
+  defp refusal({:registration_failed, {:registration_denied, :oidc_subject_not_allowlisted}}) do
+    {403,
+     "Your login worked, but you are not on the list of people who may use this Arbor. " <>
+       "Its operator can add you: Arbor's log says how."}
+  end
+
+  defp refusal(_reason), do: {401, "Authentication failed"}
 
   defp handle_logout(conn) do
     Logger.info("[OidcAuth] Logout requested, dropping session")

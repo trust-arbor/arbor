@@ -8,6 +8,7 @@ defmodule Arbor.Security.OIDC.AuthCodeFlow do
 
   alias Arbor.Common.OAuth.AuthCode
   alias Arbor.Security.OIDC.Adapter
+  alias Arbor.Security.OIDC.Config
 
   @spec generate_pkce() :: {String.t(), String.t()}
   defdelegate generate_pkce(), to: AuthCode
@@ -21,10 +22,22 @@ defmodule Arbor.Security.OIDC.AuthCodeFlow do
   @spec build_authorize_url(term(), String.t(), String.t(), term()) ::
           {:ok, String.t(), String.t()} | {:error, term()}
   def build_authorize_url(provider, redirect_uri, state, opts \\ []),
-    do: Adapter.call(:build_authorize_url, [provider, redirect_uri, state, opts])
+    do:
+      Adapter.call(:build_authorize_url, [
+        Config.protocol_settings(provider),
+        redirect_uri,
+        state,
+        opts
+      ])
 
   @spec exchange_code(term(), String.t(), String.t(), String.t()) ::
           {:ok, map()} | {:error, term()}
   def exchange_code(provider, code, redirect_uri, code_verifier),
-    do: Adapter.call(:exchange_code, [provider, code, redirect_uri, code_verifier])
+    do:
+      Adapter.call(:exchange_code, [
+        Config.protocol_settings(provider),
+        code,
+        redirect_uri,
+        code_verifier
+      ])
 end

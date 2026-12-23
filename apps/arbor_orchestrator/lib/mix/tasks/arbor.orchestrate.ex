@@ -498,7 +498,9 @@ defmodule Mix.Tasks.Arbor.Orchestrate do
             issuer: issuer,
             client_id: client_id,
             scopes: scopes,
-            allow_http: allow_http
+            allow_http: allow_http,
+            allowed_subjects: oidc_list("OIDC_ALLOWED_SUBJECTS"),
+            allowed_email_domains: oidc_list("OIDC_ALLOWED_EMAIL_DOMAINS")
           }
 
           provider =
@@ -528,5 +530,12 @@ defmodule Mix.Tasks.Arbor.Orchestrate do
           Application.put_env(:arbor_capabilities, :oidc, config)
         end
     end
+  end
+
+  defp oidc_list(name) do
+    (System.get_env(name) || "")
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
   end
 end

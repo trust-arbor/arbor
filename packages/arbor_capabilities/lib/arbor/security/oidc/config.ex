@@ -28,6 +28,15 @@ defmodule Arbor.Security.OIDC.Config do
   entries may set it explicitly. When omitted, this module resolves it through
   `allow_http?/2` as the entry is read, keeping `runtime.exs` independent of
   application BEAMs while retaining one fail-closed policy authority.
+
+  `allowed_subjects` and `allowed_email_domains` say who may log in. A person
+  needs to be in one of them: by the `sub` claim, or by the domain of an e-mail
+  address that the provider reports as verified. Browser and device-flow logins
+  check this every time, so with neither set nobody gets in, and taking somebody
+  off stops their next login. The terminal chat login registers nobody and goes
+  by conversation ownership instead. `config :arbor_capabilities,
+  oidc_registration_mode: :allow` turns the check off and admits everybody the
+  provider knows.
   """
 
   # This isolated reader preserves its existing guarded Mix.env/0 fallback.
@@ -47,6 +56,13 @@ defmodule Arbor.Security.OIDC.Config do
   end
 
   @app :arbor_capabilities
+
+  @admission_keys [
+    :allowed_subjects,
+    :allowed_email_domains,
+    "allowed_subjects",
+    "allowed_email_domains"
+  ]
 
   @doc """
   Trusted optional protocol provider, without consulting its availability.
@@ -90,6 +106,19 @@ defmodule Arbor.Security.OIDC.Config do
   def device_flow do
     get() |> Keyword.get(:device_flow)
   end
+
+  @doc """
+  The part of a provider entry that belongs to the login protocol.
+
+  Who may log in is for the registration policy alone. The protocol adapter
+  refuses settings it does not know, and the provider need not learn who is on
+  the list.
+  """
+  @spec protocol_settings(term()) :: term()
+  def protocol_settings(entry) when is_map(entry) and not is_struct(entry),
+    do: Map.drop(entry, @admission_keys)
+
+  def protocol_settings(entry), do: entry
 
   @doc "Returns the path for encrypted token cache."
   @spec token_cache_path() :: String.t()

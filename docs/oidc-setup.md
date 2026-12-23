@@ -1,6 +1,6 @@
 # OIDC Authentication in Arbor
 
-> Updated: 2026-10-08
+> Updated: 2026-12-23
 > Audience: operators setting up Arbor for the first time, or adding human authentication to an existing install.
 
 This guide explains how Arbor uses OpenID Connect (OIDC) for human identity, how to wire any compliant OIDC provider into Arbor, and what to do after your first login so the dashboard is actually usable.
@@ -54,6 +54,11 @@ Arbor reads OIDC config from environment variables at runtime (see `config/runti
 OIDC_ISSUER=https://your-provider.example.com
 OIDC_CLIENT_ID=<from-your-provider>
 
+# Required: who may log in, in one or both of these lists. See "Who may log in"
+# below. With neither set, every login is refused.
+OIDC_ALLOWED_SUBJECTS=<account-id>,<another-account-id>
+# OIDC_ALLOWED_EMAIL_DOMAINS=example.com
+
 # Optional — omit if you use PKCE-only (no client secret)
 OIDC_CLIENT_SECRET=<from-your-provider>
 
@@ -75,6 +80,23 @@ OIDC_CLIENT_SECRET=<from-your-provider>
 ```
 
 When **both** `OIDC_ISSUER` and `OIDC_CLIENT_ID` are present, Arbor activates OIDC. Either missing → OIDC is disabled.
+
+### Who may log in
+
+The provider vouches for who somebody is, not for whether they belong here: with Google as the provider, anybody with a Google account can finish the login. So Arbor admits only people on a list (since 2026-10-07):
+
+- `OIDC_ALLOWED_SUBJECTS`: the provider's IDs for single accounts (the `sub` claim).
+- `OIDC_ALLOWED_EMAIL_DOMAINS`: everybody whose e-mail address is in one of these domains, if the provider reports the address as verified. Never list a domain where anybody can get an address, such as `gmail.com`.
+
+One of the two is enough. **To find your own subject**, log in once without being on the list. The browser then says that you are not on it, and the log names what to add:
+
+```
+[OIDC] Login refused, this person is not on the allowlist: subject "163840776835432705", e-mail domain "example.com" (verified). ...
+```
+
+Make sure that the line belongs to your own attempt, add the subject or the domain, and restart Arbor.
+
+The lists are checked at every login, also for people Arbor already knows. Taking somebody off stops their next login. It does not end a dashboard session that is already open (that lasts until the login expires, an hour at most) and takes no capabilities away.
 
 ### Production posture (P0-1)
 
@@ -103,6 +125,7 @@ In summary:
    OIDC_CLIENT_ID=<dashboard-client-id>
    OIDC_CLIENT_SECRET=<dashboard-client-secret>   # omit for PKCE
    OIDC_DEVICE_CLIENT_ID=<cli-client-id>
+   OIDC_ALLOWED_SUBJECTS=<your-user-id>           # see "Who may log in" in §3
    ```
    Non-prod loopback HTTP issuers are allowed automatically. In production set `OIDC_ALLOW_HTTP=true` if the issuer is still `http://`.
 5. Restart Arbor.
@@ -159,7 +182,7 @@ Once OIDC is configured and Arbor is running:
 2. `/auth/login` redirects to your provider's authorization endpoint with a PKCE challenge.
 3. You authenticate at the provider.
 4. The provider redirects back to `/auth/callback` with a code.
-5. Arbor exchanges the code for tokens, validates them, and:
+5. Arbor exchanges the code for tokens, validates them, checks that you are on the list (§3, "Who may log in"), and:
    - Derives your `human_id` as `"human_" <> sha256("#{iss}:#{sub}")[:40]`.
    - Registers your identity in `Arbor.Security.Identity.Registry` (or loads it if it already exists).
    - Grants nothing. Logging in assigns no role and no capability (as of 2026-10; earlier
@@ -283,6 +306,7 @@ rm ~/.arbor/identity/oidc_tokens.enc
 | Dashboard returns **503** with "Dashboard authentication required but no OIDC provider configured" | `require_auth: true` (production default) but `OIDC_ISSUER` / `OIDC_CLIENT_ID` not set | Set both env vars and restart. |
 | Dashboard returns **403** with "it answers only to localhost and to IP addresses" | Outside production, and the browser used a host name such as `devbox.lan` | List the name in `ARBOR_DEV_ALLOWED_HOSTS` and restart, or use the IP address. |
 | Every login ends in **401** "Authentication failed", or pages keep reloading | `ARBOR_DASHBOARD_SECURE_COOKIE=1`, but the browser uses `http://`, where it drops the session cookie | Use HTTPS, or unset the variable and restart. |
+| Login ends in **403** "you are not on the list of people who may use this Arbor", or `mix arbor.orchestrate` reports `:oidc_subject_not_allowlisted` | The account is in neither `OIDC_ALLOWED_SUBJECTS` nor `OIDC_ALLOWED_EMAIL_DOMAINS` | Add what the log line `[OIDC] Login refused` names and restart (§3, "Who may log in"). |
 | Dashboard returns **404** at `/auth/login` | OIDC not configured (handler is in the no-OIDC branch) | Same as above. |
 | Dashboard returns **502** with "OIDC issuer uses http://" or logs `{:invalid_issuer, :scheme_not_allowed}` | `OIDC_ISSUER` is `http://…` but `allow_http` is off (production default, or a non-loopback HTTP issuer in dev) | For local Zitadel keep `http://localhost:8080` in non-prod (loopback HTTP is allowed automatically). Otherwise set `OIDC_ALLOW_HTTP=true` and restart. |
 | Provider rejects the redirect with "redirect_uri mismatch" | The provider's configured redirect URI doesn't match `http://localhost:4001/auth/callback` exactly (scheme, host, port, path must match) | Update the provider's app config. |

@@ -31,7 +31,9 @@ defmodule Arbor.Security.Identity.Registry do
     default policy admits an agent identity only with a verified actor or as one
     of the system's own startup identities. An OIDC human needs an allowlisted
     subject or verified email domain unless an explicitly local/test
-    configuration opts into open registration.
+    configuration opts into open registration. Browser and device-flow logins
+    register again each time, and the policy decides before an existing entry is
+    found, so taking a person off the list stops their next login.
   - **Store integrity.** Every persisted entry (public keys only) carries an
     HMAC that is checked when it is read. The key derives from the master key of
     the same OS user, so a process with that user's file access can still forge

@@ -1415,6 +1415,25 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   change to sessions, LLM calls or authorization, run the `:isolated_repo` files yourself,
   one at a time, with `ARBOR_DB=sqlite` and `--include isolated_repo`.
 
+## 44. A single sign-on login needs the person on a list (2026-10-07)
+
+- **What:** `DefaultRegistrationPolicy` admits a `human_` identity only if the provider
+  entry lists its subject (`allowed_subjects`, set by `OIDC_ALLOWED_SUBJECTS`) or the
+  domain of its verified e-mail address (`allowed_email_domains`, set by
+  `OIDC_ALLOWED_EMAIL_DOMAINS`). Logins in the browser and with `mix arbor.orchestrate`
+  are checked every time, also for people who are already registered. The terminal chat
+  login registers nobody and goes by conversation ownership instead.
+- **Symptom:** the browser ends at 403 "you are not on the list of people who may use this
+  Arbor"; from the command line it is
+  `{:registration_failed, {:registration_denied, :oidc_subject_not_allowlisted}}`.
+- **Action:** the log line `[OIDC] Login refused` names the subject and the domain. Add one
+  of them and restart, see [Who may log in](../../docs/oidc-setup.md#who-may-log-in). Never
+  set `oidc_registration_mode: :allow` outside tests: it admits every account the provider
+  knows.
+- **In tests** `config/test.exs` sets exactly that mode, so a login test covers the list only
+  if it switches to `:allowlist` itself. That hid for eleven weeks that no login worked at
+  all: the login library refused every provider entry with a list.
+
 ## 2026-12-23 security fixes — new gates and changed ones
 
 - **Home credential files are blocked, even with an exact grant.** `~/.aws/credentials`,

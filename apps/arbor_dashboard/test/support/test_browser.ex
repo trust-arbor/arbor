@@ -163,15 +163,18 @@ defmodule Arbor.Dashboard.TestBrowser do
   Pass an earlier response to log in again in the same browser.
   """
   def log_in(previous \\ nil) do
-    conn =
-      :get
-      |> conn(@origin <> "/auth/callback?code=code&state=state")
-      |> carry_cookies(previous)
-      |> init_test_session(@login_in_flight)
-      |> Endpoint.call([])
-
+    conn = attempt_login(previous)
     assert conn.status == 302
     conn
+  end
+
+  @doc "Like `log_in/1`, but for a login that the dashboard may refuse."
+  def attempt_login(previous \\ nil) do
+    :get
+    |> conn(@origin <> "/auth/callback?code=code&state=state")
+    |> carry_cookies(previous)
+    |> init_test_session(@login_in_flight)
+    |> Endpoint.call([])
   end
 
   @doc "One HTTP request with the cookies the browser holds after `previous`."

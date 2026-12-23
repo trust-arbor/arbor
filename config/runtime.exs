@@ -25,7 +25,7 @@ dotenv_allowed_exact =
     DATABASE_URL DB_HOST DB_USER DB_PASS DB_SSL
     DASHBOARD_HOST DASHBOARD_PORT DASHBOARD_USER DASHBOARD_PASS SECRET_KEY_BASE
     OIDC_ALLOW_HTTP OIDC_ISSUER OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_SCOPES
-    OIDC_DEVICE_FLOW OIDC_DEVICE_CLIENT_ID
+    OIDC_DEVICE_FLOW OIDC_DEVICE_CLIENT_ID OIDC_ALLOWED_SUBJECTS OIDC_ALLOWED_EMAIL_DOMAINS
     SIGNAL_FROM SIGNAL_ACCOUNT SIGNAL_TO SIGNAL_CLI_PATH
     SMTP_USER SMTP_PASS SMTP_HOST SMTP_PORT EMAIL_TO
     UNIFIED_LLM_DEFAULT_MODEL UNIFIED_LLM_DEFAULT_PROVIDER
@@ -717,6 +717,16 @@ if oidc_issuer && oidc_client_id do
       scopes -> String.split(scopes, ",", trim: true) |> Enum.map(&String.trim/1)
     end
 
+  # Who may log in, by the provider's `sub` or by the domain of a verified e-mail
+  # address. The device flow is held to the same lists, which are looked up by
+  # issuer. With both empty every login is refused.
+  oidc_list = fn name ->
+    (System.get_env(name) || "")
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+  end
+
   # Provider entry for auth code + PKCE flow (dashboard)
   # `allow_http` is intentionally omitted here. runtime.exs is evaluated for
   # every umbrella app, including apps that do not compile arbor_security.
@@ -725,7 +735,9 @@ if oidc_issuer && oidc_client_id do
   provider = %{
     issuer: oidc_issuer,
     client_id: oidc_client_id,
-    scopes: oidc_scopes
+    scopes: oidc_scopes,
+    allowed_subjects: oidc_list.("OIDC_ALLOWED_SUBJECTS"),
+    allowed_email_domains: oidc_list.("OIDC_ALLOWED_EMAIL_DOMAINS")
   }
 
   provider =
