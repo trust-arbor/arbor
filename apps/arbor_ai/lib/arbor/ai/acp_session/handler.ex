@@ -407,15 +407,24 @@ defmodule Arbor.AI.AcpSession.Handler do
 
   # FileGuard knows the grants of the agent, not the rules in its trust profile.
   # Only a rule that blocks is enforced here. A file request cannot wait for a
-  # person, so under a rule that asks, the grant has to allow it by itself.
+  # person, so under a rule that asks, the grant has to allow it by itself. While the
+  # trust of the agent is frozen, no grant does.
   defp check_path_rules(agent_id, path, operation) do
     uri = Arbor.Security.FileGuard.resource_uri(operation, path)
 
     case trust_policy_module() do
       {:ok, policy_module} ->
-        if policy_module.confirmation_mode(agent_id, uri) in [:auto, :gated],
-          do: :ok,
-          else: {:error, :policy_denied}
+        cond do
+          policy_module.confirmation_mode(agent_id, uri) not in [:auto, :gated] ->
+            {:error, :policy_denied}
+
+          function_exported?(policy_module, :frozen?, 2) and
+              policy_module.frozen?(agent_id, uri) ->
+            {:error, :trust_frozen}
+
+          true ->
+            :ok
+        end
 
       _unavailable ->
         {:error, :trust_policy_unavailable}

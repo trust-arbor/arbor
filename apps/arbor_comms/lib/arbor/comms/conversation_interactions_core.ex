@@ -90,7 +90,8 @@ defmodule Arbor.Comms.ConversationInteractionsCore do
     "payload_preview" => ~w(kind bytes truncated preview),
     "risk_hints" =>
       ~w(workspace in_workspace effect_class egress_tier egress_destination external),
-    "trust" => ~w(mode effective_mode ceiling decision reason rule_id matched_rule resource_uri)
+    "trust" => ~w(mode effective_mode ceiling decision reason frozen_reason
+         rule_id matched_rule resource_uri)
   }
 
   # Native authorization retains rich taint in process-local context. Durable

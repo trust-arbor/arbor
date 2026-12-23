@@ -13,6 +13,7 @@ defmodule Arbor.Orchestrator.Engine.ApprovalActionNodeTest do
   alias Arbor.Orchestrator.ActionsExecutor
   alias Arbor.Security
   alias Arbor.Security.TestCapabilityMutation
+  alias Arbor.Trust
 
   @moduletag :integration
 
@@ -128,6 +129,33 @@ defmodule Arbor.Orchestrator.Engine.ApprovalActionNodeTest do
     assert {:ok, result} = Task.await(run, 10_000)
     assert result.final_outcome.status == :fail
     assert result.final_outcome.failure_reason =~ "denied by the operator"
+  end
+
+  test "the node of a frozen agent waits, with a grant that needs no approval", %{dir: dir} do
+    for {module, opts} <- [
+          {Trust.EventStore, []},
+          {Trust.Store, []},
+          {Trust.Manager, [circuit_breaker: false, decay: false, event_store: true]}
+        ],
+        is_nil(Process.whereis(module)),
+        do: start_supervised!({module, opts})
+
+    agent_id = "agent_frozen_node_#{System.unique_integer([:positive])}"
+    on_exit(fn -> TestCapabilityMutation.revoke_all(agent_id) end)
+    {:ok, _profile} = Trust.create_trust_profile(agent_id)
+
+    {:ok, _grant} =
+      Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read#{dir}/**")
+
+    assert {:ok, %{final_outcome: %{status: :success}}} = run(agent_id, dir)
+
+    :ok = Trust.freeze_trust(agent_id, :incident)
+    run = Task.async(fn -> run(agent_id, dir) end)
+    request = await_request(agent_id)
+    assert request.metadata.reason == :trust_frozen
+    assert :ok = InteractionRouter.respond(request.request_id, :approved)
+
+    assert {:ok, %{final_outcome: %{status: :success}}} = Task.await(run, 10_000)
   end
 
   defp run(agent_id, dir) do

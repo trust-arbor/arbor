@@ -314,7 +314,7 @@ defmodule Arbor.Comms.ConversationInteractionsSecurityRegressionTest do
             preview: "echo reviewed-command"
           },
           risk_hints: %{effect_class: :write, operation_taint: %Arbor.Contracts.Security.Taint{}},
-          trust: %{effective_mode: :ask},
+          trust: %{effective_mode: :ask, frozen_reason: :incident},
           approval_context: %{provenance: %{operation_taint: %Arbor.Contracts.Security.Taint{}}}
         }
       })
@@ -333,7 +333,12 @@ defmodule Arbor.Comms.ConversationInteractionsSecurityRegressionTest do
     metadata = record.data["interaction"]["metadata"]
     assert metadata["task_id"] == identity.task_id
     assert metadata["capability_id"] == "cap_original"
-    assert metadata["display"]["trust"] == %{"effective_mode" => "ask"}
+
+    assert metadata["display"]["trust"] == %{
+             "effective_mode" => "ask",
+             "frozen_reason" => "incident"
+           }
+
     refute inspect(metadata) =~ "operation_taint"
 
     assert {:ok, %{interactions: [prompt]}} =

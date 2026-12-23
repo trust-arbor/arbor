@@ -126,7 +126,8 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
     with {:ok, resource, mode} <- resolve_authorization_resource(token, resource),
          {:ok, auth_opts} <- build_auth_opts(token, resource),
          :ok <- authorize_caller(token, resource, auth_opts),
-         :ok <- check_path_rules(token, agent_id, resource, auth_opts) do
+         :ok <- check_path_rules(token, agent_id, resource, auth_opts),
+         :ok <- check_freeze(token, agent_id, resource, mode) do
       case authorize_resource(token, agent_id, resource, auth_opts, mode) do
         {:ok, :authorized} ->
           check_all_resources(token, agent_id, rest)
@@ -496,6 +497,23 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
       false -> :ok
       {:error, _reason} = error -> error
     end
+  end
+
+  # A frozen agent has to ask, and nobody is asked before a node runs. Only the
+  # Actions facade asks, for the principal of an action node. The caller is not
+  # asked about anywhere.
+  defp check_freeze(token, agent_id, resource, mode) do
+    caller_id = token.assigns.run_authorization.caller_id
+
+    principals =
+      if mode != :ordinary or
+           (action_node_resource?(token, resource) and fixed_action_path?(token)),
+         do: [caller_id] -- [agent_id],
+         else: Enum.uniq([agent_id, caller_id])
+
+    if Enum.any?(principals, &Arbor.Trust.frozen?(&1, resource)),
+      do: {:error, :trust_frozen},
+      else: :ok
   end
 
   defp path_auth_opts(_node, resource, _workdir)

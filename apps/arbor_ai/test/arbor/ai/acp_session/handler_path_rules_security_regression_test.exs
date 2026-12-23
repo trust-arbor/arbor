@@ -18,6 +18,11 @@ defmodule Arbor.AI.AcpSession.HandlerPathRulesSecurityRegressionTest do
     def authorize(_agent_id, path, _operation), do: {:ok, path}
   end
 
+  defmodule FrozenPolicy do
+    def confirmation_mode("agent_path_rules", _uri), do: :gated
+    def frozen?("agent_path_rules", "arbor://fs/" <> path), do: path =~ "/open/"
+  end
+
   defmodule Policy do
     def confirmation_mode("agent_path_rules", "arbor://fs/" <> path) do
       cond do
@@ -60,6 +65,19 @@ defmodule Arbor.AI.AcpSession.HandlerPathRulesSecurityRegressionTest do
     assert {:error, "access denied: " <> _, _state} = read(ctx, path)
     assert {:error, "access denied: " <> _, _state} = write(ctx, path)
     assert File.read!(path) == "before"
+  end
+
+  # Nobody can be asked about a single file request, so a freeze refuses it.
+  test "security regression: no file is opened for an agent whose trust is frozen", ctx do
+    put_env(:trust_policy_module, FrozenPolicy)
+    frozen = Path.join(ctx.dir, "open/note.txt")
+
+    assert {:error, "access denied: " <> reason, _state} = read(ctx, frozen)
+    assert reason =~ "trust_frozen"
+    assert {:error, "access denied: " <> _, _state} = write(ctx, frozen)
+    assert File.read!(frozen) == "before"
+
+    assert {:ok, "before", _state} = read(ctx, Path.join(ctx.dir, "asked/note.txt"))
   end
 
   # Nobody can be asked about a single file request, so the grant decides.
