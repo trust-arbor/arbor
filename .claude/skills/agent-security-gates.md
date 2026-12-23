@@ -1516,7 +1516,11 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `{:codex_builtin_approval_reviewer_refused, mode}` at the start, or the worker reports
   a declined command, edit or network request. **Action:** keep the mode and leave
   validation and commit to the pipeline nodes. Do not set
-  `:codex_allow_builtin_approval_reviewer` to get a command through.
+  `:codex_allow_builtin_approval_reviewer` to get a command through. `mix` cannot run in
+  the sandbox, because it opens local ports. `MIX_OS_CONCURRENCY_LOCK=0` closes only one
+  of the two (Elixir 1.19), and Codex's `allow_local_binding` also opens the internet and
+  every local service, such as Tidewave (both tried 2026-12-23 with `codex sandbox`,
+  which needs no model).
 - **Codex asks nothing about what its settings allow.** In a trial on 2026-12-23 a
   worker ran `git commit` outside of the sandbox without a question, because of a rule
   in the operator's `~/.codex/rules`; the operator's MCP servers, connected apps and
