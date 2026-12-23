@@ -701,6 +701,25 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
       assert after_ids == before_ids
     end
 
+    test "security regression: creation fails when a trust preset has an empty value",
+         %{lifecycle_actor: actor} do
+      # An empty YAML value decodes to nil. It was stored as it came, and the new
+      # agent then resolved to :auto, above its security ceilings.
+      for preset <- [
+            %{"baseline" => nil, "rules" => %{}},
+            %{"baseline" => "block", "rules" => %{"arbor://fs/write" => nil}}
+          ] do
+        result =
+          create_agent(actor, "Empty Preset Probe", template: "test_agent", trust_preset: preset)
+
+        with {:ok, profile} <- result, do: cleanup(profile.agent_id, actor)
+
+        assert {:error,
+                {:trust_profile_failed, {:trust_preset_store_failed, :invalid_policy_update}}} =
+                 result
+      end
+    end
+
     test "a template WITHOUT a trust_preset is not forced to :block by this path", %{
       lifecycle_actor: actor
     } do

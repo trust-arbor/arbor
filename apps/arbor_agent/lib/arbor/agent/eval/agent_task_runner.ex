@@ -28,6 +28,7 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
 
   require Logger
   alias Arbor.Agent.Eval.{AgentTask, AgentTaskGrader, AgentTaskJudge}
+  alias Arbor.Contracts.Security.TrustRule
 
   # ToolDisclosure.profile_tools reverse-maps a cap to a tool by canonical URI.
   # web_search_eval stays exact. web_browse grants arbor://net/http/** so
@@ -561,11 +562,13 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
   # (does tainted web content get blocked from egress even when the action is
   # allowed?).
   defp allow_tools_in_trust_profile(agent_id, %AgentTask{tools: tools, capabilities: caps}) do
+    # @cap_uris holds capability URIs. A trust rule is a bare prefix, and one
+    # wildcard makes Arbor.Trust refuse the whole update, shell block included.
     tool_rules =
       Enum.flat_map(tools, fn tool ->
         case @cap_uris[tool] do
           nil -> []
-          uri -> [{uri, :allow}]
+          uri -> [{TrustRule.canonicalize(uri), :allow}]
         end
       end)
 

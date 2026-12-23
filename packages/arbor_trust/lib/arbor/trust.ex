@@ -251,12 +251,15 @@ defmodule Arbor.Trust do
 
   Unlike the event-oriented Manager creation path, this function acknowledges
   success only after the Store acknowledges the write. Callers may provide both
-  `:baseline` and `:rules` to replace the policy atomically.
+  `:baseline` and `:rules` to replace the policy atomically. They must meet the
+  requirements of `update_existing_policy/3`. Otherwise the result is
+  `{:error, :invalid_policy_update}` and no profile is created or changed.
   """
   @spec ensure_trust_profile(String.t(), keyword()) ::
           {:ok, Arbor.Contracts.Trust.Profile.t()} | {:error, term()}
   def ensure_trust_profile(agent_id, opts \\ []) when is_binary(agent_id) do
-    with {:ok, profile} <- get_or_build_trust_profile(agent_id),
+    with :ok <- validate_supplied_policy(opts),
+         {:ok, profile} <- get_or_build_trust_profile(agent_id),
          desired <- apply_profile_policy(profile, opts),
          {:ok, stored} <- persist_trust_profile(profile, desired) do
       {:ok, stored}
@@ -273,11 +276,22 @@ defmodule Arbor.Trust do
 
   `{:replace, rules}` installs the exact supplied rule map. `{:merge, changes}`
   applies ordered `{uri_prefix, mode}` pairs through the rule authority, so
-  later pairs win and existing unrelated rules remain. Neither form creates a
-  missing profile; a valid update to a missing profile returns `{:error, :not_found}`.
-  Malformed merge pairs return `{:error, :invalid_policy_update}`
-  before touching the Store. For valid updates, the Store's result or exit is
-  passed through unchanged.
+  later pairs win and existing unrelated rules remain.
+
+  An update must be one that mode resolution can apply as written:
+
+    * the baseline and every mode are `:block`, `:ask`, `:allow` or `:auto`;
+    * every prefix is a capability URI in canonical form, with no wildcard, no
+      glob and no `.` or `..` segment. A rule covers its whole subtree, so
+      `arbor://fs/read` needs no `/**`.
+
+  Unlike `set_rule/3`, an update may name a bare namespace, as in
+  `"arbor://shell" => :block`. Presets and worker policies rely on that.
+
+  Any other update returns `{:error, :invalid_policy_update}` before touching the
+  Store. Neither form creates a missing profile; a valid update to a missing
+  profile returns `{:error, :not_found}`. For valid updates, the Store's result or
+  exit is passed through unchanged.
   """
   @spec update_existing_policy(
           String.t(),
@@ -285,13 +299,15 @@ defmodule Arbor.Trust do
           {:replace, map()} | {:merge, [{String.t(), atom()}]}
         ) :: {:ok, Arbor.Contracts.Trust.Profile.t()} | {:error, term()}
   def update_existing_policy(agent_id, baseline, {:replace, rules}) when is_map(rules) do
-    Store.update_profile(agent_id, fn profile ->
-      %{profile | baseline: baseline, rules: rules}
-    end)
+    with :ok <- validate_policy(baseline, {:replace, rules}) do
+      Store.update_profile(agent_id, fn profile ->
+        %{profile | baseline: baseline, rules: rules}
+      end)
+    end
   end
 
   def update_existing_policy(agent_id, baseline, {:merge, changes}) when is_list(changes) do
-    with :ok <- validate_ordered_rule_changes(changes) do
+    with :ok <- validate_policy(baseline, {:merge, changes}) do
       Store.update_profile(agent_id, fn profile ->
         profile = %{profile | baseline: baseline}
 
@@ -655,9 +671,9 @@ defmodule Arbor.Trust do
   @doc """
   Install an exact-prefix trust rule on an existing principal profile.
 
-  The prefix must parse as an Arbor capability URI with no wildcard, no glob,
-  no `..`/`**` segments, and at least two path segments. Unsafe prefixes
-  return `{:error, {:unsafe_prefix, reason}}` without touching the store.
+  The prefix must be an Arbor capability URI in canonical form, with no wildcard,
+  no glob, no `.`, `..` or `**` segment, and at least two path segments. Unsafe
+  prefixes return `{:error, {:unsafe_prefix, reason}}` without touching the store.
 
   Does not create a profile. Missing principals return `{:error, :not_found}`.
   """
@@ -727,6 +743,17 @@ defmodule Arbor.Trust do
   defp profile_deleted?(_profile), do: false
 
   defp reject_unsafe_prefix(prefix) do
+    with {:ok, parsed} <- parse_rule_prefix(prefix) do
+      if length(parsed.segments) < 2,
+        do: {:error, {:unsafe_prefix, :bare_namespace}},
+        else: :ok
+    end
+  end
+
+  # Mode resolution compares rule prefixes as text, by whole segment. Most forms
+  # refused here would never match. A trailing glob would, but only as a second
+  # spelling of the bare prefix.
+  defp parse_rule_prefix(prefix) do
     case CapabilityUri.parse(prefix) do
       {:error, reason} ->
         {:error, {:unsafe_prefix, {:unparseable, reason}}}
@@ -742,20 +769,44 @@ defmodule Arbor.Trust do
           ".." in parsed.segments or "**" in parsed.segments ->
             {:error, {:unsafe_prefix, :unsafe_segment}}
 
-          length(parsed.segments) < 2 ->
-            {:error, {:unsafe_prefix, :bare_namespace}}
+          "." in parsed.segments ->
+            {:error, {:unsafe_prefix, :unsafe_segment}}
+
+          CapabilityUri.canonical(parsed) != prefix ->
+            {:error, {:unsafe_prefix, :non_canonical}}
 
           true ->
-            :ok
+            {:ok, parsed}
         end
     end
   end
 
+  # An absent policy is fine, and apply_profile_policy/2 refuses half of one.
+  defp validate_supplied_policy(opts) do
+    case {Keyword.fetch(opts, :baseline), Keyword.fetch(opts, :rules)} do
+      {{:ok, baseline}, {:ok, rules}} -> validate_policy(baseline, {:replace, rules})
+      _absent_or_partial -> :ok
+    end
+  end
+
+  defp validate_policy(baseline, {:replace, rules}) when is_map(rules) and not is_struct(rules),
+    do: validate_policy(baseline, {:merge, Map.to_list(rules)})
+
+  defp validate_policy(baseline, {:merge, changes})
+       when baseline in [:block, :ask, :allow, :auto],
+       do: validate_ordered_rule_changes(changes)
+
+  defp validate_policy(_baseline, _update), do: {:error, :invalid_policy_update}
+
   defp validate_ordered_rule_changes([]), do: :ok
 
   defp validate_ordered_rule_changes([{uri_prefix, mode} | rest])
-       when is_binary(uri_prefix) and mode in [:block, :ask, :allow, :auto],
-       do: validate_ordered_rule_changes(rest)
+       when is_binary(uri_prefix) and mode in [:block, :ask, :allow, :auto] do
+    case parse_rule_prefix(uri_prefix) do
+      {:ok, _parsed} -> validate_ordered_rule_changes(rest)
+      {:error, _reason} -> {:error, :invalid_policy_update}
+    end
+  end
 
   defp validate_ordered_rule_changes(_changes), do: {:error, :invalid_policy_update}
 

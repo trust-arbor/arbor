@@ -329,6 +329,27 @@ defmodule Arbor.Scheduler.RunIdentityTest do
     RunIdentity.revoke(handle)
   end
 
+  test "an attested capability for a whole namespace is allowed without approval", %{
+    issuer: issuer,
+    tmp_dir: tmp_dir
+  } do
+    {:ok, envelope} =
+      Capability.new(resource_uri: "arbor://historian/**", principal_id: issuer.agent_id)
+
+    :ok = IssuerRegistry.update_envelopes_fixture(issuer.agent_id, [envelope])
+
+    attestation =
+      verified_attestation(issuer, tmp_dir, [
+        %{resource_uri: "arbor://historian/**", constraints: %{}}
+      ])
+
+    assert {:ok, handle} = RunIdentity.mint(attestation)
+    assert Trust.effective_mode(handle.agent_id, "arbor://historian/query/events") == :allow
+    assert Trust.effective_mode(handle.agent_id, "arbor://memory/read/other") == :ask
+
+    RunIdentity.revoke(handle)
+  end
+
   test "requires the verified attestation type" do
     assert {:error, :verified_attestation_required} = RunIdentity.mint(%{})
     assert {:error, :verified_attestation_required} = RunIdentity.mint("file.caps.json")

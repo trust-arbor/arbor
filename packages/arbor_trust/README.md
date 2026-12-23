@@ -32,10 +32,12 @@ For an existing profile, `Arbor.Trust.update_existing_policy/3` changes the
 baseline and rules in one Store update. Pass `{:replace, rules_map}` to install
 the exact rule map, or `{:merge, ordered_rule_pairs}` to retain unrelated rules
 and apply each pair in order. A valid update to a missing profile returns
-`{:error, :not_found}`;
-malformed merge pairs return `{:error, :invalid_policy_update}` without a
-write. Store exits remain exits. Use `ensure_trust_profile/2` when creation is
-intended.
+`{:error, :not_found}`. An update with an unknown baseline or mode, or with a rule
+prefix that is not a canonical, wildcard-free capability URI, returns
+`{:error, :invalid_policy_update}` without a write. Write a rule for a subtree as
+its bare prefix (`arbor://fs/read`, not `arbor://fs/read/**`). Store exits remain
+exits. Use `ensure_trust_profile/2` when creation is intended; it applies the same
+checks.
 
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601

@@ -291,9 +291,12 @@ defmodule Arbor.Scheduler.RunIdentity do
 
   # Mirrors the trust policy operation prefix. Extracts the
   # `arbor://<domain>/<operation>` prefix from a fuller URI. Used to set
-  # trust rules at the operation scope instead of per-path.
+  # trust rules at the operation scope instead of per-path. A capability for a
+  # whole namespace gives a rule for that namespace, because Arbor.Trust refuses
+  # a wildcard in a rule prefix.
   defp trust_rule_prefix(uri) when is_binary(uri) do
     case String.split(uri, "/") do
+      ["arbor:", "", domain, wildcard] when wildcard in ["*", "**"] -> "arbor://#{domain}"
       ["arbor:", "", domain, operation | _] -> "arbor://#{domain}/#{operation}"
       ["arbor:", "", domain | _] -> "arbor://#{domain}"
       _ -> uri
