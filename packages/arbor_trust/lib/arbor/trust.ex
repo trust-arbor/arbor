@@ -375,7 +375,9 @@ defmodule Arbor.Trust do
   @doc """
   Migrate trust profiles for the Ring A authorization exit gate.
 
-  Normalizes legacy permissive baselines to `:ask` by default. Pass
+  Normalizes legacy permissive baselines to `:ask` by default, or to `:block`
+  with `baseline: :block`. Any other baseline returns
+  `{:error, :invalid_baseline}` and nothing is migrated. Pass
   `grant_missing: true` to also grant explicit capabilities for auto/allow
   rules that do not have an equivalent held cap.
   """

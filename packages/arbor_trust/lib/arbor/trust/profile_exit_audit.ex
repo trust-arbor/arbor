@@ -86,7 +86,9 @@ defmodule Arbor.Trust.ProfileExitAudit do
 
   Options:
 
-    * `:baseline` - `:ask` or `:block` for legacy baselines. Defaults to `:ask`.
+    * `:baseline` - `:ask` or `:block` (or the same word as a string) for legacy
+      baselines. Defaults to `:ask`. Any other value returns
+      `{:error, :invalid_baseline}` before any profile is read or changed.
     * `:grant_missing` - whether to grant missing explicit rule capabilities.
     * `:actor_authority` - caller-owned Security signing authority; required
       when `:grant_missing` is true.
@@ -94,11 +96,11 @@ defmodule Arbor.Trust.ProfileExitAudit do
   """
   @spec migrate(keyword()) :: {:ok, map()} | {:error, term()}
   def migrate(opts \\ []) do
-    baseline = migration_baseline(Keyword.get(opts, :baseline, :ask))
     grant_missing? = Keyword.get(opts, :grant_missing, false)
     actor_authority = Keyword.get(opts, :actor_authority)
 
-    with {:ok, before_audit} <- audit(opts) do
+    with {:ok, baseline} <- migration_baseline(Keyword.get(opts, :baseline, :ask)),
+         {:ok, before_audit} <- audit(opts) do
       baseline_migrations = migrate_baselines(before_audit.findings, baseline)
       grants = maybe_grant_missing(before_audit.findings, grant_missing?, actor_authority)
 
@@ -318,9 +320,9 @@ defmodule Arbor.Trust.ProfileExitAudit do
 
   defp legacy_baseline?(baseline), do: Authority.normalize_mode(baseline) in @legacy_baselines
 
-  defp migration_baseline(mode) when mode in [:ask, "ask"], do: :ask
-  defp migration_baseline(mode) when mode in [:block, "block"], do: :block
-  defp migration_baseline(_mode), do: :ask
+  defp migration_baseline(mode) when mode in [:ask, "ask"], do: {:ok, :ask}
+  defp migration_baseline(mode) when mode in [:block, "block"], do: {:ok, :block}
+  defp migration_baseline(_mode), do: {:error, :invalid_baseline}
 
   defp canonical_rule_uri(uri) do
     uri
