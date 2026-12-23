@@ -26,9 +26,13 @@ defmodule Arbor.Actions.SessionExecution do
 
   require Logger
 
-  # `arbor_agent` depends on this library, so its Executor is called at runtime.
-  @executor Arbor.Agent.Executor
   @approval_wait_ms 15 * 60 * 1000
+
+  @doc false
+  # `arbor_agent` depends on this library, so the agent's Executor is called at runtime.
+  @spec call_executor(atom(), list(), term()) :: term()
+  def call_executor(function, args, default),
+    do: SessionMemory.bridge(Arbor.Agent.ExecutorIntegration, function, args, default)
 
   @doc false
   # Runs what a model has decided to do, one action after the other. The result of an
@@ -44,7 +48,7 @@ defmodule Arbor.Actions.SessionExecution do
   defp run_action(spec, agent_id, context) do
     call = Arbor.Actions.batch_call(spec)
 
-    if call in SessionMemory.bridge(@executor, :background_calls, [agent_id], []) do
+    if call in call_executor(:background_calls, [agent_id], []) do
       {:waiting, nil}
     else
       [{_spec, result}] =
@@ -69,10 +73,11 @@ defmodule Arbor.Actions.SessionExecution do
   end
 
   defp leave_to_executor(call, spec, request_id, agent_id, context) do
-    finish = fn -> finish_when_answered(spec, request_id, agent_id, context) end
+    finish = fn ->
+      finish_when_answered(spec, request_id, agent_id, context, @approval_wait_ms)
+    end
 
-    case SessionMemory.bridge(
-           @executor,
+    case call_executor(
            :run_in_background,
            [agent_id, call, finish],
            {:error, :executor_unavailable}
@@ -89,7 +94,7 @@ defmodule Arbor.Actions.SessionExecution do
 
   @doc false
   @spec finish_when_answered(map(), String.t(), String.t(), map(), pos_integer()) :: :ok
-  def finish_when_answered(spec, request_id, agent_id, context, wait_ms \\ @approval_wait_ms) do
+  def finish_when_answered(spec, request_id, agent_id, context, wait_ms) do
     result =
       case answer(request_id, agent_id, wait_ms) do
         {:ok, :approve} ->
@@ -262,6 +267,8 @@ defmodule Arbor.Actions.SessionExecution do
         actions: [type: {:list, :map}, required: false, doc: "Action specs to route"]
       ]
 
+    alias Arbor.Actions.SessionExecution
+
     @impl true
     def run(params, context) do
       agent_id = params[:agent_id] || params["agent_id"] || params["session.agent_id"]
@@ -274,21 +281,14 @@ defmodule Arbor.Actions.SessionExecution do
 
       case intent_source do
         "intent_store" ->
-          Arbor.Actions.SessionMemory.bridge(
-            Arbor.Agent.ExecutorIntegration,
-            :route_pending_intentions,
-            [agent_id],
-            :ok
-          )
-
+          SessionExecution.call_executor(:route_pending_intentions, [agent_id], :ok)
           {:ok, %{intents_routed: true}}
 
         _ ->
           actions =
             List.wrap(params[:actions] || params["actions"] || params["session.actions"] || [])
 
-          Arbor.Actions.SessionExecution.run_actions(actions, agent_id, context)
-
+          SessionExecution.run_actions(actions, agent_id, context)
           {:ok, %{actions_routed: true}}
       end
     end

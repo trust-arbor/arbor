@@ -125,6 +125,12 @@ defmodule Arbor.Agent.ExecutorIntegration do
     end)
   end
 
+  @doc "Run something for the agent that waits for a person, see `Executor.run_in_background/3`."
+  defdelegate run_in_background(agent_id, call, fun), to: Executor
+
+  @doc "What `run_in_background/3` has not finished."
+  defdelegate background_calls(agent_id), to: Executor
+
   defp lock_and_route_intent(agent_id, intent) do
     case safe_call(fn -> Arbor.Memory.lock_intent(agent_id, intent.id) end) do
       {:ok, locked_intent} ->
