@@ -3067,7 +3067,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/identity/registry.ex",
-    "blob_oid": "50e5c5f4dc9b26c6c0416083c997dc506ce71dfc",
+    "blob_oid": "7ccc57753081198945a9b51e4054c43e29c4f1cb",
     "class": "trusted_host",
     "rationale": "Maintains the public identity registry. It admits authorized identity mutations and provides the public-key lookup used by request verification, with durable and activation-only ownership paths."
   },
@@ -3127,7 +3127,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "f3caae00b709153f058a0f38a765647deb242562",
+    "blob_oid": "cc596492ba4eeebf24e430efd9228eee569ca45e",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
   },
@@ -3139,9 +3139,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/auth_code_flow.ex",
-    "blob_oid": "ec6a588f4f5025a2383cfe4e928f16dbf37a7f1c",
+    "blob_oid": "ff0438feb5a127460166f0640e566a2907437194",
     "class": "system_extension",
-    "rationale": "Exposes local PKCE, state and nonce generation and forwards authorization URL construction and code exchange through the host-owned invoker."
+    "rationale": "Exposes local PKCE, state and nonce generation and forwards authorization URL construction and code exchange through the host-owned invoker. The list of people who may log in is removed from the provider settings first."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/device_flow.ex",
@@ -3277,15 +3277,15 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc.ex",
-    "blob_oid": "8de1aed65670b86fc22db344e20b543d0484d183",
+    "blob_oid": "3780eecac6e2287ab78c4424e3052df854b76645",
     "class": "trusted_host",
-    "rationale": "Coordinates configured OIDC authentication and operator-authority admission. It verifies the ID token on the token-based path and also supports caller-held key proof. The retired token-cache calls return refusal."
+    "rationale": "Coordinates configured OIDC authentication and operator-authority admission. It verifies the ID token on the token-based path and also supports caller-held key proof. A login that the allowlist refuses is logged with the quoted subject and e-mail domain. The retired token-cache calls return refusal."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/config.ex",
-    "blob_oid": "354136d49fcde6c00e9e42840d47e7b9a99e3047",
+    "blob_oid": "8f4023364939932c55652001d5eb7c2f7d83eb0c",
     "class": "trusted_host",
-    "rationale": "Selects an OIDC protocol adapter and configured providers, and applies the scheme policy used when admitting issuer endpoints, including the environment-specific defaults for HTTP."
+    "rationale": "Selects an OIDC protocol adapter and configured providers, and applies the scheme policy used when admitting issuer endpoints, including the environment-specific defaults for HTTP. It separates the list of people who may log in from the settings that belong to the protocol."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/identity_store.ex",
