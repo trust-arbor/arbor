@@ -25,7 +25,7 @@ defmodule Arbor.Security.Config do
         identity_verification: true,           # require signed requests for authorization
         nonce_ttl_seconds: 300,                 # nonces expire after 5 minutes
         timestamp_max_drift_seconds: 60,        # accept timestamps within ±60s of now
-        capability_signing_required: false       # require signed capabilities (false for migration)
+        capability_signing_required: true       # refuse unsigned capabilities (the default)
   """
 
   alias Arbor.Security.Runtime
