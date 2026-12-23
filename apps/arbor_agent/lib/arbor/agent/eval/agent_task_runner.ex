@@ -219,7 +219,7 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
   # does, cannot be held to reading. It is refused before an agent is made for it.
   defp agent_runtime(opts) do
     if opts[:agent_runtime] in ["acp", :acp] do
-      name = to_string(opts[:agent_provider] || opts[:agent_model] || "codex")
+      name = to_string(opts[:agent_provider] || opts[:agent_model] || "none")
 
       case Enum.find(Arbor.AI.acp_read_only_providers(), &(Atom.to_string(&1) == name)) do
         nil -> {:error, {:acp_recon_provider_refused, name}}

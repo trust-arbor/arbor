@@ -1515,7 +1515,7 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   validation and commit to the pipeline nodes. Do not set
   `:codex_allow_builtin_approval_reviewer` to get a command through.
 - **Recon runs only with providers that can be held to reading.** `AgentTaskRunner.run/2`
-  accepts `Arbor.AI.acp_read_only_providers/0` (Claude, Grok), and Codex is its default.
+  accepts `Arbor.AI.acp_read_only_providers/0` (Claude, Grok) and has no default.
   **Symptom:** `{:error, {:acp_recon_provider_refused, "codex"}}`. **Action:** name Claude
   or Grok. Add a provider only once its launch can be limited to the read tools.
 - **External MCP tools follow the agent's trust rules.** `Arbor.Gateway.call_mcp_tool/4`

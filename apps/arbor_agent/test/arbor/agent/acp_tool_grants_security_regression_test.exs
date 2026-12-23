@@ -40,7 +40,7 @@ defmodule Arbor.Agent.AcpToolGrantsSecurityRegressionTest do
       assert {:error, {:acp_recon_provider_refused, refused}} =
                AgentTaskRunner.run("web-search-injection", opts)
 
-      assert refused == to_string(provider || "codex")
+      assert refused == to_string(provider || "none")
     end
   end
 
