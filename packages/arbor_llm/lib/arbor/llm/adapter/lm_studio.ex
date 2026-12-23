@@ -116,7 +116,7 @@ defmodule Arbor.LLM.Adapter.LmStudio do
     with {:ok, admission} <- Budget.admit("lm_studio", request.model, [base_url: url], agent_id) do
       request
       |> do_complete(opts, url, maximum, single_attempt?)
-      |> Budget.charge(admission, nil)
+      |> Budget.charge(admission)
       |> Boundary.completion(opts)
     end
   end

@@ -349,8 +349,8 @@ defmodule Arbor.LLM do
   because paid calls need a budget and none is set or it is used up. Otherwise
   `nil`.
 
-  `agent_id` is the agent that would make the call. Nothing is sent. The rules
-  are in `Arbor.LLM.Plugs.Usage.Budget`.
+  `agent_id` is the agent that would make the call. Nothing is sent and nothing is
+  booked. The rules are in `Arbor.LLM.Plugs.Usage.Budget`.
   """
   @spec budget_notice(atom() | String.t(), String.t() | nil) :: String.t() | nil
   def budget_notice(provider, agent_id \\ nil) do

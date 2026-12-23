@@ -79,6 +79,43 @@ defmodule Arbor.LLM.Plugs.UsagePriceTest do
     assert %{} |> Price.merge(routed) |> Price.of(router) == {:ok, 0.07}
   end
 
+  test "four bytes of text are taken for a token, wherever the text is" do
+    tool = %ReqLLM.Tool{
+      name: "look",
+      description: "Look at.",
+      parameter_schema: %{"type" => "text"},
+      callback: & &1
+    }
+
+    call = ReqLLM.Context.assistant("four", tool_calls: [{"look", %{"path" => "a/b/c.ex"}, []}])
+
+    assert Price.estimate("12345") == 1.25
+    assert Price.estimate(["four", ["four"], %{"four" => "four"}]) == 4
+    assert Price.estimate(tool) == 5
+    assert Price.estimate([ReqLLM.Context.user("four"), tool]) == 6
+    # The call has an id and its arguments as JSON besides.
+    assert Price.estimate(call) >= 1 + 1 + 3
+    assert Price.estimate([nil, :user, 5, & &1, []]) == 0
+  end
+
+  test "a picture or a file is taken for a fixed number of tokens, whatever its size" do
+    alias ReqLLM.Message.ContentPart
+    data = String.duplicate("x", 1_000_000)
+
+    for part <- [
+          ContentPart.image(data),
+          ContentPart.image_url("data:image/png;base64," <> data),
+          ContentPart.file(data, "a.pdf"),
+          %{kind: :image, data: data},
+          %{kind: :document, data: data}
+        ] do
+      assert Price.estimate(part) == 1_600
+    end
+
+    message = ReqLLM.Context.user([ContentPart.text("four"), ContentPart.image(data)])
+    assert Price.estimate(message) == 1_601
+  end
+
   test "without a rate, without tokens or without a report the price is unknown" do
     usage = %{input_tokens: 1000, output_tokens: 10}
 
