@@ -726,6 +726,9 @@ defmodule Arbor.Trust do
 
   defp reject_unsafe_prefix(prefix) do
     case CapabilityUri.parse(prefix) do
+      {:error, :traversal_segment} ->
+        {:error, {:unsafe_prefix, :unsafe_segment}}
+
       {:error, reason} ->
         {:error, {:unsafe_prefix, {:unparseable, reason}}}
 
@@ -737,7 +740,7 @@ defmodule Arbor.Trust do
           TrustRule.glob?(prefix) ->
             {:error, {:unsafe_prefix, :glob}}
 
-          ".." in parsed.segments or "**" in parsed.segments ->
+          "**" in parsed.segments ->
             {:error, {:unsafe_prefix, :unsafe_segment}}
 
           length(parsed.segments) < 2 ->
