@@ -224,19 +224,27 @@ dollars, in `.env`:
 ARBOR_LLM_USAGE_BUDGET_USD=20
 ```
 
-You need this with an API key. You do not need it for a local model (Ollama or LM
-Studio on this machine or a private network), the free tier or a subscription. A
-model server of your own at a public name or address counts as paid.
+You need this with an API key, also if the key belongs to a flat-rate plan. You do
+not need it for a local model, the free tier or a subscription login.
+
+A local model runs in Ollama or LM Studio on this machine or a private network. Its
+address is a private IP address (also one from 100.64.0.0/10, as Tailscale gives
+them), a name without a dot, or a name that ends in `.local`, `.internal`, `.lan`
+or `.home.arpa`. A model server of your own at any other address counts as paid,
+also at a `*.ts.net` name.
 
 - The amount applies to each agent. Calls that belong to no agent, such as memory
   summaries and embeddings, share one more count. Give them an amount of their
   own with `ARBOR_LLM_UNIDENTIFIED_USAGE_BUDGET_USD`.
 - Arbor adds up catalog prices, in memory. The count starts at zero when Arbor
   restarts.
-- It is a brake, not your bill. The call that uses up the amount still finishes,
-  and so do calls that run at the same time. A model without a known price is not
-  counted, and neither is an answer that breaks off before the provider reports
-  its tokens. So set a limit in your provider's account as well.
+- A call counts from the moment it is sent: first with an estimate, which is its
+  input and 1,000 tokens of output, then with the tokens that the provider reports.
+  A call that fails without being billed, for example because the key is wrong or
+  the provider cannot be reached, is taken off again.
+- It is a brake, not your bill. The call that uses up the amount still finishes. A
+  call that is cut off keeps its estimate, which can be too low. A model without a
+  known price is not counted. So set a limit in your provider's account as well.
 - `ARBOR_DAILY_BUDGET` is something else: a figure for comparing providers. It
   refuses no call.
 

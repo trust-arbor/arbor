@@ -23,8 +23,9 @@ defmodule Arbor.LLM.Plugs.Dispatch do
 
   `Arbor.LLM.Plugs.Sensitivity` decides whether the content may go to the
   destination, and `Arbor.LLM.Plugs.Usage.Budget` whether a paid call still has
-  a budget. A refusal halts the call. Both are asked here and not in plugs of
-  their own, so that no configured pipeline can leave them out.
+  a budget, which books its estimated cost. A refusal halts the call. Both are
+  asked here and not in plugs of their own, so that no configured pipeline can
+  leave them out.
 
   ## Failures
 
@@ -62,14 +63,18 @@ defmodule Arbor.LLM.Plugs.Dispatch do
     with %Call{halted: false} <- checked,
          {:ok, admission} <- Budget.admit(checked) do
       {model, content, opts} = req
-      opts = Keyword.put(opts, :arbor_sensitivity, checked.metadata.sensitivity_input)
+
+      opts =
+        opts
+        |> Keyword.put(:arbor_sensitivity, checked.metadata.sensitivity_input)
+        |> Keyword.put(:arbor_budget, admission)
 
       %{
         checked
         | result:
             op
             |> do_dispatch({model, content, opts}, single_attempt?, live_completion?)
-            |> Budget.charge(admission, model)
+            |> Budget.charge(admission)
             |> bounded()
       }
     else
@@ -149,6 +154,7 @@ defmodule Arbor.LLM.Plugs.Dispatch do
 
   defp do_dispatch(:complete, {model_spec, messages, opts}, single_attempt?, live_completion?) do
     {sensitivity, opts} = Keyword.pop(opts, :arbor_sensitivity)
+    {admission, opts} = Keyword.pop!(opts, :arbor_budget)
     maximum = Keyword.get(opts, :arbor_max_response_bytes, 16_777_216)
     anonymous? = Keyword.get(opts, :arbor_anonymous_auth) == true
 
@@ -164,6 +170,7 @@ defmodule Arbor.LLM.Plugs.Dispatch do
       |> maybe_disable_req_retry(single_attempt?)
       |> maybe_disable_redirects(live_completion?)
       |> maybe_apply_anonymous_auth(anonymous?)
+      |> Budget.attach(admission)
       |> Req.request()
       |> response_result(:req_llm, &{:ok, &1})
     else
@@ -190,6 +197,7 @@ defmodule Arbor.LLM.Plugs.Dispatch do
 
     req_opts =
       Keyword.drop(opts, [
+        :arbor_budget,
         :arbor_max_response_bytes,
         :max_stream_events,
         :max_stream_event_bytes
@@ -255,6 +263,7 @@ defmodule Arbor.LLM.Plugs.Dispatch do
 
   defp dispatch_embedding(model, texts, opts, source, single_attempt?) do
     {sensitivity, opts} = Keyword.pop(opts, :arbor_sensitivity)
+    {admission, opts} = Keyword.pop!(opts, :arbor_budget)
     maximum = Keyword.get(opts, :arbor_max_response_bytes, @default_max_response_bytes)
     anonymous? = Keyword.get(opts, :arbor_anonymous_auth) == true
     req_opts = Keyword.drop(opts, [:arbor_max_response_bytes, :arbor_anonymous_auth])
@@ -267,6 +276,7 @@ defmodule Arbor.LLM.Plugs.Dispatch do
       |> halt_http_failure()
       |> maybe_disable_req_retry(single_attempt?)
       |> maybe_apply_anonymous_auth(anonymous?)
+      |> Budget.attach(admission)
       |> Req.request()
       |> response_result(source, fn body ->
         case Boundary.embedding_response_with_indices(body, length(texts)) do
@@ -342,6 +352,13 @@ defmodule Arbor.LLM.Plugs.Dispatch do
   # undecodable (an HTML error page) or oversized.
   defp response_result(
          {:ok, %Req.Response{private: %{arbor_sensitivity_error: reason}}},
+         _source,
+         _on_success
+       ),
+       do: {:error, reason}
+
+  defp response_result(
+         {:ok, %Req.Response{private: %{arbor_budget_refusal: reason}}},
          _source,
          _on_success
        ),

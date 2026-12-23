@@ -155,9 +155,12 @@ config :arbor_llm, Arbor.LLM.Plugs.Usage, default_max_cost_usd: 20.0
 The refusal is `{:error, {:budget_not_configured, message}}`, or
 `{:error, :budget_exceeded}` once the amount is used up. Local models at a private
 address, the keyless free tier, subscription logins and recordings are exempt.
-`Arbor.LLM.Plugs.Usage.Budget` describes the accounts, the limits for one agent or
-API key, and what is not counted. The running `:arbor_llm` application keeps the
-count in memory. `Arbor.LLM.budget_notice/1,2` returns the sentence to show a
+
+A call counts from the moment it is let through, first with an estimate and then
+with the tokens that the provider reports. `Arbor.LLM.Plugs.Usage.Budget` describes
+the estimate, the accounts, the limits for one agent or API key, which addresses
+are private, and what is not counted. The running `:arbor_llm` application keeps
+the count in memory. `Arbor.LLM.budget_notice/1,2` returns the sentence to show a
 person when a call would be refused.
 
 ## Host composition

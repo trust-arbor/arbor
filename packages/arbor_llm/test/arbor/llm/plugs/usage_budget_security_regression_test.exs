@@ -14,9 +14,10 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
   alias Arbor.LLM
   alias Arbor.LLM.Adapter.LmStudio
   alias Arbor.LLM.Adapter.ReqLLM, as: Adapter
-  alias Arbor.LLM.{Client, Message, Request, Tool, ToolLoop}
+  alias Arbor.LLM.Adapter.ReqLLM.BoundedStream
+  alias Arbor.LLM.{Call, Client, Message, Request, Tool, ToolLoop}
   alias Arbor.LLM.Plugs.{Dispatch, Record, Replay, Usage}
-  alias Arbor.LLM.Plugs.Usage.CostLedger
+  alias Arbor.LLM.Plugs.Usage.{Budget, CostLedger}
   alias Arbor.LLM.TestSupport.TransportContract
 
   @moduletag :fast
@@ -44,6 +45,11 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
   @output 500
   @cached 200
 
+  # Room for one call.
+  @barely 1.0e-9
+
+  @key_names [:openrouter_api_key, :openai_api_key, :anthropic_api_key]
+
   @ways [
     :complete,
     :complete_single_attempt,
@@ -70,13 +76,14 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
       :lm_studio_base_url
     ]
 
-    key_names = [:openrouter_api_key, :openai_api_key, :anthropic_api_key]
-
     saved =
-      for(key <- llm_keys, do: {:arbor_llm, key}) ++ for(key <- key_names, do: {:req_llm, key})
+      for(key <- llm_keys, do: {:arbor_llm, key}) ++ for(key <- @key_names, do: {:req_llm, key})
 
     saved = Enum.map(saved, fn {app, key} -> {app, key, Application.fetch_env(app, key)} end)
-    variables = Map.new([@default, @unidentified], &{&1, System.get_env(&1)})
+
+    # Without a key of the person who runs this.
+    names = [@default, @unidentified | Enum.map(@key_names, &String.upcase(to_string(&1)))]
+    variables = Map.new(names, &{&1, System.get_env(&1)})
     client = :persistent_term.get({Client, :default_client}, nil)
     req_options = Req.default_options()
 
@@ -102,27 +109,18 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
 
     # The state of a new installation: no budget, nothing spent.
     Enum.each([:pipeline, Usage], &Application.delete_env(:arbor_llm, &1))
-    Enum.each([@default, @unidentified], &System.delete_env/1)
-    Enum.each(key_names, &Application.put_env(:req_llm, &1, "operator-key"))
+    Enum.each(names, &System.delete_env/1)
+    Enum.each(@key_names, &Application.put_env(:req_llm, &1, "operator-key"))
     restart_ledger()
 
-    url = listen(self())
-    stub_req(self())
+    TransportContract.setup(routes(&[nil, @origins[&1]]))
 
-    Application.put_env(:arbor_llm, :trusted_proxy_endpoints, %{
-      "openrouter" => [url <> "/api/v1"],
-      "anthropic" => [url]
-    })
-
-    TransportContract.setup(
-      for {provider, model} <- [@chat, @embedding, @claude],
-          id <- wire_ids(provider, model),
-          origin <- [nil, url, @origins[provider]],
-          do: TransportContract.route(provider, id, :public, origin)
-    )
+    Req.Test.set_req_test_to_shared()
+    Req.default_options(plug: {Req.Test, __MODULE__}, retry: false)
+    stub(&answer/1)
 
     Client.set_default_client(client())
-    {:ok, url: url}
+    {:ok, url: listen(&events/1)}
   end
 
   describe "without a budget" do
@@ -197,6 +195,7 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
 
         assert {:ok, _} = way |> call(url) |> finish()
         assert_receive {:sent, _}
+        assert_in_delta spent(), price_of(way), 1.0e-12
 
         assert {:error, :budget_exceeded} = call(way, url)
         refute_receive {:sent, _}, 50
@@ -250,6 +249,256 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
         end)
 
       assert length(String.split(log, "openrouter:" <> free)) == 2
+    end
+  end
+
+  describe "from the moment a call leaves" do
+    for way <- [:complete, :embed_batch, :complete_streaming] do
+      @tag way: way
+      test "security regression: #{way} counts when its time runs out", %{way: way} do
+        budget(default_max_cost_usd: @barely)
+        stub(fn _conn -> Process.sleep(:infinity) end)
+        url = listen(fn _line -> [:wait] end)
+
+        assert {:error, _} = call(way, url, timeout: 1_000)
+        assert_receive {:sent, _}
+        assert {:error, :budget_exceeded} = call(way, url, timeout: 1_000)
+        refute_receive {:sent, _}, 50
+      end
+    end
+
+    test "security regression: a call counts when its caller is killed", %{url: url} do
+      budget(default_max_cost_usd: @barely)
+      test = self()
+
+      stub(fn _conn ->
+        send(test, {:open, self()})
+        Process.sleep(:infinity)
+      end)
+
+      caller = spawn(fn -> call(:complete, url) end)
+      assert_receive {:open, worker}, 5_000
+      monitor = Process.monitor(worker)
+      Process.exit(caller, :kill)
+      assert_receive {:DOWN, ^monitor, :process, _, _}, 5_000
+
+      assert {:error, :budget_exceeded} = call(:complete, url, timeout: 1_000)
+    end
+
+    test "security regression: calls at the same time cannot pass the limit together", %{
+      url: url
+    } do
+      budget(default_max_cost_usd: @barely)
+
+      stub(fn conn ->
+        Process.sleep(300)
+        answer(conn)
+      end)
+
+      results =
+        1..10
+        |> Enum.map(fn _ -> Task.async(fn -> call(:complete, url) end) end)
+        |> Task.await_many(20_000)
+
+      assert [{:ok, _}] = results -- List.duplicate({:error, :budget_exceeded}, 9)
+    end
+
+    test "security regression: a stream that is given up counts", %{url: url} do
+      budget(default_max_cost_usd: @barely)
+      assert {:ok, stream} = call(:stream, url)
+      assert [_first] = Enum.take(stream, 1)
+      assert {:error, :budget_exceeded} = call(:stream, url)
+    end
+
+    test "security regression: what was received counts, whoever stops the stream" do
+      budget(default_max_cost_usd: 100)
+      test = self()
+
+      # The prompt has 2 tokens, the answer 10,500.
+      long = fn _line -> stream_of([delta(String.duplicate("word", 10_500))]) ++ [:wait] end
+
+      assert {:ok, stream} = call(:stream, listen(long))
+      assert [_first] = Enum.take(stream, 1)
+      assert_in_delta spent(), price(@chat, 2, 11_000), 1.0e-12
+
+      url = listen(long)
+
+      reader =
+        spawn(fn ->
+          {:ok, stream} = call(:stream, url)
+
+          Enum.each(stream, fn _first ->
+            send(test, :received)
+            Process.sleep(:infinity)
+          end)
+        end)
+
+      monitor = Process.monitor(reader)
+      assert_receive :received, 5_000
+      Process.exit(reader, :kill)
+      assert_receive {:DOWN, ^monitor, :process, _, _}, 5_000
+      assert_in_delta spent(), 2 * price(@chat, 2, 11_000), 1.0e-12
+    end
+
+    test "security regression: a stream that is given up counts its estimate or its report", %{
+      url: url
+    } do
+      budget(default_max_cost_usd: 100)
+
+      # The provider reports the input at the start, with the cached tokens beside it.
+      for {prompt, input, cached} <- [
+            {"hello", @input, @cached},
+            {String.duplicate("word", 50_000), 50_000, 0}
+          ] do
+        restart_ledger()
+        request = %{request(@claude) | messages: [Message.new(:user, prompt)]}
+        assert {:ok, stream} = Client.stream(client(), request, base_url: url)
+        assert [_first] = Enum.take(stream, 1)
+        assert_in_delta spent(), price(@claude, input, 1_000, cached), 1.0e-12
+      end
+    end
+
+    test "security regression: a call that was not billed counts only while it is open", %{
+      url: url
+    } do
+      budget(default_max_cost_usd: 100)
+      test = self()
+      alert = {:tls_alert, {:handshake_failure, ~c"no common cipher"}}
+
+      for way <- [:complete, :embed_batch],
+          failure <- [401, 500, :econnrefused, :nxdomain, alert] do
+        stub(fn conn ->
+          send(test, {:open, spent()})
+          fail(conn, failure)
+        end)
+
+        assert {:error, _} = call(way, url)
+        assert_receive {:open, amount}
+        assert amount > 0
+        assert spent() == 0, inspect({way, failure})
+      end
+    end
+
+    test "security regression: a stream that was not billed counts only while it is open" do
+      budget(default_max_cost_usd: 100)
+      test = self()
+
+      for way <- [:stream, :complete_streaming],
+          status <- ["401 Unauthorized", "500 Internal Server Error"] do
+        url =
+          listen(fn _line ->
+            send(test, {:open, spent()})
+            ["HTTP/1.1 #{status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"]
+          end)
+
+        _ = way |> call(url) |> finish()
+        assert_receive {:open, amount}
+        assert amount > 0
+        assert spent() == 0, inspect({way, status})
+      end
+
+      # Nobody listens here.
+      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(socket)
+      :ok = :gen_tcp.close(socket)
+
+      assert {:error, _} = call(:complete_streaming, trust("http://127.0.0.1:#{port}"))
+      assert spent() == 0
+    end
+
+    test "a call that fails before it leaves costs nothing", %{url: url} do
+      budget(default_max_cost_usd: 100)
+      Enum.each(@key_names, &Application.delete_env(:req_llm, &1))
+
+      for way <- [:complete, :embed_batch, :complete_streaming] do
+        assert {:error, _} = call(way, url)
+        assert spent() == 0, inspect(way)
+      end
+
+      refute_receive {:sent, _}, 50
+    end
+
+    test "security regression: a gateway that stopped waiting is a timeout", %{url: url} do
+      budget(default_max_cost_usd: @barely)
+      stub(&fail(&1, 504))
+      assert {:error, %{status: 504}} = call(:complete, url)
+      assert {:error, :budget_exceeded} = call(:complete, url)
+    end
+
+    test "security regression: an answer without a token count counts as estimated", %{url: url} do
+      budget(default_max_cost_usd: @barely)
+      stub(&Req.Test.json(&1, Map.delete(chat_answer(), "usage")))
+      assert {:ok, _} = call(:complete, url)
+      assert {:error, :budget_exceeded} = call(:complete, url)
+    end
+
+    test "security regression: a request that the library sends again counts again", %{url: url} do
+      budget(default_max_cost_usd: 100)
+      stub(&fail(&1, :closed))
+
+      assert {:error, _} = call(:complete_single_attempt, url)
+      assert sent() == 1
+      once = spent()
+      assert once > 0
+
+      assert {:error, _} = call(:complete, url)
+      assert (again = sent()) > 1
+      assert_in_delta spent(), once * (1 + again), 1.0e-12
+
+      restart_ledger()
+      budget(default_max_cost_usd: @barely)
+      assert {:error, :budget_exceeded} = call(:complete, url)
+      assert sent() == 1
+    end
+
+    test "security regression: the estimate is the input and 1,000 tokens of output", %{url: url} do
+      budget(default_max_cost_usd: 100)
+      test = self()
+
+      stub(fn conn ->
+        send(test, {:open, spent()})
+        answer(conn)
+      end)
+
+      text = String.duplicate("word", 100_000)
+      request = %{request(@chat) | messages: [Message.new(:user, text)]}
+      assert {:ok, _} = Client.complete(client(), request, chat_opts(url, []))
+
+      assert_receive {:open, amount}
+      assert_in_delta amount, price(@chat, 100_000, 1_000), 1.0e-12
+      assert_in_delta spent(), price(@chat), 1.0e-12
+    end
+
+    # With a list, since the answer of a provider cannot be read again.
+    test "a stream that is read twice is settled once" do
+      budget(default_max_cost_usd: 100)
+      {provider, model} = @chat
+      input = %{provider: provider, model: model, content: "hello", opts: []}
+
+      call =
+        :stream
+        |> Call.new({provider <> ":" <> model, "hello", []})
+        |> Call.put_metadata(%{sensitivity_input: input})
+
+      last = ReqLLM.StreamChunk.meta(%{finish_reason: :stop, usage: chat_usage()})
+      answer = {:ok, %BoundedStream{stream: [last]}}
+
+      assert {:ok, admission} = Budget.admit(call)
+      assert {:ok, %{stream: stream}} = Budget.charge(answer, admission)
+      for _ <- 1..2, do: assert(Enum.to_list(stream) == [last])
+      assert_in_delta spent(), price(@chat), 1.0e-12
+    end
+
+    test "an account does not go below zero", %{url: url} do
+      budget(default_max_cost_usd: 100)
+
+      stub(fn conn ->
+        restart_ledger()
+        answer(conn)
+      end)
+
+      assert {:ok, _} = call(:complete, url)
+      assert spent() == 0
     end
   end
 
@@ -352,9 +601,13 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
             "http://172.31.0.9:11434/v1",
             "http://192.168.1.9:11434/v1",
             "http://169.254.1.9:11434/v1",
+            "http://100.64.0.1:11434/v1",
+            "http://100.127.255.254:11434/v1",
             "http://[fd00::9]:11434/v1",
             "http://gpu.local:11434/v1",
             "http://gpu.internal:11434/v1",
+            "http://gpu.lan:11434/v1",
+            "http://gpu.home.arpa:11434/v1",
             "http://ollama:11434/v1"
           ] do
         assert {:ok, _} = ollama_at(address), address
@@ -367,9 +620,13 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
             "https://ollama.com/v1",
             "http://203.0.113.9:11434/v1",
             "http://172.32.0.1:11434/v1",
+            "http://100.63.255.255:11434/v1",
+            "http://100.128.0.1:11434/v1",
             "http://[2001:db8::9]:11434/v1",
             "http://localhost.example.com:11434/v1",
-            "http://10.example.com:11434/v1"
+            "http://10.example.com:11434/v1",
+            "http://gpu.lan.example.com:11434/v1",
+            "https://gpu.tail1234.ts.net/v1"
           ] do
         assert {:error, {:budget_not_configured, _}} = ollama_at(address), address
       end
@@ -405,7 +662,8 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
   end
 
   test "the facade says what a person has to set, for paid providers only", %{url: url} do
-    for provider <- [:openrouter, "openrouter", "anthropic"],
+    # The client library has one address for the coding plan and for zai_coder.
+    for provider <- [:openrouter, "openrouter", "anthropic", "zai_coding_plan"],
         do: assert(LLM.budget_notice(provider) =~ @default)
 
     for free <- [:ollama, "lmstudio", :opencode_zen, :acp, "openai_oauth", nil],
@@ -413,6 +671,7 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
 
     budget(default_max_cost_usd: price(@chat) * 0.9)
     assert LLM.budget_notice("openrouter", "agent_a") == nil
+    assert spent({:agent, "agent_a"}) == 0
     assert {:ok, _} = as_agent("agent_a", url)
     assert LLM.budget_notice("openrouter", "agent_a") =~ "used up"
     assert LLM.budget_notice("openrouter", "agent_b") == nil
@@ -501,6 +760,11 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
 
   defp budget(settings), do: Application.put_env(:arbor_llm, Usage, settings)
 
+  defp spent(account \\ :unidentified) do
+    {:ok, usd} = CostLedger.spent(account)
+    usd
+  end
+
   # Stopping and starting the owner empties the amounts.
   defp restart_ledger do
     _ = Supervisor.terminate_child(Arbor.LLM.Supervisor, CostLedger)
@@ -508,7 +772,8 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
     :ok
   end
 
-  defp price_of(:embed_batch), do: price(@embedding, @input, 0)
+  # The catalog lists this one by the thousand tokens.
+  defp price_of(:embed_batch), do: price(@embedding, @input, 0) * 1_000
   defp price_of(_chat), do: price(@chat)
 
   defp price({provider, model}, input \\ @input, output \\ @output, cached \\ 0) do
@@ -532,41 +797,69 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
   defp route(provider, model, address),
     do: TransportContract.allow([TransportContract.route(provider, model, :public, address)])
 
+  defp routes(origins) do
+    for {provider, model} <- [@chat, @embedding, @claude],
+        id <- wire_ids(provider, model),
+        origin <- origins.(provider),
+        do: TransportContract.route(provider, id, :public, origin)
+  end
+
   defp wire_ids(provider, model) do
     {:ok, resolved} = ReqLLM.model(provider <> ":" <> model)
     Enum.uniq([model, resolved.id])
   end
 
-  defp stub_req(observer) do
-    Req.Test.set_req_test_to_shared()
-    Req.default_options(plug: {Req.Test, __MODULE__}, retry: false)
+  # Every plain call comes here.
+  defp stub(answer) do
+    observer = self()
 
     Req.Test.stub(__MODULE__, fn conn ->
       # A new client first asks the local servers which models they have.
       if conn.method == "POST", do: send(observer, {:sent, conn.request_path})
-
-      if String.ends_with?(conn.request_path, "/embeddings") do
-        Req.Test.json(conn, %{
-          "data" => [%{"index" => 0, "embedding" => [0.1, 0.2]}],
-          "usage" => %{"prompt_tokens" => @input, "total_tokens" => @input}
-        })
-      else
-        Req.Test.json(conn, %{
-          "id" => "a",
-          "object" => "chat.completion",
-          "created" => 1,
-          "model" => "fixture",
-          "choices" => [
-            %{
-              "index" => 0,
-              "finish_reason" => "stop",
-              "message" => %{"role" => "assistant", "content" => ~s({"ok":true})}
-            }
-          ],
-          "usage" => chat_usage()
-        })
-      end
+      answer.(conn)
     end)
+  end
+
+  defp answer(conn) do
+    if String.ends_with?(conn.request_path, "/embeddings") do
+      Req.Test.json(conn, %{
+        "data" => [%{"index" => 0, "embedding" => [0.1, 0.2]}],
+        "usage" => %{"prompt_tokens" => @input, "total_tokens" => @input}
+      })
+    else
+      Req.Test.json(conn, chat_answer())
+    end
+  end
+
+  defp chat_answer do
+    %{
+      "id" => "a",
+      "object" => "chat.completion",
+      "created" => 1,
+      "model" => "fixture",
+      "choices" => [
+        %{
+          "index" => 0,
+          "finish_reason" => "stop",
+          "message" => %{"role" => "assistant", "content" => ~s({"ok":true})}
+        }
+      ],
+      "usage" => chat_usage()
+    }
+  end
+
+  defp fail(conn, status) when is_integer(status),
+    do: Plug.Conn.send_resp(conn, status, ~s({"error":{"message":"no"}}))
+
+  defp fail(conn, reason), do: Req.Test.transport_error(conn, reason)
+
+  # How many requests came since the last time.
+  defp sent do
+    receive do
+      {:sent, _} -> 1 + sent()
+    after
+      0 -> 0
+    end
   end
 
   # The provider says that it was free. That must not count.
@@ -580,32 +873,38 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
     }
   end
 
-  defp listen(observer) do
+  # Every stream comes here. `answer` gives what to send for a request line.
+  # At `:wait` the provider falls silent.
+  defp listen(answer) do
+    observer = self()
+
     {:ok, listener} =
       :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
 
     {:ok, port} = :inet.port(listener)
-    spawn_link(fn -> accept(listener, observer) end)
-    "http://127.0.0.1:#{port}"
+    spawn_link(fn -> accept(listener, observer, answer) end)
+    trust("http://127.0.0.1:#{port}")
   end
 
-  defp accept(listener, observer) do
-    with {:ok, socket} <- :gen_tcp.accept(listener) do
-      request = read_request(socket, "")
-      [line | _] = String.split(request, "\r\n", parts: 2)
-      send(observer, {:sent, line})
-      events = if line =~ "/messages", do: claude_events(), else: chat_events()
+  defp trust(url) do
+    trusted = %{"openrouter" => [url <> "/api/v1"], "anthropic" => [url]}
+    Application.put_env(:arbor_llm, :trusted_proxy_endpoints, trusted)
+    TransportContract.allow(routes(fn _provider -> [url] end))
+    url
+  end
 
-      _ =
-        :gen_tcp.send(socket, [
-          "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n",
-          "transfer-encoding: chunked\r\nconnection: close\r\n\r\n",
-          Enum.map(events, &[Integer.to_string(byte_size(&1), 16), "\r\n", &1, "\r\n"]),
-          "0\r\n\r\n"
-        ])
+  defp accept(listener, observer, answer) do
+    with {:ok, socket} <- :gen_tcp.accept(listener) do
+      [line | _] = socket |> read_request("") |> String.split("\r\n", parts: 2)
+      send(observer, {:sent, line})
+
+      Enum.each(answer.(line), fn
+        :wait -> Process.sleep(:infinity)
+        data -> :gen_tcp.send(socket, data)
+      end)
 
       _ = :gen_tcp.shutdown(socket, :write)
-      accept(listener, observer)
+      accept(listener, observer, answer)
     end
   end
 
@@ -623,23 +922,36 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
     end
   end
 
-  defp chat_events do
-    chunk = fn choices, extra ->
-      %{"id" => "a", "object" => "chat.completion.chunk", "created" => 1, "model" => "fixture"}
-      |> Map.put("choices", choices)
-      |> Map.merge(extra)
-      |> then(&("data: " <> Jason.encode!(&1) <> "\n\n"))
-    end
+  defp events(line) do
+    events = if line =~ "/messages", do: claude_events(), else: chat_events()
+    stream_of(events) ++ ["0\r\n\r\n"]
+  end
 
+  defp stream_of(events) do
     [
-      chunk.(
-        [%{"index" => 0, "delta" => %{"role" => "assistant", "content" => ~s({"ok":true})}}],
-        %{}
-      ),
-      chunk.([%{"index" => 0, "delta" => %{}, "finish_reason" => "stop"}], %{}),
-      chunk.([], %{"usage" => chat_usage()}),
+      "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n",
+      "transfer-encoding: chunked\r\nconnection: close\r\n\r\n"
+      | Enum.map(events, &[Integer.to_string(byte_size(&1), 16), "\r\n", &1, "\r\n"])
+    ]
+  end
+
+  defp chat_events do
+    [
+      delta(~s({"ok":true})),
+      chat_event([%{"index" => 0, "delta" => %{}, "finish_reason" => "stop"}], %{}),
+      chat_event([], %{"usage" => chat_usage()}),
       "data: [DONE]\n\n"
     ]
+  end
+
+  defp delta(text),
+    do: chat_event([%{"index" => 0, "delta" => %{"role" => "assistant", "content" => text}}], %{})
+
+  defp chat_event(choices, extra) do
+    %{"id" => "a", "object" => "chat.completion.chunk", "created" => 1, "model" => "fixture"}
+    |> Map.put("choices", choices)
+    |> Map.merge(extra)
+    |> then(&("data: " <> Jason.encode!(&1) <> "\n\n"))
   end
 
   defp claude_events do

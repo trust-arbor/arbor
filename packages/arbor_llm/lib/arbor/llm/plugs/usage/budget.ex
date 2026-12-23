@@ -3,7 +3,7 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
   Paid model calls wait for a budget.
 
   `Arbor.LLM.Plugs.Dispatch` asks `admit/1` before a request leaves and hands
-  the result to `charge/3`. It does so itself, so a configured pipeline cannot
+  the result to `charge/2`. It does so itself, so a configured pipeline cannot
   drop the check, and a retry is checked again.
 
   ## What is free
@@ -12,14 +12,19 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
 
     * a local provider (`Arbor.LLM.ProviderRegistry.local?/1`) whose address is
       this machine or a private network: loopback, private and link-local IP
-      addresses, `*.local`, `*.internal` and names without a dot;
+      addresses, the carrier range 100.64.0.0/10 that Tailscale uses, `*.local`,
+      `*.internal`, `*.lan`, `*.home.arpa` and names without a dot;
     * the keyless free tier, because its request carries no credential;
     * subscription logins and recordings. They do not come through here.
 
   Every other call is paid. Neither the name of a model nor a provider's answer
-  makes a call free. Names are not looked up: a private host with a public name
-  counts as public. A proxy on a private address that passes calls on to a paid
-  provider cannot be seen and counts as local.
+  makes a call free. Names are not looked up: a private host with a public name,
+  such as `*.ts.net`, counts as public. A proxy on a private address that passes
+  calls on to a paid provider cannot be seen and counts as local.
+
+  A plan with a flat fee is known only by its login. `zai_coding_plan` has none and
+  counts as paid: `zai_coder` uses the same address, so a request does not show
+  that the plan covers it.
 
   ## Limits
 
@@ -43,16 +48,30 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
 
   ## What is counted
 
-  The cost by `Arbor.LLM.Plugs.Usage.Price`, as soon as the provider reports
-  tokens. A stream is counted while it is read, also when it is given up later.
+  A call counts from the moment it is let through, first with an estimate: its
+  input as `Arbor.LLM.Plugs.Usage.Price` estimates it, and 1,000 tokens of output,
+  at the list price. When the provider reports the tokens, their cost replaces the
+  estimate.
 
-    * The cost of a call is known only after it. The call that passes the limit
-      still runs, and so do calls that run at the same time.
-    * What a provider does not report is not counted: most report a stream only
-      at its end, so one that is cut off before is paid but not counted.
-    * A model without a known price needs a budget and is never counted. A
-      warning says so once per model.
+    * A call is let through while its accounts are below their limits, whatever it
+      costs itself. The check and the booking are one step, so calls at the same
+      time see each other.
+    * The estimate is given back if the call was certainly not billed: the answer
+      was an HTTP error status, there was no connection (refused, unknown name,
+      TLS), or Arbor refused the call itself before it left.
+    * Otherwise the estimate stays: the time ran out, here or at a gateway (HTTP
+      408, 504 and 524), the caller was killed or never read its stream, or the
+      answer was unusable or came without a token count.
+    * For a stream that is given up or breaks off, what was received or reported
+      by then counts if that is more. Received text counts in steps of 1,000 tokens.
+    * The client library sends a request again when the connection broke. Each one
+      counts.
+    * A model without a price in the catalog needs a budget but is not counted,
+      unless OpenRouter reports what the call cost. A warning says so once per
+      model.
     * The amounts are in memory. They start at zero after a restart.
+
+  An estimate can be too low: a call that is cut off may have cost more output.
   """
 
   require Logger
@@ -65,57 +84,144 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
   @default "ARBOR_LLM_USAGE_BUDGET_USD"
   @unidentified "ARBOR_LLM_UNIDENTIFIED_USAGE_BUDGET_USD"
 
-  @typedoc "The accounts a paid call is charged to and the name of its model, or `:free`."
-  @type admission :: :free | %{accounts: [CostLedger.account(), ...], model: String.t()}
+  # The output that a call is taken to have until the provider reports it.
+  @output_tokens 1_000
+
+  # A gateway stopped waiting. The provider may have worked on.
+  @timeout_statuses [408, 504, 524]
+
+  @no_connection [
+    :econnrefused,
+    :nxdomain,
+    :ehostunreach,
+    :ehostdown,
+    :enetunreach,
+    :enetdown,
+    :eaddrnotavail
+  ]
+
+  @typedoc """
+  A paid call that was let through, or `:free`.
+
+  `usd` is the estimate that is booked for the `expected` tokens. `used` holds 1
+  once a request was sent on it, and 0 again when that was certainly not billed.
+  """
+  @type admission ::
+          :free
+          | %{
+              accounts: [CostLedger.account(), ...],
+              name: String.t(),
+              model: LLMDB.Model.t() | nil,
+              expected: map(),
+              usd: number(),
+              used: :atomics.atomics_ref()
+            }
 
   @spec admit(Call.t()) :: {:ok, admission()} | {:error, term()}
-  def admit(%Call{request: {_model, _content, opts}, metadata: metadata}) do
-    %{provider: provider, model: model} = metadata.sensitivity_input
-    admit(provider, model, opts, Map.get(metadata, :principal_id))
+  def admit(%Call{request: {model, _content, opts}, metadata: metadata} = call) do
+    %{provider: provider, model: name} = metadata.sensitivity_input
+    agent_id = Map.get(metadata, :principal_id)
+    admit(provider, name, opts, agent_id, fn -> {catalog_model(model), expected(call)} end)
   end
 
   @doc """
-  The same for an adapter that sends its own request.
+  The same for an adapter that sends its own request to a model without a known
+  price. Nothing is booked for it.
 
   `opts` are the request's own `:base_url`, `:api_key` and
   `:arbor_anonymous_auth`; `agent_id` is the agent that the call is for, if any.
   """
   @spec admit(atom() | String.t(), term(), keyword(), term()) ::
           {:ok, admission()} | {:error, term()}
-  def admit(provider, model, opts, agent_id) do
+  def admit(provider, name, opts, agent_id),
+    do: admit(provider, name, opts, agent_id, fn -> {nil, %{}} end)
+
+  defp admit(provider, name, opts, agent_id, estimate) do
     if free?(provider, opts) do
       {:ok, :free}
     else
-      accounts = accounts(provider, opts, agent_id)
+      {model, expected} = estimate.()
 
-      with :ok <- within_limits(accounts),
-           do: {:ok, %{accounts: accounts, model: "#{provider}:#{model}"}}
+      admission = %{
+        accounts: accounts(provider, opts, agent_id),
+        name: "#{provider}:#{name}",
+        model: model,
+        expected: expected,
+        usd: price(expected, model),
+        used: :atomics.new(1, [])
+      }
+
+      with :ok <- book(admission), do: {:ok, admission}
     end
   end
 
-  @doc "Counts what an admitted call cost and gives its result back."
-  @spec charge(result, admission(), term()) :: result when result: term()
-  def charge(result, :free, _model), do: result
+  # Embeddings have no output.
+  defp expected(%Call{operation: operation, metadata: metadata}) do
+    output = if operation in [:embed_cloud, :embed_local], do: 0, else: @output_tokens
+    input = metadata.sensitivity_input.content |> Price.estimate() |> ceil()
+    %{input_tokens: input, output_tokens: output}
+  end
 
-  def charge({:ok, %BoundedStream{stream: stream, model: model} = answer}, admission, _model) do
+  @doc """
+  Makes the request of an admitted call count each time it leaves.
+
+  The client library sends it again when the connection broke. The provider may
+  have worked on the one before, so the next one is a paid call of its own: it is
+  booked too, or it does not leave.
+  """
+  @spec attach(Req.Request.t(), admission()) :: Req.Request.t()
+  def attach(%Req.Request{} = request, :free), do: request
+
+  def attach(%Req.Request{} = request, admission) do
+    request
+    |> Req.Request.append_request_steps(arbor_budget: &leave(&1, admission))
+    |> Req.Request.prepend_response_steps(
+      arbor_budget: fn {_request, response} = answer ->
+        if unbilled_status?(response.status), do: release(admission)
+        answer
+      end
+    )
+    |> Req.Request.prepend_error_steps(
+      arbor_budget: fn {_request, error} = failure ->
+        if no_connection?(error), do: release(admission)
+        failure
+      end
+    )
+  end
+
+  @doc """
+  Replaces the estimate for an admitted call by what it cost and gives its result
+  back. For a stream this happens while it is read.
+  """
+  @spec charge(result, admission()) :: result when result: term()
+  def charge(result, :free), do: result
+
+  def charge({:ok, %BoundedStream{stream: stream} = answer}, admission) do
     counted =
       Stream.transform(
         stream,
-        fn -> %{usage: %{}, usd: 0, answered?: false} end,
-        fn item, so_far -> {[item], count_item(item, so_far, admission, model)} end,
-        fn so_far -> if so_far.answered?, do: warn_unless_counted(so_far.usd, admission) end
+        fn -> open(admission) end,
+        fn item, call -> {[item], read(item, call)} end,
+        &close/1
       )
 
     {:ok, %{answer | stream: counted}}
   end
 
-  def charge({:ok, %{usage: usage}} = result, admission, model),
-    do: charge_usage(result, usage, admission, model)
+  def charge({:ok, %{usage: usage}} = result, admission) do
+    settle(admission, admission.usd, usage)
+    result
+  end
 
-  def charge({:ok, _embeddings, usage} = result, admission, model),
-    do: charge_usage(result, usage, admission, model)
+  def charge({:ok, _embeddings, usage} = result, admission) do
+    settle(admission, admission.usd, usage)
+    result
+  end
 
-  def charge(result, _admission, _model), do: result
+  def charge(result, admission) do
+    if first_use?(admission), do: adjust(admission, -admission.usd)
+    result
+  end
 
   # ── What is free ────────────────────────────────────────────────────
 
@@ -150,6 +256,7 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
   defp private_ip?({172, second, _, _}), do: second in 16..31
   defp private_ip?({192, 168, _, _}), do: true
   defp private_ip?({169, 254, _, _}), do: true
+  defp private_ip?({100, second, _, _}), do: second in 64..127
   defp private_ip?({_, _, _, _}), do: false
   defp private_ip?({0, 0, 0, 0, 0, 0, 0, 1}), do: true
 
@@ -163,7 +270,7 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
 
   # Without a dot a name is known only to this machine or its network.
   defp private_name?(host) do
-    String.ends_with?(host, [".localhost", ".local", ".internal"]) or
+    String.ends_with?(host, [".localhost", ".local", ".internal", ".lan", ".home.arpa"]) or
       Regex.match?(~r/\A[a-z][a-z0-9-]*\z/, host)
   end
 
@@ -217,23 +324,17 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
 
   # ── Limits ──────────────────────────────────────────────────────────
 
-  defp within_limits(accounts) do
-    Enum.reduce_while(accounts, :ok, fn account, :ok ->
-      case within_limit(account) do
-        :ok -> {:cont, :ok}
-        refusal -> {:halt, refusal}
-      end
-    end)
-  end
+  defp book(%{accounts: accounts, usd: usd}) do
+    limits = Enum.map(accounts, &{&1, limit(&1)})
+    amounts = Enum.map(limits, fn {account, {amount, _setting}} -> {account, amount} end)
 
-  defp within_limit(account) do
-    {limit, setting} = limit(account)
-
-    case CostLedger.spent(account) do
-      _ when limit <= 0 -> not_configured(setting)
+    with nil <- Enum.find(limits, fn {_account, {amount, _setting}} -> amount <= 0 end),
+         :ok <- CostLedger.reserve(amounts, usd) do
+      :ok
+    else
+      {_account, {_amount, setting}} -> not_configured(setting)
+      {:exceeded, account, spent} -> exceeded(account, spent, limit(account))
       :error -> {:error, {:budget_unavailable, unavailable()}}
-      {:ok, spent} when spent < limit -> :ok
-      {:ok, spent} -> exceeded(account, spent, limit, setting)
     end
   end
 
@@ -300,7 +401,7 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
   defp unavailable,
     do: "The cost of earlier model calls is not available, so paid calls are refused."
 
-  defp exceeded(account, spent, limit, setting) do
+  defp exceeded(account, spent, {limit, setting}) do
     Logger.warning(
       "The budget for paid model calls is used up: #{owner(account)} spent " <>
         "#{dollars(spent)} of #{dollars(limit)} (#{setting})."
@@ -315,13 +416,56 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
   defp owner({:key, fingerprint}), do: "the API key #{binary_part(fingerprint, 0, 8)}..."
   defp owner(:unidentified), do: "the calls without an agent"
 
-  # ── Counting ────────────────────────────────────────────────────────
+  # ── The booking of one call ─────────────────────────────────────────
 
-  defp charge_usage(result, usage, admission, model) do
-    model = if is_binary(model), do: catalog_model(model), else: model
-    usage |> count(0, admission, model) |> warn_unless_counted(admission)
-    result
+  defp leave(request, admission) do
+    with false <- first_use?(admission),
+         {:error, refusal} <- book(admission) do
+      Req.Request.halt(request, %Req.Response{
+        status: 403,
+        private: %{arbor_budget_refusal: refusal}
+      })
+    else
+      _ -> request
+    end
   end
+
+  # An estimate is used for one request, and settled or given back once.
+  defp first_use?(%{used: used}), do: :atomics.exchange(used, 1, 1) == 0
+  defp release(%{used: used}), do: :atomics.put(used, 1, 0)
+
+  defp unbilled_status?(status), do: status in 300..599 and status not in @timeout_statuses
+
+  # A stream reports the error as a plain map.
+  defp no_connection?(%{reason: {:tls_alert, _alert}}), do: true
+  defp no_connection?(%{reason: reason}), do: reason in @no_connection
+  defp no_connection?(_error), do: false
+
+  # Without a usable report what is booked stays.
+  defp settle(admission, booked, usage) do
+    case Price.of(usage, admission.model) do
+      {:ok, usd} -> adjust(admission, usd - booked)
+      :unknown -> if booked == 0, do: warn_unknown_price(admission.name)
+    end
+  end
+
+  defp adjust(_admission, usd) when usd == 0, do: :ok
+
+  defp adjust(admission, usd) do
+    if CostLedger.adjust(admission.accounts, usd) == :error,
+      do: Logger.error("The cost of a call to #{admission.name} could not be counted.")
+
+    :ok
+  end
+
+  defp price(usage, model) do
+    case Price.of(usage, model) do
+      {:ok, usd} -> usd
+      :unknown -> 0
+    end
+  end
+
+  defp catalog_model(%LLMDB.Model{} = model), do: model
 
   defp catalog_model(name) do
     case ReqLLM.model(name) do
@@ -330,35 +474,85 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
     end
   end
 
-  defp count_item({:arbor_stream_error, _reason}, so_far, _admission, _model), do: so_far
-
-  defp count_item(%ReqLLM.StreamChunk{metadata: %{usage: report}}, so_far, admission, model) do
-    usage = Price.merge(so_far.usage, report)
-    %{usage: usage, usd: count(usage, so_far.usd, admission, model), answered?: true}
-  end
-
-  defp count_item(_chunk, so_far, _admission, _model), do: %{so_far | answered?: true}
-
-  defp count(usage, counted, admission, model) do
-    case Price.of(usage, model) do
-      {:ok, usd} when usd > counted ->
-        if CostLedger.add(admission.accounts, usd - counted) == :error,
-          do: Logger.error("The cost of a call to #{admission.model} could not be counted.")
-
-        usd
-
-      _ ->
-        counted
-    end
-  end
-
-  defp warn_unless_counted(usd, admission) do
-    if usd == 0 and CostLedger.first?(admission.model) do
+  defp warn_unknown_price(name) do
+    if CostLedger.first?(name) do
       Logger.warning(
-        "The cost of a call to #{admission.model} is not known: the catalog has no price " <>
-          "or the provider reported no tokens. It does not count against the budget. " <>
-          "This is said once per model."
+        "The cost of a call to #{name} is not known, because the catalog has no price for " <>
+          "it. It does not count against the budget. This is said once per model."
       )
     end
   end
+
+  # ── Reading a stream ────────────────────────────────────────────────
+
+  # Only the first reader counts.
+  defp open(admission) do
+    if first_use?(admission) do
+      %{
+        admission: admission,
+        booked: admission.usd,
+        expected: admission.expected,
+        received: 0,
+        reported: %{},
+        finished?: false,
+        unbilled?: false
+      }
+    end
+  end
+
+  defp read(_item, nil), do: nil
+
+  defp read({:arbor_stream_error, reason}, call), do: %{call | unbilled?: unbilled?(reason)}
+
+  defp read(%ReqLLM.StreamChunk{} = chunk, call) do
+    metadata = chunk.metadata || %{}
+    received = call.received + received(chunk)
+    finished? = Map.get(metadata, :finish_reason) not in [nil, :error]
+    call = %{call | received: received, finished?: call.finished? or finished?}
+
+    cond do
+      Map.has_key?(metadata, :usage) ->
+        book_more(%{call | reported: Price.merge(call.reported, metadata.usage)})
+
+      # In steps, not for every piece of text.
+      received > call.expected.output_tokens ->
+        output = ceil(received / @output_tokens) * @output_tokens
+        book_more(%{call | expected: %{call.expected | output_tokens: output}})
+
+      true ->
+        call
+    end
+  end
+
+  defp read(_item, call), do: call
+
+  defp unbilled?({:stream_http_error, status}), do: unbilled_status?(status)
+  defp unbilled?({:stream_transport_error, error}), do: no_connection?(error)
+  defp unbilled?({:sensitivity_blocked, _reason}), do: true
+  defp unbilled?(_reason), do: false
+
+  defp received(%{metadata: %{tool_call_args: %{fragment: text}}}), do: Price.estimate(text)
+
+  defp received(chunk),
+    do: Price.estimate([chunk.text, chunk.name, chunk.arguments, chunk.content_part])
+
+  # While the stream is read, because its reader can be killed at any time.
+  defp book_more(%{admission: %{model: model}, expected: expected} = call) do
+    reported = expected |> Map.take([:output_tokens]) |> Price.merge(call.reported)
+    usd = max(price(expected, model), price(reported, model))
+
+    if usd > call.booked do
+      adjust(call.admission, usd - call.booked)
+      %{call | booked: usd}
+    else
+      call
+    end
+  end
+
+  defp close(nil), do: :ok
+  defp close(%{unbilled?: true} = call), do: adjust(call.admission, -call.booked)
+  defp close(%{finished?: true} = call), do: settle(call.admission, call.booked, call.reported)
+
+  # A report from before the end is not the whole cost.
+  defp close(call), do: settle(call.admission, call.booked, nil)
 end

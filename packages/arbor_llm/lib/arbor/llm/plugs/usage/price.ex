@@ -15,6 +15,29 @@ defmodule Arbor.LLM.Plugs.Usage.Price do
   provider.
   """
 
+  @bytes_per_token 4
+  @tokens_per_attachment 1_600
+  @attachments [:image, :image_url, :audio, :video_url, :document, :file]
+
+  @doc """
+  About how many tokens are in what goes to a model or comes from it, while no
+  provider has counted them: one for four bytes of text, and 1,600 for a picture or
+  another file, whatever its size.
+  """
+  @spec estimate(term()) :: number()
+  def estimate(text) when is_binary(text), do: byte_size(text) / @bytes_per_token
+  def estimate(%{type: type}) when type in @attachments, do: @tokens_per_attachment
+  def estimate(%{kind: kind}) when kind in @attachments, do: @tokens_per_attachment
+
+  def estimate(%ReqLLM.Tool{} = tool),
+    do: estimate([tool.name, tool.description, tool.parameter_schema])
+
+  def estimate(%_{} = struct), do: struct |> Map.from_struct() |> estimate()
+  def estimate(%{} = map), do: map |> Map.to_list() |> estimate()
+  def estimate([head | tail]), do: estimate(head) + estimate(tail)
+  def estimate(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> estimate()
+  def estimate(_no_text), do: 0
+
   @doc "The cost of a report, or `:unknown` without a report or a rate."
   @spec of(term(), term()) :: {:ok, number()} | :unknown
   def of(usage, model) when is_map(usage) do
