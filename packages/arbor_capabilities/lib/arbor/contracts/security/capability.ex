@@ -213,19 +213,56 @@ defmodule Arbor.Contracts.Security.Capability do
   def uri_subset?(_, _), do: false
 
   @doc """
-  Check if `child_constraints` are at-least-as-restrictive as `parent_constraints`.
+  Check if `child` constraints are at-least-as-restrictive as `parent` constraints.
 
-  For each key present in `child`:
-    - If `parent` lacks the key, parent imposes no limit on it — any child
-      value is more restrictive (subset).
-    - If `parent` has the key with the same value, that's equality (subset).
-    - For integer keys like `:rate_limit` / `:max_uses` / `:max_size`, child
-      must be `<=` parent (tighter limit).
-    - For `:requires_approval`, child=true is always permitted; if parent=true
-      then child must also be true (can't remove approval requirement).
-    - Otherwise, the rule is conservative: NOT subset.
+  An absent constraint means "no limit" to every enforcer, so the check runs in
+  both directions.
 
-  Returns `true` if child is a valid subset, `false` if it widens any constraint.
+  Every limit of the parent must still be in the child:
+
+    - Each `parent` entry that imposes a limit must be in `child` under the
+      same key, with a value that is at least as strict. A child that leaves
+      the key out is NOT a subset.
+    - One exception to "the same key": a limit the parent carries under a
+      string key may be carried under the atom key of the same name. The atom
+      key is the one every enforcer reads and the one `new/1` moves known
+      constraints to, while a capability restored from storage can come back
+      with string keys. The reverse is NOT a subset:
+      `Arbor.Security.Constraint` reads atom keys only, so a limit moved to a
+      string key would no longer be enforced.
+    - "At least as strict" means an equal value; for integers (`rate_limit`,
+      `max_depth`, `max_size`, ...) a child value `<=` the parent's; for
+      `requires_approval`, `true` when the parent says `true`. Any other pair
+      of values is NOT a subset. That is conservative: `allowed_paths`,
+      `time_window`, `patterns`, `exclude` and unknown constraints have no
+      ordering rule and must match exactly.
+    - A `parent` entry imposes no limit, and may be left out, only when its
+      value is one the enforcers ignore: `requires_approval: false`; `nil` for
+      `rate_limit`, `time_window`, `allowed_paths`, `requires_approval`,
+      `patterns`, `exclude` or `max_depth`; `[]` for `patterns` or `exclude`.
+      `allowed_paths: []` denies every path and `max_depth: 0` allows only the
+      capability's root, so both are limits. A constraint that no enforcer
+      knows is always a limit, whatever its value.
+
+  And the child must not add authority:
+
+    - An entry the parent does not limit may be added: it can only restrict.
+    - Except `egress`. It grants standing instead of limiting it
+      (`Arbor.Security.EgressGate` lets a covering `egress` entry answer an
+      egress `:ask` with `:allow`). A child may carry the parent's `egress`
+      entry unchanged or leave it out, nothing else.
+    - And except a `taint_policy` looser than having none. `taint_policy/1`
+      reads an absent one as `:permissive`, so a child may add `:strict` or
+      `:permissive` but not `:audit_only`, which blocks nothing.
+    - An atom key and a string key with the same name are one constraint
+      (`:exclude` and `"exclude"`). When the parent limits it under one
+      spelling only, a child entry under the other spelling must be at least
+      as strict as that limit too. `Arbor.Security.FileGuard` reads the atom
+      key first, so an atom-keyed `exclude: []` would otherwise switch off a
+      string-keyed parent limit.
+
+  Returns `true` if `child` is such a subset and `false` otherwise, including
+  when either argument is not a map.
 
   ## Examples
 
@@ -238,40 +275,200 @@ defmodule Arbor.Contracts.Security.Capability do
       false
 
       iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.constraints_subset?(%{requires_approval: false}, %{requires_approval: true})
+      false
+
+  A child cannot shed a limit by leaving it out:
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.constraints_subset?(%{}, %{rate_limit: 100})
+      false
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.constraints_subset?(%{rate_limit: 50}, %{requires_approval: true})
+      false
+
+  A parent value the enforcers ignore may be left out:
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.constraints_subset?(%{}, %{requires_approval: false, rate_limit: nil})
+      true
+
+  A limit only the child has is a restriction. A grant only the child has is not:
+
+      iex> alias Arbor.Contracts.Security.Capability
       iex> Capability.constraints_subset?(%{max_size: 1024}, %{})
       true
 
       iex> alias Arbor.Contracts.Security.Capability
-      iex> Capability.constraints_subset?(%{requires_approval: false}, %{requires_approval: true})
+      iex> Capability.constraints_subset?(%{egress: %{max_tier: :external_provider}}, %{})
+      false
+
+  The other spelling of a key does not get round a parent limit:
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> parent = %{"exclude" => ["*.secret"]}
+      iex> Capability.constraints_subset?(%{"exclude" => ["*.secret"], exclude: []}, parent)
+      false
+
+  A limit under a string key may be carried under the atom key, never the
+  other way round:
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.constraints_subset?(%{max_depth: 2}, %{"max_depth" => 2})
+      true
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.constraints_subset?(%{"rate_limit" => 5}, %{rate_limit: 5})
       false
   """
   @spec constraints_subset?(map(), map()) :: boolean()
   def constraints_subset?(child, parent) when is_map(child) and is_map(parent) do
-    Enum.all?(child, fn {key, child_value} ->
-      case Map.fetch(parent, key) do
-        # Parent imposes no limit on this key — child adding a limit is restriction
-        :error -> true
-        {:ok, parent_value} -> constraint_value_subset?(key, child_value, parent_value)
-      end
-    end)
+    twin_limits = limits_by_spelling(parent)
+    child_atom_values = atom_keyed_values(child)
+
+    Enum.all?(parent, fn {key, value} ->
+      parent_limit_carried?(key, value, child, child_atom_values)
+    end) and
+      Enum.all?(child, fn {key, value} ->
+        child_constraint_admissible?(key, value, parent, twin_limits)
+      end)
   end
 
   def constraints_subset?(_, _), do: false
 
-  defp constraint_value_subset?(:requires_approval, child, parent)
+  # Constraint names whose entry GRANTS authority instead of limiting it. A
+  # capability whose `egress` entry covers a request lets
+  # `Arbor.Security.EgressGate` answer an egress `:ask` with `:allow`. A new
+  # constraint that grants must be listed here, or a child could add it.
+  @authority_granting_constraints ["egress"]
+
+  # Constraint names for which every enforcer reads `nil` as "not set":
+  # `Arbor.Security.Constraint`, `Arbor.Security.FileGuard` and the approval
+  # gates.
+  @nil_means_no_limit [
+    "rate_limit",
+    "time_window",
+    "allowed_paths",
+    "requires_approval",
+    "patterns",
+    "exclude",
+    "max_depth"
+  ]
+
+  # `Arbor.Security.FileGuard` skips an empty `patterns` or `exclude` list.
+  @empty_list_means_no_limit ["patterns", "exclude"]
+
+  # Whether the child still carries a parent entry. An entry that sets no
+  # limit may be left out. A limit must be there under the same key; its value
+  # is checked by `child_constraint_admissible?/4`. A limit under a string key
+  # may instead be carried under the atom key: no enforcer reads a string key
+  # without reading the atom key as well, `new/1` moves the constraints it
+  # knows to their atom key, and a capability restored from storage has string
+  # keys for the constraints the serializer does not know. Never the other way
+  # round: `Arbor.Security.Constraint` reads atom keys only.
+  defp parent_limit_carried?(key, parent_value, child, child_atom_values) do
+    name = constraint_name(key)
+
+    not constraint_limits?(name, parent_value) or Map.has_key?(child, key) or
+      (is_binary(key) and carried_under_atom_key?(name, parent_value, child_atom_values))
+  end
+
+  defp carried_under_atom_key?(name, parent_value, child_atom_values) do
+    case Map.fetch(child_atom_values, name) do
+      {:ok, child_value} -> constraint_value_subset?(name, child_value, parent_value)
+      :error -> false
+    end
+  end
+
+  # The child's atom-keyed entries by constraint name, so the atom spelling of
+  # a string key is found without turning strings into atoms.
+  defp atom_keyed_values(child) do
+    for {key, value} <- child, is_atom(key), into: %{}, do: {Atom.to_string(key), value}
+  end
+
+  defp child_constraint_admissible?(key, child_value, parent, twin_limits) do
+    name = constraint_name(key)
+
+    case Map.fetch(parent, key) do
+      {:ok, ^child_value} ->
+        true
+
+      {:ok, parent_value} ->
+        if constraint_limits?(name, parent_value) do
+          constraint_value_subset?(name, child_value, parent_value)
+        else
+          unlimited_constraint_admissible?(key, name, child_value, twin_limits)
+        end
+
+      :error ->
+        unlimited_constraint_admissible?(key, name, child_value, twin_limits)
+    end
+  end
+
+  # The parent sets no limit under this exact key: the key is absent there, or
+  # its value is one the enforcers ignore. An entry that grants authority can
+  # never be added. A limit can, but when the parent limits the same constraint
+  # under the other spelling of the key, this entry must respect that limit too.
+  defp unlimited_constraint_admissible?(_key, name, _child_value, _twin_limits)
+       when name in @authority_granting_constraints,
+       do: false
+
+  defp unlimited_constraint_admissible?(key, name, child_value, twin_limits) do
+    case Map.fetch(twin_limits, {name, not is_atom(key)}) do
+      {:ok, parent_value} -> constraint_value_subset?(name, child_value, parent_value)
+      :error -> at_least_as_strict_as_absent?(name, child_value)
+    end
+  end
+
+  # An absent constraint means "no limit", so any value restricts. The one
+  # constraint with a default is `taint_policy`: `taint_policy/1` reads an
+  # absent one as `:permissive`, which blocks more than `:audit_only`.
+  defp at_least_as_strict_as_absent?("taint_policy", value),
+    do: value in [:strict, :permissive, "strict", "permissive"]
+
+  defp at_least_as_strict_as_absent?(_name, _value), do: true
+
+  # The parent's limits by constraint name and key type (`true` for an atom
+  # key), so the entry under the other spelling of a child key is found
+  # without turning strings into atoms.
+  defp limits_by_spelling(parent) do
+    for {key, value} <- parent,
+        name = constraint_name(key),
+        constraint_limits?(name, value),
+        into: %{},
+        do: {{name, is_atom(key)}, value}
+  end
+
+  # The atom and the string spelling of a key name one constraint. A key of
+  # any other type has no name and is compared as it is.
+  defp constraint_name(key) when is_atom(key), do: Atom.to_string(key)
+  defp constraint_name(key) when is_binary(key), do: key
+  defp constraint_name(_key), do: nil
+
+  # Whether a parent entry restricts the capability, so that a child must keep
+  # it. Only the values the enforcers ignore do not. An entry that grants
+  # authority is not a limit either: leaving it out narrows the child.
+  defp constraint_limits?(name, _value) when name in @authority_granting_constraints, do: false
+  defp constraint_limits?(name, nil) when name in @nil_means_no_limit, do: false
+  defp constraint_limits?("requires_approval", false), do: false
+  defp constraint_limits?(name, []) when name in @empty_list_means_no_limit, do: false
+  defp constraint_limits?(_name, _value), do: true
+
+  defp constraint_value_subset?("requires_approval", child, parent)
        when is_boolean(child) and is_boolean(parent) do
     # parent=true requires approval; child must also require approval (can't remove)
     # parent=false: child can either require approval (tighter) or skip it (equal)
     parent == false or child == true
   end
 
-  defp constraint_value_subset?(_key, child, parent)
+  defp constraint_value_subset?(_name, child, parent)
        when is_integer(child) and is_integer(parent) do
     child <= parent
   end
 
-  defp constraint_value_subset?(_key, value, value), do: true
-  defp constraint_value_subset?(_key, _child, _parent), do: false
+  defp constraint_value_subset?(_name, value, value), do: true
+  defp constraint_value_subset?(_name, _child, _parent), do: false
 
   @doc """
   Check whether capability `child` is fully contained within capability `parent`.
@@ -280,6 +477,10 @@ defmodule Arbor.Contracts.Security.Capability do
   attenuation enforcement (a delegated cap must not widen its parent) and for
   verifying capabilities declared in a `.caps.json` file fit within their
   issuer's max-envelope capability.
+
+  The parent's constraints are not inherited here. A child that leaves out a
+  limit the parent carries is NOT contained, so a child built independently of
+  `delegate/3` has to state every limit of its parent or envelope itself.
 
   Note: this does NOT check `expires_at`, `not_before`, `delegation_depth`,
   `session_id`, `task_id`, or `principal_scope` — those have their own
