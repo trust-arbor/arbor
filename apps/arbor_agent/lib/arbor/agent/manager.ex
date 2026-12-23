@@ -1233,6 +1233,13 @@ defmodule Arbor.Agent.Manager do
               "current config; not connecting. Approve it with Arbor.Agent.set_mcp_config/2."
           )
 
+        {:error, :already_connected} ->
+          Logger.warning(
+            "[Manager] MCP server '#{server_name}' for #{agent_id} is still connected from an " <>
+              "earlier start; keeping that connection. To apply a changed config, first call " <>
+              "Arbor.Gateway.disconnect_mcp_server/2 with this agent_id."
+          )
+
         {:error, reason} ->
           Logger.warning(
             "[Manager] Failed to connect MCP server '#{server_name}' for #{agent_id}: #{inspect(reason)}"

@@ -23,8 +23,8 @@ defmodule Arbor.Gateway do
 
   MCP Client Infrastructure
        ↓
-  ClientSupervisor (DynamicSupervisor)
-       └── ClientConnection (per external MCP server)
+  ClientSupervisor
+       └── ClientConnection (per owner and external MCP server)
             ├── ExMCP.Client (transport: stdio/http/sse/beam)
             └── ToolBridge (MCP tools → Arbor capabilities)
   ```
@@ -96,6 +96,12 @@ defmodule Arbor.Gateway do
 
   Starts a supervised connection that automatically discovers available tools.
 
+  The connection belongs to the agent in `:agent_id` and serves only that agent.
+  Without `:agent_id` it belongs to the operator and serves every agent that has
+  the capability and no connection of its own with this server name. Each owner
+  has at most one connection per server name; another one is refused with
+  `{:error, :already_connected}`.
+
   ## Config
 
   - `:transport` — `:stdio`, `:http`, `:sse`, or `:beam` (required)
@@ -110,17 +116,22 @@ defmodule Arbor.Gateway do
   """
   @spec connect_mcp_server(String.t(), map()) :: {:ok, pid()} | {:error, term()}
   def connect_mcp_server(server_name, config) do
-    with :ok <- authorize_mcp_server_connect(server_name, config) do
-      ClientSupervisor.start_connection(server_name, config)
+    with {:ok, owner} <- authorize_mcp_server_connect(server_name, config) do
+      # The owner that was checked is the one that is recorded: a connection
+      # without an owner serves every agent.
+      ClientSupervisor.start_connection(server_name, Map.put(config, :agent_id, owner))
     end
   end
 
   @doc """
   Disconnect from an external MCP server.
+
+  Stops the operator's connection or, with `:agent_id`, the connection that this
+  agent owns. Connections that others have with the same server name keep running.
   """
-  @spec disconnect_mcp_server(String.t()) :: :ok | {:error, :not_found}
-  def disconnect_mcp_server(server_name) do
-    ClientSupervisor.stop_connection(server_name)
+  @spec disconnect_mcp_server(String.t(), keyword()) :: :ok | {:error, :not_found}
+  def disconnect_mcp_server(server_name, opts \\ []) do
+    ClientSupervisor.stop_connection(server_name, Keyword.get(opts, :agent_id))
   end
 
   @doc """
@@ -159,7 +170,7 @@ defmodule Arbor.Gateway do
   end
 
   def list_mcp_tools(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+    case any_connection(server_name) do
       {:ok, pid} ->
         case ClientConnection.list_tools(pid) do
           {:ok, tools} -> ToolBridge.to_arbor_tools(server_name, tools)
@@ -174,6 +185,9 @@ defmodule Arbor.Gateway do
   @doc """
   Call a tool on a connected MCP server.
 
+  The call goes to the agent's own connection with this server name or, if it has
+  none, to the operator's. It never goes to another agent's connection.
+
   The result is wrapped with taint metadata (`:untrusted` level) since
   it originates from an external process.
 
@@ -187,8 +201,8 @@ defmodule Arbor.Gateway do
 
   - `{:error, :missing_agent_id}` — no agent id.
   - `{:error, :unauthorized, reason}` — the agent lacks the tool capability.
-  - `{:error, {:not_connected, server_name}}` — no connection exists for the
-    server.
+  - `{:error, {:not_connected, server_name}}` — no connection to the server
+    serves this agent.
   - `{:error, %Arbor.Contracts.Tool.CallFailure{}}` — the call reached the
     connection and failed; `outcome` says whether it may have taken effect
     (see `Arbor.Gateway.MCP.ClientConnection.call_tool/4`).
@@ -203,7 +217,7 @@ defmodule Arbor.Gateway do
   def call_mcp_tool(server_name, tool_name, arguments, opts \\ []) do
     with {:ok, agent_id} <- fetch_agent_id(opts),
          :ok <- ToolBridge.authorize(agent_id, server_name, tool_name),
-         {:ok, pid} <- find_connection(server_name),
+         {:ok, pid} <- find_connection(server_name, agent_id),
          {:ok, result} <- ClientConnection.call_tool(pid, tool_name, arguments, opts) do
       {:ok, ToolBridge.taint_result(result, server_name, tool_name)}
     end
@@ -237,7 +251,7 @@ defmodule Arbor.Gateway do
   end
 
   def list_mcp_resources(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+    case any_connection(server_name) do
       {:ok, pid} ->
         case ClientConnection.list_resources(pid) do
           {:ok, resources} -> ResourceBridge.to_arbor_resources(server_name, resources)
@@ -252,11 +266,12 @@ defmodule Arbor.Gateway do
   @doc """
   Read a resource from a connected MCP server.
 
-  `resource_uri` must be a URI that the server advertised when it was last
-  discovered, exactly as listed by `list_mcp_resources/1`. The agent needs the
-  capability for the name advertised with it. The read is refused, without asking
-  the server, when the URI is not advertised, when its name is ambiguous, or when
-  no capability can cover the name (`capability_uri: nil` in the listing).
+  The connection is chosen as in `call_mcp_tool/4`. `resource_uri` must be a URI
+  that the server advertised when it was last discovered, exactly as listed by
+  `list_mcp_resources/1`. The agent needs the capability for the name advertised
+  with it. The read is refused, without asking the server, when the URI is not
+  advertised, when its name is ambiguous, or when no capability can cover the name
+  (`capability_uri: nil` in the listing).
 
   The result is wrapped with taint metadata (`:untrusted` level) since
   it originates from an external process.
@@ -270,8 +285,8 @@ defmodule Arbor.Gateway do
   ## Errors
 
   - `{:error, :missing_agent_id}` — no agent id.
-  - `{:error, {:not_connected, server_name_or_status}}` — no connection exists
-    for the server, or it is not connected.
+  - `{:error, {:not_connected, server_name_or_status}}` — no connection to the
+    server serves this agent, or it is not connected.
   - `{:error, :unauthorized, reason}` — the read is refused.
   - `{:error, reason}` — the read reached the connection and failed.
   """
@@ -279,7 +294,7 @@ defmodule Arbor.Gateway do
           {:ok, map()} | {:error, term()} | {:error, :unauthorized, String.t()}
   def read_mcp_resource(server_name, resource_uri, opts \\ []) do
     with {:ok, agent_id} <- fetch_agent_id(opts),
-         {:ok, pid} <- find_connection(server_name),
+         {:ok, pid} <- find_connection(server_name, agent_id),
          {:ok, resources} <- ClientConnection.list_resources(pid),
          {:ok, resource_name} <- ResourceBridge.advertised_name(resources, resource_uri),
          :ok <- ResourceBridge.authorize(agent_id, server_name, resource_name),
@@ -290,10 +305,13 @@ defmodule Arbor.Gateway do
 
   @doc """
   Get the status of a specific MCP server connection.
+
+  For diagnosis: the name is looked up among the connections of every owner, and
+  the `:agent_id` in the status says whose it is.
   """
   @spec mcp_server_status(String.t()) :: {:ok, map()} | {:error, :not_found}
   def mcp_server_status(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+    case any_connection(server_name) do
       {:ok, pid} -> ClientConnection.status(pid)
       :error -> {:error, :not_found}
     end
@@ -398,13 +416,13 @@ defmodule Arbor.Gateway do
   defp authorize_mcp_server_connect(server_name, config) do
     case Map.get(config, :agent_id) || Map.get(config, "agent_id") do
       nil ->
-        :ok
+        {:ok, nil}
 
       agent_id when is_binary(agent_id) and agent_id != "" ->
         with {:ok, uri} <- Arbor.Security.McpServerApproval.resource_uri(server_name, config),
              {:ok, :authorized} <-
                Arbor.Security.authorize(agent_id, uri, :execute, verify_identity: false) do
-          :ok
+          {:ok, agent_id}
         else
           _denied -> {:error, :mcp_server_not_approved}
         end
@@ -428,10 +446,18 @@ defmodule Arbor.Gateway do
     end
   end
 
-  defp find_connection(server_name) do
-    case ClientSupervisor.find_connection(server_name) do
+  defp find_connection(server_name, agent_id) do
+    case ClientSupervisor.find_connection(server_name, agent_id) do
       {:ok, pid} -> {:ok, pid}
       :error -> {:error, {:not_connected, server_name}}
     end
+  end
+
+  # For listings and diagnosis only: ignores who owns the connection.
+  defp any_connection(server_name) do
+    Enum.find_value(ClientSupervisor.list_connections(), :error, fn
+      {^server_name, pid, _status} -> {:ok, pid}
+      _other -> nil
+    end)
   end
 end
