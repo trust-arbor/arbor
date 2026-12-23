@@ -41,10 +41,13 @@ defmodule Arbor.Dashboard.OidcReturnToSecurityRegressionTest do
     "oidc_code_verifier" => String.duplicate("v", 43)
   }
 
-  # Request targets exactly as the HTTP server hands them to the plug. Cowboy
-  # copies an origin-form target into `request_path` byte for byte: it ends the
-  # path at SP or "?" and refuses only NUL, CR and "#", so each of these
-  # arrives over HTTP.
+  # Request targets in the shape the Cowboy adapter gives the plug: an
+  # origin-form target is copied into `request_path` byte for byte. The "write
+  # time" tests put these into the conn directly; only the two targets in the
+  # "real socket" describe are sent over HTTP. The newline row is plug-level
+  # only: the pinned Cowboy answers 400 to a request line with a bare LF, so
+  # that one never arrives over HTTP/1.1. It stays because this gate should not
+  # depend on which bytes the server in front of it happens to refuse.
   @hostile_request_targets [
     {"a protocol-relative", "//evil.example/x", ""},
     {"a protocol-relative with a query", "//evil.example/x", "next=1"},

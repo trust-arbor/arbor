@@ -6,12 +6,21 @@ defmodule Arbor.Dashboard.Auth do
   - `DASHBOARD_USER` (default: "arbor")
   - `DASHBOARD_PASS` (required in prod — no default)
 
-  In dev/test, authentication is skipped unless credentials are explicitly set.
+  A password alone turns authentication on, in every environment. A blank
+  password is never accepted.
+
+  Without a password there is nothing to check a request against:
+  - prod (`require_auth: true`) refuses every request with a 503, whatever
+    credentials it carries
+  - dev/test skips authentication, except that a user name with its password
+    left blank is refused like in prod
   """
 
   import Plug.Conn
 
   @behaviour Plug
+
+  @default_user "arbor"
 
   @impl true
   def init(opts), do: opts
@@ -22,6 +31,12 @@ defmodule Arbor.Dashboard.Auth do
       :skip ->
         # Dev/test without credentials configured — allow access
         conn
+
+      :deny_all ->
+        # There is no password to compare with, so no credential may pass.
+        conn
+        |> send_resp(503, "Dashboard authentication required but DASHBOARD_PASS is not set")
+        |> halt()
 
       {username, password} ->
         # H6: Use constant-time comparison to prevent timing attacks.
@@ -50,14 +65,18 @@ defmodule Arbor.Dashboard.Auth do
     pass = Application.get_env(:arbor_dashboard, :auth_pass) || System.get_env("DASHBOARD_PASS")
 
     cond do
-      # Credentials explicitly configured — enforce auth
-      user && pass ->
-        {user, pass}
+      # Password configured — enforce auth
+      pass not in [nil, ""] ->
+        {if(user in [nil, ""], do: @default_user, else: user), pass}
 
       # Production requires credentials
       Application.get_env(:arbor_dashboard, :require_auth, false) ->
-        # No credentials but auth required — block everything
-        {"__blocked__", "__blocked__"}
+        :deny_all
+
+      # A user name with its password left blank asks for auth, and a blank
+      # password is not one
+      user && pass ->
+        :deny_all
 
       # Dev/test without credentials — skip auth
       true ->

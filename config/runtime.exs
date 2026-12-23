@@ -658,11 +658,12 @@ if config_env() == :prod do
   config :arbor_dashboard, require_auth: true
 end
 
-# Dashboard auth credentials (any environment)
+# Dashboard auth credentials (any environment). A password alone is enough:
+# Arbor.Dashboard.Auth then uses its default user name, "arbor".
 dashboard_user = System.get_env("DASHBOARD_USER")
 dashboard_pass = System.get_env("DASHBOARD_PASS")
 
-if dashboard_user && dashboard_pass do
+if dashboard_pass do
   config :arbor_dashboard, auth_user: dashboard_user, auth_pass: dashboard_pass
 end
 
