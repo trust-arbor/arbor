@@ -6,6 +6,8 @@ defmodule Arbor.Security.FileGuard do
   1. **Capability verification** - Agent must hold a valid fs capability
   2. **Path resolution** - SafePath ensures paths stay within allowed roots
   3. **Pattern matching** - Optional file pattern constraints (e.g., `*.ex` only)
+  4. **Reflexes** - No grant reaches a path that a blocking reflex protects,
+     such as `~/.aws/credentials`
 
   ## Resource URI Format
 
@@ -47,6 +49,8 @@ defmodule Arbor.Security.FileGuard do
   alias Arbor.Common.SafePath
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.Config
+  alias Arbor.Security.Reflex
 
   @type operation :: :read | :write | :execute | :delete | :list
   @type authorize_result ::
@@ -78,6 +82,8 @@ defmodule Arbor.Security.FileGuard do
   - `{:error, :path_traversal}` - Path escapes the allowed root
   - `{:error, :pattern_mismatch}` - File doesn't match allowed patterns
   - `{:error, :expired}` - Capability has expired
+  - `{:error, {:reflex_blocked, id, message}}` - A reflex blocks this path for
+    every agent, unless `Arbor.Security.Config.reflex_checking_enabled?/0` is off
 
   ## Examples
 
@@ -92,14 +98,17 @@ defmodule Arbor.Security.FileGuard do
   """
   @spec authorize(String.t(), String.t(), operation()) :: authorize_result()
   def authorize(agent_id, requested_path, operation) when operation in @fs_operations do
-    with {:ok, capability} <- find_fs_capability(agent_id, operation, requested_path),
-         :ok <- check_expiration(capability) do
-      resolve_authorized_path(requested_path, capability)
+    with {:ok, resolved, _capability} <-
+           authorize_with_capability(agent_id, requested_path, operation) do
+      {:ok, resolved}
     end
   end
 
   @doc """
   Fast boolean check for file access authorization.
+
+  It records nothing. To ask about many files, authorize their directory once and
+  use `allows?/3`.
 
   ## Examples
 
@@ -128,12 +137,53 @@ defmodule Arbor.Security.FileGuard do
   @spec authorize_with_capability(String.t(), String.t(), operation()) ::
           {:ok, String.t(), Capability.t()} | {:error, term()}
   def authorize_with_capability(agent_id, requested_path, operation) do
-    with {:ok, capability} <- find_fs_capability(agent_id, operation, requested_path),
-         :ok <- check_expiration(capability),
-         {:ok, resolved} <- resolve_authorized_path(requested_path, capability) do
-      {:ok, resolved, capability}
-    end
+    authorize_path(requested_path, fn ->
+      find_fs_capability(agent_id, operation, requested_path)
+    end)
   end
+
+  @doc """
+  Check whether a capability that the caller already holds allows an operation.
+
+  The answer is the one that `authorize_with_capability/3` gives for this
+  capability and path, but nothing is looked up, recorded or counted. A search can
+  authorize its directory once and then ask about each file, even if that took the
+  last use of the grant.
+
+  This does not check revocation, the signature, whose capability it is, its
+  session or task scope, or its remaining uses. Pass only a capability that
+  `authorize_with_capability/3` has just returned for the agent.
+
+  Like that function, this lets a grant for a directory cover everything below it,
+  even if the grant is exact or ends in `/*`. `Arbor.Security.authorize/4` does not.
+
+  Pass the absolute path that will be opened: a relative one is taken from the root
+  of the grant, not from the working directory. Malformed input is `false`.
+
+  ## Examples
+
+      iex> {:ok, _path, cap} = FileGuard.authorize_with_capability("agent_001", "/workspace", :read)
+      iex> FileGuard.allows?(cap, "/workspace/file.ex", :read)
+      true
+      iex> FileGuard.allows?(cap, "/workspace/file.ex", :write)
+      false
+  """
+  @spec allows?(Capability.t(), String.t(), operation()) :: boolean()
+  def allows?(%Capability{constraints: %{}} = capability, path, operation)
+      when is_binary(path) and operation in @fs_operations do
+    held = fn ->
+      if Capability.valid?(capability) and
+           path_covered_by_capability?(capability, operation, path),
+         do: {:ok, capability},
+         else: {:error, :no_capability}
+    end
+
+    match?({:ok, _resolved, _capability}, authorize_path(path, held))
+  catch
+    _kind, _reason -> false
+  end
+
+  def allows?(_capability, _path, _operation), do: false
 
   @type read_mode :: :exact | :within_root
   @type read_plan :: %{
@@ -427,6 +477,41 @@ defmodule Arbor.Security.FileGuard do
   # ===========================================================================
   # Private Functions
   # ===========================================================================
+
+  # Shared by `authorize_with_capability/3` and `allows?/3`, so that their answers
+  # cannot drift apart. Only the way to the capability differs: looked up for an
+  # agent, or already held.
+  defp authorize_path(requested_path, fetch_capability) do
+    with :ok <- check_reflexes(requested_path),
+         {:ok, capability} <- fetch_capability.(),
+         :ok <- check_expiration(capability),
+         {:ok, resolved} <- resolve_authorized_path(requested_path, capability),
+         :ok <- check_resolved_reflexes(requested_path, resolved) do
+      {:ok, resolved, capability}
+    end
+  end
+
+  # `Arbor.Security.authorize/4` runs the reflexes too, before it comes here. The
+  # second run is the price of having no function that skips it: this module is
+  # called directly as well, and such a function would be open to every caller.
+  defp check_reflexes(path) do
+    if Config.reflex_checking_enabled?() do
+      case Reflex.check_blocking(%{path: path}) do
+        :ok -> :ok
+        {:blocked, reflex, message} -> {:error, {:reflex_blocked, reflex.id, message}}
+      end
+    else
+      :ok
+    end
+  catch
+    _kind, _reason -> {:error, {:reflex_check_failed, :exception}}
+  end
+
+  # A relative request can start at the root of the grant, so only the resolved
+  # path tells which file it names. The reflexes resolve an absolute one.
+  defp check_resolved_reflexes(requested_path, resolved) do
+    if SafePath.absolute?(requested_path), do: :ok, else: check_reflexes(resolved)
+  end
 
   defp find_fs_capability(agent_id, operation, requested_path) do
     resource_uri = resource_uri(operation, requested_path)

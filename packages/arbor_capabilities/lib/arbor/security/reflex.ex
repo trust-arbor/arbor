@@ -49,7 +49,8 @@ defmodule Arbor.Security.Reflex do
   ## Integration
 
   Reflexes are automatically checked by `Arbor.Security.authorize/3` before
-  capability verification. You can also check directly:
+  capability verification. `Arbor.Security.FileGuard` checks the blocking ones
+  itself, for callers that ask it directly. You can also check directly:
 
       case Arbor.Security.Reflex.check(%{command: "rm -rf /"}) do
         :ok -> proceed_with_authorization()
@@ -118,6 +119,22 @@ defmodule Arbor.Security.Reflex do
     reflexes = Registry.list(enabled_only: true)
     {blocked, warnings} = evaluate_reflexes(reflexes, context, requested_paths(context))
     build_result(blocked, warnings)
+  end
+
+  @doc """
+  Check only the enabled reflexes that block.
+
+  Unlike `check/1` this has no side effects: it skips the reflexes that log or
+  warn. It suits a caller that needs a yes or no, perhaps once per file.
+  """
+  @spec check_blocking(check_context()) :: :ok | {:blocked, ReflexContract.t(), String.t()}
+  def check_blocking(context) when is_map(context) do
+    paths = requested_paths(context)
+
+    [enabled_only: true]
+    |> Registry.list()
+    |> Enum.find(&(&1.response == :block and matches?(&1, context, paths)))
+    |> build_result([])
   end
 
   @doc """
