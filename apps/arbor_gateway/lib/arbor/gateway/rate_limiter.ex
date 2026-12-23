@@ -22,7 +22,7 @@ defmodule Arbor.Gateway.RateLimiter do
   ## Configuration
 
       config :arbor_gateway, :rate_limit,
-        max_requests: 100,        # requests per window
+        max_requests: 600,        # requests per window
         window_seconds: 60,       # window size
         cleanup_interval: 60_000  # stale bucket cleanup (ms)
 
@@ -44,7 +44,9 @@ defmodule Arbor.Gateway.RateLimiter do
 
   @behaviour Plug
 
-  @default_max_requests 100
+  # Everything behind one address shares this budget. One MCP agent calls
+  # several times a second while it works.
+  @default_max_requests 600
   @default_window_seconds 60
   @table __MODULE__
   @env_var "GATEWAY_RATE_LIMIT"

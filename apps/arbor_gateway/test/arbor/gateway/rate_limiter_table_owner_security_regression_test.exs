@@ -244,7 +244,7 @@ defmodule Arbor.Gateway.RateLimiterTableOwnerSecurityRegressionTest do
       conn = request({203, 0, 113, 15}, "wrong-key")
 
       assert conn.status == 401
-      assert get_resp_header(conn, "x-ratelimit-limit") == ["100"]
+      assert get_resp_header(conn, "x-ratelimit-limit") == ["600"]
 
       # The warning names the variable but does not echo what was in it.
       assert start_log =~ "GATEWAY_RATE_LIMIT"

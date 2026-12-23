@@ -14,6 +14,7 @@ defmodule Arbor.Gateway.Chat.Router do
 
   alias Arbor.Gateway.Chat.Agents
   alias Arbor.Gateway.Chat.Lifecycle
+  alias Arbor.Gateway.Chat.Protocol
   alias Arbor.Gateway.SignedRequestAuth
 
   plug(:match)
@@ -33,7 +34,7 @@ defmodule Arbor.Gateway.Chat.Router do
           |> delete_req_header("authorization")
           |> WebSockAdapter.upgrade(Arbor.Gateway.Chat.Socket, state,
             timeout: Arbor.Gateway.Chat.Socket.keepalive_options().idle_timeout_ms,
-            max_frame_size: 262_144
+            max_frame_size: Protocol.max_message_bytes()
           )
           |> halt()
 
@@ -53,7 +54,8 @@ defmodule Arbor.Gateway.Chat.Router do
         principal when is_binary(principal) ->
           conn
           |> WebSockAdapter.upgrade(Arbor.Gateway.Chat.Socket, %{principal: principal},
-            timeout: 120_000
+            timeout: 120_000,
+            max_frame_size: Protocol.max_message_bytes()
           )
           |> halt()
 
@@ -141,7 +143,7 @@ defmodule Arbor.Gateway.Chat.Router do
         {name, target} when is_binary(name) and is_binary(target) ->
           case Agents.set_alias(principal, name, target) do
             {:ok, agent_id} -> json(conn, 200, %{"name" => name, "agent_id" => agent_id})
-            {:error, reason} -> json(conn, 422, %{"error" => alias_error(reason)})
+            {:error, reason} -> alias_error(conn, reason)
           end
 
         _ ->
@@ -153,8 +155,10 @@ defmodule Arbor.Gateway.Chat.Router do
   # Signed HTTP DELETE: remove an alias by name (idempotent).
   delete "/aliases/:name" do
     with_principal(conn, fn principal ->
-      Agents.remove_alias(principal, name)
-      json(conn, 200, %{"name" => name, "removed" => true})
+      case Agents.remove_alias(principal, name) do
+        :ok -> json(conn, 200, %{"name" => name, "removed" => true})
+        {:error, reason} -> alias_error(conn, reason)
+      end
     end)
   end
 
@@ -203,12 +207,16 @@ defmodule Arbor.Gateway.Chat.Router do
     |> send_resp(status, Jason.encode!(body))
   end
 
-  defp alias_error(:empty_alias), do: "alias name cannot be empty"
-  defp alias_error(:alias_has_spaces), do: "alias name cannot contain spaces"
-  defp alias_error(:alias_looks_like_id), do: ~s(alias name cannot start with "agent_")
-  defp alias_error(:not_found), do: "no agent matches that target"
-  defp alias_error({:ambiguous, _}), do: "target is ambiguous — be more specific"
-  defp alias_error(other), do: "could not save alias: #{inspect(other)}"
+  defp alias_error(conn, :store_unavailable),
+    do: json(conn, 503, %{"error" => "store_unavailable"})
+
+  defp alias_error(conn, reason), do: json(conn, 422, %{"error" => alias_message(reason)})
+
+  defp alias_message(:empty_alias), do: "alias name cannot be empty"
+  defp alias_message(:alias_has_spaces), do: "alias name cannot contain spaces"
+  defp alias_message(:alias_looks_like_id), do: ~s(alias name cannot start with "agent_")
+  defp alias_message(:not_found), do: "no agent matches that target"
+  defp alias_message({:ambiguous, _}), do: "target is ambiguous — be more specific"
 
   defp lifecycle_result(conn, {:ok, body}) do
     conn
