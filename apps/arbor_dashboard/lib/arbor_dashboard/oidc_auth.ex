@@ -8,7 +8,8 @@ defmodule Arbor.Dashboard.OidcAuth do
 
   - `GET /auth/login` — redirects to OIDC provider
   - `GET /auth/callback` — handles provider callback, establishes session
-  - `GET /auth/logout` — clears session
+  - `GET /auth/logout` — revokes the session token, closes the browser's open
+    LiveViews and drops the session cookie
 
   ## Behavior
 
@@ -214,6 +215,7 @@ defmodule Arbor.Dashboard.OidcAuth do
           |> put_session("agent_id", agent_id)
           |> put_session("user_display_name", display_name)
           |> put_session("session_token", session_token)
+          |> put_session("live_socket_id", live_socket_id(conn))
           |> put_session("local_dev_operator", false)
           |> redirect_to(return_to)
           |> halt()
@@ -240,6 +242,12 @@ defmodule Arbor.Dashboard.OidcAuth do
 
     conn = fetch_session(conn)
 
+    # The cookie is only this browser's copy of the login, so end what it stands
+    # for before dropping it. The token goes first: a LiveView that is closed
+    # reconnects at once and must find it already dead.
+    revoke_session_token(get_session(conn, "agent_id"), get_session(conn, "session_token"))
+    close_live_sockets(conn, get_session(conn, "live_socket_id"))
+
     # Build OIDC end-session URL to also log out of the provider
     logout_url = build_end_session_url(conn)
 
@@ -247,6 +255,37 @@ defmodule Arbor.Dashboard.OidcAuth do
     |> configure_session(drop: true)
     |> redirect_to(logout_url)
     |> halt()
+  end
+
+  # Neither of these may raise: the cookie has to be dropped whatever happens.
+  defp revoke_session_token(_agent_id, nil), do: :ok
+
+  defp revoke_session_token(agent_id, session_token) do
+    with {:error, reason} <- SessionAuth.revoke(agent_id, session_token) do
+      Logger.warning(
+        "[OidcAuth] Logout: the session token was not revoked (#{inspect(reason)}); " <>
+          "a copy of it can stay valid until it expires"
+      )
+    end
+  end
+
+  defp close_live_sockets(_conn, nil), do: :ok
+
+  defp close_live_sockets(conn, live_socket_id) do
+    :ok = Phoenix.Controller.endpoint_module(conn).broadcast(live_socket_id, "disconnect", %{})
+  catch
+    kind, reason ->
+      Logger.warning(
+        "[OidcAuth] Logout: open LiveViews were not closed (#{inspect({kind, reason})})"
+      )
+  end
+
+  # The PubSub topic that closes this browser's LiveView sockets. It is kept
+  # across a second login in the same browser, so that logout also reaches the
+  # tabs opened before it.
+  defp live_socket_id(conn) do
+    get_session(conn, "live_socket_id") ||
+      "dashboard_session:" <> Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
   end
 
   defp build_end_session_url(conn) do

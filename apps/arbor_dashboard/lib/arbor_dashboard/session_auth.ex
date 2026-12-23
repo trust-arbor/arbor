@@ -14,6 +14,17 @@ defmodule Arbor.Dashboard.SessionAuth do
     _, _ -> {:error, :unauthorized}
   end
 
+  def revoke(principal, token) do
+    case Config.session_auth_api().revoke_human_session(principal, token) do
+      :ok -> :ok
+      _ -> {:error, :unauthorized}
+    end
+  rescue
+    _ -> {:error, :unauthorized}
+  catch
+    _, _ -> {:error, :unauthorized}
+  end
+
   # These hooks are installed only on mounts requiring OIDC authentication.
   # Keep checking their original proof even if configuration changes later.
   def guard_socket(socket) do

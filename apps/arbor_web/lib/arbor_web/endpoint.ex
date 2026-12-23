@@ -22,8 +22,14 @@ defmodule Arbor.Web.Endpoint do
 
   defmacro __using__(opts) do
     otp_app = Keyword.fetch!(opts, :otp_app)
-    session_key = Keyword.get(opts, :session_key, "_arbor_#{otp_app}_key")
-    session_salt = Keyword.get(opts, :session_salt, "arbor_#{otp_app}")
+
+    # One definition for the cookie the browser pipeline writes and the LiveView
+    # socket reads.
+    session_options = [
+      store: :cookie,
+      key: Keyword.get(opts, :session_key, "_arbor_#{otp_app}_key"),
+      signing_salt: Keyword.get(opts, :session_salt, "arbor_#{otp_app}")
+    ]
 
     static_from =
       Keyword.get_lazy(opts, :static_from, fn ->
@@ -41,9 +47,13 @@ defmodule Arbor.Web.Endpoint do
       use Phoenix.Endpoint, otp_app: unquote(otp_app)
       @before_compile Arbor.Web.Endpoint
 
-      # LiveView socket
+      # LiveView socket. It carries the session so that a `live_socket_id` in it
+      # names the socket and a logout can close it. LiveView turns away a socket
+      # without a valid session cookie and the CSRF token of its page.
       socket("/live", Phoenix.LiveView.Socket,
-        websocket: [connect_info: [:peer_data, :x_headers, :uri]]
+        websocket: [
+          connect_info: [:peer_data, :x_headers, :uri, session: unquote(session_options)]
+        ]
       )
 
       # Dependency clients precede app assets so another static tree cannot
@@ -108,11 +118,7 @@ defmodule Arbor.Web.Endpoint do
       plug(Plug.MethodOverride)
       plug(Plug.Head)
 
-      plug(Plug.Session,
-        store: :cookie,
-        key: unquote(session_key),
-        signing_salt: unquote(session_salt)
-      )
+      plug(Plug.Session, unquote(session_options))
     end
   end
 
