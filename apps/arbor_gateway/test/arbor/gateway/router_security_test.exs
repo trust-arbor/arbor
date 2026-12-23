@@ -10,9 +10,10 @@ defmodule Arbor.Gateway.RouterSecurityTest do
   @moduletag :fast
 
   setup do
-    if :ets.whereis(Arbor.Gateway.RateLimiter) != :undefined do
-      :ets.delete(Arbor.Gateway.RateLimiter)
-    end
+    # Clear the counts, never delete the table: it belongs to the supervised
+    # Arbor.Gateway.RateLimiter.Owner, and without it the limiter refuses every
+    # request (503).
+    :ets.delete_all_objects(Arbor.Gateway.RateLimiter)
 
     original = Application.get_env(:arbor_gateway, :rate_limit)
 
@@ -21,9 +22,7 @@ defmodule Arbor.Gateway.RouterSecurityTest do
         do: Application.put_env(:arbor_gateway, :rate_limit, original),
         else: Application.delete_env(:arbor_gateway, :rate_limit)
 
-      if :ets.whereis(Arbor.Gateway.RateLimiter) != :undefined do
-        :ets.delete(Arbor.Gateway.RateLimiter)
-      end
+      :ets.delete_all_objects(Arbor.Gateway.RateLimiter)
     end)
 
     :ok

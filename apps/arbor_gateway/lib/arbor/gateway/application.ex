@@ -50,8 +50,14 @@ defmodule Arbor.Gateway.Application do
 
     lifecycle_children = [Arbor.Gateway.Chat.LifecycleAuthority]
 
+    # Owns the rate limiter's ETS table. It is listed before the HTTP server
+    # so that the table exists before the first request can arrive; without
+    # it the limiter refuses every request it would have counted (503).
+    rate_limiter_children = [Arbor.Gateway.RateLimiter.Owner]
+
     children =
-      mcp_children ++ endpoint_children ++ lifecycle_children ++ http_children
+      mcp_children ++
+        endpoint_children ++ lifecycle_children ++ rate_limiter_children ++ http_children
 
     opts = [strategy: :one_for_one, name: Arbor.Gateway.Supervisor]
     Supervisor.start_link(children, opts)

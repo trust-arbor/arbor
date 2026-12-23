@@ -8,11 +8,13 @@ defmodule Arbor.Gateway.RateLimiterTest do
   # RateLimiter uses a named ETS table, so we can't run async.
   # Clean up between tests to avoid cross-contamination.
 
+  @owner Arbor.Gateway.RateLimiter.Owner
+
   setup do
-    # Delete the ETS table if it exists from a previous test
-    if :ets.whereis(Arbor.Gateway.RateLimiter) != :undefined do
-      :ets.delete(Arbor.Gateway.RateLimiter)
-    end
+    # Start from an empty table. The table belongs to the supervised owner and
+    # the plug never creates it, so restart the owner rather than delete the
+    # table (a deleted table would make the plug refuse every request).
+    restart_owner()
 
     # Restore any app env changes
     original = Application.get_env(:arbor_gateway, :rate_limit)
@@ -24,10 +26,19 @@ defmodule Arbor.Gateway.RateLimiterTest do
         Application.delete_env(:arbor_gateway, :rate_limit)
       end
 
-      # Clean env var
+      # Clean env var, and have a new owner forget the value it read from it
       System.delete_env("GATEWAY_RATE_LIMIT")
+      restart_owner()
     end)
 
+    :ok
+  end
+
+  # A clean stop and start through the Gateway supervisor. Unlike a kill, this
+  # does not count against the supervisor's restart intensity.
+  defp restart_owner do
+    :ok = Supervisor.terminate_child(Arbor.Gateway.Supervisor, @owner)
+    {:ok, _pid} = Supervisor.restart_child(Arbor.Gateway.Supervisor, @owner)
     :ok
   end
 
@@ -100,6 +111,8 @@ defmodule Arbor.Gateway.RateLimiterTest do
     test "GATEWAY_RATE_LIMIT overrides config" do
       Application.put_env(:arbor_gateway, :rate_limit, max_requests: 1000, window_seconds: 60)
       System.put_env("GATEWAY_RATE_LIMIT", "1")
+      # The variable is read once, when the table owner starts.
+      restart_owner()
 
       _conn1 = make_conn({192, 168, 1, 1}) |> RateLimiter.call([])
       conn2 = make_conn({192, 168, 1, 1}) |> RateLimiter.call([])
@@ -113,7 +126,7 @@ defmodule Arbor.Gateway.RateLimiterTest do
     test "removes expired buckets" do
       Application.put_env(:arbor_gateway, :rate_limit, max_requests: 100, window_seconds: 60)
 
-      # Make a request to create the table and a bucket
+      # Make a request to create a bucket
       _conn = make_conn() |> RateLimiter.call([])
 
       # Insert an old bucket (window_key far in the past)
@@ -128,7 +141,10 @@ defmodule Arbor.Gateway.RateLimiterTest do
     end
 
     test "returns :ok when table does not exist" do
-      # Table was deleted in setup
+      # No owner, no table (on_exit starts the owner again)
+      :ok = Supervisor.terminate_child(Arbor.Gateway.Supervisor, @owner)
+      assert :ets.whereis(Arbor.Gateway.RateLimiter) == :undefined
+
       assert :ok = RateLimiter.cleanup()
     end
   end

@@ -44,12 +44,13 @@ defmodule ArborGateway.MixProject do
             Arbor.Gateway.MCP.ClientSupervisor,
             Arbor.Gateway.MCP.EndpointRegistry,
             Arbor.Gateway.Chat.LifecycleAuthority,
+            Arbor.Gateway.RateLimiter.Owner,
             {:ranch_embedded_sup, Arbor.Gateway.Router.HTTP}
           ],
           sources: %{
             application: %{
               path: "apps/arbor_gateway/lib/arbor/gateway/application.ex",
-              sha256: "def51d6acd2b3ad76a5aef794863317b077956187e6ab568472e3b80175a381b"
+              sha256: "b79f62f242f9e23045be4eb86e63dd9e2eb471fa2819b050a70813bed04333c0"
             },
             http_options: %{
               path: "apps/arbor_gateway/lib/arbor/gateway/http_server_options.ex",
