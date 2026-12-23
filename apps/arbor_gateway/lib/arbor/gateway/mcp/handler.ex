@@ -51,6 +51,19 @@ defmodule Arbor.Gateway.MCP.Handler do
     :readiness_failed
   ]
 
+  # The only reasons that `arbor_run` names to a caller outside Arbor. For any
+  # other it says `action_failed`, and the detail goes to the log.
+  @arbor_run_public_errors ~w(
+    action_principal_authority_required argument_mismatch authenticated_principal_required
+    authorization_unavailable comms_unavailable connection_error eacces econnrefused eexist
+    egress_blocked eio eisdir enoent enospc enotdir http_error invalid_pid_format
+    invalid_web_url invocation_audit_unavailable memory_unavailable missing_agent_id
+    monitor_unavailable not_found not_owner nxdomain operation_deadline_exceeded
+    output_limit path_traversal pending_approval requires_approval timeout transport_error
+    trust_unavailable unauthorized unavailable
+  )
+  @max_public_message_bytes 4_000
+
   # Owner-bound ACP lifecycle actions. Managed ACP sessions are tied to the
   # calling process; standalone arbor_run runs in a short-lived ExMCP handler
   # that exits after the tool returns, so a "ready" handle is already gone
@@ -541,8 +554,7 @@ defmodule Arbor.Gateway.MCP.Handler do
         if owner_bound_acp_action?(action_name) do
           {:ok, error_content(owner_bound_acp_arbor_run_error(action_name)), state}
         else
-          result = run_action(action_name, params, agent_id)
-          {:ok, %{content: [%{type: "text", text: result}]}, state}
+          {:ok, text_content(run_action(action_name, params, agent_id)), state}
         end
     end
   end
@@ -550,8 +562,7 @@ defmodule Arbor.Gateway.MCP.Handler do
   def handle_call_tool("arbor_status", args, state) do
     component = args["component"]
     agent_id = args["agent_id"]
-    result = get_status(component, agent_id)
-    {:ok, %{content: [%{type: "text", text: result}]}, state}
+    {:ok, text_content(get_status(component, agent_id)), state}
   end
 
   def handle_call_tool("arbor_list_pending_approvals", args, state) do
@@ -1181,6 +1192,9 @@ defmodule Arbor.Gateway.MCP.Handler do
     %{content: [%{type: "text", text: Jason.encode!(json_safe(data))}]}
   end
 
+  defp text_content({:ok, text}), do: %{content: [%{type: "text", text: text}]}
+  defp text_content({:error, text}), do: error_content(text)
+
   defp error_content(message) do
     %{
       content: [%{type: "text", text: message}],
@@ -1360,6 +1374,8 @@ defmodule Arbor.Gateway.MCP.Handler do
   # C1/C2: All MCP action execution MUST go through authorize_and_execute.
   # agent_id is required — the unchecked execute_action path is removed.
   # P0-4: Verify agent_id is a registered, active identity before executing.
+  # Returns `{:ok, text}` for a result or a pending approval and `{:error, text}`
+  # for a refusal or a failure, which the client must see as an MCP error.
   defp run_action(action_name, params, agent_id) when is_binary(agent_id) and agent_id != "" do
     # P0-4: Verify agent identity exists and is active. Fail-closed when
     # security module is unavailable.
@@ -1368,14 +1384,16 @@ defmodule Arbor.Gateway.MCP.Handler do
         run_verified_action(action_name, params, agent_id)
 
       {:error, reason} ->
-        "## Unauthorized\n\nAgent identity verification failed for '#{agent_id}': #{inspect(reason)}."
+        {:error,
+         "## Unauthorized\n\nAgent identity verification failed for '#{agent_id}': #{reason}."}
     end
   end
 
   # C1: Reject calls without agent_id
   defp run_action(action_name, _params, _agent_id) do
-    "## Error\n\nAgent ID is required to execute '#{action_name}'. " <>
-      "Provide a valid agent_id parameter."
+    {:error,
+     "## Error\n\nAgent ID is required to execute '#{action_name}'. " <>
+       "Provide a valid agent_id parameter."}
   end
 
   defp run_verified_action(action_name, params, agent_id) do
@@ -1403,25 +1421,37 @@ defmodule Arbor.Gateway.MCP.Handler do
   end
 
   defp run_mcp_tool(server_name, tool_name, params, agent_id) do
+    name = "mcp.#{server_name}.#{tool_name}"
+
     case Arbor.Gateway.call_mcp_tool(server_name, tool_name, params,
            agent_id: agent_id,
            timeout: 30_000
          ) do
       {:ok, %{value: value}} ->
-        "## Success (MCP: #{server_name}/#{tool_name})\n\n#{format_result(value)}"
+        {:ok, "## Success (MCP: #{server_name}/#{tool_name})\n\n#{format_result(value)}"}
 
-      {:error, {:not_connected, name}} ->
-        "## Error\n\nMCP server '#{name}' is not connected. " <>
-          "Use arbor_status component=mcp to see connected servers."
+      {:error, {:not_connected, server}} ->
+        {:error,
+         "## Error\n\nMCP server '#{server}' is not connected for this agent. " <>
+           "Use arbor_status component=mcp to see connected servers."}
 
       {:error, %CallFailure{} = failure} ->
-        "## Error (MCP: #{server_name}/#{tool_name})\n\n#{CallFailure.describe(failure)}"
+        # The tool's own answer (`:failed`) is passed on as it is, like a
+        # successful one. Arbor words the other outcomes and quotes the
+        # transport's error in them.
+        failure =
+          if failure.outcome == :failed,
+            do: failure,
+            else: %{failure | message: public_reason(name, failure.message)}
+
+        {:error,
+         "## Error (MCP: #{server_name}/#{tool_name})\n\n#{CallFailure.describe(failure)}"}
 
       {:error, :unauthorized, reason} ->
-        "## Unauthorized\n\n#{reason}"
+        {:error, "## Unauthorized\n\n#{public_reason(name, reason)}"}
 
       {:error, reason} ->
-        "## Error\n\n#{inspect(reason)}"
+        {:error, "## Error\n\n#{public_reason(name, reason)}"}
     end
   end
 
@@ -1448,33 +1478,100 @@ defmodule Arbor.Gateway.MCP.Handler do
 
         case result do
           {:ok, {:ok, value}} ->
-            "## Success\n\n#{format_result(value)}"
+            {:ok, "## Success\n\n#{format_result(value)}"}
 
           {:ok, {:error, :unauthorized}} ->
-            "## Unauthorized\n\nAgent '#{agent_id}' lacks permission for #{action_name}."
+            {:error,
+             "## Unauthorized\n\nAgent '#{agent_id}' lacks permission for #{action_name}."}
 
           {:ok, {:error, :pipeline_internal_not_exposed}} ->
-            "## Error\n\nAction '#{action_name}' is pipeline-internal and cannot run via arbor_run."
+            pipeline_internal_error(action_name)
 
           {:ok, {:error, {:taint_blocked, param, level, role}}} ->
-            "## Taint Blocked\n\nParameter '#{param}' blocked: taint=#{level}, role=#{role}."
+            {:error,
+             "## Taint Blocked\n\nParameter '#{param}' blocked: taint=#{level}, role=#{role}."}
+
+          {:ok, {:error, {:missing_sanitization, param, missing}}} ->
+            {:error,
+             "## Taint Blocked\n\nParameter '#{param}' blocked: " <>
+               "not sanitized for #{Enum.join(missing, ", ")}."}
 
           {:ok, {:error, reason}} ->
-            "## Error\n\n#{inspect(reason)}"
+            {:error, "## Error\n\n#{public_reason(action_name, reason)}"}
 
           {:ok, {:ok, :pending_approval, proposal_id}} ->
-            "## Pending Approval\n\nProposal #{proposal_id} created. Awaiting consensus."
+            {:ok, "## Pending Approval\n\nProposal #{proposal_id} created. Awaiting consensus."}
 
           {:error, reason} ->
-            "## Error\n\n#{inspect(reason)}"
+            {:error, "## Error\n\n#{public_reason(action_name, reason)}"}
         end
 
       {:error, :pipeline_internal_not_exposed} ->
-        "## Error\n\nAction '#{action_name}' is pipeline-internal and cannot run via arbor_run."
+        pipeline_internal_error(action_name)
 
       {:error, :not_found} ->
-        "Action '#{action_name}' not found. Use arbor_actions to list available actions."
+        {:error,
+         "Action '#{action_name}' not found. Use arbor_actions to list available actions."}
     end
+  end
+
+  defp pipeline_internal_error(action_name) do
+    {:error,
+     "## Error\n\nAction '#{action_name}' is pipeline-internal and cannot run via arbor_run."}
+  end
+
+  # What a caller outside Arbor is told about a failure. A message was written for
+  # the caller, so it is passed on, up to the first inspected term in it. The rest
+  # and any other reason become codes, and the log gets the detail.
+  defp public_reason(name, message) when is_binary(message) do
+    # JSON and shell text such as `HEAD@{1}` do not match.
+    term_start = ~r/
+      \{ (?: : | (?: "(?:[^"\\]++|\\.)*+" | [^\s"{}:,]++ ) ,[ ] )  # a tuple
+      | \[ \w+ :[ ]           # a keyword list
+      | % [\w.]* \{           # a map or a struct
+      | \# [A-Z] [\w.]* <     # an opaque term
+      | << \d                 # a binary
+      | \*\* [ ] \(           # an exception
+    /x
+
+    message = String.replace_invalid(message)
+
+    case Regex.split(term_start, message, parts: 2, include_captures: true) do
+      [text] ->
+        truncate(text, @max_public_message_bytes)
+
+      [text, start, rest] ->
+        log_run_failure(name, message)
+        truncate(text, @max_public_message_bytes) <> public_codes(start <> rest)
+    end
+  end
+
+  defp public_reason(name, reason) do
+    log_run_failure(name, reason)
+
+    "Action '#{name}' failed: " <>
+      public_codes(inspect(reason, limit: 20, printable_limit: 500))
+  end
+
+  # The listed reasons that occur in an inspected term, or the generic code.
+  defp public_codes(term) do
+    codes =
+      for [code] <- Regex.scan(~r/:([a-z_]+)\b/, term, capture: :all_but_first),
+          code in @arbor_run_public_errors,
+          uniq: true,
+          do: code
+
+    if codes == [],
+      do: "action_failed (check the parameters with arbor_help; the detail is in the Arbor log)",
+      else: Enum.join(codes, ", ")
+  end
+
+  defp log_run_failure(name, reason) do
+    Logger.warning(
+      "[MCP.Handler] arbor_run #{inspect(name, printable_limit: 200)} " <>
+        "by #{authenticated_agent_id()} failed: " <>
+        inspect(reason, limit: 20, printable_limit: 2_000)
+    )
   end
 
   # P0-4: Verify agent_id corresponds to a registered, active identity.
@@ -1496,6 +1593,7 @@ defmodule Arbor.Gateway.MCP.Handler do
     Application.get_env(:arbor_gateway, :mcp_workspace, nil)
   end
 
+  # `{:ok, text}`, or `{:error, text}` for a refusal or an unknown component.
   defp get_status("overview", _agent_id) do
     sections = [
       "# Arbor System Status",
@@ -1512,7 +1610,7 @@ defmodule Arbor.Gateway.MCP.Handler do
       get_pipeline_status()
     ]
 
-    Enum.join(sections, "\n")
+    {:ok, Enum.join(sections, "\n")}
   end
 
   defp get_status("agents", agent_id) do
@@ -1524,12 +1622,10 @@ defmodule Arbor.Gateway.MCP.Handler do
       # authenticated MCP caller could read any agent's caps + goals via
       # component="agents". Gate it identically. (Summary mode — no agent_id —
       # stays open, like "overview".)
-      case authorize_status_component("agents", agent_id) do
-        {:ok, target} -> get_agent_detail(target)
-        {:error, msg} -> msg
-      end
+      with {:ok, target} <- authorize_status_component("agents", agent_id),
+           do: {:ok, get_agent_detail(target)}
     else
-      "# Running Agents\n\n" <> get_agent_summary()
+      {:ok, "# Running Agents\n\n" <> get_agent_summary()}
     end
   end
 
@@ -1541,44 +1637,39 @@ defmodule Arbor.Gateway.MCP.Handler do
   #   2. An authorization check binding the *caller* (from
   #      authenticated_agent_id/0, populated by SignedRequestAuth) to
   #      arbor://status/{component}/{target_id}.
-  # Either requirement failing returns a human-readable denial; the secret
-  # data never reaches the MCP response.
+  # Either requirement failing returns a human-readable denial as an MCP error;
+  # the secret data never reaches the MCP response.
   defp get_status("memory", agent_id) do
-    case authorize_status_component("memory", agent_id) do
-      {:ok, target} -> get_memory_detail(target)
-      {:error, msg} -> msg
-    end
+    with {:ok, target} <- authorize_status_component("memory", agent_id),
+         do: {:ok, get_memory_detail(target)}
   end
 
   defp get_status("signals", _agent_id) do
-    "# Signal Activity\n\n" <> get_signal_summary()
+    {:ok, "# Signal Activity\n\n" <> get_signal_summary()}
   end
 
   defp get_status("capabilities", agent_id) do
-    case authorize_status_component("capabilities", agent_id) do
-      {:ok, target} -> get_capabilities(target)
-      {:error, msg} -> msg
-    end
+    with {:ok, target} <- authorize_status_component("capabilities", agent_id),
+         do: {:ok, get_capabilities(target)}
   end
 
   defp get_status("goals", agent_id) do
-    case authorize_status_component("goals", agent_id) do
-      {:ok, target} -> get_goals(target)
-      {:error, msg} -> msg
-    end
+    with {:ok, target} <- authorize_status_component("goals", agent_id),
+         do: {:ok, get_goals(target)}
   end
 
   defp get_status("pipelines", _agent_id) do
-    get_pipeline_status()
+    {:ok, get_pipeline_status()}
   end
 
   defp get_status("mcp", _agent_id) do
-    get_mcp_status()
+    {:ok, get_mcp_status()}
   end
 
   defp get_status(component, _agent_id) do
-    "Unknown component '#{component}'. " <>
-      "Use: agents, memory, signals, capabilities, goals, pipelines, mcp, overview"
+    {:error,
+     "Unknown component '#{component}'. " <>
+       "Use: agents, memory, signals, capabilities, goals, pipelines, mcp, overview"}
   end
 
   # ===========================================================================

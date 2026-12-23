@@ -96,6 +96,11 @@ private key stays in that subprocess and signs each upstream HTTP request.
   Gateway. `agent_id` is required for `memory`, `capabilities`, and `goals`
   (and for per-agent detail under `agents`); the agents list summary without
   `agent_id` remains open.
+- A refused or failed `arbor_run` or `arbor_status` call has `isError: true`.
+  `arbor_run` answers with the action's own message or a reason code such as
+  `enoent`; `action_failed` means that the detail is only in the Arbor log.
+  `## Pending Approval` is not an error: the call waits for an operator's
+  decision, and the text holds the approval id.
 
 ## Related
 
