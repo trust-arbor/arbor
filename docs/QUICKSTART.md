@@ -436,6 +436,14 @@ one back with `mix arbor.agent resume river`, or run
   provider (OIDC or another configured authenticator) and `require_auth: true`.
   A missing provider with auth required returns 503 — it does not invent a
   local operator.
+- **Opening the dashboard by host name.** Outside production the dashboard
+  answers only to `localhost` and to IP addresses; any other host name gets a
+  403. Listening on loopback does not keep web pages out: a page can point its
+  own name at `127.0.0.1` and would then be your operator. From another machine,
+  use the address (`http://10.0.0.5:4001`, with `ARBOR_DASHBOARD_BIND_IP` set),
+  or list the name in `ARBOR_DEV_ALLOWED_HOSTS=devbox.lan` and restart.
+  `ARBOR_DEV_ALLOW_ANY_HOST=1` turns the check off. A dashboard behind an HTTPS
+  proxy needs that one: without it pages load but never go live.
 - **Private keys.** `~/.arbor/identity.key` and `~/.arbor/operator.key` are
   plaintext, mode `0600`. Never enable `auto_save_external_agent_keys` on a
   shared host.

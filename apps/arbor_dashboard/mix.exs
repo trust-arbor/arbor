@@ -46,7 +46,7 @@ defmodule Arbor.Dashboard.MixProject do
             },
             endpoint: %{
               path: "apps/arbor_dashboard/lib/arbor_dashboard/endpoint.ex",
-              sha256: "7cf875ae11083cbe461584ccc4b2d6240c49c8bf9a4a8f8dc991e1e2f4ef1c04"
+              sha256: "79fcccc22992e7934a684ce10c1f33ebe54a6c30896a37daf077db01ab967950"
             },
             routes: %{
               owner: Arbor.Dashboard.Router,

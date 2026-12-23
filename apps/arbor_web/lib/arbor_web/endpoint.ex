@@ -18,6 +18,9 @@ defmodule Arbor.Web.Endpoint do
     * `:session_salt` - Session signing salt (default: "arbor_\#{otp_app}")
     * `:static_from` - Static file source (default: `{otp_app, "priv/static"}`)
     * `:static_only` - Allowed static file patterns (default: standard web assets)
+    * `:check_host` - `{module, function, args}` that answers, for each request,
+      whether its Host must pass `Arbor.Web.LoopbackHost`. Set it on any surface
+      that can run without requiring a login; without it every Host is served.
   """
 
   defmacro __using__(opts) do
@@ -46,6 +49,7 @@ defmodule Arbor.Web.Endpoint do
     quote do
       use Phoenix.Endpoint, otp_app: unquote(otp_app)
       @before_compile Arbor.Web.Endpoint
+      @arbor_web_check_host unquote(Keyword.get(opts, :check_host))
 
       # LiveView socket. It carries the session so that a `live_socket_id` in it
       # names the socket and a logout can close it. LiveView turns away a socket
@@ -123,18 +127,40 @@ defmodule Arbor.Web.Endpoint do
   end
 
   # Phoenix's socket dispatch runs before ordinary endpoint plugs. Wrap its
-  # generated call so raw proxy headers are inspected before :x_headers filters
-  # them, while keeping the websocket and normal dashboard routes available.
+  # generated call, which every request and socket goes through, so that the Host
+  # is checked first and raw proxy headers are inspected before :x_headers
+  # filters them.
   @doc false
   defmacro __before_compile__(_env) do
     quote do
       defoverridable call: 2
 
       def call(conn, opts) do
-        super(Arbor.Web.Endpoint.prepare_voice_connection(conn), opts)
+        case Arbor.Web.Endpoint.admit(conn, @arbor_web_check_host) do
+          %{halted: true} = refused -> refused
+          conn -> super(conn, opts)
+        end
       end
     end
   end
+
+  @doc false
+  def admit(conn, check_host) do
+    conn = conn |> prepare_voice_connection() |> prepare_socket_host()
+
+    if check_host?(check_host), do: Arbor.Web.LoopbackHost.call(conn, []), else: conn
+  end
+
+  defp check_host?(nil), do: false
+  defp check_host?({module, function, args}), do: apply(module, function, args)
+
+  # Phoenix compares the Origin of a socket with conn.host. The web server leaves
+  # the brackets on an IPv6 address there and URI.parse/1 takes them off the
+  # Origin, so the two would never match.
+  defp prepare_socket_host(%Plug.Conn{path_info: ["live" | _], host: "[" <> host} = conn),
+    do: %{conn | host: String.replace_suffix(host, "]", "")}
+
+  defp prepare_socket_host(conn), do: conn
 
   @doc false
   def prepare_voice_connection(%Plug.Conn{req_headers: headers} = conn) do

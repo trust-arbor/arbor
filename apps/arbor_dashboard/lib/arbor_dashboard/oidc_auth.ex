@@ -20,7 +20,8 @@ defmodule Arbor.Dashboard.OidcAuth do
     backslash or a control character, lands on `/` instead
   - If OIDC is configured and user has session → pass through with `current_agent_id` assign
   - If OIDC is not configured and `require_auth` is false → establish a stable
-    local-dev operator session so External Agents registration has a principal
+    local-dev operator session so External Agents registration has a principal,
+    but only for a Host that `Arbor.Web.LoopbackHost` allows
   - If OIDC is not configured and `require_auth` is true → fail closed (503)
   """
 
@@ -400,8 +401,10 @@ defmodule Arbor.Dashboard.OidcAuth do
     end
   end
 
+  # The endpoint has already refused any other Host. This is the step that turns
+  # a bare request into the operator, so it does not rely on that alone.
   defp maybe_establish_local_dev_operator(conn, opts) do
-    if local_dev_operator?(opts) do
+    if local_dev_operator?(opts) and Arbor.Web.LoopbackHost.allowed_host?(conn.host) do
       conn = fetch_session(conn)
       agent_id = get_session(conn, "agent_id") || @local_dev_operator_id
       display_name = get_session(conn, "user_display_name") || @local_dev_operator_name

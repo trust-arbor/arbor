@@ -351,7 +351,7 @@ defmodule Arbor.Dashboard.OidcReturnToSecurityRegressionTest do
   # The session cookie is the only thing carried over from the wire request, so
   # `return_to` reaches the callback exactly as the endpoint signed it.
   defp endpoint_callback(cookie) do
-    conn(:get, "/auth/callback?code=code&state=state")
+    conn(:get, "http://localhost/auth/callback?code=code&state=state")
     |> put_req_header("cookie", cookie)
     |> init_test_session(@login_in_flight)
     |> Arbor.Dashboard.Endpoint.call([])

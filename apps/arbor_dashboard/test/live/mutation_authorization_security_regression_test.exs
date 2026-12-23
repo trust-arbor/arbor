@@ -63,7 +63,7 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
     {:ok, token} = SessionToken.generate(@subject)
 
     conn =
-      Phoenix.ConnTest.build_conn()
+      %{Phoenix.ConnTest.build_conn() | host: "localhost"}
       |> Plug.Test.init_test_session(%{
         "agent_id" => @subject,
         "session_token" => token,

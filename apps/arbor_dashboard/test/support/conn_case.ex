@@ -30,6 +30,8 @@ defmodule Arbor.Dashboard.ConnCase do
     # deterministically open-access regardless of how it got flipped.
     Application.put_env(:arbor_dashboard, :require_auth, false)
 
-    {:ok, conn: Phoenix.ConnTest.build_conn()}
+    # Open access is for localhost and IP addresses, not for ConnTest's default
+    # www.example.com.
+    {:ok, conn: %{Phoenix.ConnTest.build_conn() | host: "localhost"}}
   end
 end
