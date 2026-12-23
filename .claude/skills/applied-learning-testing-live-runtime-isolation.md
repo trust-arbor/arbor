@@ -371,3 +371,14 @@ an empty `mix.lock` in a dependency-free fixture project. The TDD LM Studio
 example reached its model call but then failed successively at workspace,
 owned-tree, baseline, and lockfile gates before this setup passed on
 2026-10-09.
+
+<!-- applied-learning: test-an-authorized-path-with-the-checks-that-a-real-build-has-on -->
+<a id="applied-learning-test-an-authorized-path-with-the-checks-that-a-real-build-has-on"></a>
+**Test an authorized path with the checks that a real build has on.** `config/test.exs` turns
+`identity_verification` off and makes the taint policy permissive; dev and prod turn the first
+one on, and prod's taint policy is strict. A green test therefore does not show that the path
+works. When you add or change one, include a test with `identity_verification: true` and a real
+signed request or session token, and assert that the call succeeds, not only that a wrong one is
+refused. Read `config/prod.exs` and `config/runtime.exs` before you write what "production" does;
+running nodes often use the dev build (found 2026-12-23: external MCP tools through `arbor_run`
+and the steps of stored plans were refused every time in dev and prod, and their tests were green).

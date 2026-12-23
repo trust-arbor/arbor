@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 815,
+  "entry_count": 817,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 354,
+  "post_migration_entry_count": 356,
   "entries": [
     {
       "source_ordinal": 1,
@@ -16817,6 +16817,53 @@
       "last_confirmed": "2026-12-10",
       "confirmed_by": "session-2026-12-10",
       "content_sha256": "749942c387a5b5312277bc41415f2785f85e80f69cbcefbe97564b3d9ec48ed4",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 821,
+      "source_kind": "post-migration",
+      "slug": "test-an-authorized-path-with-the-checks-that-a-real-build-has-on",
+      "title": "Test an authorized path with the checks that a real build has on.",
+      "topic": "testing-live-runtime",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-testing-live-runtime-isolation.md",
+      "anchor": "applied-learning-test-an-authorized-path-with-the-checks-that-a-real-build-has-on",
+      "created": "2026-12-23",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-23: external MCP tools through arbor_run and the steps of stored plans were refused in dev and prod while their tests passed",
+      "scope": [
+        "config/test.exs",
+        "config/dev.exs",
+        "config/prod.exs",
+        "apps/arbor_gateway/test/arbor/gateway/mcp/trust_rules_security_regression_test.exs"
+      ],
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "a214f505eb9a2a2ceb56210dcb3111b50ffa7382ffa9e26c8ca4e3985bb70e32",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 822,
+      "source_kind": "post-migration",
+      "slug": "hand-on-the-object-that-was-checked-not-its-name",
+      "title": "Hand on the object that was checked, not its name.",
+      "topic": "filesystem-git",
+      "class": "security-invariant",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-filesystem-git.md",
+      "anchor": "applied-learning-hand-on-the-object-that-was-checked-not-its-name",
+      "created": "2026-12-23",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-23 while fixing comms_send attachments and path rules",
+      "scope": [
+        "Arbor.Actions.Comms.SendMessage",
+        "Arbor.Actions.File.check_path_rules/3",
+        "Arbor.Trust.FileRules"
+      ],
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "43a664899acfbd23686a26377a4dd2fb8b4f045be6c6cfc1e7cf6a1a7a17f248",
       "always_loaded": false
     }
   ]

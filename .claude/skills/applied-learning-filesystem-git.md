@@ -476,3 +476,13 @@ stopped before changing Main.)
 <!-- applied-learning: sync-an-extraction-by-the-net-diff-of-its-provenance-sources-at-a-pinned-commit -->
 <a id="applied-learning-sync-an-extraction-by-the-net-diff-of-its-provenance-sources-at-a-pinned-commit"></a>
 **Sync an extraction by the net diff of its provenance sources at a pinned commit.** To bring an extracted slice up to date, pin the target to a commit rather than `HEAD` (other sessions keep committing), map every provenance source to its current path with rename detection (`git diff -M40% --name-status OLD NEW`), and judge each source by `git diff OLD NEW -- <old> <new>`, not by `git log OLD..NEW`. The log lists add-then-revert pairs and merged branches whose content landed before OLD; neither changes the source. Diff the contract docs as well: Arbor's 2026-11-22 freeze-enforcement pair (40250d148, reverted 56 minutes later by 6754a533b) netted to zero code but rewrote what `frozen` means, which exposed an unrecorded slice divergence (found 2026-12-10 syncing demo_agent, orchestrator and governance with Arbor 07d19b6bd..8b866245f).
+
+<!-- applied-learning: hand-on-the-object-that-was-checked-not-its-name -->
+<a id="applied-learning-hand-on-the-object-that-was-checked-not-its-name"></a>
+**Hand on the object that was checked, not its name.** A path that is authorized and then opened
+again by its string can lead to another file: by a link, a relative path, other letter case, or a
+swap in between. Resolve the path once, check the resolved one, and give the consumer the opened
+file, its bytes or the resolved path. Put a rule about files where all readers pass, not at one
+caller; a search or a listing from the folder above reads the same file (found 2026-12-23:
+`comms_send` checked an attachment and sent whatever the path pointed to later, and a "block"
+rule held only for the exact spelling of a path).
