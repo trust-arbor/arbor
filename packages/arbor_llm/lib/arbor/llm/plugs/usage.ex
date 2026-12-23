@@ -24,6 +24,12 @@ defmodule Arbor.LLM.Plugs.Usage do
   exceptions, malformed/over-limit streams, Boundary rejection) claim the same
   gate via `suppress_streaming/1` so a later recollection cannot bill a
   non-billable logical stream.
+
+  This plug observes and limits nothing. The budget for paid calls is
+  `Arbor.LLM.Plugs.Usage.Budget`. It is checked and counted by
+  `Arbor.LLM.Plugs.Dispatch`, on its own figures: it also counts a stream that is
+  given up, and it does not read these observations. Its settings are under the
+  name of this module.
   """
 
   use Arbor.LLM.Plug

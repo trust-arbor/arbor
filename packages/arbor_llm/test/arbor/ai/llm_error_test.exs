@@ -118,4 +118,22 @@ defmodule Arbor.AI.LLMErrorTest do
       assert :none = LLMError.control_plane_effect(%{code: "rate_limited"})
     end
   end
+
+  describe "classify/1 budget refusals" do
+    test "the sentence for a person arrives whole and marks no provider" do
+      sentence = "Paid model calls need a budget. " <> String.duplicate("x", 160)
+
+      for {reason, message} <- [
+            {{:budget_not_configured, sentence}, sentence},
+            {{:budget_unavailable, sentence}, sentence},
+            {:budget_exceeded, "ARBOR_LLM_USAGE_BUDGET_USD"}
+          ] do
+        info = LLMError.classify(reason)
+        assert %{type: :budget, retryable: false, provider: nil} = info
+        assert info.message =~ message
+        refute info.message =~ "..."
+        assert LLMError.control_plane_effect(info) == :none
+      end
+    end
+  end
 end

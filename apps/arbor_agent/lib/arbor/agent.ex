@@ -1423,6 +1423,24 @@ defmodule Arbor.Agent do
 
   def model_id_from_metadata(_), do: nil
 
+  @doc """
+  What to tell a person when the paid model calls of a running agent are refused
+  for want of a budget (see `Arbor.LLM.budget_notice/2`), otherwise `nil`.
+
+  A failed turn does not say why it failed. Whoever shows one to a person asks
+  here, because this cause is one that the person can settle.
+  """
+  @spec budget_notice(String.t()) :: String.t() | nil
+  def budget_notice(agent_id) when is_binary(agent_id) do
+    with {:ok, %{metadata: %{model_config: %{provider: provider} = config}}} <- lookup(agent_id),
+         # An ACP agent runs on its own login, whatever its provider is called.
+         false <- to_string(Map.get(config, :runtime)) == "acp" do
+      Arbor.LLM.budget_notice(provider, agent_id)
+    else
+      _ -> nil
+    end
+  end
+
   defp build_summary(agent_id, profile) do
     running? = match?({:ok, _}, lookup(agent_id))
     telemetry = safe_call(fn -> telemetry_summary_for(agent_id) end)

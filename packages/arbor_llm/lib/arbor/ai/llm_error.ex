@@ -27,8 +27,8 @@ defmodule Arbor.AI.LLMError do
 
   Handles known error structs (`ProviderError`, `RequestTimeoutError`,
   `ResponsesFailure`), tagged tuples (`:bridge_exception`, `:bridge_exit`,
-  `:oauth_failed`, `:sensitivity_blocked`), atoms, strings, and falls back
-  to `:unknown`. Pure — never writes control-plane state.
+  `:oauth_failed`, `:sensitivity_blocked`, `:budget_not_configured`), atoms,
+  strings, and falls back to `:unknown`. Pure — never writes control-plane state.
   """
   @spec classify(term()) :: error_info()
   def classify(reason) do
@@ -169,6 +169,12 @@ defmodule Arbor.AI.LLMError do
     }
   end
 
+  # Refusals of our own budget check. The person who reads them must be able to
+  # act on them, so they arrive as whole sentences.
+  defp do_classify({refusal, message})
+       when refusal in [:budget_not_configured, :budget_unavailable] and is_binary(message),
+       do: budget_refusal(message)
+
   defp do_classify({:http_status, status}) when is_integer(status) do
     type =
       cond do
@@ -190,6 +196,13 @@ defmodule Arbor.AI.LLMError do
   end
 
   # ── Atoms ──────────────────────────────────────────────────────────
+
+  defp do_classify(:budget_exceeded) do
+    budget_refusal(
+      "The budget for paid model calls is used up. Raise ARBOR_LLM_USAGE_BUDGET_USD, or the " <>
+        "limit that the log names, and restart Arbor. The count starts at zero after a restart."
+    )
+  end
 
   defp do_classify(:timeout) do
     %{
@@ -256,6 +269,18 @@ defmodule Arbor.AI.LLMError do
   end
 
   # ── Helpers ────────────────────────────────────────────────────────
+
+  defp budget_refusal(message) do
+    %{
+      type: :budget,
+      message: truncate(message, 200),
+      status: nil,
+      code: nil,
+      retryable: false,
+      retry_after_ms: nil,
+      provider: nil
+    }
+  end
 
   defp responses_type(:auth, _code), do: :auth_failure
   defp responses_type(:forbidden, _code), do: :auth_failure

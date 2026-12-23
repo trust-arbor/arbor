@@ -19,9 +19,16 @@ defmodule Arbor.LLM.Plugs.Dispatch do
       `ReqLLM.Embedding.validate_model/1`'s catalog gate for
       operator-pulled local-LM models)
 
+  ## Before a request leaves
+
+  `Arbor.LLM.Plugs.Sensitivity` decides whether the content may go to the
+  destination, and `Arbor.LLM.Plugs.Usage.Budget` whether a paid call still has
+  a budget. A refusal halts the call. Both are asked here and not in plugs of
+  their own, so that no configured pipeline can leave them out.
+
   ## Failures
 
-  Every failure is one `%Arbor.LLM.ProviderError{}` built by
+  Every failure of the call itself is one `%Arbor.LLM.ProviderError{}` built by
   `Arbor.LLM.ProviderErrorCore` — HTTP status, transport, provider-library
   exceptions, exits, and local refusals of a provider response alike — so
   `Plugs.RateLimitBackoff`, `Arbor.LLM.Retry`, and provider fallback decide
@@ -40,6 +47,7 @@ defmodule Arbor.LLM.Plugs.Dispatch do
   alias Arbor.LLM.RequestTimeoutError
   alias Arbor.LLM.ResponseBudget
   alias Arbor.LLM.Adapter.ReqLLM.BoundedStream
+  alias Arbor.LLM.Plugs.Usage.Budget
 
   @default_max_response_bytes 16_777_216
 
@@ -49,21 +57,24 @@ defmodule Arbor.LLM.Plugs.Dispatch do
     single_attempt? = Map.get(assigns, :single_attempt) == true
     live_completion? = Map.get(assigns, :live_completion) == true
     call = prepare_sensitivity(call)
-    admitted = Arbor.LLM.Plugs.Sensitivity.call(call)
+    checked = Arbor.LLM.Plugs.Sensitivity.call(call)
 
-    if admitted.halted do
-      admitted
-    else
+    with %Call{halted: false} <- checked,
+         {:ok, admission} <- Budget.admit(checked) do
       {model, content, opts} = req
-      opts = Keyword.put(opts, :arbor_sensitivity, admitted.metadata.sensitivity_input)
+      opts = Keyword.put(opts, :arbor_sensitivity, checked.metadata.sensitivity_input)
 
       %{
-        admitted
+        checked
         | result:
             op
             |> do_dispatch({model, content, opts}, single_attempt?, live_completion?)
+            |> Budget.charge(admission, model)
             |> bounded()
       }
+    else
+      %Call{} = halted -> halted
+      {:error, _reason} = refusal -> %{checked | result: refusal, halted: true}
     end
   end
 

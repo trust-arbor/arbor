@@ -99,4 +99,43 @@ defmodule Arbor.AgentTest do
       assert Arbor.Agent.model_id_from_metadata(nil) == nil
     end
   end
+
+  describe "budget_notice/1" do
+    setup do
+      budget = Application.fetch_env(:arbor_llm, Arbor.LLM.Plugs.Usage)
+      variable = System.get_env("ARBOR_LLM_USAGE_BUDGET_USD")
+      Application.delete_env(:arbor_llm, Arbor.LLM.Plugs.Usage)
+      System.delete_env("ARBOR_LLM_USAGE_BUDGET_USD")
+
+      on_exit(fn ->
+        with {:ok, value} <- budget,
+             do: Application.put_env(:arbor_llm, Arbor.LLM.Plugs.Usage, value)
+
+        if variable, do: System.put_env("ARBOR_LLM_USAGE_BUDGET_USD", variable)
+      end)
+
+      unless Process.whereis(Arbor.Agent.Registry), do: start_supervised!(Arbor.Agent.Registry)
+      :ok
+    end
+
+    test "names the variable to set when the agent runs on a paid provider" do
+      for provider <- [:openrouter, "openrouter"] do
+        assert notice(%{provider: provider, runtime: :arbor}) =~ "Set ARBOR_LLM_USAGE_BUDGET_USD"
+      end
+    end
+
+    test "is nil for a local model, an agent on its own login and an agent that does not run" do
+      assert notice(%{provider: :ollama}) == nil
+      assert notice(%{provider: :anthropic, runtime: :acp}) == nil
+      assert notice(%{provider: "anthropic", runtime: "acp"}) == nil
+      assert notice(%{}) == nil
+      assert Arbor.Agent.budget_notice("nonexistent") == nil
+    end
+
+    defp notice(model_config) do
+      agent_id = "agent_notice_#{System.unique_integer([:positive])}"
+      :ok = Arbor.Agent.Registry.register(agent_id, self(), %{model_config: model_config})
+      Arbor.Agent.budget_notice(agent_id)
+    end
+  end
 end

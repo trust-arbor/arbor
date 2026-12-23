@@ -266,7 +266,10 @@ defmodule Arbor.Dashboard.Live.ConversationLive do
               role="status"
               aria-live="polite"
             >
-              <span>{delivery_label(@conversation_snapshot)}</span>
+              <span>
+                {delivery_label(@conversation_snapshot)}
+                {budget_notice(@conversation_snapshot, @agent_id)}
+              </span>
               <button
                 :if={@conversation_snapshot.pending_id}
                 type="button"
@@ -661,4 +664,11 @@ defmodule Arbor.Dashboard.Live.ConversationLive do
     do: "The delivery outcome is uncertain."
 
   defp delivery_label(_), do: "Checking delivery…"
+
+  # A failed turn reads as uncertain. A missing budget for paid model calls is a
+  # cause that a person can settle.
+  defp budget_notice(%{pending_id: nil, receipt: %{"status" => "uncertain"}}, agent_id),
+    do: Arbor.Agent.budget_notice(agent_id)
+
+  defp budget_notice(_snapshot, _agent_id), do: nil
 end

@@ -10,6 +10,7 @@ defmodule Arbor.LLM.Application do
     warm_model_catalog()
 
     children = [
+      Arbor.LLM.Plugs.Usage.CostLedger,
       Arbor.LLM.OAuth.Login.PendingStore,
       Arbor.LLM.OAuth.RecoveryProofStore,
       Arbor.LLM.OpenCodeZen.ProbeSessions,

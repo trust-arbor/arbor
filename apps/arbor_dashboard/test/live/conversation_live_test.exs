@@ -166,18 +166,21 @@ defmodule Arbor.Dashboard.Live.ConversationLiveTest do
     end
 
     defp receipt(state, command) do
-      %{
-        id: command.id,
-        name: "chat.send",
-        text: command.text,
-        principal_id: "human_ui",
-        agent_id: "agent_ui",
-        engagement_id: state.engagement,
-        status: :admitted,
-        outcome: nil,
-        admitted_cursor: 1,
-        updated_cursor: 1
-      }
+      Map.merge(
+        %{
+          id: command.id,
+          name: "chat.send",
+          text: command.text,
+          principal_id: "human_ui",
+          agent_id: "agent_ui",
+          engagement_id: state.engagement,
+          status: :admitted,
+          outcome: nil,
+          admitted_cursor: 1,
+          updated_cursor: 1
+        },
+        state.receipt
+      )
     end
 
     defp request(operation, caller, target, opts, run) do
@@ -259,6 +262,7 @@ defmodule Arbor.Dashboard.Live.ConversationLiveTest do
              engagement: @engagement,
              entries: Enum.map(1..75, &entry/1),
              fail_submit: false,
+             receipt: %{},
              flip_after_access: false,
              activities: [],
              prompts: [],
@@ -409,6 +413,36 @@ defmodule Arbor.Dashboard.Live.ConversationLiveTest do
     refute has_element?(view, "#conversation-message-row-68 [data-conversation-message-status]")
     refute has_element?(view, "#conversation-message-row-66 [data-conversation-message-status]")
     refute_received {:voice_start, _, _, _}
+  end
+
+  test "a failed turn names the budget that paid model calls wait for",
+       %{conn: conn, state: state} do
+    budget = Application.fetch_env(:arbor_llm, Arbor.LLM.Plugs.Usage)
+    variable = System.get_env("ARBOR_LLM_USAGE_BUDGET_USD")
+    Application.delete_env(:arbor_llm, Arbor.LLM.Plugs.Usage)
+    System.delete_env("ARBOR_LLM_USAGE_BUDGET_USD")
+
+    on_exit(fn ->
+      with {:ok, value} <- budget,
+           do: Application.put_env(:arbor_llm, Arbor.LLM.Plugs.Usage, value)
+
+      if variable, do: System.put_env("ARBOR_LLM_USAGE_BUDGET_USD", variable)
+    end)
+
+    unless Process.whereis(Arbor.Agent.Registry), do: start_supervised!(Arbor.Agent.Registry)
+    paid = %{model_config: %{provider: :openrouter, runtime: :arbor}}
+    :ok = Arbor.Agent.Registry.register("agent_ui", self(), paid)
+
+    unknown = %{status: :uncertain, reason: :delivery_unknown}
+    receipt = %{status: :uncertain, outcome: unknown, updated_cursor: 3}
+    Agent.update(state, &%{&1 | receipt: receipt})
+
+    {:ok, view, _} = open(conn)
+    html = await(view, &String.contains?(&1, "conversation-message-row-75"))
+    refute html =~ "ARBOR_LLM_USAGE_BUDGET_USD"
+    render_submit(view, "send-message", %{"message" => "hello", "command_id" => "failed"})
+    html = await(view, &String.contains?(&1, "The delivery outcome is uncertain."))
+    assert html =~ "Set ARBOR_LLM_USAGE_BUDGET_USD to an amount in US dollars"
   end
 
   test "mounted local help and refusals stay available while busy or disconnected without submitting",

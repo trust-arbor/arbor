@@ -24,6 +24,9 @@ defmodule Arbor.LLM.StockToolTransport do
              Arbor.LLM.ResponseBudget,
              Arbor.LLM.Sensitivity,
              Arbor.LLM.Plugs.Sensitivity,
+             Arbor.LLM.Plugs.Usage.Budget,
+             Arbor.LLM.Plugs.Usage.Price,
+             Arbor.LLM.Plugs.Usage.CostLedger,
              Arbor.LLM.Endpoint,
              Arbor.LLM.Adapter.ReqLLM.BoundedStream
            ] ++ @pipeline
