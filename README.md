@@ -63,6 +63,11 @@ OpenCode Zen free tier after you acknowledge its data disclosure. If you have an
 OpenRouter key, a local Ollama/LM Studio, or an ACP CLI such as Claude Code,
 it prefers those instead.
 
+Model calls that cost money wait until you set a budget for them:
+`ARBOR_LLM_USAGE_BUDGET_USD` in `.env`, in US dollars. You need it with an API
+key, not with a local model, the free tier or a subscription
+([details](docs/QUICKSTART.md#a-budget-for-paid-models)).
+
 Use `./bin/mix` so Mix runs under the pinned toolchain. `ARBOR_DB=postgres` is
 opt-in, not the getting-started path.
 

@@ -167,7 +167,8 @@ running `--configure`:
 - **Have an API key?** Either pick that provider from the menu and paste the
   key when asked, or put it in `.env` first (`OPENROUTER_API_KEY`,
   `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `XAI_API_KEY`, …;
-  `.env.example` lists them all) so it shows up as ready.
+  `.env.example` lists them all) so it shows up as ready. Then
+  [set a budget](#a-budget-for-paid-models); without one Arbor refuses the calls.
 - **Running Ollama or LM Studio?** Start it first; `--configure` detects it.
 - **Subscribe to a coding agent?** For Arbor-owned OpenAI or xAI OAuth, run
   `./bin/mix arbor.login openai` or `./bin/mix arbor.login xai` (then
@@ -213,6 +214,34 @@ The choice in `.env` is read when the server starts and becomes the default for
 new agents. You can switch a running agent's model at any time from chat with
 `/model <model-id>` (`/model list` shows what is available); `mix arbor.agent
 status <name>` shows what it is currently using.
+
+### A budget for paid models
+
+Arbor refuses every model call that costs money until you set an amount, in US
+dollars, in `.env`:
+
+```bash
+ARBOR_LLM_USAGE_BUDGET_USD=20
+```
+
+You need this with an API key. You do not need it for a local model (Ollama or LM
+Studio on this machine or a private network), the free tier or a subscription. A
+model server of your own at a public name or address counts as paid.
+
+- The amount applies to each agent. Calls that belong to no agent, such as memory
+  summaries and embeddings, share one more count. Give them an amount of their
+  own with `ARBOR_LLM_UNIDENTIFIED_USAGE_BUDGET_USD`.
+- Arbor adds up catalog prices, in memory. The count starts at zero when Arbor
+  restarts.
+- It is a brake, not your bill. The call that uses up the amount still finishes,
+  and so do calls that run at the same time. A model without a known price is not
+  counted, and neither is an answer that breaks off before the provider reports
+  its tokens. So set a limit in your provider's account as well.
+- `ARBOR_DAILY_BUDGET` is something else: a figure for comparing providers. It
+  refuses no call.
+
+Limits for a single agent or API key are settings of
+`Arbor.LLM.Plugs.Usage.Budget`.
 
 ## 4. Start Arbor
 
@@ -384,6 +413,9 @@ If `chat` prints `Chat failed: :delivery_failed`, search that log for
   client; on 2026-11-14 every free model answered 429. Arbor cannot change
   that. Rerun `./bin/mix arbor.doctor --configure` with an API key, a local
   model or a subscription (§3).
+- `Paid model calls need a budget` or `The budget for paid model calls is used
+  up` — see [the budget](#a-budget-for-paid-models). `chat` prints the same
+  sentence below the log path.
 - `cannot handle internal data; rerouted` — the prompt held something the
   chosen provider may not see (for example a path or an IP address), and
   Arbor refused to send it. Pick a provider that may (§3).

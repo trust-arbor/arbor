@@ -18,6 +18,7 @@ defmodule Arbor.LLM.Adapter.LmStudio do
 
   alias Arbor.LLM.{Boundary, ContentPart, Deadline, Endpoint, Request, RequestTimeoutError}
   alias Arbor.LLM.{ProviderErrorCore, Response, ResponseBudget}
+  alias Arbor.LLM.Plugs.Usage.Budget
 
   @provider "lm_studio_owned"
   @max_response_bytes 16_777_216
@@ -52,8 +53,7 @@ defmodule Arbor.LLM.Adapter.LmStudio do
                    request,
                    Keyword.put(opts, :base_url, url)
                  ) do
-            do_complete(request, opts, url, maximum)
-            |> Boundary.completion(opts)
+            complete_within_budget(request, opts, url, maximum, false)
           else
             {:error, {:invalid_response_limit, _maximum}} = error -> error
             {:error, {:sensitivity_blocked, _}} = error -> error
@@ -89,8 +89,7 @@ defmodule Arbor.LLM.Adapter.LmStudio do
                    request,
                    Keyword.put(opts, :base_url, url)
                  ) do
-            do_complete(request, opts, url, maximum, true)
-            |> Boundary.completion(opts)
+            complete_within_budget(request, opts, url, maximum, true)
           else
             {:error, {:invalid_response_limit, _maximum}} = error -> error
             {:error, {:sensitivity_blocked, _}} = error -> error
@@ -106,7 +105,23 @@ defmodule Arbor.LLM.Adapter.LmStudio do
   def complete_single_attempt(_request, _opts),
     do: {:error, :invalid_lm_studio_completion_request}
 
-  defp do_complete(request, opts, url, maximum, single_attempt? \\ false) do
+  # Free on this machine and on a private network, like the provider "lm_studio".
+  defp complete_within_budget(request, opts, url, maximum, single_attempt?) do
+    agent_id =
+      case Keyword.get(opts, :provider_usage_context) do
+        %{principal_id: id} -> id
+        _ -> nil
+      end
+
+    with {:ok, admission} <- Budget.admit("lm_studio", request.model, [base_url: url], agent_id) do
+      request
+      |> do_complete(opts, url, maximum, single_attempt?)
+      |> Budget.charge(admission, nil)
+      |> Boundary.completion(opts)
+    end
+  end
+
+  defp do_complete(request, opts, url, maximum, single_attempt?) do
     body = build_body(request)
 
     req =

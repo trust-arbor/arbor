@@ -197,13 +197,26 @@ defmodule Arbor.Gateway do
   ## Options
 
   - `:timeout` — call timeout in ms (default: 30_000)
-  - `:agent_id` — the agent whose capability is checked (required). There is no
-    option that skips the check.
+  - `:agent_id` — the agent whose capability and trust rules are checked
+    (required). There is no option that skips the check.
+  - `:approved_invocation` — the receipt for a call that a person approved. It opens
+    that call once, with exactly the approved arguments.
+
+  ## Pending approval
+
+  `{:ok, :pending_approval, request_id}` means that the tool was not called. The trust
+  rules of the agent, or its capability, want a person to approve the call first.
+  Nothing calls the tool when the answer comes: the caller has to call again with the
+  receipt for it. Without the receipt that call asks again.
+
+  An operator's trust rule `arbor://mcp/<server>` decides for the whole server: `:allow`
+  lets every tool pass that the agent holds a capability for, `:block` none.
 
   ## Errors
 
   - `{:error, :missing_agent_id}` — no agent id.
-  - `{:error, :unauthorized, reason}` — the agent lacks the tool capability.
+  - `{:error, :unauthorized, reason}` — the agent lacks the tool capability, or its
+    trust rules block the call.
   - `{:error, {:not_connected, server_name}}` — no connection to the server
     serves this agent.
   - `{:error, %Arbor.Contracts.Tool.CallFailure{}}` — the call reached the
@@ -212,6 +225,7 @@ defmodule Arbor.Gateway do
   """
   @spec call_mcp_tool(String.t(), String.t(), map(), keyword()) ::
           {:ok, map()}
+          | {:ok, :pending_approval, String.t()}
           | {:error,
              :missing_agent_id
              | {:not_connected, String.t()}
@@ -219,7 +233,7 @@ defmodule Arbor.Gateway do
           | {:error, :unauthorized, term()}
   def call_mcp_tool(server_name, tool_name, arguments, opts \\ []) do
     with {:ok, agent_id} <- fetch_agent_id(opts),
-         :ok <- ToolBridge.authorize(agent_id, server_name, tool_name),
+         :ok <- ToolBridge.authorize(agent_id, server_name, tool_name, arguments, opts),
          {:ok, pid} <- find_connection(server_name, agent_id),
          {:ok, result} <- ClientConnection.call_tool(pid, tool_name, arguments, opts) do
       {:ok, ToolBridge.taint_result(result, server_name, tool_name)}
@@ -282,8 +296,13 @@ defmodule Arbor.Gateway do
   ## Options
 
   - `:timeout` — read timeout in ms (default: 30_000)
-  - `:agent_id` — the agent whose capability is checked (required). There is no
-    option that skips the check.
+  - `:agent_id` — the agent whose capability and trust rules are checked
+    (required). There is no option that skips the check.
+  - `:approved_invocation` — the receipt for a read that a person approved. It opens
+    that read once, for exactly the approved URI.
+
+  `{:ok, :pending_approval, request_id}` means that nothing was read, see
+  `call_mcp_tool/4`.
 
   ## Errors
 
@@ -294,13 +313,18 @@ defmodule Arbor.Gateway do
   - `{:error, reason}` — the read reached the connection and failed.
   """
   @spec read_mcp_resource(String.t(), String.t(), keyword()) ::
-          {:ok, map()} | {:error, term()} | {:error, :unauthorized, String.t()}
+          {:ok, map()}
+          | {:ok, :pending_approval, String.t()}
+          | {:error, term()}
+          | {:error, :unauthorized, String.t()}
   def read_mcp_resource(server_name, resource_uri, opts \\ []) do
+    arguments = %{"uri" => resource_uri}
+
     with {:ok, agent_id} <- fetch_agent_id(opts),
          {:ok, pid} <- find_connection(server_name, agent_id),
          {:ok, resources} <- ClientConnection.list_resources(pid),
          {:ok, resource_name} <- ResourceBridge.advertised_name(resources, resource_uri),
-         :ok <- ResourceBridge.authorize(agent_id, server_name, resource_name),
+         :ok <- ResourceBridge.authorize(agent_id, server_name, resource_name, arguments, opts),
          {:ok, contents} <- ClientConnection.read_resource(pid, resource_uri, opts) do
       {:ok, ResourceBridge.taint_contents(contents, server_name, resource_uri)}
     end

@@ -59,7 +59,12 @@ defmodule Arbor.Agent.BootstrapTest do
 
     {:ok, authority} = Security.open_signing_authority(proof)
 
+    # Every agent has a trust profile. The approval of a server adds a rule to it.
+    Arbor.Agent.Test.TrustTopology.ensure_owned!()
+    {:ok, _profile} = Arbor.Trust.ensure_trust_profile(target.agent_id)
+
     on_exit(fn ->
+      _ = Arbor.Trust.delete_trust_profile(target.agent_id)
       _ = Security.close_signing_authority(authority)
       _ = Arbor.Security.TestCapabilityMutation.revoke_all(target.agent_id)
       Enum.each(mutation_caps, &Security.revoke_fixture(&1.id))

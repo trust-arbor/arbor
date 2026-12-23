@@ -544,6 +544,10 @@ defmodule Mix.Tasks.Arbor.Doctor do
           end
         end
 
+        # A ready provider is not enough: its paid calls also wait for a budget.
+        in_use = if opts[:configure], do: provider_str, else: current_provider || provider_str
+        if notice = Arbor.LLM.budget_notice(in_use), do: Mix.shell().info("  #{notice}")
+
         Mix.shell().info("")
     end
   end

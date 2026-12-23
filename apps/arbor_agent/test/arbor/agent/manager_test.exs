@@ -2,10 +2,12 @@ defmodule Arbor.Agent.ManagerTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Agent.{Character, Manager, Profile, ProfileStore, Registry}
+  alias Arbor.Agent.Test.TrustTopology
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Security
   alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
+  alias Arbor.Trust
 
   @store_name :arbor_agent_profiles
 
@@ -96,7 +98,12 @@ defmodule Arbor.Agent.ManagerTest do
 
     {:ok, authority} = Security.open_signing_authority(proof)
 
+    # Every agent has a trust profile. The approval of a server adds a rule to it.
+    TrustTopology.ensure_owned!()
+    {:ok, _profile} = Trust.ensure_trust_profile(target.agent_id)
+
     on_exit(fn ->
+      _ = Trust.delete_trust_profile(target.agent_id)
       _ = Security.close_signing_authority(authority)
       _ = Arbor.Security.TestCapabilityMutation.revoke_all(target.agent_id)
       Enum.each(mutation_caps, &Security.revoke_fixture(&1.id))
@@ -947,6 +954,226 @@ defmodule Arbor.Agent.ManagerTest do
       assert approvals(agent_id) == [approval_uri(fs)]
       assert ProfileStore.load_profile(agent_id) == {:ok, profile}
       message
+    end
+  end
+
+  describe "the trust rule of an approved MCP server" do
+    # The gateway asks Arbor.Trust about each call of an external MCP tool. Under the
+    # baseline :ask every call would wait for a person, on approved servers too.
+    @describetag :fast
+
+    setup do
+      context = mcp_mutation_context!()
+      :ok = ProfileStore.store_profile(make_profile(context.agent_id))
+      context
+    end
+
+    test "comes and goes with the approval", %{agent_id: agent_id} = context do
+      rules = trust_rules(agent_id)
+
+      assert :ok = set_servers(context, [server("github"), server("fs")])
+
+      assert trust_rules(agent_id) ==
+               Map.merge(rules, %{"arbor://mcp/github" => :allow, "arbor://mcp/fs" => :allow})
+
+      # A profile that was read from disk has strings for keys.
+      reload_agent_profile!(agent_id)
+      assert :ok = set_servers(context, [server("github", ["--read-only"])])
+      assert trust_rules(agent_id) == Map.put(rules, "arbor://mcp/github", :allow)
+
+      reload_agent_profile!(agent_id)
+      assert stored_server_names(agent_id) == ["github"]
+      assert :ok = set_servers(context, [])
+      assert trust_rules(agent_id) == rules
+    end
+
+    test "lets the agent use a granted tool of the server without asking", context do
+      %{agent_id: agent_id} = context
+      put_env(:arbor_trust, :approval_guard_enabled, true)
+      # The profile asks, and there is nobody to ask: the call is refused.
+      put_env(:arbor_capabilities, :consensus_module, nil)
+      start_supervised!(Arbor.Gateway.MCP.ClientSupervisor)
+      {:ok, mcp_server} = ExMCP.Testing.MockServer.start_link([])
+      connection = %{transport: :test, server: mcp_server}
+      {:ok, _pid} = Arbor.Gateway.connect_mcp_server("github", connection)
+      await_mcp_connection!("github")
+
+      {:ok, _} =
+        Security.grant_fixture(principal: agent_id, resource: "arbor://mcp/github/sample_tool")
+
+      call = fn ->
+        arguments = %{"input" => "x"}
+        Arbor.Gateway.call_mcp_tool("github", "sample_tool", arguments, agent_id: agent_id)
+      end
+
+      assert {:error, :unauthorized, _} = call.()
+      assert :ok = set_servers(context, [server("github")])
+      assert {:ok, %{value: _}} = call.()
+      assert :ok = set_servers(context, [])
+      assert {:error, :unauthorized, _} = call.()
+    end
+
+    test "does not replace the rule that an operator has set for the server", context do
+      %{agent_id: agent_id} = context
+      {:ok, _} = Trust.set_rule(agent_id, "arbor://mcp/github", :ask)
+      {:ok, _} = Trust.set_rule(agent_id, "arbor://mcp/fs", :block)
+      servers = [server("github"), server("fs"), server("db")]
+
+      assert :ok = set_servers(context, servers)
+      own = %{"arbor://mcp/github" => :ask, "arbor://mcp/fs" => :block}
+      assert mcp_rules(agent_id) == Map.put(own, "arbor://mcp/db", :allow)
+
+      assert :ok = set_servers(context, [])
+      assert mcp_rules(agent_id) == own
+    end
+
+    test "needs the approval, and a name that a capability can cover", context do
+      %{agent_id: agent_id} = context
+
+      assert {:error, _} =
+               Manager.set_mcp_config(agent_id, [server("github")], actor_authority: make_ref())
+
+      unpinned = %{name: "fs", command: ["npx", "fs-server"]}
+
+      assert {:error, {:unpinned_mcp_package, _}} =
+               set_servers(context, [server("github"), unpinned])
+
+      assert :ok = set_servers(context, [server("team/github"), server("*"), server("..")])
+      assert mcp_rules(agent_id) == %{}
+    end
+
+    test "is an error when it cannot be stored, and the same call again adds it", context do
+      %{agent_id: agent_id} = context
+      :ok = Trust.delete_trust_profile(agent_id)
+
+      assert {:error, {:mcp_server_rule_failed, :not_found}} =
+               set_servers(context, [server("github")])
+
+      assert approvals(agent_id) == [approval_uri(server("github"))]
+
+      {:ok, _} = Trust.ensure_trust_profile(agent_id)
+      assert :ok = set_servers(context, [server("github")])
+      assert mcp_rules(agent_id) == %{"arbor://mcp/github" => :allow}
+    end
+
+    test "does not keep a server approved when it cannot be removed", context do
+      %{agent_id: agent_id} = context
+      assert :ok = set_servers(context, [server("github")])
+
+      TrustTopology.release_owned!()
+      assert {:error, {:mcp_server_rule_failed, _}} = set_servers(context, [])
+      assert approvals(agent_id) == []
+
+      # The next call has to know whose rule is left.
+      assert stored_server_names(agent_id) == ["github"]
+    end
+
+    test "needs no trust profile to go", %{agent_id: agent_id} = context do
+      assert :ok = set_servers(context, [server("github")])
+      :ok = Trust.delete_trust_profile(agent_id)
+
+      assert :ok = set_servers(context, [])
+      assert stored_server_names(agent_id) == []
+    end
+
+    test "is added at the next start for servers approved earlier", %{agent_id: agent_id} do
+      # As an earlier version left it: approvals and the list, but no rules.
+      for name <- ["github", "fs"], do: grant_approval!(agent_id, server(name))
+      grant_approval!(agent_id, server("db"), %{requires_approval: true})
+
+      edited = server("fs", ["--write"])
+      store_servers!(agent_id, [server("github"), edited, server("db"), server("other")])
+
+      reload_agent_profile!(agent_id)
+      assert :ok = Manager.connect_mcp_servers(agent_id)
+      assert mcp_rules(agent_id) == %{"arbor://mcp/github" => :allow}
+    end
+
+    test "is not added at a start where the operator has a rule already", context do
+      %{agent_id: agent_id} = context
+      grant_approval!(agent_id, server("github"))
+      store_servers!(agent_id, [server("github")])
+
+      for rule <- ["arbor://mcp/github", "arbor://mcp", "arbor://mcp/**"],
+          mode <- [:ask, :block] do
+        {:ok, _} = Trust.Store.update_profile(agent_id, &%{&1 | rules: %{rule => mode}})
+        assert :ok = Manager.connect_mcp_servers(agent_id)
+        assert trust_rules(agent_id) == %{rule => mode}
+      end
+
+      # An agent also starts while no rule can be read or stored.
+      TrustTopology.release_owned!()
+
+      log = ExUnit.CaptureLog.capture_log(fn -> Manager.connect_mcp_servers(agent_id) end)
+      assert log =~ "No trust rule"
+    end
+
+    defp server(name, args \\ []),
+      do: %{name: name, transport: :stdio, command: ["a-server" | args]}
+
+    defp set_servers(%{agent_id: agent_id, authority: authority}, servers),
+      do: Manager.set_mcp_config(agent_id, servers, actor_authority: authority)
+
+    defp store_servers!(agent_id, servers),
+      do:
+        :ok =
+          ProfileStore.store_profile(make_profile(agent_id, metadata: %{mcp_servers: servers}))
+
+    defp grant_approval!(agent_id, server, constraints \\ %{}) do
+      {:ok, _} =
+        Security.grant_fixture(
+          principal: agent_id,
+          resource: approval_uri(server),
+          constraints: constraints
+        )
+    end
+
+    defp reload_agent_profile!(agent_id) do
+      {:ok, profile} = ProfileStore.load_profile(agent_id)
+      json = profile |> Profile.serialize() |> Jason.encode!()
+      {:ok, read} = json |> Jason.decode!() |> Profile.deserialize()
+      :ok = ProfileStore.store_profile(read)
+    end
+
+    defp stored_server_names(agent_id) do
+      {:ok, %{metadata: metadata}} = ProfileStore.load_profile(agent_id)
+
+      for server <- metadata[:mcp_servers] || metadata["mcp_servers"],
+          do: server[:name] || server["name"]
+    end
+
+    defp trust_rules(agent_id) do
+      {:ok, profile} = Trust.get_trust_profile(agent_id)
+      profile.rules
+    end
+
+    defp mcp_rules(agent_id),
+      do: Map.filter(trust_rules(agent_id), fn {uri, _} -> uri =~ ~r"^arbor://mcp(/|$)" end)
+
+    defp await_mcp_connection!(name, attempts \\ 100) do
+      case Arbor.Gateway.mcp_server_status(name) do
+        {:ok, %{connection_status: :connected}} ->
+          :ok
+
+        _other when attempts > 0 ->
+          Process.sleep(20)
+          await_mcp_connection!(name, attempts - 1)
+
+        other ->
+          flunk("MCP connection never came up: #{inspect(other)}")
+      end
+    end
+
+    defp put_env(app, key, value) do
+      previous = Application.fetch_env(app, key)
+      Application.put_env(app, key, value)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(app, key, value)
+          :error -> Application.delete_env(app, key)
+        end
+      end)
     end
   end
 

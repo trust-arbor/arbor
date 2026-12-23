@@ -172,6 +172,13 @@ config :arbor_llm,
   default_provider: System.get_env("UNIFIED_LLM_DEFAULT_PROVIDER") || "openrouter",
   tool_invocation_auditor: :disabled
 
+# Paid model calls wait for a budget. The suites have one: they call fakes, and a
+# test tagged :llm is meant to reach a provider. Dev and prod must not have one
+# here: there the operator sets it.
+config :arbor_llm, Arbor.LLM.Plugs.Usage,
+  default_max_cost_usd: 1_000.0,
+  unidentified_max_cost_usd: 1_000.0
+
 config :arbor_consensus, start_children: false
 # The Coordinator's code default is now fail-closed (`require_authorizer: true`,
 # 2026-10-11 cross-library review F-016). Tests that exercise the deny branch

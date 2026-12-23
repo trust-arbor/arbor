@@ -61,4 +61,35 @@ defmodule Mix.Tasks.Arbor.DoctorLocalProviderTest do
     assert output =~ "LM Studio: Start the local server at #{root}"
     refute output =~ root <> "/v1"
   end
+
+  test "a ready provider is not enough while its paid calls wait for a budget" do
+    budget = Application.fetch_env(:arbor_llm, Arbor.LLM.Plugs.Usage)
+    variables = ~w(OPENROUTER_API_KEY ARBOR_DEFAULT_PROVIDER ARBOR_LLM_USAGE_BUDGET_USD)
+    variables = Enum.map(variables, &{&1, System.get_env(&1)})
+
+    on_exit(fn ->
+      with {:ok, value} <- budget,
+           do: Application.put_env(:arbor_llm, Arbor.LLM.Plugs.Usage, value)
+
+      Enum.each(variables, fn
+        {name, nil} -> System.delete_env(name)
+        {name, value} -> System.put_env(name, value)
+      end)
+    end)
+
+    Application.delete_env(:arbor_llm, Arbor.LLM.Plugs.Usage)
+    System.delete_env("ARBOR_LLM_USAGE_BUDGET_USD")
+    System.put_env("OPENROUTER_API_KEY", "fixture-key")
+
+    doctor = fn in_use ->
+      System.put_env("ARBOR_DEFAULT_PROVIDER", in_use)
+      capture_io(fn -> Doctor.run(["--refresh", "--provider", "openrouter"]) end)
+    end
+
+    assert doctor.("openrouter") =~ "Set ARBOR_LLM_USAGE_BUDGET_USD to an amount in US dollars"
+    refute doctor.("ollama") =~ "ARBOR_LLM_USAGE_BUDGET_USD"
+
+    System.put_env("ARBOR_LLM_USAGE_BUDGET_USD", "5")
+    refute doctor.("openrouter") =~ "ARBOR_LLM_USAGE_BUDGET_USD"
+  end
 end

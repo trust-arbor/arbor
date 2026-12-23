@@ -1432,6 +1432,15 @@ defmodule Arbor.Gateway.MCP.Handler do
          "## Success (MCP: #{server_name}/#{tool_name})\n\n" <>
            external_answer(server_name, format_result(value))}
 
+      {:ok, :pending_approval, request_id} ->
+        {:ok,
+         "## Pending Approval (MCP: #{server_name}/#{tool_name})\n\n" <>
+           "The tool was not run. A person has to approve this call first, and request " <>
+           "#{request_id} is waiting for the answer. arbor_run does not run the call when " <>
+           "the answer comes, and calling again asks again. The agent's operator can let it " <>
+           "use this server without asking, with the trust rule " <>
+           "arbor://mcp/#{server_name} => allow."}
+
       {:error, {:not_connected, server}} ->
         {:error,
          "## Error\n\nMCP server '#{server}' is not connected for this agent. " <>

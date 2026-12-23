@@ -132,6 +132,10 @@ For direct cloud access, set `ARBOR_OLLAMA_CHAT_BASE_URL=https://ollama.com` and
 install `OLLAMA_API_KEY` privately in the factory's mode-0600 `.env`.
 Transfer only that explicitly authorized credential, not the operator's entire
 environment or credential directory; remove any temporary transfer file.
+Direct cloud access counts as paid, also with a flat-rate plan, because the
+address is public: set `ARBOR_LLM_USAGE_BUDGET_USD` too, or every seat on it is
+refused ([budget](../QUICKSTART.md#a-budget-for-paid-models)). The same models
+through a local daemon need no budget.
 
 The older `ARBOR_OLLAMA_BASE_URL` remains the shared default for chat **and
 embeddings**. Setting it to the cloud would also redirect embeddings there.

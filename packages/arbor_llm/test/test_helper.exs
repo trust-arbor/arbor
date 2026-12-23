@@ -35,4 +35,11 @@ end
 # setting to exercise their configured or unavailable auditor.
 Application.put_env(:arbor_llm, :tool_invocation_auditor, :disabled)
 
+# Paid calls wait for a budget. These tests only call fakes, so they get one.
+# The tests of the budget itself take it away again.
+Application.put_env(:arbor_llm, Arbor.LLM.Plugs.Usage,
+  default_max_cost_usd: 1_000.0,
+  unidentified_max_cost_usd: 1_000.0
+)
+
 ExUnit.start()

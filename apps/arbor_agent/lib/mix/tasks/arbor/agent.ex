@@ -646,6 +646,11 @@ defmodule Mix.Tasks.Arbor.Agent do
             # "first reply" check) could not tell a reply from a failure.
             Mix.shell().error("Chat failed: #{inspect(reason)}")
             Mix.shell().error("  Server log: #{Config.log_file()}")
+
+            # The reason stays in that log, but a missing budget is for the operator.
+            if notice = remote(Arbor.Agent, :budget_notice, [agent_id]),
+              do: Mix.shell().error("  #{notice}")
+
             exit({:shutdown, 1})
         end
 

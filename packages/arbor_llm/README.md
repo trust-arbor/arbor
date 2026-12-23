@@ -143,6 +143,23 @@ guard can check both packages. ReqLLM, LLMDB and the HTTP libraries are public p
 dependencies. Existing streaming, request deadlines, response budgets,
 cancellation and typed failure behavior are retained.
 
+## Budget for paid calls
+
+A call that costs money is refused until the host sets an amount above zero, in
+US dollars: `ARBOR_LLM_USAGE_BUDGET_USD`, or
+
+```elixir
+config :arbor_llm, Arbor.LLM.Plugs.Usage, default_max_cost_usd: 20.0
+```
+
+The refusal is `{:error, {:budget_not_configured, message}}`, or
+`{:error, :budget_exceeded}` once the amount is used up. Local models at a private
+address, the keyless free tier, subscription logins and recordings are exempt.
+`Arbor.LLM.Plugs.Usage.Budget` describes the accounts, the limits for one agent or
+API key, and what is not counted. The running `:arbor_llm` application keeps the
+count in memory. `Arbor.LLM.budget_notice/1,2` returns the sentence to show a
+person when a call would be refused.
+
 ## Host composition
 
 The host explicitly selects sensitivity policy and classification, invocation

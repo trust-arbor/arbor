@@ -2,8 +2,8 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
   @moduledoc """
   Bridges MCP server resources into Arbor's capability-based system.
 
-  Converts MCP resource definitions to Arbor-compatible format and handles
-  capability authorization for resource access.
+  Converts MCP resource definitions to Arbor-compatible format and decides whether an
+  agent may read a resource.
 
   ## Capability URIs
 
@@ -26,7 +26,7 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
   since they come from outside the Arbor security boundary.
   """
 
-  alias Arbor.Gateway.MCP.{CapabilityName, ExternalText}
+  alias Arbor.Gateway.MCP.{Authorization, CapabilityName, ExternalText}
 
   @doc """
   Convert an MCP resource definition to an Arbor-compatible resource map.
@@ -73,7 +73,7 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
   end
 
   @doc """
-  The name under which the server advertises `uri`, for `authorize/3`.
+  The name under which the server advertises `uri`, for `authorize/5`.
 
   A capability covers a resource name but a read is made by URI, so the listing
   has to pair the two one to one: `uri` matches an advertised URI exactly, under
@@ -98,52 +98,26 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
   end
 
   @doc """
-  Check if an agent has the capability to read an MCP resource.
+  Whether an agent may read an MCP resource.
 
-  Delegates to `Arbor.Security.authorize/3`. Fails closed: when the security
-  subsystem is not loaded or its `CapabilityStore` is not running (startup,
-  restart), the call is denied rather than granted.
+  `arguments` is what the read sends to the server, `%{"uri" => resource_uri}`. The
+  agent needs the capability for the resource, and its trust profile decides whether
+  the read goes ahead, waits for a person or is blocked. Only `:ok` lets it go ahead.
+  Of `opts` only `:approved_invocation` counts. Fails closed. See
+  `Arbor.Gateway.MCP.Authorization`.
   """
-  @spec authorize(String.t(), String.t(), String.t()) ::
-          :ok | {:error, :unauthorized, String.t()}
-  def authorize(agent_id, server_name, resource_name) do
-    uri = capability_uri(server_name, resource_name)
+  @spec authorize(String.t(), String.t(), String.t(), map(), keyword()) ::
+          Authorization.decision()
+  def authorize(agent_id, server_name, resource_name, arguments \\ %{}, opts \\ []) do
+    read = %{
+      uri: capability_uri(server_name, resource_name),
+      action: :read,
+      name: "mcp.#{server_name}.resource.#{resource_name}",
+      target: "the resource #{inspect(resource_name)} of the MCP server #{inspect(server_name)}",
+      arguments: arguments
+    }
 
-    cond do
-      # FAIL CLOSED: no security subsystem means no authorization decision, so
-      # deny. This branch used to return :ok ("permissive mode"), granting every
-      # external MCP resource read while CapabilityStore was down or restarting.
-      not security_available?() ->
-        {:error, :unauthorized, "security subsystem unavailable; cannot authorize #{uri}"}
-
-      is_nil(uri) ->
-        {:error, :unauthorized,
-         "no capability can cover the resource #{inspect(resource_name)} " <>
-           "of the MCP server #{inspect(server_name)}"}
-
-      true ->
-        case apply(security_module(), :authorize, [agent_id, uri, :read]) do
-          {:ok, _} ->
-            :ok
-
-          {:error, reason} ->
-            {:error, :unauthorized,
-             "Agent #{agent_id} lacks capability: #{uri} (#{inspect(reason)})"}
-        end
-    end
-  rescue
-    # FAIL CLOSED: a crash while consulting security must DENY, never grant.
-    # (2026-06-09 Sentinel finding — the previous `:ok` auto-authorized an
-    # external MCP resource read on any exception.)
-    e ->
-      {:error, :unauthorized,
-       "authorization check failed for #{capability_uri(server_name, resource_name)}: " <>
-         Exception.message(e)}
-  catch
-    :exit, reason ->
-      {:error, :unauthorized,
-       "authorization check exited for #{capability_uri(server_name, resource_name)}: " <>
-         inspect(reason)}
+    Authorization.authorize(agent_id, read, opts)
   end
 
   @doc """
@@ -165,23 +139,4 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
       }
     }
   end
-
-  # -- Private --
-
-  # Security module, overridable via config for tests / deployment swaps.
-  defp security_module do
-    Application.get_env(:arbor_gateway, :security_module, Arbor.Security)
-  end
-
-  defp security_available? do
-    mod = security_module()
-
-    Code.ensure_loaded?(mod) and function_exported?(mod, :authorize, 3) and
-      security_running?(mod)
-  end
-
-  defp security_running?(Arbor.Security),
-    do: Arbor.Security.capability_authorization_available?()
-
-  defp security_running?(_injected), do: true
 end

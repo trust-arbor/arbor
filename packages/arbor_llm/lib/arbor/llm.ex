@@ -21,6 +21,7 @@ defmodule Arbor.LLM do
     to: Arbor.LLM.Sensitivity,
     as: :protect_request
 
+  alias Arbor.AI.LLMError
   alias Arbor.LLM.AbortError
   alias Arbor.LLM.Adapter.ReqLLM, as: ReqLLMAdapter
 
@@ -34,6 +35,7 @@ defmodule Arbor.LLM do
 
   alias Arbor.LLM.LiveCompletionFormat
   alias Arbor.LLM.Message
+  alias Arbor.LLM.Plugs.Usage.Budget
   alias Arbor.LLM.ProviderRegistry
 
   alias Arbor.LLM.NoObjectGeneratedError
@@ -340,6 +342,28 @@ defmodule Arbor.LLM do
 
     oauth = Enum.filter(["openai_oauth", "xai_oauth"], &provider_available?/1)
     Enum.sort(Enum.uniq(catalog ++ oauth))
+  end
+
+  @doc """
+  What to tell a person when a call to `provider` would be refused right now,
+  because paid calls need a budget and none is set or it is used up. Otherwise
+  `nil`.
+
+  `agent_id` is the agent that would make the call. Nothing is sent. The rules
+  are in `Arbor.LLM.Plugs.Usage.Budget`.
+  """
+  @spec budget_notice(atom() | String.t(), String.t() | nil) :: String.t() | nil
+  def budget_notice(provider, agent_id \\ nil) do
+    opts = [
+      base_url: ProviderRegistry.default_base_url(provider),
+      arbor_anonymous_auth: ProviderRegistry.keyless?(provider)
+    ]
+
+    case ProviderRegistry.known?(provider) && Budget.admit(provider, nil, opts, agent_id) do
+      {:error, {:budget_not_configured, notice}} -> notice
+      {:error, :budget_exceeded} -> LLMError.classify(:budget_exceeded).message
+      _ -> nil
+    end
   end
 
   @doc """
