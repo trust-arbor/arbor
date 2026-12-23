@@ -506,6 +506,27 @@ defmodule Arbor.Security.SessionToken do
 
   def revoke(_), do: {:error, :invalid_token}
 
+  @doc """
+  Revoke a human session token only if it was issued to exactly `principal`.
+
+  The signature is checked before the claims are read. A token for another
+  principal, and a conversation token, are refused and their sessions stay
+  live. A session that is already over (revoked, expired or not in this node's
+  registry) answers `:ok`; an unreachable registry does not.
+  """
+  @spec revoke(binary(), String.t()) :: :ok | {:error, term()}
+  def revoke(token, principal)
+      when is_binary(token) and byte_size(token) > 0 and byte_size(token) <= @max_token_bytes do
+    with {:ok, signature, bytes} <- split_token(token),
+         :ok <- verify_mac(bytes, signature),
+         {:ok, payload} <- safe_decode_payload(bytes),
+         :ok <- check_version(payload) do
+      if payload.pid == principal, do: revoke(token), else: {:error, :principal_mismatch}
+    end
+  end
+
+  def revoke(_, _), do: {:error, :invalid_token}
+
   @doc false
   def registry_revoke_claim(token)
       when is_binary(token) and byte_size(token) > 0 and byte_size(token) <= @max_token_bytes do

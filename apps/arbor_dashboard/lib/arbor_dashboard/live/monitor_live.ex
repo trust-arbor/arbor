@@ -18,6 +18,7 @@ defmodule Arbor.Dashboard.Live.MonitorLive do
   import Arbor.Web.Components
 
   alias Arbor.Dashboard.Cores.MonitorCore
+  alias Arbor.Dashboard.EventParam
 
   @refresh_interval 2_000
 
@@ -75,13 +76,20 @@ defmodule Arbor.Dashboard.Live.MonitorLive do
 
   @impl true
   def handle_event("select_skill", %{"skill" => skill}, socket) do
-    skill_atom = safe_to_existing_atom(skill)
-    new_state = MonitorCore.select_skill(socket.assigns.monitor_state, skill_atom)
+    state = socket.assigns.monitor_state
 
-    {:noreply,
-     socket
-     |> assign(:monitor_state, new_state)
-     |> assign(:dashboard, MonitorCore.show_dashboard(new_state))}
+    case EventParam.to_allowed(skill, state.status.skills) do
+      {:ok, skill} ->
+        new_state = MonitorCore.select_skill(state, skill)
+
+        {:noreply,
+         socket
+         |> assign(:monitor_state, new_state)
+         |> assign(:dashboard, MonitorCore.show_dashboard(new_state))}
+
+      {:error, _} ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("close_detail", _params, socket) do
@@ -309,12 +317,4 @@ defmodule Arbor.Dashboard.Live.MonitorLive do
   end
 
   defp format_time(_), do: "-"
-
-  defp safe_to_existing_atom(string) when is_binary(string) do
-    String.to_existing_atom(string)
-  rescue
-    ArgumentError -> nil
-  end
-
-  defp safe_to_existing_atom(_), do: nil
 end

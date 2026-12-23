@@ -8,14 +8,20 @@ defmodule Arbor.Dashboard.OidcAuth do
 
   - `GET /auth/login` — redirects to OIDC provider
   - `GET /auth/callback` — handles provider callback, establishes session
-  - `GET /auth/logout` — clears session
+  - `GET /auth/logout` — revokes the session token, closes the browser's open
+    LiveViews and drops the session cookie
 
   ## Behavior
 
   - If OIDC is configured and user has no session → redirect to `/auth/login`
+  - After a successful callback → redirect back to the path the browser was
+    asking for when it was sent to log in, but only if that is a local path on
+    this dashboard; a destination on another host, or one carrying a scheme, a
+    backslash or a control character, lands on `/` instead
   - If OIDC is configured and user has session → pass through with `current_agent_id` assign
   - If OIDC is not configured and `require_auth` is false → establish a stable
-    local-dev operator session so External Agents registration has a principal
+    local-dev operator session so External Agents registration has a principal,
+    but only for a Host that `Arbor.Web.LoopbackHost` allows
   - If OIDC is not configured and `require_auth` is true → fail closed (503)
   """
 
@@ -94,7 +100,7 @@ defmodule Arbor.Dashboard.OidcAuth do
             |> assign(:current_user_display_name, display_name)
 
           {:error, :unauthorized} ->
-            return_to = conn.request_path <> encode_query_string(conn)
+            return_to = safe_return_to(conn.request_path <> encode_query_string(conn))
 
             conn
             |> delete_session("agent_id")
@@ -196,7 +202,7 @@ defmodule Arbor.Dashboard.OidcAuth do
           # Ensure user workspace directory exists
           ensure_workspace(agent_id)
 
-          return_to = get_session(conn, "return_to") || "/"
+          return_to = safe_return_to(get_session(conn, "return_to"))
 
           # Extract display name from OIDC claims (try common claim names)
           display_name =
@@ -210,6 +216,7 @@ defmodule Arbor.Dashboard.OidcAuth do
           |> put_session("agent_id", agent_id)
           |> put_session("user_display_name", display_name)
           |> put_session("session_token", session_token)
+          |> put_session("live_socket_id", live_socket_id(conn))
           |> put_session("local_dev_operator", false)
           |> redirect_to(return_to)
           |> halt()
@@ -236,6 +243,12 @@ defmodule Arbor.Dashboard.OidcAuth do
 
     conn = fetch_session(conn)
 
+    # The cookie is only this browser's copy of the login, so end what it stands
+    # for before dropping it. The token goes first: a LiveView that is closed
+    # reconnects at once and must find it already dead.
+    revoke_session_token(get_session(conn, "agent_id"), get_session(conn, "session_token"))
+    close_live_sockets(conn, get_session(conn, "live_socket_id"))
+
     # Build OIDC end-session URL to also log out of the provider
     logout_url = build_end_session_url(conn)
 
@@ -243,6 +256,37 @@ defmodule Arbor.Dashboard.OidcAuth do
     |> configure_session(drop: true)
     |> redirect_to(logout_url)
     |> halt()
+  end
+
+  # Neither of these may raise: the cookie has to be dropped whatever happens.
+  defp revoke_session_token(_agent_id, nil), do: :ok
+
+  defp revoke_session_token(agent_id, session_token) do
+    with {:error, reason} <- SessionAuth.revoke(agent_id, session_token) do
+      Logger.warning(
+        "[OidcAuth] Logout: the session token was not revoked (#{inspect(reason)}); " <>
+          "a copy of it can stay valid until it expires"
+      )
+    end
+  end
+
+  defp close_live_sockets(_conn, nil), do: :ok
+
+  defp close_live_sockets(conn, live_socket_id) do
+    :ok = Phoenix.Controller.endpoint_module(conn).broadcast(live_socket_id, "disconnect", %{})
+  catch
+    kind, reason ->
+      Logger.warning(
+        "[OidcAuth] Logout: open LiveViews were not closed (#{inspect({kind, reason})})"
+      )
+  end
+
+  # The PubSub topic that closes this browser's LiveView sockets. It is kept
+  # across a second login in the same browser, so that logout also reaches the
+  # tabs opened before it.
+  defp live_socket_id(conn) do
+    get_session(conn, "live_socket_id") ||
+      "dashboard_session:" <> Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
   end
 
   defp build_end_session_url(conn) do
@@ -357,8 +401,10 @@ defmodule Arbor.Dashboard.OidcAuth do
     end
   end
 
+  # The endpoint has already refused any other Host. This is the step that turns
+  # a bare request into the operator, so it does not rely on that alone.
   defp maybe_establish_local_dev_operator(conn, opts) do
-    if local_dev_operator?(opts) do
+    if local_dev_operator?(opts) and Arbor.Web.LoopbackHost.allowed_host?(conn.host) do
       conn = fetch_session(conn)
       agent_id = get_session(conn, "agent_id") || @local_dev_operator_id
       display_name = get_session(conn, "user_display_name") || @local_dev_operator_name
@@ -412,6 +458,45 @@ defmodule Arbor.Dashboard.OidcAuth do
     |> put_resp_header("location", url)
     |> send_resp(302, "")
   end
+
+  # Post-login destination gate. `return_to` is attacker-influenced on both
+  # sides: it is written from the raw request target of an unauthenticated
+  # request and read back out of the session cookie after the provider
+  # callback. Both sides go through this function, so only a path on this
+  # dashboard can reach the `location` header; anything else lands on "/".
+  #
+  # A local path is "/" followed by visible ASCII, with no second leading slash
+  # and no backslash anywhere:
+  #
+  #   * browsers resolve "//host" and "/\host" against another host;
+  #   * they drop tab, CR and LF before resolving and trim leading controls and
+  #     spaces, so "/<tab>/host" is "//host" to them;
+  #   * a browser percent-encodes spaces, controls and non-ASCII in the request
+  #     target it sends, so refusing those bytes costs no legitimate deep link.
+  #
+  # "/%09" is refused as well, matching the local-redirect guard behind
+  # `Phoenix.Controller.redirect(conn, to: path)`. `URI.parse/1` is a second,
+  # independent check that no scheme or authority is left.
+  defp safe_return_to(value) when is_binary(value) do
+    if local_path?(value), do: value, else: "/"
+  end
+
+  defp safe_return_to(_value), do: "/"
+
+  defp local_path?("/" <> rest = path) do
+    not String.starts_with?(rest, ["/", "\\"]) and
+      visible_ascii_without_backslash?(rest) and
+      not String.contains?(path, "/%09") and
+      match?(%URI{scheme: nil, userinfo: nil, host: nil, port: nil}, URI.parse(path))
+  end
+
+  defp local_path?(_value), do: false
+
+  defp visible_ascii_without_backslash?(<<byte, rest::binary>>)
+       when byte in 0x21..0x7E and byte != ?\\,
+       do: visible_ascii_without_backslash?(rest)
+
+  defp visible_ascii_without_backslash?(rest), do: rest == <<>>
 
   defp encode_query_string(%{query_string: ""}), do: ""
   defp encode_query_string(%{query_string: qs}), do: "?" <> qs

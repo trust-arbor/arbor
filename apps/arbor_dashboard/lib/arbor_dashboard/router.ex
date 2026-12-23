@@ -6,15 +6,15 @@ defmodule Arbor.Dashboard.Router do
   # The pinned LiveView logger inspects mount sessions without parameter filtering.
   # Every routed Dashboard LiveView disables that optional logger with `log: false`;
   # live_view_logging_security_regression_test.exs exercises the actual routed views.
+
+  # LiveView signs this map into the page, where any script can read it, and lays
+  # it over the cookie's session when a view mounts. The cookie already brings all
+  # that a view needs, so a secret such as the session token must not be in here.
+  # The page only names its user, so that it cannot reconnect under a login that
+  # somebody else has made since in the same browser.
   @doc false
-  def live_session_data(conn) do
-    %{
-      "agent_id" => Plug.Conn.get_session(conn, "agent_id"),
-      "user_display_name" => Plug.Conn.get_session(conn, "user_display_name"),
-      "session_token" => Plug.Conn.get_session(conn, "session_token"),
-      "local_dev_operator" => Plug.Conn.get_session(conn, "local_dev_operator") == true
-    }
-  end
+  def live_session_data(conn),
+    do: %{"agent_id" => Plug.Conn.get_session(conn, "agent_id")}
 
   scope "/", Arbor.Dashboard.Live do
     arbor_browser_pipeline()

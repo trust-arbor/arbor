@@ -813,6 +813,7 @@ defmodule Arbor.Security.Config do
   The module used to verify human session tokens during authorization.
 
   Must implement `verify/1` returning `{:ok, principal_id}` or `{:error, reason}`.
+  `Arbor.Security.revoke_human_session/2` also calls its `revoke/2`.
   Defaults to `Arbor.Security.SessionToken`. Overridable so public-path tests
   can prove error/raise/throw/exit outcomes fail closed without a public
   collaborator argument on `authorize/4`.

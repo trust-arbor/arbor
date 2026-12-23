@@ -63,7 +63,7 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
     {:ok, token} = SessionToken.generate(@subject)
 
     conn =
-      Phoenix.ConnTest.build_conn()
+      %{Phoenix.ConnTest.build_conn() | host: "localhost"}
       |> Plug.Test.init_test_session(%{
         "agent_id" => @subject,
         "session_token" => token,
@@ -175,6 +175,37 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
                     [session_token: ^token]}
 
     assert [%{owner_id: @subject}] = channels_named(name)
+  end
+
+  # Comms keeps whatever type it is given, so only this view can refuse one.
+  test "security regression: a permitted viewer creates only the types that the form offers", %{
+    conn: conn
+  } do
+    Application.put_env(:arbor_dashboard, :mutation_security_api, AuthorizationStub)
+    Application.put_env(:arbor_dashboard, :mutation_test_result, {:ok, :authorized})
+    {:ok, view, _} = live(conn, "/channels")
+
+    offered =
+      view
+      |> render_click("show-create")
+      |> Floki.parse_document!()
+      |> Floki.attribute("form[phx-submit=create-channel] select[name=type] option", "value")
+
+    assert "private" in offered
+
+    for type <- offered do
+      name = unique("channel_of_an_offered_type")
+      render_click(view, "create-channel", %{"name" => name, "type" => type})
+      assert [%{type: created}] = channels_named(name)
+      assert to_string(created) == type
+    end
+
+    for type <- ["node", "dm", unique("no_such_atom"), 1] do
+      name = unique("channel_of_another_type")
+      html = render_hook(view, "create-channel", %{"name" => name, "type" => type})
+      assert {type, channels_named(name)} == {type, []}
+      assert html =~ "Channel creation was refused."
+    end
   end
 
   defp channels_named(name) do

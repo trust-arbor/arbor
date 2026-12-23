@@ -168,12 +168,14 @@ config :arbor_consensus, require_authorizer: false
 # request becomes `human_dashboard`), so an unbound listener exposes every
 # agent's memory, goals and proposal review to the LAN. Override with
 # ARBOR_DASHBOARD_BIND_IP in runtime.exs when you really want LAN access.
+# Loopback does not keep web pages out, so runtime.exs also limits the Host, and
+# a LiveView socket must come from a page of the address it connects to.
 config :arbor_dashboard, Arbor.Dashboard.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4001],
   secret_key_base: String.duplicate("arbor_dashboard_dev_secret_", 4),
   debug_errors: true,
   code_reloader: false,
-  check_origin: false,
+  check_origin: :conn,
   server: true
 
 # Actions — use Postgres backends for durable job tracking (both adapters use the same Ecto queries)

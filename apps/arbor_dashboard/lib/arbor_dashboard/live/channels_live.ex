@@ -11,6 +11,11 @@ defmodule Arbor.Dashboard.Live.ChannelsLive do
 
   import Arbor.Web.Components
 
+  alias Arbor.Dashboard.EventParam
+
+  # The types that the creation form offers. Comms keeps whatever type it is given.
+  @creatable_types ~w(group public private ops_room)a
+
   @impl true
   def mount(_params, _session, socket) do
     channels = safe_load_channels()
@@ -424,12 +429,12 @@ defmodule Arbor.Dashboard.Live.ChannelsLive do
 
   defp safe_create_channel(socket, name, type) do
     with :ok <-
-           Arbor.Dashboard.MutationAuth.authorize(socket, "arbor://comms/channel/create", :create) do
-      type_atom = String.to_existing_atom(type)
+           Arbor.Dashboard.MutationAuth.authorize(socket, "arbor://comms/channel/create", :create),
+         {:ok, type} <- EventParam.to_allowed(type, @creatable_types) do
       owner = socket.assigns.current_agent_id
 
       Arbor.Comms.create_channel(name,
-        type: type_atom,
+        type: type,
         owner_id: owner,
         members: [
           %{id: owner, name: socket.assigns[:current_user_display_name] || owner, type: :human}

@@ -46,12 +46,12 @@ defmodule Arbor.Dashboard.MixProject do
             },
             endpoint: %{
               path: "apps/arbor_dashboard/lib/arbor_dashboard/endpoint.ex",
-              sha256: "7cf875ae11083cbe461584ccc4b2d6240c49c8bf9a4a8f8dc991e1e2f4ef1c04"
+              sha256: "79fcccc22992e7934a684ce10c1f33ebe54a6c30896a37daf077db01ab967950"
             },
             routes: %{
               owner: Arbor.Dashboard.Router,
               path: "apps/arbor_dashboard/lib/arbor_dashboard/router.ex",
-              sha256: "e42d26d7ccae83f5fc66a177d2e043d55cce38993a60d3372ccd441f78f84298",
+              sha256: "2f8867be2a08f25b622c55ee8ee2cde8eb42adf141c597d055e6f7565921ea90",
               coverage: :explicit_routes_with_macro_delegation
             },
             direct_global_action_catalog: :no_additional_contribution_declared_here,

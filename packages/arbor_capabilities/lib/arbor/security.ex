@@ -1464,6 +1464,29 @@ defmodule Arbor.Security do
   def verify_human_session(_, _), do: {:error, :unauthorized}
 
   @doc """
+  End one human browser session by revoking its token.
+
+  The logout counterpart of `verify_human_session/2`. Refuses, and revokes
+  nothing, unless the token is a general session token signed for exactly this
+  principal; the subject's other sessions stay live. Idempotent while the
+  session registry is available: a session that is already over answers `:ok`.
+  Sessions are held by the node that issued them, so call it there.
+  """
+  @spec revoke_human_session(String.t(), String.t()) :: :ok | {:error, :unauthorized}
+  def revoke_human_session(principal, token) do
+    with :ok <- validate_issue_human_principal(principal),
+         :ok <- apply(Config.session_token_module(), :revoke, [token, principal]) do
+      :ok
+    else
+      _ -> {:error, :unauthorized}
+    end
+  rescue
+    _ -> {:error, :unauthorized}
+  catch
+    _, _ -> {:error, :unauthorized}
+  end
+
+  @doc """
   Recheck an admitted human conversation against its original session proof.
 
   Verifies the exact HMAC subject and current token expiry, then checks current

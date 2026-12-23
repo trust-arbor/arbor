@@ -609,7 +609,8 @@ config :arbor_gateway, port: arbor_gateway_port
 # Bind address: loopback unless ARBOR_DASHBOARD_BIND_IP names an interface
 # (e.g. "0.0.0.0" or "10.42.42.6"). The dashboard has no authentication in the
 # dev profile, so LAN exposure is an explicit operator decision, never the
-# default (2026-10-11 cross-library review F-001).
+# default (2026-10-11 cross-library review F-001). Opening it by host name
+# rather than by address also takes ARBOR_DEV_ALLOWED_HOSTS, below.
 arbor_dashboard_bind_ip =
   case System.get_env("ARBOR_DASHBOARD_BIND_IP") do
     nil ->
@@ -644,7 +645,7 @@ if config_env() == :prod do
   # enforcement actually fires.
   config :arbor_actions, default_taint_policy: :strict
 
-  # M14: Enforce check_origin in production (override dev's check_origin: false)
+  # M14: Enforce check_origin in production
   dashboard_host = System.get_env("DASHBOARD_HOST") || "localhost"
   dashboard_port = to_string(arbor_dashboard_port)
 
@@ -656,13 +657,44 @@ if config_env() == :prod do
 
   # H5: Require dashboard auth in production
   config :arbor_dashboard, require_auth: true
+else
+  # No login is required here, so whoever reaches the dashboard is its operator,
+  # and a web page can reach a loopback listener by pointing its own host name at
+  # 127.0.0.1 (DNS rebinding). Arbor.Web.LoopbackHost therefore serves only
+  # localhost, IP addresses and the names listed in ARBOR_DEV_ALLOWED_HOSTS, and
+  # `:conn` accepts a LiveView socket only from a page of the scheme, host and
+  # port it connects to. ARBOR_DEV_ALLOW_ANY_HOST=1 turns both off; a dev
+  # dashboard behind an HTTPS proxy needs that, because the schemes differ.
+  dev_allow_any_host = System.get_env("ARBOR_DEV_ALLOW_ANY_HOST") in ["1", "true"]
+
+  dev_allowed_hosts =
+    (System.get_env("ARBOR_DEV_ALLOWED_HOSTS") || "")
+    |> String.split(",")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+
+  config :arbor_web,
+    dev_allow_any_host: dev_allow_any_host,
+    dev_allowed_hosts: dev_allowed_hosts
+
+  config :arbor_dashboard, Arbor.Dashboard.Endpoint,
+    check_origin: if(dev_allow_any_host, do: false, else: :conn)
 end
 
-# Dashboard auth credentials (any environment)
+# The dashboard cannot see a proxy that ends TLS in front of it, so behind HTTPS
+# ARBOR_DASHBOARD_SECURE_COOKIE=1 has to say that the session cookie must never
+# travel over plain HTTP. Plain-HTTP deployments are supported and a browser
+# drops such a cookie there, which makes a login impossible: off unless set.
+if System.get_env("ARBOR_DASHBOARD_SECURE_COOKIE") in ["1", "true"] do
+  config :arbor_dashboard, Arbor.Dashboard.Endpoint, session_options: [secure: true]
+end
+
+# Dashboard auth credentials (any environment). A password alone is enough:
+# Arbor.Dashboard.Auth then uses its default user name, "arbor".
 dashboard_user = System.get_env("DASHBOARD_USER")
 dashboard_pass = System.get_env("DASHBOARD_PASS")
 
-if dashboard_user && dashboard_pass do
+if dashboard_pass do
   config :arbor_dashboard, auth_user: dashboard_user, auth_pass: dashboard_pass
 end
 
