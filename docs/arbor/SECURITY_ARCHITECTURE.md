@@ -195,6 +195,16 @@ system security ceiling, optional model constraint, and taint-derived restrictio
 A rule about a path applies to the file under every name that leads to it. A
 capability that Trust grants under `ask` is marked, and the security kernel and
 FileGuard refuse it until a person has approved the use at hand.
+
+A person can freeze the trust of an agent, on its page in the dashboard or with
+`mix arbor.trust.freeze`. `allow` and `auto` count as `ask` from then on, until a person
+lifts the freeze, and a step that cannot ask is refused. The agent can still think, use
+its own memory and call its model. A freeze does not stop a command or a coding worker
+that is running, and it does not reach code that checks an explicit capability with the
+security kernel alone: messages to another agent, spawning agents, memory requests over
+the Gateway, sandboxes and signal subscriptions. Nothing freezes an agent automatically
+today; the circuit breaker exists, but no part of Arbor feeds it.
+
 Trust policy can also resolve egress standing per destination tier. A capability may
 refine an ask only when its egress constraints cover the resolved tier and destination.
 

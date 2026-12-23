@@ -13,6 +13,8 @@ defmodule Arbor.Dashboard.Cores.AgentDetailCoreTest do
       profile = %{
         profile
         | frozen: true,
+          frozen_reason: :incident,
+          frozen_at: ~U[2026-12-23 11:00:00Z],
           baseline: :block,
           rules: %{"arbor://files/read" => :allow, "arbor://shell/exec" => :ask}
       }
@@ -20,6 +22,8 @@ defmodule Arbor.Dashboard.Cores.AgentDetailCoreTest do
       assert AgentDetailCore.show_trust_summary(profile) == %{
                agent_id: "agent_123",
                frozen: true,
+               frozen_reason: :incident,
+               frozen_at: ~U[2026-12-23 11:00:00Z],
                baseline: :block,
                rule_count: 2
              }

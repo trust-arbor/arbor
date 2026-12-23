@@ -12,7 +12,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
   import Arbor.Web.Components
 
   alias Arbor.Agent.{Executor, Lifecycle, ReasoningLoop}
-  alias Arbor.Dashboard.Components.GraduationComponent
+  alias Arbor.Dashboard.Components.{GraduationComponent, TrustFreezeComponent}
   alias Arbor.Dashboard.ConversationNavigationCore
   alias Arbor.Trust
   alias Arbor.Web.{Helpers, SignalLive}
@@ -36,6 +36,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
       |> stream_configure(:agents, dom_id: &"agent-#{&1.agent_id}")
       |> stream(:agents, profiles)
       |> GraduationComponent.mount()
+      |> TrustFreezeComponent.mount()
 
     socket = subscribe_signals(socket, "agent.*", &reload_agents/1)
     # Both subscriptions share the existing debounced reload hook.
@@ -65,6 +66,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
       socket
       |> assign(selected_agent: agent_id, agent_detail: detail)
       |> GraduationComponent.mount(agent_id)
+      |> TrustFreezeComponent.mount()
       |> reload_graduations()
 
     {:noreply, socket}
@@ -90,6 +92,16 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
       |> reload_graduations()
 
     {:noreply, socket}
+  end
+
+  def handle_event("trust-freeze:" <> operation, _params, socket)
+      when operation in ["freeze", "lift"] do
+    socket = TrustFreezeComponent.update_freeze(socket, operation)
+
+    socket =
+      assign(socket, :agent_detail, safe_load_detail(socket.assigns.selected_agent))
+
+    {:noreply, reload_graduations(socket)}
   end
 
   def handle_event("chat-agent", params, socket) do
@@ -522,11 +534,11 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
                 <strong>Rules:</strong>
                 <span>{detail.trust_summary.rule_count}</span>
               </div>
-              <div :if={detail.trust_summary.frozen}>
-                <strong>Frozen:</strong>
-                <.badge label="frozen" color={:red} />
-              </div>
             </div>
+            <TrustFreezeComponent.freeze_control
+              trust={detail.trust_summary}
+              feedback={@trust_freeze_feedback}
+            />
           </div>
 
           <GraduationComponent.graduation_panel review={@graduation_review} />

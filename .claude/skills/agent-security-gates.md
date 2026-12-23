@@ -1463,6 +1463,15 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   pipeline `read` or `write` node, a pipeline source file, or a coding agent's file
   request. **Symptom:** `:policy_denied` for a path that no rule names; or `file_search`
   and `file_glob` leave files out. **Action:** `Trust.explain/2` names the rule.
+- **A frozen agent has to ask.** `Trust.freeze_trust/2` turns `:allow` and `:auto` into
+  `:ask` until a person lifts it, on the agent's page in the dashboard or with
+  `mix arbor.trust.freeze AGENT --lift`. Thinking, the agent's own memory and calls to
+  its model go on. **Symptom:** an approval request with the reason `:trust_frozen`; or a
+  refusal with it, where nobody can be asked: a pipeline node that is not an action, a
+  coding agent's file request, a run on behalf of a frozen caller. **Action:** find out
+  why it was frozen (`frozen_reason` in its profile), then lift the freeze. Code that
+  asks `Security.authorize/4` directly does not notice a freeze: use
+  `Trust.authorize/4`, or refuse on `Trust.frozen?/2`.
 - **A coding agent's file request needs the trust policy.** While Trust is not running it
   is refused with `:trust_policy_unavailable`, as tool requests are. **In tests:** set
   `config :arbor_ai, :trust_policy_module` to a stub, for example `AutoTrustPolicy`.

@@ -37,6 +37,8 @@ defmodule Arbor.Dashboard.Cores.AgentDetailCore do
     %{
       agent_id: profile.agent_id,
       frozen: profile.frozen,
+      frozen_reason: profile.frozen_reason,
+      frozen_at: profile.frozen_at,
       baseline: profile.baseline,
       rule_count: map_size(profile.rules)
     }
