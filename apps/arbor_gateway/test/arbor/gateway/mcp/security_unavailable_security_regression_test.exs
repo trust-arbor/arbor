@@ -95,12 +95,27 @@ defmodule Arbor.Gateway.MCP.SecurityUnavailableSecurityRegressionTest do
   end
 
   describe "harness control" do
-    test "skip_auth: true reaches the tool, so a denial above is the gate, not the wiring" do
+    test "a granted agent reaches the tool, so a denial above is the gate, not the wiring" do
+      agent_id = granted_agent!("arbor://mcp/#{@server}/sample_tool")
+
       assert {:ok, %{value: _, taint: %{level: :untrusted}}} =
                Arbor.Gateway.call_mcp_tool(@server, "sample_tool", %{"input" => "x"},
-                 skip_auth: true
+                 agent_id: agent_id
                )
     end
+  end
+
+  defp granted_agent!(uri) do
+    {:ok, identity} = Arbor.Security.generate_identity(name: "mcp-security-unavailable")
+    :ok = Arbor.Security.register_identity_fixture(identity)
+    {:ok, _cap} = Arbor.Security.grant_fixture(principal: identity.agent_id, resource: uri)
+
+    on_exit(fn ->
+      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
+      Arbor.Security.deregister_identity_fixture(identity.agent_id)
+    end)
+
+    identity.agent_id
   end
 
   defp with_security_unavailable(:not_loaded, fun) do
