@@ -4,6 +4,8 @@ defmodule Arbor.Historian.SelfScopedQueryAuthorizationTest do
   @moduletag :fast
 
   alias Arbor.Historian
+  alias Arbor.Historian.TestHelpers
+  alias Arbor.Persistence.EventLog.ETS, as: PersistenceETS
 
   # Trust mints the canonical `arbor://historian/query`; the facade gates the
   # scoped stream. Since 2026-08-25 the minted parent covers the agent's OWN
@@ -77,4 +79,71 @@ defmodule Arbor.Historian.SelfScopedQueryAuthorizationTest do
              )
            )
   end
+
+  # The tests above assert the gate only. These assert what the product
+  # capability authority lets the query serve: the facade authorized the
+  # agent's own stream and then read the all-agents `global` stream.
+  describe "entries served through the product capability authority" do
+    setup %{agent: agent} do
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      ctx = TestHelpers.start_test_historian(:"self_scope_#{System.unique_integer([:positive])}")
+      original = Application.fetch_env(:arbor_historian, :durable_event_log_target)
+
+      Application.put_env(:arbor_historian, :durable_event_log_target, %{
+        name: ctx.event_log,
+        backend: PersistenceETS,
+        opts: []
+      })
+
+      on_exit(fn ->
+        case original do
+          {:ok, value} -> Application.put_env(:arbor_historian, :durable_event_log_target, value)
+          :error -> Application.delete_env(:arbor_historian, :durable_event_log_target)
+        end
+      end)
+
+      own = Historian.agent_stream_id(agent)
+      other = Historian.agent_stream_id("agent_someone_else")
+
+      for {stream, signal_id} <- [
+            {own, "sig_own"},
+            {other, "sig_other"},
+            {"global", "sig_global"}
+          ] do
+        event = TestHelpers.build_event(id: signal_id, type: :agent_started)
+        :ok = TestHelpers.insert_event_into(ctx, stream, event)
+      end
+
+      {:ok, own: own}
+    end
+
+    test "security regression: the minted parent is served the agent's own stream, not global",
+         %{agent: agent, own: own} do
+      for filter <- [[], [type: :agent_started], [limit: 5]] do
+        assert {filter, served(Historian.authorize_query(agent, [stream: own] ++ filter))} ==
+                 {filter, {:served, [{own, "sig_own"}]}}
+      end
+    end
+
+    test "security regression: an empty or nil scope is not the minted parent", %{agent: agent} do
+      # `arbor://historian/query/` parses to the minted parent itself, so an
+      # empty stream or category was authorized by it and then read `global`.
+      for {query_opts, reason} <- [
+            {[stream: ""], :invalid_stream},
+            {[stream: nil], :invalid_stream},
+            {[stream: "", type: :agent_started], :invalid_stream},
+            {[category: nil], :invalid_category},
+            {[category: :""], :invalid_category}
+          ] do
+        assert {query_opts, served(Historian.authorize_query(agent, query_opts))} ==
+                 {query_opts, {:error, {:invalid_query_options, reason}}}
+      end
+    end
+  end
+
+  # A successful read reduced to where each entry came from.
+  defp served({:ok, entries}) when is_list(entries),
+    do: {:served, Enum.map(entries, &{&1.stream_id, &1.signal_id})}
+
+  defp served(other), do: other
 end

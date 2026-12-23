@@ -112,15 +112,26 @@ defmodule Arbor.Historian do
   @doc """
   Query history entries with authorization check.
 
-  Verifies the agent has the `arbor://historian/query/{stream}` capability
-  before querying. Use this for agent-initiated queries where authorization
-  should be enforced.
+  Use this for agent-initiated queries where authorization should be enforced.
+  The query names one scope. That scope is what is authorized and it is what is
+  read, so the entries returned always come from the authorized scope:
+
+  | `query_opts`     | capability checked                       | entries read                         |
+  |------------------|------------------------------------------|--------------------------------------|
+  | `stream: id`     | `arbor://historian/query/{id}`           | that stream                          |
+  | `category: atom` | `arbor://historian/query/{category}`     | the global stream, that category     |
+  | neither          | `arbor://historian/query/general`        | the global stream                    |
+
+  An agent's own stream (`agent_stream_id/1`) is self-scoped: a capability on
+  the parent `arbor://historian/query` covers it. Every other stream and every
+  category needs its own grant.
 
   ## Parameters
 
   - `agent_id` - The agent's ID for capability lookup
-  - `query_opts` - Query options including `:category`, `:type`, `:source`, etc.
-    The `:category` option determines the stream for authorization (default: "general")
+  - `query_opts` - A keyword list. `:stream` or `:category` names the scope;
+    `:type`, `:source`, `:correlation_id`, `:from`, `:to`, `:limit` and
+    `:max_scan` narrow the entries read from it
   - `opts` - Additional options, including optional `:trace_id` for correlation
 
   ## Returns
@@ -128,14 +139,30 @@ defmodule Arbor.Historian do
   - `{:ok, entries}` on success
   - `{:error, {:unauthorized, reason}}` if agent lacks the required capability
   - `{:ok, :pending_approval, proposal_id}` if escalation needed
+  - `{:error, {:invalid_query_options, reason}}` if the scope cannot be
+    authorized as written. The authorizer is not consulted and nothing is read:
+    - `:invalid_options` - `query_opts` is not a keyword list
+    - `:stream_and_category` - both `:stream` and `:category` are present
+    - `:invalid_stream` - `:stream` is not a binary, or is empty or has an
+      empty `/` segment, so its resource would name a different stream
+    - `:invalid_category` - `:category` is `nil` or not an atom, or its name is
+      empty or has an empty `/` segment
+  - any other `{:error, reason}` that `query/1` returns for the authorized query
   """
   @spec authorize_query(String.t(), keyword(), keyword()) ::
           {:ok, [map()]}
           | {:ok, :pending_approval, String.t()}
           | {:error, {:unauthorized, term()}}
+          | {:error, term()}
   def authorize_query(agent_id, query_opts \\ [], opts \\ []) do
-    stream = extract_stream_from_query(query_opts)
-    resource = "arbor://historian/query/#{stream}"
+    case query_scope(query_opts) do
+      {:ok, scope} -> authorize_scoped_query(agent_id, scope, query_opts, opts)
+      {:error, reason} -> {:error, {:invalid_query_options, reason}}
+    end
+  end
+
+  defp authorize_scoped_query(agent_id, scope, query_opts, opts) do
+    resource = "arbor://historian/query/" <> scope_name(scope)
     {trace_id, _opts} = Keyword.pop(opts, :trace_id)
 
     # Forward the call's capability scope: JIT-minted capabilities are bound
@@ -148,7 +175,7 @@ defmodule Arbor.Historian do
     # parent (what trust policy mints) covers it. Any other stream, and every
     # category (`security`, …), still needs the scoped grant.
     decision =
-      if stream == Arbor.Historian.StreamIds.for_agent(agent_id) do
+      if scope == {:stream, Arbor.Historian.StreamIds.for_agent(agent_id)} do
         Authorizer.authorize_self_scoped(
           agent_id,
           resource,
@@ -163,7 +190,7 @@ defmodule Arbor.Historian do
 
     case decision do
       {:ok, :authorized} ->
-        query(query_opts)
+        query_opts |> scoped_read_opts(scope) |> query()
 
       {:ok, :pending_approval, proposal_id} ->
         {:ok, :pending_approval, proposal_id}
@@ -173,17 +200,54 @@ defmodule Arbor.Historian do
     end
   end
 
-  # Extract stream name from query options for authorization
-  defp extract_stream_from_query(query_opts) do
-    cond do
-      Keyword.has_key?(query_opts, :category) ->
-        query_opts[:category] |> to_string()
+  # The single scope a gated query names. The resource that is authorized and
+  # the options the read runs with are both built from this one value, so they
+  # cannot name different streams.
+  defp query_scope(query_opts) do
+    if Keyword.keyword?(query_opts) do
+      case {Keyword.fetch(query_opts, :stream), Keyword.fetch(query_opts, :category)} do
+        {{:ok, _stream}, {:ok, _category}} -> {:error, :stream_and_category}
+        {{:ok, stream}, :error} -> stream_scope(stream)
+        {:error, {:ok, category}} -> category_scope(category)
+        {:error, :error} -> {:ok, :general}
+      end
+    else
+      {:error, :invalid_options}
+    end
+  end
 
-      Keyword.has_key?(query_opts, :stream) ->
-        query_opts[:stream] |> to_string()
+  defp stream_scope(stream) when is_binary(stream) do
+    if resource_name?(stream), do: {:ok, {:stream, stream}}, else: {:error, :invalid_stream}
+  end
 
-      true ->
-        "general"
+  defp stream_scope(_stream), do: {:error, :invalid_stream}
+
+  defp category_scope(category) when is_atom(category) and not is_nil(category) do
+    if resource_name?(Atom.to_string(category)),
+      do: {:ok, {:category, category}},
+      else: {:error, :invalid_category}
+  end
+
+  defp category_scope(_category), do: {:error, :invalid_category}
+
+  # A scope name must be the whole of its resource path. Capability URI parsing
+  # drops an empty trailing segment, so `""` would name the parent resource
+  # (which trust policy mints for every agent) and `"a/"` would name `a`.
+  defp resource_name?(name), do: "" not in String.split(name, "/")
+
+  defp scope_name({:stream, stream}), do: stream
+  defp scope_name({:category, category}), do: Atom.to_string(category)
+  defp scope_name(:general), do: "general"
+
+  # The read names the authorized scope exactly once, whatever else the caller
+  # passed under the scope keys.
+  defp scoped_read_opts(query_opts, scope) do
+    read_opts = Keyword.drop(query_opts, [:stream, :category])
+
+    case scope do
+      {:stream, stream} -> Keyword.put(read_opts, :stream, stream)
+      {:category, category} -> Keyword.put(read_opts, :category, category)
+      :general -> read_opts
     end
   end
 
@@ -220,7 +284,13 @@ defmodule Arbor.Historian do
   @impl Arbor.Contracts.API.Historian
   defdelegate for_correlation(correlation_id, opts \\ []), to: QueryEngine, as: :read_correlation
 
-  @doc "Query with filters (category, type, source, from, to, limit, max_scan)."
+  @doc """
+  Query one stream with filters (category, type, source, from, to, limit, max_scan).
+
+  Reads the stream named by `:stream`, or the global stream when `:stream` is
+  absent. This is a trusted-host read and authorizes nothing; agent callers go
+  through `authorize_query/3`.
+  """
   @spec query(keyword()) :: {:ok, [map()]} | {:error, term()}
   @impl Arbor.Contracts.API.Historian
   defdelegate query(opts \\ []), to: QueryEngine
@@ -364,20 +434,25 @@ defmodule Arbor.Historian do
   Signals-shaped primitives. Event construction and Persistence backends
   stay behind this facade.
 
-  When the durable target is ready, this appends in-process and returns
-  only after that append is observed. `{:ok, _}` from the durable backend
-  means the event is already readable on that target. A ready durable
-  append that fails or raises returns `{:error, :persist_failed}`. Missing
-  or invalid durable targets log a bounded gap and still return `:ok`
-  after the hot append.
+  This appends in-process and returns `:ok` only after the durable append is
+  observed, when the event is already readable on that target. If the append
+  does not happen, it logs a bounded gap and returns `{:error, :persist_failed}`:
+  the target is missing, invalid or not running, or the write failed, raised or
+  timed out. The hot log is a projection of the committed event. A gap there is
+  logged and the answer stays `:ok`.
 
-  The durable write is `Arbor.Persistence.EventLog.Client.append/5`. It applies
-  the EventLog operation deadline (default 5s). That wait is the back-pressure
-  seam. This path does not spawn a waiter or consult
-  `:durable_task_starter`.
+  The durable write is `Arbor.Persistence.EventLog.Client.append/5`. Its
+  deadline is 250 ms unless the target's options set `:append_timeout_ms`, and
+  not the EventLog default of 5 s. That wait is the back-pressure seam. This
+  path does not spawn a waiter or consult `:durable_task_starter`.
+
+  The reserved security audit streams, `security:authority_mutation:` and
+  `security:invocation:`, have their own writers. An event for one of them is
+  refused with `{:error, :reserved_stream}` and logged as a gap before either
+  store is contacted.
   """
   @spec persist_durable_event(String.t(), term(), map(), keyword()) ::
-          :ok | {:error, :persist_failed}
+          :ok | {:error, :persist_failed | :reserved_stream}
   def persist_durable_event(stream_id, event_type, data, opts \\ []),
     do: DurableSignalSink.persist(stream_id, event_type, data, opts)
 
@@ -410,7 +485,13 @@ defmodule Arbor.Historian do
   def persist_security_invocation(event),
     do: Arbor.Historian.SecurityInvocationSink.persist(event)
 
-  @doc "Read durable invocation evidence; a missing terminal outcome is indeterminate."
+  @doc """
+  Read durable invocation evidence; a missing terminal outcome is indeterminate.
+
+  Only records that `persist_security_invocation/1` would write for this
+  invocation count as evidence. Any other event found in its stream is left out
+  of the result and its presence is logged.
+  """
   def security_invocation(id), do: Arbor.Historian.SecurityInvocationSink.read(id)
 
   @doc "Read source-owned invocation audit target identity; volatile backends are refused."

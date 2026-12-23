@@ -11,12 +11,17 @@ defmodule Arbor.Historian.QueryEngine do
   replace only the name of `Config.hot_event_log_target/0`; Config still owns its
   backend and static options.
 
-  Filtered global queries and signal-id lookup paginate with a finite 10,000-row
+  Filtered queries and signal-id lookup paginate with a finite 10,000-row
   default scan budget. A bounded scan requests one sentinel row beyond the
   bound and fails closed rather than returning a clipped result as complete.
   Integer `:from` cursors remain inclusive; DateTime bounds are post-filters.
   Filtered backward pagination is rejected explicitly because the EventLog
   `read_stream` contract has no descending upper-bound cursor.
+
+  `query/1` reads exactly one stream: the one named by `:stream`, or the global
+  stream when the option is absent. Filtered and unfiltered queries read the
+  same stream, so a caller that authorized a query by its `:stream` is served
+  that stream and no other.
 
   ## Bounded errors
 
@@ -31,6 +36,8 @@ defmodule Arbor.Historian.QueryEngine do
     * `{:invalid_authoritative_page, reason}` — pagination did not advance
     * `{:invalid_query_options, :backward_filtered_scan_unsupported}` — a
       filtered descending scan was requested
+    * `{:invalid_query_options, :invalid_stream}` — `query/1` was given a
+      `:stream` that is not a non-empty binary
 
   Reasons are bounded atoms; backend terms and event payloads are never included.
   """
@@ -46,6 +53,7 @@ defmodule Arbor.Historian.QueryEngine do
   @default_durable_page_size 1_000
   @authoritative_read_controls [:from, :limit, :direction]
   @type query_opts :: [
+          stream: String.t(),
           category: atom(),
           type: atom(),
           source: String.t(),
@@ -124,24 +132,47 @@ defmodule Arbor.Historian.QueryEngine do
   def read_global(opts), do: read_stream("global", opts)
 
   @doc """
-  Query the global stream with post-filters.
+  Query one stream with post-filters.
+
+  `:stream` names the stream to read. Without it the query reads the global
+  stream. A present `:stream` that is not a non-empty binary returns
+  `{:error, {:invalid_query_options, :invalid_stream}}`: it is never ignored
+  and never widened to the global stream. The other filters, `:category`
+  included, narrow whichever stream is read.
 
   `:limit` bounds returned matches. `:max_scan` separately bounds rows inspected
   by filtered queries and defaults to 10,000.
   """
   @spec query(query_opts()) :: {:ok, [HistoryEntry.t()]} | {:error, term()}
   def query(opts) do
+    case Access.fetch(opts, :stream) do
+      :error ->
+        query_stream("global", opts)
+
+      {:ok, stream_id} when is_binary(stream_id) and stream_id != "" ->
+        query_stream(stream_id, opts)
+
+      {:ok, unusable} ->
+        emit_error({:error, {:invalid_query_options, :invalid_stream}}, :query, unusable)
+    end
+  end
+
+  defp query_stream(stream_id, opts) do
     filters = query_filters(opts)
 
     if map_size(filters) == 0 do
-      case read_global(opts) do
+      case read_stream(stream_id, opts) do
         {:ok, entries} -> {:ok, apply_limit(entries, opts)}
         {:error, _reason} = error -> error
       end
     else
       opts
-      |> scan_complete_history(&HistoryEntry.matches?(&1, filters), positive_int(opts[:limit]))
-      |> emit_error(:query, "global")
+      |> scan_complete_history(
+        stream_id,
+        &HistoryEntry.matches?(&1, filters),
+        positive_int(opts[:limit])
+      )
+      |> emit_error(:query, stream_id)
     end
   end
 
@@ -151,7 +182,7 @@ defmodule Arbor.Historian.QueryEngine do
   def find_by_signal_id(signal_id, opts) do
     result =
       opts
-      |> scan_complete_history(&(&1.signal_id == signal_id), 1)
+      |> scan_complete_history("global", &(&1.signal_id == signal_id), 1)
       |> emit_error(:find_by_signal_id, signal_id)
 
     case result do
@@ -331,21 +362,22 @@ defmodule Arbor.Historian.QueryEngine do
     end
   end
 
-  defp scan_complete_history(opts, matcher, result_limit) do
+  defp scan_complete_history(opts, stream_id, matcher, result_limit) do
     if opts[:direction] == :backward do
       {:error, {:invalid_query_options, :backward_filtered_scan_unsupported}}
     else
-      do_scan_complete_history(opts, matcher, result_limit)
+      do_scan_complete_history(opts, stream_id, matcher, result_limit)
     end
   end
 
-  defp do_scan_complete_history(opts, matcher, result_limit) do
+  defp do_scan_complete_history(opts, stream_id, matcher, result_limit) do
     max_scan = positive_int(opts[:max_scan]) || @default_filtered_max_scan
 
     with {:ok, resolved} <- resolve_authoritative_target(opts),
-         :ok <- reject_projection_mode(resolved, "global") do
+         :ok <- reject_projection_mode(resolved, stream_id) do
       state = %{
         target: resolved,
+        stream_id: stream_id,
         matcher: matcher,
         result_limit: result_limit,
         max_scan: max_scan,
@@ -371,7 +403,7 @@ defmodule Arbor.Historian.QueryEngine do
       [from: state.from, limit: consume_cap + 1]
       |> merge_target_opts(state.target.opts)
 
-    with {:ok, events} <- facade_read(state.target, "global", read_opts),
+    with {:ok, events} <- facade_read(state.target, state.stream_id, read_opts),
          {:ok, extra?} <- validate_forward_page(events, state.from, consume_cap) do
       consume_page(events, state, consume_cap, extra?)
     end

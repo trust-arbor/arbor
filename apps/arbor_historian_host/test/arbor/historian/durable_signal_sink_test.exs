@@ -105,6 +105,37 @@ defmodule Arbor.Historian.DurableSignalSinkTest do
     assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
   end
 
+  test "security regression: a signal cannot write into a reserved audit stream" do
+    ensure_signals_started!()
+    ctx = start_isolated_targets()
+    Arbor.Signals.Config.Testing.put(:durable_sink_module, Arbor.Historian.Host.DurableSink)
+
+    for family <- ["security:invocation:inv_", "security:authority_mutation:"] do
+      stream_id = unique_stream(family)
+
+      log =
+        capture_log(fn ->
+          # What the emitter observes: the signal is delivered, the write is a gap.
+          assert :ok =
+                   Arbor.Signals.durable_emit(
+                     :activity,
+                     :"security.invocation.outcome",
+                     %{outcome: "planted"},
+                     stream_id: stream_id
+                   )
+        end)
+
+      assert {:ok, []} = EventLogClient.read_stream(ctx.durable, ETS, stream_id)
+      assert {:ok, []} = EventLogClient.read_stream(ctx.hot, ETS, stream_id)
+
+      assert log =~ "[Historian.durable_sink] persistence gap stream=#{stream_id}"
+      assert log =~ "reason=reserved_stream"
+      assert log =~ "[Signals.durable_emit] persistence gap stream=#{stream_id}"
+      assert log =~ "reason=persist_failed"
+      refute log =~ "planted"
+    end
+  end
+
   test "malformed successful durable replies cannot reach the hot projection" do
     ctx = start_isolated_targets()
     assert {:module, MalformedSuccessBackend} = Code.ensure_loaded(MalformedSuccessBackend)

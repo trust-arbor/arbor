@@ -227,6 +227,53 @@ defmodule Arbor.Historian.QueryEngineTest do
       {:ok, entries} = QueryEngine.query(event_log: ctx.event_log, category: :nonexistent)
       assert entries == []
     end
+
+    test "security regression: reads the stream named by :stream, not global", %{ctx: ctx} do
+      {:ok, entries} = QueryEngine.query(event_log: ctx.event_log, stream: "agent:a1")
+      assert length(entries) == 2
+      assert Enum.all?(entries, &(&1.stream_id == "agent:a1"))
+
+      {:ok, [entry]} = QueryEngine.query(event_log: ctx.event_log, stream: "category:logs")
+      assert entry.stream_id == "category:logs"
+
+      assert {:ok, []} = QueryEngine.query(event_log: ctx.event_log, stream: "agent:nobody")
+    end
+
+    test "security regression: applies post-filters to the named stream only", %{ctx: ctx} do
+      {:ok, [entry]} =
+        QueryEngine.query(event_log: ctx.event_log, stream: "agent:a1", type: :task_completed)
+
+      assert entry.stream_id == "agent:a1"
+      assert entry.type == :task_completed
+
+      # `global` holds a security and a logs event; neither is in this stream.
+      for filter <- [[category: :security], [category: :logs], [type: :error]] do
+        assert {:ok, []} =
+                 QueryEngine.query([event_log: ctx.event_log, stream: "agent:a1"] ++ filter)
+      end
+
+      {:ok, [limited]} =
+        QueryEngine.query(
+          event_log: ctx.event_log,
+          stream: "agent:a1",
+          category: :activity,
+          limit: 1
+        )
+
+      assert limited.stream_id == "agent:a1"
+    end
+
+    test "security regression: a present but unusable :stream fails closed, never global", %{
+      ctx: ctx
+    } do
+      for stream <- [nil, "", :global, ~c"global", 7], filter <- [[], [type: :agent_started]] do
+        result = QueryEngine.query([event_log: ctx.event_log, stream: stream] ++ filter)
+
+        # Compared with the input attached so a failure names it.
+        assert {stream, filter, served_streams(result)} ==
+                 {stream, filter, {:error, {:invalid_query_options, :invalid_stream}}}
+      end
+    end
   end
 
   describe "query edge cases" do
@@ -851,6 +898,72 @@ defmodule Arbor.Historian.QueryEngineTest do
       assert Enum.all?(reads, fn {"global", opts} -> not Keyword.has_key?(opts, :max_scan) end)
     end
 
+    test "security regression: a stream query pages the named stream and never reads global", %{
+      repo: repo
+    } do
+      stream = "agent:a-cold"
+
+      events =
+        for n <- 1..3 do
+          durable_historian_event(
+            stream_id: stream,
+            id: "hist_stream_#{n}",
+            category: if(n == 3, do: :logs, else: :activity),
+            type: if(n == 3, do: :error, else: :agent_started),
+            event_number: n,
+            global_position: n
+          )
+        end
+
+      # A matching event in `global` that a scan of the wrong stream would return.
+      global = [
+        durable_historian_event(
+          id: "hist_stream_global",
+          category: :logs,
+          type: :error,
+          event_number: 1,
+          global_position: 4
+        )
+      ]
+
+      Agent.update(repo, &%{&1 | streams: %{stream => events, "global" => global}})
+
+      assert {:ok, [entry]} =
+               QueryEngine.query(
+                 stream: stream,
+                 category: :logs,
+                 limit: 1,
+                 max_scan: 10,
+                 durable_page_size: 1
+               )
+
+      assert entry.signal_id == "hist_stream_3"
+
+      reads = Agent.get(repo, &Enum.reverse(&1.reads))
+
+      assert Enum.map(reads, fn {read, opts} -> {read, opts[:from]} end) ==
+               [{stream, 0}, {stream, 2}, {stream, 3}]
+
+      Agent.update(repo, &%{&1 | reads: []})
+
+      assert {:ok, entries} = QueryEngine.query(stream: stream)
+
+      assert Enum.map(entries, & &1.signal_id) == [
+               "hist_stream_1",
+               "hist_stream_2",
+               "hist_stream_3"
+             ]
+
+      assert [{^stream, _captured}] = Agent.get(repo, & &1.reads)
+
+      Agent.update(repo, &%{&1 | reads: []})
+
+      assert {:error, {:invalid_query_options, :invalid_stream}} =
+               QueryEngine.query(stream: nil, category: :logs)
+
+      assert Agent.get(repo, & &1.reads) == []
+    end
+
     test "filtered integer from remains inclusive", %{repo: repo} do
       events =
         for n <- 1..3 do
@@ -1129,6 +1242,12 @@ defmodule Arbor.Historian.QueryEngineTest do
                QueryEngine.read_global([])
     end
   end
+
+  # A successful read reduced to the streams it came from; anything else unchanged.
+  defp served_streams({:ok, entries}) when is_list(entries),
+    do: {:served, entries |> Enum.map(& &1.stream_id) |> Enum.uniq()}
+
+  defp served_streams(other), do: other
 
   defp durable_historian_event(opts) do
     stream_id = Keyword.get(opts, :stream_id, "global")
