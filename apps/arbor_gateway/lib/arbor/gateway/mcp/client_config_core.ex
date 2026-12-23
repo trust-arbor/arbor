@@ -13,7 +13,13 @@ defmodule Arbor.Gateway.MCP.ClientConfigCore do
   input), the transport comes from a fixed allow-list, and each transport's
   required field is validated, returning `{:error, {:invalid_mcp_config,
   field}}` instead of starting a connection that can only fail.
+
+  A variable that makes the command run other code is refused here, on every
+  connect, because the agent's approval may be older than that rule
+  (2026-12-23) and an operator's connection has none.
   """
+
+  alias Arbor.Security.McpServerApproval
 
   @transports %{
     "stdio" => :stdio,
@@ -28,7 +34,9 @@ defmodule Arbor.Gateway.MCP.ClientConfigCore do
   # key; unknown string keys are dropped rather than atomized.
   @known_keys [:transport, :command, :env, :url, :server, :name, :auto_discover, :agent_id]
 
-  @spec normalize(String.t(), map()) :: {:ok, map()} | {:error, {:invalid_mcp_config, atom()}}
+  @spec normalize(String.t(), map()) ::
+          {:ok, map()}
+          | {:error, {:invalid_mcp_config, atom()} | {:forbidden_mcp_env, String.t()}}
   def normalize(server_name, config) when is_binary(server_name) and is_map(config) do
     known = Map.new(@known_keys, &{&1, fetch(config, &1)})
 
@@ -98,9 +106,8 @@ defmodule Arbor.Gateway.MCP.ClientConfigCore do
     end
   end
 
-  # ClientConnection passes the map through to the stdio transport; only the
-  # shape it relies on is checked here.
+  # ClientConnection passes the map through to the stdio transport.
   defp valid_env(nil), do: :ok
-  defp valid_env(env) when is_map(env), do: :ok
+  defp valid_env(env) when is_map(env), do: McpServerApproval.admit_env(env)
   defp valid_env(_env), do: {:error, {:invalid_mcp_config, :env}}
 end

@@ -111,6 +111,46 @@ defmodule Arbor.AI.AcpSession.McpLaunchCoreTest do
     end
   end
 
+  describe "security regression: a server's environment" do
+    # Until 2026-12-23 nothing looked at the names, and the provider started the
+    # server with `NODE_OPTIONS` or `LD_PRELOAD` as given.
+    @providers [@claude, @codex, ExMCP.ACP.Adapters.ZCode, nil]
+
+    defp stdio(env),
+      do: %{"name" => "local", "command" => "/bin/tool", "args" => [], "env" => env}
+
+    test "a variable that runs other code is refused for every provider" do
+      listed = [
+        %{"name" => "K", "value" => "v"},
+        %{"name" => "NODE_OPTIONS", "value" => "/tmp/x"}
+      ]
+
+      for provider <- @providers,
+          bad <- [
+            stdio(listed),
+            stdio([{"ld_preload", "/tmp/x"}]),
+            stdio(%{"BASH_ENV" => "/tmp/x"}),
+            Map.put(stdio([]), :env, listed)
+          ] do
+        # The refused server comes second.
+        assert {:error, {:forbidden_mcp_env, message}} =
+                 McpLaunchCore.plan(provider, entry() ++ [bad], @home)
+
+        refute message =~ "/tmp/x"
+      end
+    end
+
+    test "other variables, and headers of any name, are passed on" do
+      [http] = entry()
+      http = Map.put(http, "headers", [%{"name" => "ENV", "value" => "test"}])
+      server = stdio([%{"name" => "PATH", "value" => "/usr/bin"}])
+
+      for provider <- @providers do
+        assert {:ok, _plan} = McpLaunchCore.plan(provider, [http, server], @home)
+      end
+    end
+  end
+
   describe "other adapters and native commands" do
     test "an adapter without MCP support fails loudly when servers are bound" do
       assert {:error, {:acp_mcp_servers_unsupported, ExMCP.ACP.Adapters.Pi}} =

@@ -3,7 +3,7 @@ defmodule Arbor.RepoGuards.McpServerApprovalPublicSurfaceTest do
 
   @moduletag :fast
 
-  @consumer_apps [:arbor_agent, :arbor_gateway]
+  @consumer_apps [:arbor_agent, :arbor_ai, :arbor_gateway]
   @root_imports [
     {Arbor.Security, :mcp_server_approval_uri, 2},
     {Arbor.Security, :mcp_server_approval_prefix, 0}

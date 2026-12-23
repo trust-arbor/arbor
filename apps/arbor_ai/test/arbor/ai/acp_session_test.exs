@@ -986,6 +986,33 @@ defmodule Arbor.AI.AcpSessionTest do
                new_session.(Keyword.delete(adapter_opts, :trusted_mcp_servers))
     end
 
+    test "security regression: a server variable that runs other code fails the launch" do
+      install_fake_progress_client(100)
+
+      server = %{
+        "name" => "local",
+        "command" => "/bin/tool",
+        "args" => [],
+        "env" => [%{"name" => "NODE_OPTIONS", "value" => "--require /tmp/x.js"}]
+      }
+
+      # Without an adapter the provider takes the server from `session/new`.
+      {:ok, session} =
+        AcpSession.start_link(
+          provider: :test,
+          client_opts: [test_pid: self()],
+          mcp_servers: tool_server_entry() ++ [server],
+          timeout: 1_000
+        )
+
+      on_exit(fn -> if Process.alive?(session), do: AcpSession.close(session) end)
+
+      assert {:error, {:forbidden_mcp_env, message}} =
+               AcpSession.await_ready(session, timeout: 1_000)
+
+      assert message =~ "NODE_OPTIONS"
+    end
+
     test "an adapter without MCP support fails the launch instead of stranding the ToolServer" do
       session = start_adapter_session(ExMCP.ACP.Adapters.Pi, [])
 
