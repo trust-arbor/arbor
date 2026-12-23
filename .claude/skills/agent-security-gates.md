@@ -1556,6 +1556,29 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   need approval, have a rate limit or count uses do not open it. A new page that shows
   memory calls `Arbor.Dashboard.MemoryAccess.may_read?/2` before every load and sends raw
   signals through `show_signals/3`.
+- **Paid model calls wait for a budget.** `Arbor.LLM.Plugs.Dispatch` asks
+  `Arbor.LLM.Plugs.Usage.Budget` before a request leaves. Free are local providers at a
+  private address (private IP ranges, 100.64.0.0/10, `.local`, `.internal`, `.lan`,
+  `.home.arpa`, names without a dot), the keyless free tier, subscription logins and
+  recordings. Every other call is booked at once with an estimate: its input and 1,000
+  tokens of output. The provider's report replaces it, and a call that was certainly not
+  billed is taken off again. The count is per agent, in memory, and zero after a restart.
+  **Symptom:** `{:error, {:budget_not_configured, message}}`, `{:error, :budget_exceeded}`
+  or `{:error, {:budget_unavailable, message}}`; `error_type=budget` in the `[LlmHandler]`
+  log; `Chat failed: :delivery_failed` followed by the sentence. A loop of calls that time
+  out reaches the limit too, although no answer ever came. **Action:** set
+  `ARBOR_LLM_USAGE_BUDGET_USD` in `.env` and restart; calls without an agent can have
+  `ARBOR_LLM_UNIDENTIFIED_USAGE_BUDGET_USD`. If the limit is reached without answers, look
+  for timeouts first. Tests get their allowance from `config/test.exs`; never put one in
+  the dev or prod config. `ARBOR_DAILY_BUDGET` refuses nothing.
+- **A production build cannot ask a person.** `config/prod.exs` leaves
+  `:use_interaction_router_for_approval` off, so a question goes to the council's
+  Coordinator, which refuses every proposal as long as no authorizer is wired. Only the
+  dev and test config lift that. An "ask" rule therefore means "refused" there.
+  **Symptom:** `{:consensus_submission_failed, :no_authorizer_configured}`. **Action:**
+  decide it for the installation: `config :arbor_capabilities,
+  use_interaction_router_for_approval: true` sends questions to the operator, as in dev.
+  Do not set `require_authorizer: false` to get there.
 - **A coding agent's file request needs the trust policy.** While Trust is not running it
   is refused with `:trust_policy_unavailable`, as tool requests are. **In tests:** set
   `config :arbor_ai, :trust_policy_module` to a stub, for example `AutoTrustPolicy`.
