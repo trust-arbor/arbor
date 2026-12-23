@@ -93,6 +93,23 @@ defmodule Arbor.Historian.TestHelpers do
     :ok
   end
 
+  @doc """
+  Insert an event into exactly one named stream of the test stack.
+
+  Unlike `insert_event/2`, nothing is fanned out to `global` or to the derived
+  category, agent, session and correlation streams, so a test decides which
+  stream holds which event.
+  """
+  def insert_event_into(ctx, stream_id, event) when is_binary(stream_id) do
+    persistence_event = to_persistence_event(event, stream_id)
+
+    {:ok, [_persisted_event]} =
+      ETSEventLog.append(stream_id, persistence_event, name: ctx.event_log)
+
+    StreamRegistry.record_event(ctx.registry, stream_id, event.timestamp)
+    :ok
+  end
+
   # Legacy alias for backwards compatibility with existing tests
   def collect_signal(ctx, signal_map), do: insert_event(ctx, signal_map)
 
