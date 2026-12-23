@@ -11,6 +11,7 @@ defmodule Arbor.Dashboard.Live.EventsLive do
 
   import Arbor.Web.Components
 
+  alias Arbor.Dashboard.EventParam
   alias Arbor.Web.{Helpers, Icons}
 
   @refresh_interval :timer.seconds(30)
@@ -69,14 +70,13 @@ defmodule Arbor.Dashboard.Live.EventsLive do
   end
 
   def handle_event("filter-category", %{"category" => category}, socket) do
-    cat = String.to_existing_atom(category)
+    case EventParam.to_allowed(category, socket.assigns.categories) do
+      {:ok, category} ->
+        {:noreply, socket |> assign(:category_filter, category) |> reload_events()}
 
-    socket =
-      socket
-      |> assign(:category_filter, cat)
-      |> reload_events()
-
-    {:noreply, socket}
+      {:error, _} ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("filter-time", %{"range" => range}, socket) do

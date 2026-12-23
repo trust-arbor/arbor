@@ -14,6 +14,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   alias Arbor.Dashboard.ChatState
   alias Arbor.Dashboard.Cores.MemoryDashboardCore
+  alias Arbor.Dashboard.EventParam
   alias Arbor.Memory.IdentityOps
   alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.Views
@@ -91,20 +92,20 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   def handle_event("toggle-section", %{"section" => section}, socket) do
-    section_atom = String.to_existing_atom(section)
+    case EventParam.to_allowed(section, @expandable_sections) do
+      {:ok, section} ->
+        current = socket.assigns.expanded_section
+        new_section = if current == section, do: nil, else: section
 
-    if section_atom in @expandable_sections do
-      current = socket.assigns.expanded_section
-      new_section = if current == section_atom, do: nil, else: section_atom
+        socket =
+          socket
+          |> assign(expanded_section: new_section)
+          |> maybe_load_section_data(new_section, socket.assigns.agent_id)
 
-      socket =
-        socket
-        |> assign(expanded_section: new_section)
-        |> maybe_load_section_data(new_section, socket.assigns.agent_id)
+        {:noreply, socket}
 
-      {:noreply, socket}
-    else
-      {:noreply, socket}
+      {:error, _} ->
+        {:noreply, socket}
     end
   end
 

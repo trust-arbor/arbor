@@ -15,7 +15,10 @@ defmodule Arbor.Dashboard.Live.ConsensusLive do
 
   alias Arbor.Consensus.TopicRegistry
   alias Arbor.Dashboard.Cores.ConsensusCore
+  alias Arbor.Dashboard.EventParam
   alias Arbor.Web.{Helpers, Icons}
+
+  @tabs ~w(proposals decisions consultations)a
 
   @impl true
   def mount(_params, _session, socket) do
@@ -63,7 +66,10 @@ defmodule Arbor.Dashboard.Live.ConsensusLive do
 
   @impl true
   def handle_event("select-tab", %{"tab" => tab}, socket) do
-    {:noreply, assign(socket, :tab, String.to_existing_atom(tab))}
+    case EventParam.to_allowed(tab, @tabs) do
+      {:ok, tab} -> {:noreply, assign(socket, :tab, tab)}
+      {:error, _} -> {:noreply, socket}
+    end
   end
 
   def handle_event("filter-status", %{"status" => "all"}, socket) do
@@ -78,16 +84,20 @@ defmodule Arbor.Dashboard.Live.ConsensusLive do
   end
 
   def handle_event("filter-status", %{"status" => status}, socket) do
-    status_atom = String.to_existing_atom(status)
-    all = safe_proposals()
-    filtered = Enum.filter(all, &(&1.status == status_atom))
+    case EventParam.to_allowed(status, status_filters()) do
+      {:ok, status} ->
+        filtered = Enum.filter(safe_proposals(), &(&1.status == status))
 
-    socket =
-      socket
-      |> assign(:status_filter, status_atom)
-      |> stream(:proposals, filtered, reset: true)
+        socket =
+          socket
+          |> assign(:status_filter, status)
+          |> stream(:proposals, filtered, reset: true)
 
-    {:noreply, socket}
+        {:noreply, socket}
+
+      {:error, _} ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("select-proposal", %{"id" => proposal_id}, socket) do
@@ -162,7 +172,7 @@ defmodule Arbor.Dashboard.Live.ConsensusLive do
     <div style={if @tab != :proposals, do: "display: none;"}>
       <.filter_bar>
         <button
-          :for={status <- [:all, :pending, :evaluating, :approved, :rejected]}
+          :for={status <- status_filters()}
           phx-click="filter-status"
           phx-value-status={status}
           class={"aw-filter-btn #{if @status_filter == status, do: "aw-filter-active"}"}
@@ -458,6 +468,8 @@ defmodule Arbor.Dashboard.Live.ConsensusLive do
   end
 
   # ── Helpers ──────────────────────────────────────────────────────────
+
+  defp status_filters, do: [:all, :pending, :evaluating, :approved, :rejected]
 
   defp status_label(:all), do: "All"
   defp status_label(status), do: status |> to_string() |> String.capitalize()
