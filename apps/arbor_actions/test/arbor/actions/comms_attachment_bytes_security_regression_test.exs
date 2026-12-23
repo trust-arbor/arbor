@@ -144,6 +144,33 @@ defmodule Arbor.Actions.CommsAttachmentBytesSecurityRegressionTest do
     refute_received {:sent, _files}
   end
 
+  test "security regression: a file that is asked about needs an approved message", ctx do
+    rule(ctx, "arbor://fs/read#{ctx.ws}/a", :ask)
+    link = Path.join(ctx.ws, "link.txt")
+    File.ln_s!("a/report.txt", link)
+
+    for path <- ["a/report.txt", "link.txt", link] do
+      assert {path, send_files(ctx, ["plain.txt", path])} ==
+               {path, {:error, {:attachment_needs_approval, path}}}
+    end
+
+    refute_received {:sent, _files}
+    assert copies() == []
+  end
+
+  test "whoever approves a message approves its attachments, but no blocked file", ctx do
+    rule(ctx, "arbor://comms/send", :ask)
+    rule(ctx, "arbor://fs/read#{ctx.ws}/a", :ask)
+
+    assert {:ok, %{status: :sent}} = send_approved(ctx, ["a/report.txt"])
+    assert_received {:sent, [{"report.txt", "report a"}]}
+
+    assert {:error, {:attachment_unauthorized, "secrets/key.txt"}} =
+             send_approved(ctx, ["a/report.txt", "secrets/key.txt"])
+
+    refute_received {:sent, _files}
+  end
+
   test "one refused attachment refuses the message and leaves no copy", ctx do
     for {refused, reason} <- [
           {"secrets/key.txt", :attachment_unauthorized},
@@ -210,9 +237,32 @@ defmodule Arbor.Actions.CommsAttachmentBytesSecurityRegressionTest do
     assert eventually(fn -> copies() == [] end)
   end
 
-  defp send_files(ctx, paths) do
-    params = %{channel: :fake, to: "x@example.com", message: "m", attachments: paths}
-    Actions.authorize_and_execute(ctx.agent_id, SendMessage, params, %{workspace: ctx.ws})
+  defp send_files(ctx, paths, context \\ %{}) do
+    context = Map.put(context, :workspace, ctx.ws)
+    Actions.authorize_and_execute(ctx.agent_id, SendMessage, message(paths), context)
+  end
+
+  defp send_approved(ctx, paths) do
+    {:ok, digest} = Security.ApprovalReceipts.argument_digest(message(paths))
+
+    {:ok, receipt} =
+      Security.TestApprovalReceipts.issue(
+        ctx.agent_id,
+        "arbor://comms/send",
+        :execute,
+        digest,
+        "irq_test"
+      )
+
+    send_files(ctx, paths, %{approved_invocation: receipt})
+  end
+
+  defp message(paths),
+    do: %{channel: :fake, to: "x@example.com", message: "m", attachments: paths}
+
+  defp rule(ctx, uri, mode) do
+    {:ok, _profile} =
+      Trust.Store.update_profile(ctx.agent_id, &%{&1 | rules: Map.put(&1.rules, uri, mode)})
   end
 
   defp channel(hook, fun), do: Process.put({Channel, hook}, fun)

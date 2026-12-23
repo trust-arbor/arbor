@@ -235,7 +235,8 @@ defmodule Arbor.Actions.File do
     end
   end
 
-  defp read_grant(context, path) do
+  @doc false
+  def read_grant(context, path) do
     with agent_id when agent_id != nil <- context[:agent_id],
          {:ok, _path, capability} <-
            FileGuard.authorize_with_capability(agent_id, named_path(path, context), :read) do
@@ -253,7 +254,11 @@ defmodule Arbor.Actions.File do
     end
   end
 
-  defp rules_permit?(context, grant, path) do
+  # Whether `path` may be read under `grant` without asking anybody.
+  @doc false
+  def rules_permit?(_context, nil, _path), do: false
+
+  def rules_permit?(context, grant, path) do
     uri = FileGuard.resource_uri(:read, path)
     Arbor.Trust.permits?(grant, context[:agent_id], uri, Arbor.Actions.auth_scope(context))
   end

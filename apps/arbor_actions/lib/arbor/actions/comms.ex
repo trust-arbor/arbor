@@ -60,6 +60,9 @@ defmodule Arbor.Actions.Comms do
     and a relative path starts at the workspace. Without an agent there are no
     attachments.
 
+    If the trust profile asks before the file is read, a person must have approved
+    this message. They saw the names of its attachments.
+
     Each file is read once, and the channel gets a private copy of what was read,
     under the same name. So the recipient gets the bytes that were checked,
     whatever happens to the file meanwhile. The copies are deleted when the
@@ -101,6 +104,7 @@ defmodule Arbor.Actions.Comms do
       ]
 
     alias Arbor.Actions.File, as: FileActions
+    alias Arbor.Security.ApprovalReceipts
 
     def taint_roles do
       %{
@@ -159,18 +163,31 @@ defmodule Arbor.Actions.Comms do
     end
 
     defp copy_attachment(path, dir, context) when is_binary(path) do
+      # Looked up first, because the read spends a grant for one use.
+      grant = FileActions.read_grant(context, path)
+
       with {:ok, named_path} <- FileActions.validate_read_path(path, context),
            {:ok, content, real_path} <- FileActions.read_authorized_file(context, named_path),
            # A link can have changed after the rules were asked about its name.
-           :ok <- FileActions.check_path_rules(context, real_path, :read) do
+           :ok <- FileActions.check_path_rules(context, real_path, :read),
+           :ok <- check_approval([named_path, real_path], grant, context) do
         write_copy(dir, Path.basename(named_path), content)
       else
         {:error, {:unauthorized, :enoent}} -> {:error, {:attachment_not_found, path}}
+        {:error, :needs_approval} -> {:error, {:attachment_needs_approval, path}}
         _refused -> {:error, {:attachment_unauthorized, path}}
       end
     end
 
     defp copy_attachment(_path, _dir, _context), do: {:error, :invalid_attachments}
+
+    # Nobody can be asked about a single file while the message is being sent.
+    defp check_approval(paths, grant, %{agent_id: agent_id} = context) do
+      if ApprovalReceipts.running_approved?(agent_id, "arbor://comms/send") or
+           Enum.all?(paths, &FileActions.rules_permit?(context, grant, &1)),
+         do: :ok,
+         else: {:error, :needs_approval}
+    end
 
     defp write_copy(dir, name, content) do
       copy = Path.join(dir, name)
