@@ -9,8 +9,8 @@ defmodule Arbor.LLM.Adapter.LmStudioToolArgumentsSecurityRegressionTest do
   """
   use ExUnit.Case, async: false
 
-  alias Arbor.LLM.{Client, Message, Request, ToolLoop}
   alias Arbor.LLM.Adapter.LmStudio
+  alias Arbor.LLM.{Client, Message, Request, ToolLoop}
   alias Arbor.LLM.TestSupport.TransportContract
 
   @moduletag :fast

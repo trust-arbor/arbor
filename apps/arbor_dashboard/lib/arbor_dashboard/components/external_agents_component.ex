@@ -459,8 +459,7 @@ defmodule Arbor.Dashboard.Components.ExternalAgentsComponent do
         <p style="margin-bottom: 1rem; color: var(--aw-text-muted, #888);">
           Register external tools (Claude Code, Codex, others) to authenticate to this Arbor cluster.
           Each registration generates an Ed25519 keypair; the private key is shown
-          <strong>once</strong>
-          and must be copied or downloaded before dismissal.
+          <strong>once</strong> and must be copied or downloaded before dismissal.
         </p>
 
         <%= if not @authenticated? do %>
