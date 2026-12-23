@@ -12,9 +12,8 @@ defmodule Arbor.Security.Identity.Registry do
 
   ## Trust model (C10)
 
-  - **Self-certifying agent IDs.** An `agent_id` MUST equal `hash(public_key)` —
-    enforced in `register/2`. Ordinary registration always rejects `human_`
-    IDs.
+  - **Self-certifying agent IDs.** An `agent_id` MUST equal `hash(public_key)`.
+    Agent registration always rejects `human_` IDs.
   - **OIDC-proven human IDs.** First registration of a `human_` identity must
     use `register_oidc/3`. The registry verifies the original signed ID token,
     derives the expected ID from the verified `iss:sub`, and rejects any
@@ -25,14 +24,18 @@ defmodule Arbor.Security.Identity.Registry do
     authorization is always by `agent_id`. Name squatting is therefore a
     display nuisance, not an auth risk. (Keep it that way: do not add
     authz-by-name.)
-  - **Registration authorization.** `register/2` consults
-    `Config.registration_policy/0` before creating a NEW identity. The default
-    policy admits self-certifying agent identities, while OIDC human identities
-    require an allowlisted subject or verified email domain unless an explicitly
-    local/test configuration opts into open registration.
-  - **Store integrity.** Persisted entries (public keys only) are within the
-    conceded same-UID/file-access threat (T4). A signed/HMAC'd identity store
-    is a Layer 3 follow-up.
+  - **Registration authorization.** `register/1` and `register/2` refuse every
+    call. A new agent identity goes through `Arbor.Security.register_identity/2`,
+    which needs proof that the caller holds its private key and an attestation
+    from an authorized actor. `Config.registration_policy/0` then decides. The
+    default policy admits an agent identity only with a verified actor or as one
+    of the system's own startup identities. An OIDC human needs an allowlisted
+    subject or verified email domain unless an explicitly local/test
+    configuration opts into open registration.
+  - **Store integrity.** Every persisted entry (public keys only) carries an
+    HMAC that is checked when it is read. The key derives from the master key of
+    the same OS user, so a process with that user's file access can still forge
+    an entry. That is the conceded same-UID/file-access threat (T4).
   """
 
   use GenServer

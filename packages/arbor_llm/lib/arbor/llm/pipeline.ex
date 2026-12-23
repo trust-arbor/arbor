@@ -3,22 +3,23 @@ defmodule Arbor.LLM.Pipeline do
   Compose a list of `Arbor.LLM.Plug` modules into a single
   transformation of an `Arbor.LLM.Call`.
 
-  For static, known-at-compile-time pipelines, prefer explicit
-  pipes — they're more readable and the plug order is visible at
-  the call site:
+  `Arbor.LLM.Adapter.ReqLLM` runs every call through this list:
 
-      Call.new(:complete, request)
-      |> Plugs.Replay.call()
-      |> Plugs.Dispatch.call()
-      |> Plugs.Record.call()
-      |> Map.fetch!(:result)
+      [
+        Arbor.LLM.Plugs.ResponseLimit,
+        Arbor.LLM.Plugs.EvalReplay,
+        Arbor.LLM.Plugs.Dispatch,
+        Arbor.LLM.Plugs.RateLimitBackoff,
+        Arbor.LLM.Plugs.EvalRecord,
+        Arbor.LLM.Plugs.Usage
+      ]
 
-  Use `through/2` when the pipeline needs to be configured at
-  runtime — operator overrides, test-specific compositions, etc.:
+  `config :arbor_llm, :pipeline` replaces the whole list, for operator
+  overrides and test-specific compositions. Two plugs are easy to lose that way:
 
-      Call.new(:complete, request)
-      |> Pipeline.through(Application.get_env(:arbor_llm, :pipeline, default()))
-      |> Map.fetch!(:result)
+  - `ResponseLimit`, before `Dispatch`, applies a caller's own
+    `:max_response_bytes`. Without it only the 16 MiB default holds.
+  - `Usage`, at the end, reports the call's tokens and cost.
   """
 
   alias Arbor.LLM.Call

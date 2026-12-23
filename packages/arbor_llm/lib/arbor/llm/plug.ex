@@ -57,19 +57,12 @@ defmodule Arbor.LLM.Plug do
 
   ## Composing a pipeline
 
-  At the call site, just pipe:
+  `Arbor.LLM.Pipeline.through/2` runs a call through a list of plugs. The
+  documentation of `Arbor.LLM.Pipeline` has the default list and says what a
+  list of your own must keep.
 
       Call.new(:complete, {model_spec, messages, opts})
-      |> Plugs.Replay.call()
-      |> Plugs.Dispatch.call()
-      |> Plugs.Record.call()
-      |> Plugs.StalenessWarn.call()
-      |> Map.fetch!(:result)
-
-  For dynamic / config-driven pipelines, use `Arbor.LLM.Pipeline.through/2`:
-
-      Call.new(:complete, {model_spec, messages, opts})
-      |> Pipeline.through(Application.get_env(:arbor_llm, :pipeline))
+      |> Pipeline.through([Plugs.ResponseLimit, Plugs.Dispatch, Plugs.Usage])
       |> Map.fetch!(:result)
 
   ## See also
