@@ -4,6 +4,8 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   Provides 7 tabs: Working Memory, Identity, Goals, Knowledge Graph,
   Preferences, Proposals, and Code.
+
+  `Arbor.Dashboard.MemoryAccess` decides before every load who may read it.
   """
 
   use Phoenix.LiveView, log: false
@@ -15,6 +17,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   alias Arbor.Dashboard.ChatState
   alias Arbor.Dashboard.Cores.MemoryDashboardCore
   alias Arbor.Dashboard.EventParam
+  alias Arbor.Dashboard.MemoryAccess
   alias Arbor.Memory.IdentityOps
   alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.Views
@@ -36,6 +39,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
         active_tab: "working_memory",
         expanded_section: nil,
         tab_data: %{},
+        refused: true,
         error: nil
       )
       |> load_tab_data("working_memory", agent_id)
@@ -68,11 +72,10 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
         active_tab: nil,
         expanded_section: nil,
         tab_data: %{},
-        error: nil,
-        available_agents: discover_agents()
+        error: nil
       )
 
-    {:ok, socket}
+    {:ok, load_agents(socket)}
   end
 
   # terminate/2 injected by SignalSubscription — calls unsubscribe automatically
@@ -117,7 +120,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     if agent_id = socket.assigns.agent_id do
       {:noreply, load_tab_data(socket, socket.assigns.active_tab, agent_id)}
     else
-      {:noreply, assign(socket, available_agents: discover_agents())}
+      {:noreply, load_agents(socket)}
     end
   end
 
@@ -162,6 +165,15 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   # ── Render ────────────────────────────────────────────────────────
 
   @impl true
+  def render(%{agent_id: agent_id, refused: true} = assigns) when is_binary(agent_id) do
+    ~H"""
+    <.dashboard_header title="Memory Viewer" subtitle={"Agent: #{@agent_id}"} />
+    <.card title="You may not read this memory">
+      <.how_to_read agent_id={@agent_id} person={@session_token && @current_agent_id} />
+    </.card>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <.dashboard_header
@@ -201,7 +213,12 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
             <.empty_state
               icon="🧠"
               title="No agents with memory data"
-              hint="Start an agent with memory enabled in the Chat page"
+              hint="Only agents whose memory you may read are listed"
+            />
+            <.how_to_read
+              :if={@refused}
+              agent_id="<agent id>"
+              person={@session_token && @current_agent_id}
             />
           </div>
           <div
@@ -229,6 +246,26 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
         </.card>
       </div>
     <% end %>
+    """
+  end
+
+  # The same for every agent id, whether there is such an agent or not.
+  defp how_to_read(assigns) do
+    ~H"""
+    <p>
+      Reading an agent's memory takes the permission <code>arbor://memory/read/{@agent_id}</code>.
+    </p>
+    <div :if={@person}>
+      <p>
+        The operator of this Arbor can also let you read the memory of every agent, with this line
+        in the <code>.env</code> file and a restart:
+      </p>
+      <pre>ARBOR_DASHBOARD_MEMORY_READERS={@person}</pre>
+      <p>If the file has this line already, your id goes at its end, after a comma.</p>
+    </div>
+    <p :if={!@person}>
+      It also takes a login. <code>docs/oidc-setup.md</code> says how to set one up.
+    </p>
     """
   end
 
@@ -825,7 +862,30 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   # ── Data Loading ──────────────────────────────────────────────────
 
-  defp load_tab_data(socket, "working_memory", agent_id) do
+  defp load_tab_data(socket, tab, agent_id),
+    do: load(socket, agent_id, &read_tab(&1, tab, agent_id))
+
+  # Refresh section-specific data when expanding from Overview
+  defp maybe_load_section_data(socket, section, agent_id),
+    do: load(socket, agent_id, &read_section(&1, section, agent_id))
+
+  # Every read of an agent's memory goes through here. Who may not read it, or no
+  # longer, keeps nothing on the page.
+  defp load(socket, agent_id, read) do
+    if MemoryAccess.may_read?(socket, agent_id) do
+      socket |> assign(refused: false) |> read.()
+    else
+      assign(socket, refused: true, tab_data: %{}, expanded_section: nil)
+    end
+  end
+
+  defp load_agents(socket) do
+    agents = Enum.filter(discover_agents(), &MemoryAccess.may_read?(socket, &1.agent_id))
+    refused = agents == [] and not MemoryAccess.may_read?(socket, :every)
+    assign(socket, available_agents: agents, refused: refused)
+  end
+
+  defp read_tab(socket, "working_memory", agent_id) do
     data =
       case safe_call(fn -> Arbor.Memory.read_self(agent_id, :all) end) do
         {:ok, result} when is_map(result) ->
@@ -838,7 +898,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     assign(socket, tab_data: data)
   end
 
-  defp load_tab_data(socket, "identity", agent_id) do
+  defp read_tab(socket, "identity", agent_id) do
     sk = safe_call(fn -> Arbor.Memory.get_self_knowledge(agent_id) end)
 
     security_caps =
@@ -856,7 +916,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     assign(socket, tab_data: %{self_knowledge: sk, security_caps: security_caps})
   end
 
-  defp load_tab_data(socket, "goals", agent_id) do
+  defp read_tab(socket, "goals", agent_id) do
     goals =
       case safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) do
         result when is_list(result) -> to_maps(result)
@@ -866,7 +926,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     assign(socket, tab_data: %{goals: goals})
   end
 
-  defp load_tab_data(socket, "knowledge", agent_id) do
+  defp read_tab(socket, "knowledge", agent_id) do
     stats =
       unwrap_map(safe_call(fn -> Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) end)) || %{}
 
@@ -874,12 +934,12 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     assign(socket, tab_data: %{stats: stats, near_threshold: near})
   end
 
-  defp load_tab_data(socket, "preferences", agent_id) do
+  defp read_tab(socket, "preferences", agent_id) do
     prefs = unwrap_map(safe_call(fn -> IdentityOps.inspect_preferences(agent_id) end))
     assign(socket, tab_data: %{prefs: prefs})
   end
 
-  defp load_tab_data(socket, "proposals", agent_id) do
+  defp read_tab(socket, "proposals", agent_id) do
     proposals =
       unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
 
@@ -887,12 +947,12 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     assign(socket, tab_data: %{proposals: proposals, stats: stats})
   end
 
-  defp load_tab_data(socket, "code", agent_id) do
+  defp read_tab(socket, "code", agent_id) do
     entries = unwrap_list(safe_call(fn -> Arbor.Memory.Code.list_code(agent_id) end))
     assign(socket, tab_data: %{code_entries: entries})
   end
 
-  defp load_tab_data(socket, _tab, _agent_id) do
+  defp read_tab(socket, _tab, _agent_id) do
     assign(socket, tab_data: %{})
   end
 
@@ -928,21 +988,20 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     }
   end
 
-  # Refresh section-specific data when expanding from Overview
-  defp maybe_load_section_data(socket, nil, _agent_id), do: socket
+  defp read_section(socket, nil, _agent_id), do: socket
 
-  defp maybe_load_section_data(socket, section, agent_id)
+  defp read_section(socket, section, agent_id)
        when section in [:thoughts, :concerns, :curiosity] do
     direct_wm = unwrap_map(safe_call(fn -> Arbor.Memory.load_working_memory(agent_id) end))
     update(socket, :tab_data, &Map.put(&1, :working_memory, direct_wm))
   end
 
-  defp maybe_load_section_data(socket, :goals, agent_id) do
+  defp read_section(socket, :goals, agent_id) do
     goals = unwrap_list(safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end)) |> to_maps()
     update(socket, :tab_data, &Map.put(&1, :goals, goals))
   end
 
-  defp maybe_load_section_data(socket, :proposals, agent_id) do
+  defp read_section(socket, :proposals, agent_id) do
     proposals =
       unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
 
@@ -952,12 +1011,12 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     |> update(:tab_data, &Map.merge(&1, %{proposals: proposals, proposal_stats: stats}))
   end
 
-  defp maybe_load_section_data(socket, :kg, agent_id) do
+  defp read_section(socket, :kg, agent_id) do
     near = unwrap_list(safe_call(fn -> KnowledgeOps.near_threshold_nodes(agent_id, 10) end))
     update(socket, :tab_data, &Map.put(&1, :near_threshold, near))
   end
 
-  defp maybe_load_section_data(socket, _section, _agent_id), do: socket
+  defp read_section(socket, _section, _agent_id), do: socket
 
   # ── Helpers ───────────────────────────────────────────────────────
 

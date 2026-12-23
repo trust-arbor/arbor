@@ -14,6 +14,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
   alias Arbor.Agent.{Executor, Lifecycle, ReasoningLoop}
   alias Arbor.Dashboard.Components.GraduationComponent
   alias Arbor.Dashboard.ConversationNavigationCore
+  alias Arbor.Dashboard.MemoryAccess
   alias Arbor.Trust
   alias Arbor.Web.{Helpers, SignalLive}
 
@@ -55,11 +56,24 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
     )
     |> stream(:agents, profiles, reset: true)
     |> reload_graduations()
+    |> forget_unreadable_memory()
   end
+
+  # An open panel keeps what it loaded, but goals and thoughts only as long as the
+  # person may read them.
+  defp forget_unreadable_memory(
+         %{assigns: %{selected_agent: agent_id, agent_detail: %{memory?: true}}} = socket
+       ) do
+    if MemoryAccess.may_read?(socket, agent_id),
+      do: socket,
+      else: assign(socket, agent_detail: safe_load_detail(socket, agent_id))
+  end
+
+  defp forget_unreadable_memory(socket), do: socket
 
   @impl true
   def handle_event("select-agent", %{"id" => agent_id}, socket) do
-    detail = safe_load_detail(agent_id)
+    detail = safe_load_detail(socket, agent_id)
 
     socket =
       socket
@@ -672,6 +686,10 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
             </div>
           </div>
 
+          <p :if={!detail.memory?} style="margin-top: 1.5rem; color: var(--aw-text-muted, #888);">
+            Goals and recent thoughts are hidden. They take the permission <code>arbor://memory/read/{@selected_agent}</code>.
+          </p>
+
           <%!-- Empty state when no detail available --%>
           <div :if={!detail.profile && !detail.running}>
             <.empty_state
@@ -759,14 +777,15 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
     :exit, _ -> []
   end
 
-  defp safe_load_detail(agent_id) do
+  defp safe_load_detail(socket, agent_id) do
     summary = safe_summary(agent_id)
     profile = safe_find_profile(agent_id)
     running = safe_lookup(agent_id)
     executor = safe_executor_status(agent_id)
     reasoning = safe_reasoning_status(agent_id)
-    goals = safe_goals(agent_id)
-    thinking = safe_thinking(agent_id)
+    memory? = MemoryAccess.may_read?(socket, agent_id)
+    goals = if memory?, do: safe_goals(agent_id), else: []
+    thinking = if memory?, do: safe_thinking(agent_id), else: []
     model_config = safe_model_config(agent_id, profile, running)
     model_summary = safe_model_summary(model_config)
     trust_summary = safe_trust_summary(agent_id)
@@ -777,6 +796,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
       running: running,
       executor: executor,
       reasoning: reasoning,
+      memory?: memory?,
       goals: goals,
       thinking: thinking,
       model_config: model_config,

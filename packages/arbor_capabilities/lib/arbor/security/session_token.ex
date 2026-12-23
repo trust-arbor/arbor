@@ -55,6 +55,7 @@ defmodule Arbor.Security.SessionToken do
     "arbor://comms",
     "arbor://consensus/admin",
     "arbor://conversation",
+    "arbor://memory/read",
     "arbor://orchestrator",
     "arbor://signals",
     "arbor://task",

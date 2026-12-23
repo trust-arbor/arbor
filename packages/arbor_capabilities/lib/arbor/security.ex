@@ -1914,6 +1914,46 @@ defmodule Arbor.Security do
   defp graduation_authority_prefix(_operation), do: nil
 
   @doc """
+  Check that a person may read an agent's memory now, by the proof of their session.
+
+  `:every` asks for the memory of every agent. All refusals look the same.
+
+  This is for a page that asks before each load, so asking has no effect: nobody is
+  asked for approval, nothing is emitted and no use is counted. A grant that needs
+  approval, has a rate limit or allows a number of uses does not count here.
+  """
+  @spec authorize_memory_read(String.t(), String.t() | :every, String.t()) ::
+          :ok | {:error, :memory_read_required}
+  def authorize_memory_read(actor_id, agent_id, session_token) do
+    with resource when is_binary(resource) <- memory_read_resource(agent_id),
+         {:ok, :authorized, cap, _auth} <-
+           AuthDecision.evaluate(build_auth_context(actor_id, []), resource, :read,
+             session_token: session_token
+           ),
+         :ok <- reusable_conversation_capability(cap),
+         nil <- cap.constraints[:rate_limit],
+         :ok <- conversation_stateless_constraints(cap.constraints, resource) do
+      :ok
+    else
+      _ -> {:error, :memory_read_required}
+    end
+  rescue
+    _ -> {:error, :memory_read_required}
+  catch
+    _, _ -> {:error, :memory_read_required}
+  end
+
+  defp memory_read_resource(:every), do: "arbor://memory/read/**"
+
+  defp memory_read_resource(agent_id)
+       when is_binary(agent_id) and byte_size(agent_id) in 1..256 do
+    if Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/, agent_id),
+      do: "arbor://memory/read/" <> agent_id
+  end
+
+  defp memory_read_resource(_agent_id), do: nil
+
+  @doc """
   Record a durable security event for an answered approval request.
 
   External approval surfaces should use this facade instead of writing directly

@@ -167,6 +167,24 @@ defmodule Arbor.Security.SessionTokenV2SecurityRegressionTest do
              SessionToken.verify_for(old, "arbor://consensus/admin", :force)
   end
 
+  test "a session covers reading an agent's memory, and nothing else about it" do
+    person = "human_memory_reader"
+    {:ok, token} = SessionToken.generate(person)
+
+    assert {:ok, ^person} =
+             SessionToken.verify_for(token, "arbor://memory/read/agent_someone", :read)
+
+    for resource <- [
+          "arbor://memory",
+          "arbor://memory/**",
+          "arbor://memory/reader",
+          "arbor://memory/search/agent_someone",
+          "arbor://memory/write/agent_someone"
+        ] do
+      assert {:error, :invalid_token_scope} = SessionToken.verify_for(token, resource, :read)
+    end
+  end
+
   defp issued_earlier(principal, seconds, secret) do
     {:ok, token} = SessionToken.generate(principal)
     claims = payload(token)
