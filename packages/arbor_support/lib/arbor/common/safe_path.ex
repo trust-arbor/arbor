@@ -554,11 +554,11 @@ defmodule Arbor.Common.SafePath do
 
   ## Examples
 
-      iex> Arbor.Common.SafePath.fold_case("/home/me/.SSH/ID_RSA")
-      "/home/me/.ssh/id_rsa"
+      iex> Arbor.Common.SafePath.fold_case("/srv/app/.SSH/ID_RSA")
+      "/srv/app/.ssh/id_rsa"
 
-      iex> Arbor.Common.SafePath.fold_case("/home/me/.ßh")
-      "/home/me/.ssh"
+      iex> Arbor.Common.SafePath.fold_case("/srv/app/.ßh")
+      "/srv/app/.ssh"
   """
   @spec fold_case(path()) :: String.t()
   def fold_case(path) when is_binary(path) do
