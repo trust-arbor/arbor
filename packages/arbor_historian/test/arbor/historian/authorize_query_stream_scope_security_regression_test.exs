@@ -12,6 +12,8 @@ defmodule Arbor.Historian.AuthorizeQueryStreamScopeSecurityRegressionTest do
   events here, and every test asserts on the entries that come back (or on the
   refusal), not only on the authorization decision.
 
+  `authorize_causality_chain/4` uses the same gate and is covered here as well.
+
   Tests named "security regression" fail without the fix. The others pin
   behaviour the fix must keep.
   """
@@ -113,6 +115,22 @@ defmodule Arbor.Historian.AuthorizeQueryStreamScopeSecurityRegressionTest do
     @impl true
     def authorize_self_scoped(_principal, _resource, _owner, _parent, _action, _opts),
       do: {:ok, :pending_approval, "prop_stream_scope"}
+  end
+
+  defmodule PendingSecurity do
+    @moduledoc false
+    # A person has to confirm security entries and nothing else.
+    @behaviour Arbor.Historian.Contracts.Authorizer
+
+    @impl true
+    def authorize(_principal, "arbor://historian/query/security", _action, _opts),
+      do: {:ok, :pending_approval, "prop_security"}
+
+    def authorize(_principal, _resource, _action, _opts), do: {:ok, :authorized}
+
+    @impl true
+    def authorize_self_scoped(principal, resource, _owner, _parent, action, opts),
+      do: authorize(principal, resource, action, opts)
   end
 
   setup do
@@ -438,6 +456,69 @@ defmodule Arbor.Historian.AuthorizeQueryStreamScopeSecurityRegressionTest do
     end
   end
 
+  describe "a causality chain" do
+    # `sig_denial` is the only link between `sig_request` and `sig_retry`.
+    setup %{ctx: ctx} do
+      for {signal_id, opts} <- [
+            {"sig_request", []},
+            {"sig_denial", [category: :security, type: :authorization, cause_id: "sig_request"]},
+            {"sig_retry", [cause_id: "sig_denial"]},
+            {"sig_note", [type: :task_completed, cause_id: "sig_request"]}
+          ] do
+        event = TestHelpers.build_event([id: signal_id] ++ opts)
+        :ok = TestHelpers.insert_event_into(ctx, "global", event)
+      end
+
+      :ok
+    end
+
+    test "needs the grant that a query without a scope needs" do
+      hold([@parent, @parent <> "/security", @parent <> "/" <> @own_stream])
+
+      assert chain("sig_request") == {:error, {:unauthorized, :no_capability}}
+      assert_received {:authorizer, {:authorize, @caller, @parent <> "/general", :query, _opts}}
+      refute_received {:authorizer, _}
+    end
+
+    test "is followed as if security entries did not exist, without the grant for them" do
+      hold([@parent <> "/general"])
+
+      assert chain("sig_request") == {:served, ["sig_note", "sig_request"]}
+      assert chain("sig_retry") == {:served, ["sig_retry"]}
+      assert chain("sig_denial") == {:served, ["sig_retry"]}
+    end
+
+    test "is complete with the grant for security entries" do
+      hold([@parent <> "/general", @parent <> "/security"])
+
+      assert chain("sig_request") ==
+               {:served, ["sig_denial", "sig_note", "sig_request", "sig_retry"]}
+
+      assert chain("sig_retry") == {:served, ["sig_denial", "sig_request", "sig_retry"]}
+    end
+
+    test "asks about security entries only if it has some" do
+      Application.put_env(:arbor_historian, :authorizer, PendingSecurity)
+
+      assert chain("sig_global_started") == {:served, ["sig_global_started"]}
+      assert chain("sig_request") == {:ok, :pending_approval, "prop_security"}
+
+      Application.put_env(:arbor_historian, :authorizer, Pending)
+      assert chain("sig_request") == {:ok, :pending_approval, "prop_stream_scope"}
+    end
+
+    test "passes the scope of the call to both questions" do
+      hold([@parent <> "/general", @parent <> "/security"])
+      Historian.authorize_causality_chain(@caller, "sig_request", [], session_id: "sess_scope")
+
+      for name <- ["general", "security"] do
+        resource = @parent <> "/" <> name
+        assert_received {:authorizer, {:authorize, @caller, ^resource, :query, opts}}
+        assert opts[:session_id] == "sess_scope"
+      end
+    end
+  end
+
   describe "the ungated query/1 a trusted host calls" do
     test "security regression: it reads the named stream and never widens an unusable one to global" do
       assert served(Historian.query(stream: @own_stream)) ==
@@ -468,6 +549,8 @@ defmodule Arbor.Historian.AuthorizeQueryStreamScopeSecurityRegressionTest do
     assert {query_opts, served(Historian.authorize_query(@caller, query_opts))} ==
              {query_opts, {:error, {:invalid_query_options, reason}}}
   end
+
+  defp chain(signal_id), do: served(Historian.authorize_causality_chain(@caller, signal_id))
 
   # A successful read reduced to its signal ids; anything else unchanged.
   defp served({:ok, entries}) when is_list(entries), do: {:served, signal_ids(entries)}

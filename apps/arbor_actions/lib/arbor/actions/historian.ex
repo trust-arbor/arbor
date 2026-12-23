@@ -32,8 +32,17 @@ defmodule Arbor.Actions.Historian do
 
   ## Authorization
 
-  Capability URIs follow the pattern `arbor://historian/query`.
-  Sensitive categories like `:security` may require additional capabilities.
+  With `arbor://historian/query` an agent can call the actions above and read its
+  own stream. Everything else needs a capability below that address, as listed in
+  `Arbor.Historian.authorize_query/3`. The actions return no event that this query
+  would refuse to the same agent:
+
+  - `ReconstructState` needs the capability for the stream that it reads.
+  - `CausalityTree` needs `arbor://historian/query/general`, because a chain crosses
+    streams. Events of the `security` category are left out without
+    `arbor://historian/query/security`.
+
+  A call without an agent comes from the trusted host and is not checked.
   """
 
   defmodule QueryEvents do
@@ -271,7 +280,7 @@ defmodule Arbor.Actions.Historian do
 
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
-    def run(%{event_id: event_id} = params, _context) do
+    def run(%{event_id: event_id} = params, context) do
       max_depth = params[:max_depth] || 10
 
       Actions.emit_started(__MODULE__, %{event_id: event_id, max_depth: max_depth})
@@ -279,7 +288,7 @@ defmodule Arbor.Actions.Historian do
       # Use causality_chain from Historian.Timeline
       opts = [max_depth: max_depth]
 
-      case Arbor.Historian.causality_chain(event_id, opts) do
+      case causality_chain(event_id, opts, context) do
         {:ok, []} ->
           # No chain found - event exists but has no causal relationships
           result = %{
@@ -301,9 +310,25 @@ defmodule Arbor.Actions.Historian do
           Actions.emit_completed(__MODULE__, %{depth: result.depth})
           {:ok, result}
 
+        {:ok, :pending_approval, proposal_id} ->
+          {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
+
         {:error, reason} ->
           Actions.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
+      end
+    end
+
+    defp causality_chain(event_id, opts, context) do
+      if context[:agent_id] do
+        Arbor.Historian.authorize_causality_chain(
+          context[:agent_id],
+          event_id,
+          opts,
+          Actions.auth_scope(context)
+        )
+      else
+        Arbor.Historian.causality_chain(event_id, opts)
       end
     end
 
@@ -319,6 +344,9 @@ defmodule Arbor.Actions.Historian do
     Uses event sourcing replay to reconstruct what the system state
     looked like at a specific timestamp. Useful for debugging and
     understanding "what did the system look like when this failed?"
+
+    An agent gets an error for a stream with more than 10,000 events, because a
+    part of them would give a wrong state.
 
     ## Parameters
 
@@ -365,15 +393,25 @@ defmodule Arbor.Actions.Historian do
       %{stream: :control, as_of: :data, include_events: :data}
     end
 
+    # The parent address opens the agent's own stream. A rule that blocks this
+    # stream has to be looked up under the address of the stream.
+    @doc false
+    def self_scoped_resource(%{stream: stream}, %{agent_id: agent_id}) when is_binary(agent_id) do
+      if stream == Arbor.Historian.agent_stream_id(agent_id),
+        do: "arbor://historian/query/" <> stream
+    end
+
+    def self_scoped_resource(_params, _context), do: nil
+
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
-    def run(%{stream: stream, as_of: as_of_str} = params, _context) do
+    def run(%{stream: stream, as_of: as_of_str} = params, context) do
       include_events = params[:include_events] || false
 
       Actions.emit_started(__MODULE__, %{stream: stream})
 
       with {:ok, as_of} <- parse_datetime(as_of_str),
-           {:ok, events} <- fetch_events_up_to(stream, as_of) do
+           {:ok, events} <- fetch_events_up_to(stream, as_of, context) do
         state = reconstruct_from_events(events)
 
         result = %{
@@ -391,6 +429,9 @@ defmodule Arbor.Actions.Historian do
 
         {:ok, result}
       else
+        {:ok, :pending_approval, proposal_id} ->
+          {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
+
         {:error, reason} ->
           Actions.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
@@ -406,7 +447,16 @@ defmodule Arbor.Actions.Historian do
 
     defp parse_datetime(%DateTime{} = dt), do: {:ok, dt}
 
-    defp fetch_events_up_to(stream, as_of) do
+    defp fetch_events_up_to(stream, as_of, %{agent_id: agent_id} = context)
+         when not is_nil(agent_id) do
+      opts = [stream: stream, to: as_of]
+      scope = Actions.auth_scope(context)
+
+      with {:ok, events} <- Arbor.Historian.authorize_query(agent_id, opts, scope),
+           do: {:ok, Enum.sort_by(events, & &1.timestamp, DateTime)}
+    end
+
+    defp fetch_events_up_to(stream, as_of, _context) do
       # Create a span from epoch to as_of
       epoch = ~U[1970-01-01 00:00:00Z]
       span = Arbor.Historian.span(from: epoch, to: as_of, streams: [stream])
@@ -435,7 +485,7 @@ defmodule Arbor.Actions.Historian do
 
         acc
         |> Map.merge(update)
-        |> Map.update(:event_types, [event[:type]], &[event[:type] | &1])
+        |> Map.update(:event_types, [event.type], &[event.type | &1])
         |> Map.update(:metadata_keys, Map.keys(metadata), fn keys ->
           Enum.uniq(keys ++ Map.keys(metadata))
         end)
