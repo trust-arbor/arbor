@@ -226,6 +226,31 @@ defmodule Arbor.Security.FileGuardTest do
                FileGuard.authorize(agent_id, "/workspace/api.secret", :read)
     end
 
+    # On a volume that ignores letter case, these open the excluded file.
+    test "security regression: denies an excluded file by another spelling of its name",
+         %{agent_id: agent_id} do
+      {:ok, _} =
+        grant_fs_capability(agent_id, :read, "/workspace",
+          constraints: %{exclude: [".env", "*.Secret"]}
+        )
+
+      for name <- [".ENV", ".Env", "api.secret", "api.SECRET", "api.ſecret"] do
+        assert {name, {:error, :excluded_pattern}} ==
+                 {name, FileGuard.authorize(agent_id, "/workspace/" <> name, :read)}
+      end
+    end
+
+    # A pattern that allows files stays exact, so it never allows more than it names.
+    test "a pattern constraint does not cover other letter case", %{agent_id: agent_id} do
+      {:ok, _} =
+        grant_fs_capability(agent_id, :read, "/workspace", constraints: %{patterns: ["*.ex"]})
+
+      assert {:ok, _path} = FileGuard.authorize(agent_id, "/workspace/a.ex", :read)
+
+      assert {:error, :pattern_mismatch} =
+               FileGuard.authorize(agent_id, "/workspace/a.EX", :read)
+    end
+
     test "allows file not matching exclude constraint", %{agent_id: agent_id} do
       {:ok, _cap} =
         grant_fs_capability(agent_id, :read, "/workspace", constraints: %{exclude: [".env"]})

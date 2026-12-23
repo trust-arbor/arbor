@@ -545,6 +545,28 @@ defmodule Arbor.Common.SafePath do
   end
 
   @doc """
+  The form in which all spellings of one file name are equal.
+
+  A volume can treat names as the same that differ in letter case, or in how an
+  accent is encoded, as the default ones of macOS and Windows do. On macOS, `.SSH`,
+  `.ſſh` and even `.ßh` open `.ssh`. Compare folded names to find out whether a path
+  is one that must be protected. The result is for comparing, not for opening.
+
+  ## Examples
+
+      iex> Arbor.Common.SafePath.fold_case("/home/me/.SSH/ID_RSA")
+      "/home/me/.ssh/id_rsa"
+
+      iex> Arbor.Common.SafePath.fold_case("/home/me/.ßh")
+      "/home/me/.ssh"
+  """
+  @spec fold_case(path()) :: String.t()
+  def fold_case(path) when is_binary(path) do
+    # A name that is not valid UTF-8 has no other spelling.
+    if String.valid?(path), do: path |> :string.casefold() |> String.normalize(:nfc), else: path
+  end
+
+  @doc """
   Check if a path is absolute.
 
   ## Examples

@@ -578,6 +578,34 @@ defmodule Arbor.Common.SafePathTest do
     end
   end
 
+  describe "fold_case/1" do
+    test "gives all spellings of a name one form" do
+      for spelling <- [".ssh/id_x", ".SSH/ID_X", ".ſſh/id_x", ".ßh/id_x", ".ẞH/Id_X"] do
+        assert SafePath.fold_case("/home/me/" <> spelling) == "/home/me/.ssh/id_x"
+      end
+
+      assert SafePath.fold_case("/home/jose\u0301") == SafePath.fold_case("/home/JOS\u00c9")
+      assert SafePath.fold_case("/home/me/.ssh2") != SafePath.fold_case("/home/me/.ssh")
+    end
+
+    test "leaves a name alone that is not valid UTF-8" do
+      assert SafePath.fold_case("/tmp/A\xFF") == "/tmp/A\xFF"
+    end
+
+    # The rule has to be at least as broad as the one of the volume.
+    test "agrees with the disk about which names are the same file" do
+      dir = Path.join(System.tmp_dir!(), "fold_case_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+      File.write!(Path.join(dir, "ssh-fi-k-e\u0301"), "")
+
+      for spelling <- ["SSH-FI-K-E\u0301", "ſſh-ﬁ-K-é", "ßh-fi-k-É", "ssh_fi-k-é"],
+          File.exists?(Path.join(dir, spelling)) do
+        assert SafePath.fold_case(spelling) == SafePath.fold_case("ssh-fi-k-e\u0301")
+      end
+    end
+  end
+
   describe "safe_basename/1" do
     test "extracts safe basenames" do
       assert {:ok, "file.txt"} = SafePath.safe_basename("/path/to/file.txt")

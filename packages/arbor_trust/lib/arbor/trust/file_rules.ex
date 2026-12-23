@@ -88,9 +88,7 @@ defmodule Arbor.Trust.FileRules do
     case File.stat(path) do
       {:ok, %File.Stat{major_device: device, inode: inode}} when inode != 0 -> {device, inode}
       _unknown when path == "/" -> "/"
-      _unknown -> {place(Path.dirname(path)), fold(Path.basename(path))}
+      _unknown -> {place(Path.dirname(path)), SafePath.fold_case(Path.basename(path))}
     end
   end
-
-  defp fold(name), do: name |> String.normalize(:nfc) |> String.downcase()
 end

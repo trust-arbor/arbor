@@ -129,7 +129,7 @@ defmodule Arbor.Shell.AgentFilesystemContainmentSecurityRegressionTest do
     File.write!(Path.join(c.cwd, ".ssh/id_ed25519"), "synthetic-key")
     :ok = File.ln_s(Path.join(c.root, "outside"), Path.join(c.cwd, "escape"))
 
-    for target <- [".ssh/id_ed25519", "escape"] do
+    for target <- [".ssh/id_ed25519", ".SSH/ID_ED25519", ".ßh/id_ed25519", "escape"] do
       result = run(:sync, c, "cat #{target}")
 
       if :os.type() == {:unix, :darwin} do
@@ -165,6 +165,25 @@ defmodule Arbor.Shell.AgentFilesystemContainmentSecurityRegressionTest do
 
     for opts <- [[], [cwd: c.cwd <> "/.."], [cwd: "/"]] do
       assert {:error, _} = Shell.authorize_and_execute(c.agent, "cat input", opts)
+    end
+  end
+
+  # The names are created as they are spelled, so this holds on every volume.
+  test "security regression: a protected directory is refused in other letter case", c do
+    grant(c, :read)
+
+    for name <- [".aws", ".SSH", ".Kube", "Library/Keychains", "LIBRARY/KEYCHAINS2/../keychains"] do
+      directory = Path.expand(Path.join(c.cwd, name))
+      File.mkdir_p!(directory)
+      File.write!(Path.join(directory, "input"), "synthetic")
+
+      expected =
+        if :os.type() == {:unix, :darwin},
+          do: {:error, :agent_filesystem_protected},
+          else: {:error, {:agent_containment_unavailable, :platform_not_qualified}}
+
+      assert {name, expected} ==
+               {name, Shell.authorize_and_execute(c.agent, "cat input", cwd: directory)}
     end
   end
 

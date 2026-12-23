@@ -32,9 +32,13 @@ Callers still own authorization and the lifetime of each read operation.
 `SafePath.resolve_real_allow_missing/1` resolves links for a path that may not
 exist yet. It was private when the package was adopted.
 
+`SafePath.fold_case/1` gives all spellings of one file name the same form, for
+guards that protect a path by its name. On macOS and Windows, `.SSH` opens `.ssh`.
+
 `Arbor.Common.HomeCredentialPaths` lists the credential files and directories
-that common tools keep in a home directory, such as `~/.aws/credentials`. It is
-data for guards to share. It matches no paths and denies nothing by itself.
+that common tools and Arbor itself keep in a home directory, such as
+`~/.aws/credentials` and `~/.arbor/security`. It is data for guards to share. It
+matches no paths and denies nothing by itself.
 
 `Arbor.Common.Pagination.Cursor` provides timestamp/ID cursor encoding and
 ordered filtering, including microsecond DateTime comparisons. Invalid cursor

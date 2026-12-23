@@ -116,7 +116,7 @@ defmodule Arbor.Security.FileGuard do
   Fast boolean check for file access authorization.
 
   It records nothing. To ask about many files, authorize their directory once and
-  use `allows?/3`.
+  use `path_check/2`.
 
   ## Examples
 
@@ -145,7 +145,7 @@ defmodule Arbor.Security.FileGuard do
   @spec authorize_with_capability(String.t(), String.t(), operation()) ::
           {:ok, String.t(), Capability.t()} | {:error, term()}
   def authorize_with_capability(agent_id, requested_path, operation) do
-    authorize_path(requested_path, operation, fn ->
+    authorize_path(requested_path, operation, reflex_check(), fn ->
       find_fs_capability(agent_id, operation, requested_path)
     end)
   end
@@ -177,8 +177,23 @@ defmodule Arbor.Security.FileGuard do
       false
   """
   @spec allows?(Capability.t(), String.t(), operation()) :: boolean()
-  def allows?(%Capability{constraints: %{}} = capability, path, operation)
-      when is_binary(path) and operation in @fs_operations do
+  def allows?(capability, path, operation), do: path_check(capability, operation).(path)
+
+  @doc """
+  `allows?/3` as a function, for many paths.
+
+  Most of the time that a single check takes goes into finding out where the paths
+  lead that a reflex protects. The function has done it, so use it for one task,
+  such as one search, and do not keep it.
+  """
+  @spec path_check(Capability.t(), operation()) :: (String.t() -> boolean())
+  def path_check(capability, operation) do
+    reflex_check = reflex_check()
+    &allowed?(capability, &1, operation, reflex_check)
+  end
+
+  defp allowed?(%Capability{constraints: %{}} = capability, path, operation, reflex_check)
+       when is_binary(path) and operation in @fs_operations do
     held = fn ->
       if Capability.valid?(capability) and
            path_covered_by_capability?(capability, operation, path),
@@ -186,12 +201,12 @@ defmodule Arbor.Security.FileGuard do
          else: {:error, :no_capability}
     end
 
-    match?({:ok, _resolved, _capability}, authorize_path(path, operation, held))
+    match?({:ok, _resolved, _capability}, authorize_path(path, operation, reflex_check, held))
   catch
     _kind, _reason -> false
   end
 
-  def allows?(_capability, _path, _operation), do: false
+  defp allowed?(_capability, _path, _operation, _reflex_check), do: false
 
   @type read_mode :: :exact | :within_root
   @type read_plan :: %{
@@ -489,12 +504,12 @@ defmodule Arbor.Security.FileGuard do
   # Shared by `authorize_with_capability/3` and `allows?/3`, so that their answers
   # cannot drift apart. Only the way to the capability differs: looked up for an
   # agent, or already held.
-  defp authorize_path(requested_path, operation, fetch_capability) do
-    with :ok <- check_reflexes(requested_path),
+  defp authorize_path(requested_path, operation, reflex_check, fetch_capability) do
+    with :ok <- reflex_check.(requested_path),
          {:ok, capability} <- fetch_capability.(),
          :ok <- check_expiration(capability),
          {:ok, resolved} <- resolve_authorized_path(requested_path, capability),
-         :ok <- check_resolved_reflexes(requested_path, resolved),
+         :ok <- check_resolved_reflexes(requested_path, resolved, reflex_check),
          :ok <- check_approval(capability, operation, resolved) do
       {:ok, resolved, capability}
     end
@@ -520,14 +535,21 @@ defmodule Arbor.Security.FileGuard do
   # `Arbor.Security.authorize/4` runs the reflexes too, before it comes here. The
   # second run is the price of having no function that skips it: this module is
   # called directly as well, and such a function would be open to every caller.
-  defp check_reflexes(path) do
+  defp reflex_check do
     if Config.reflex_checking_enabled?() do
-      case Reflex.check_blocking(%{path: path}) do
-        :ok -> :ok
-        {:blocked, reflex, message} -> {:error, {:reflex_blocked, reflex.id, message}}
-      end
+      check = Reflex.blocking_check()
+      &check_reflexes(&1, check)
     else
-      :ok
+      fn _path -> :ok end
+    end
+  catch
+    _kind, _reason -> fn _path -> {:error, {:reflex_check_failed, :exception}} end
+  end
+
+  defp check_reflexes(path, check) do
+    case check.(%{path: path}) do
+      :ok -> :ok
+      {:blocked, reflex, message} -> {:error, {:reflex_blocked, reflex.id, message}}
     end
   catch
     _kind, _reason -> {:error, {:reflex_check_failed, :exception}}
@@ -535,8 +557,8 @@ defmodule Arbor.Security.FileGuard do
 
   # A relative request can start at the root of the grant, so only the resolved
   # path tells which file it names. The reflexes resolve an absolute one.
-  defp check_resolved_reflexes(requested_path, resolved) do
-    if SafePath.absolute?(requested_path), do: :ok, else: check_reflexes(resolved)
+  defp check_resolved_reflexes(requested_path, resolved, reflex_check) do
+    if SafePath.absolute?(requested_path), do: :ok, else: reflex_check.(resolved)
   end
 
   defp find_fs_capability(agent_id, operation, requested_path) do
@@ -837,7 +859,10 @@ defmodule Arbor.Security.FileGuard do
 
   defp check_exclude_constraints(resolved_path, constraints) do
     with {:ok, patterns} <- name_patterns(constraints, :exclude) do
-      if matches_any?(resolved_path, patterns),
+      # The volume may ignore letter case, and then `KEY.PEM` opens `key.pem`.
+      patterns = Enum.map(patterns, &SafePath.fold_case/1)
+
+      if matches_any?(SafePath.fold_case(resolved_path), patterns),
         do: {:error, :excluded_pattern},
         else: :ok
     end

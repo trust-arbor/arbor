@@ -1,12 +1,17 @@
 defmodule Arbor.Common.HomeCredentialPaths do
   @moduledoc """
-  Credential files and directories that common tools keep in a home directory.
+  Credential files and directories that common tools, and Arbor itself, keep in a
+  home directory.
 
   The list is kept in one place for guards to share. `Arbor.Security` builds its
   blocking file reflexes from it.
 
   This is data only. A path is spelled with a leading `~/`; whoever uses the list
-  expands that and decides how to compare paths.
+  expands that and decides how to compare paths. `Arbor.Common.SafePath.fold_case/1`
+  gives all spellings of a name one form.
+
+  Arbor's own entries are the default places. A key that `:master_key_path` keeps
+  elsewhere is not on the list.
   """
 
   use Boundary, top_level?: true, deps: [], exports: []
@@ -28,7 +33,18 @@ defmodule Arbor.Common.HomeCredentialPaths do
     %{id: "netrc", path: "~/.netrc", kind: :file},
     %{id: "npm_tokens", path: "~/.npmrc", kind: :file},
     %{id: "pypirc", path: "~/.pypirc", kind: :file},
-    %{id: "gnupg", path: "~/.gnupg", kind: :directory}
+    %{id: "gnupg", path: "~/.gnupg", kind: :directory},
+    # The key that all stored private keys are encrypted with.
+    %{id: "arbor_security", path: "~/.arbor/security", kind: :directory},
+    %{id: "arbor_identity", path: "~/.arbor/identity", kind: :directory},
+    %{id: "arbor_identity_key", path: "~/.arbor/identity.key", kind: :file},
+    %{id: "arbor_operator_key", path: "~/.arbor/operator.key", kind: :file},
+    %{id: "arbor_oauth", path: "~/.arbor/oauth", kind: :directory},
+    %{id: "arbor_env", path: "~/.arbor/.env", kind: :file},
+    # Whoever has the cookie in it can run code on the node.
+    %{id: "arbor_distribution", path: "~/.arbor/distribution", kind: :directory},
+    %{id: "arbor_backup_key", path: "~/.arbor/backup-key.txt", kind: :file},
+    %{id: "arbor_backup_private_key", path: "~/.arbor/backup-key-private.txt", kind: :file}
   ]
 
   @doc "All protected paths, each with a stable unique `id`."

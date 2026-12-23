@@ -7,7 +7,8 @@ defmodule Arbor.Shell.AgentContainment do
 
   @max_path_bytes 4096
   @max_capabilities 256
-  @protected ~r{(?:^|/)(?:\.ssh|\.aws|\.azure|\.gnupg|\.claude|\.codex|\.agents|\.config|\.arbor|\.git|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.env(?:\.[^/]*)?|credentials(?:\.[^/]*)?|secrets?(?:\.[^/]*)?|id_rsa|id_ed25519)(?:/|$)|/Library/(?:Keychains|Application Support)(?:/|$)}
+  # For folded names, see `SafePath.fold_case/1`.
+  @protected ~r{(?:^|/)(?:\.ssh|\.aws|\.azure|\.gnupg|\.claude|\.codex|\.agents|\.config|\.arbor|\.git|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.env(?:\.[^/]*)?|credentials(?:\.[^/]*)?|secrets?(?:\.[^/]*)?|id_rsa|id_ed25519)(?:/|$)|/library/(?:keychains|application support)(?:/|$)}
 
   # Admission is re-evaluated for each invocation. A live child's kernel policy
   # is immutable; capability revocation does not retroactively kill that child.
@@ -130,7 +131,7 @@ defmodule Arbor.Shell.AgentContainment do
   end
 
   defp canonical_directory(_), do: {:error, :agent_workdir_required}
-  defp protected?(path), do: Regex.match?(@protected, path)
+  defp protected?(path), do: Regex.match?(@protected, SafePath.fold_case(path))
 
   defp filesystem_authorizer do
     case Application.get_env(:arbor_shell, :agent_authorizer) do

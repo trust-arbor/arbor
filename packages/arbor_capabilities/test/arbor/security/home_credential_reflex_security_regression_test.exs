@@ -48,7 +48,17 @@ defmodule Arbor.Security.HomeCredentialReflexSecurityRegressionTest do
     {"npm_tokens", ".npmrc"},
     {"pypirc", ".pypirc"},
     {"gnupg", ".gnupg"},
-    {"gnupg", ".gnupg/private-keys-v1.d/key.key"}
+    {"gnupg", ".gnupg/private-keys-v1.d/key.key"},
+    {"arbor_security", ".arbor/security"},
+    {"arbor_security", ".arbor/security/master.key"},
+    {"arbor_identity", ".arbor/identity/me.key"},
+    {"arbor_identity_key", ".arbor/identity.key"},
+    {"arbor_operator_key", ".arbor/operator.key"},
+    {"arbor_oauth", ".arbor/oauth/provider.json"},
+    {"arbor_env", ".arbor/.env"},
+    {"arbor_distribution", ".arbor/distribution/.erlang.cookie"},
+    {"arbor_backup_key", ".arbor/backup-key.txt"},
+    {"arbor_backup_private_key", ".arbor/backup-key-private.txt"}
   ]
 
   setup do
@@ -97,6 +107,27 @@ defmodule Arbor.Security.HomeCredentialReflexSecurityRegressionTest do
       end
 
       assert_blocked(agent_id, [{"netrc", "${HOME}/.netrc"}])
+    end
+
+    # On a volume that ignores letter case, all of these open the same files.
+    test "security regression: does not reach a credential by another spelling of its name",
+         %{agent_id: agent_id, home: home} do
+      assert_blocked(
+        agent_id,
+        for({id, relative} <- @credentials, do: {id, Path.join(home, String.upcase(relative))})
+      )
+
+      assert_blocked(agent_id, [
+        {"aws_credentials", Path.join(home, ".Aws/Credentials")},
+        {"ssh_private_keys", Path.join(home, ".SSH/id_x")},
+        {"ssh_private_keys", Path.join(home, ".ſſh/ID_X")},
+        {"ssh_config", Path.join(home, ".ßh/config")}
+      ])
+
+      accented = Path.join(home, "jos\u00e9")
+      grant(agent_id, Path.join(home, "jose\u0301") <> "/**")
+      System.put_env("HOME", accented)
+      assert_blocked(agent_id, [{"netrc", Path.join(home, "jose\u0301/.netrc")}])
     end
 
     test "security regression: does not reach a credential through a symlink",
@@ -254,6 +285,9 @@ defmodule Arbor.Security.HomeCredentialReflexSecurityRegressionTest do
       for relative <- [
             ".aws/credentials.example",
             ".aws/cli/alias",
+            ".arbor/reports/today.md",
+            ".arbor/workspace/notes.md",
+            "project/.arbor/security/findings/one.md",
             ".azureus/config",
             ".config/gcloud-notes/readme.md",
             ".config/other/settings.json",

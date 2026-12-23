@@ -221,12 +221,13 @@ defmodule Arbor.Actions.File do
     with {:ok, safe_path} <- authorize_path(context, path, :read) do
       # Without a grant, the authorization can have minted one.
       grant = grant || read_grant(context, path)
+      allowed? = if grant, do: FileGuard.path_check(grant, :read), else: fn _path -> false end
       named_path = named_path(path, context)
 
       readable? = fn found ->
         match?({:ok, _path}, validate_path(found, context)) and
           (is_nil(context[:agent_id]) or
-             (grant != nil and FileGuard.allows?(grant, found, :read) and
+             (allowed?.(found) and
                 rules_permit?(context, grant, renamed(found, safe_path, named_path))))
       end
 

@@ -121,12 +121,16 @@ defmodule Arbor.Security.Reflex do
   Check all enabled reflexes against several contexts.
 
   The result is a block if any context is blocked, and otherwise holds the
-  warnings of all of them. The reflexes are read once, not once per context,
-  which keeps thousands of contexts affordable.
+  warnings of all of them. The reflexes are read once, and the links in their paths
+  are followed once, which keeps thousands of contexts affordable.
   """
   @spec check_all([check_context(), ...]) :: check_result()
   def check_all([_ | _] = contexts) do
-    reflexes = Registry.list(enabled_only: true)
+    paths? = Enum.any?(contexts, &(named_paths(&1) != []))
+
+    reflexes =
+      for reflex <- Registry.list(enabled_only: true),
+          do: {reflex, if(paths?, do: glob_spellings(reflex), else: [])}
 
     {blocked, warnings} =
       Enum.reduce(contexts, {nil, []}, &evaluate_reflexes(reflexes, &1, &2))
@@ -141,13 +145,30 @@ defmodule Arbor.Security.Reflex do
   warn. It suits a caller that needs a yes or no, perhaps once per file.
   """
   @spec check_blocking(check_context()) :: :ok | {:blocked, ReflexContract.t(), String.t()}
-  def check_blocking(context) when is_map(context) do
-    paths = requested_paths(context)
+  def check_blocking(context) when is_map(context), do: blocking_check().(context)
 
-    [enabled_only: true]
-    |> Registry.list()
-    |> Enum.find(&(&1.response == :block and matches?(&1, context, paths)))
-    |> build_result([])
+  @doc """
+  `check_blocking/1` as a function, for many contexts.
+
+  To follow the links in all protected paths takes milliseconds. The function has
+  done it, so use it for one task, such as one search, and do not keep it.
+  """
+  @spec blocking_check() ::
+          (check_context() -> :ok | {:blocked, ReflexContract.t(), String.t()})
+  def blocking_check do
+    reflexes =
+      for %{response: :block} = reflex <- Registry.list(enabled_only: true),
+          do: {reflex, glob_spellings(reflex)}
+
+    fn context ->
+      paths = requested_paths(context)
+
+      reflexes
+      |> Enum.find_value(fn {reflex, globs} ->
+        if matches?(reflex, globs, context, paths), do: reflex
+      end)
+      |> build_result([])
+    end
   end
 
   @doc """
@@ -158,34 +179,38 @@ defmodule Arbor.Security.Reflex do
   A path reflex also matches a path that is spelled with `~`, `$HOME` or `..`, or
   that leads to the file through symlinks, whether or not the file exists yet.
 
-  Names are compared byte for byte, so another name that is not a symlink is not
-  recognized: a hard link, or a different letter case on a case-insensitive
-  volume. A request for a directory does not match a reflex for a file in it.
+  Letter case makes no difference, because the volume may ignore it, see
+  `Arbor.Common.SafePath.fold_case/1`. A hard link is not recognized, and a request
+  for a directory does not match a reflex for a file in it.
   """
   @spec matches?(ReflexContract.t(), check_context()) :: boolean()
   def matches?(%ReflexContract{} = reflex, context) do
-    matches?(reflex, context, requested_paths(context))
+    matches?(reflex, glob_spellings(reflex), context, requested_paths(context))
   end
 
-  defp matches?(%ReflexContract{trigger: {:path, _glob}}, _context, []), do: false
-
-  defp matches?(%ReflexContract{trigger: {:path, glob}} = reflex, _context, paths) do
-    Enum.any?(glob_spellings(glob), fn candidate ->
-      reflex = %{reflex | trigger: {:path, candidate}}
+  defp matches?(%ReflexContract{trigger: {:path, _glob}} = reflex, globs, _context, paths) do
+    Enum.any?(globs, fn glob ->
+      reflex = %{reflex | trigger: {:path, glob}}
       Enum.any?(paths, &ReflexContract.matches?(reflex, %{path: &1}))
     end)
   end
 
-  defp matches?(reflex, context, _paths), do: ReflexContract.matches?(reflex, context)
+  defp matches?(reflex, _globs, context, _paths), do: ReflexContract.matches?(reflex, context)
 
   # A resource URI holds a normalized path: `..` is folded, `~/x` has become
   # `/~/x`, and a workspace root is left out. The caller opens the path it
   # spelled, so that one has to be looked at too.
-  defp requested_paths(context) do
+  defp named_paths(context) do
     [Map.get(context, :path), caller_path(context)]
     |> Enum.filter(&is_binary/1)
     |> Enum.uniq()
+  end
+
+  defp requested_paths(context) do
+    context
+    |> named_paths()
     |> Enum.flat_map(&spellings(&1, fn path -> resolve_links(path) end))
+    |> Enum.map(&SafePath.fold_case/1)
     |> Enum.uniq()
   end
 
@@ -201,11 +226,15 @@ defmodule Arbor.Security.Reflex do
   defp caller_path(context), do: Map.get(context, :file_path)
 
   # `dir/**` covers `dir` itself as well, as it does in a capability URI.
-  defp glob_spellings(glob) do
+  defp glob_spellings(%ReflexContract{trigger: {:path, glob}}) do
     [glob, String.replace_suffix(glob, "/**", "")]
     |> Enum.uniq()
     |> Enum.flat_map(&spellings(&1, fn glob -> resolve_glob(glob) end))
+    |> Enum.map(&SafePath.fold_case/1)
+    |> Enum.uniq()
   end
+
+  defp glob_spellings(_reflex), do: []
 
   # As written, with the home directory filled in, and with links resolved. A
   # `..` after a link leads elsewhere once it is folded, so both are resolved.
@@ -324,14 +353,14 @@ defmodule Arbor.Security.Reflex do
   end
 
   # Skip evaluation if already blocked
-  defp evaluate_single_reflex(_reflex, _context, _paths, {blocked, warnings})
+  defp evaluate_single_reflex(_reflex_and_globs, _context, _paths, {blocked, warnings})
        when blocked != nil do
     {blocked, warnings}
   end
 
   # Evaluate a single reflex
-  defp evaluate_single_reflex(reflex, context, paths, {nil, warnings}) do
-    if matches?(reflex, context, paths) do
+  defp evaluate_single_reflex({reflex, globs}, context, paths, {nil, warnings}) do
+    if matches?(reflex, globs, context, paths) do
       handle_reflex_match(reflex, context, warnings)
     else
       {nil, warnings}
