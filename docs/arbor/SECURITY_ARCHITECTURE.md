@@ -7,6 +7,9 @@
 **Scoped update:** 2026-09-07, product/security priorities and the current egress
 decision path. This is not a fresh audit of every subsystem described below.
 
+**Scoped update:** 2026-12-22, Gateway MCP sessions are bound to the
+authenticated caller.
+
 This document describes the security controls represented by the current source and
 the Phase 6 decisions. It deliberately separates implemented controls from planned
 work and from historical design material. It is an architecture overview, not a
@@ -130,6 +133,26 @@ Authoritative code: [`Arbor.Security`](../../apps/arbor_security/lib/arbor/secur
 [`SignedRequestAuth`](../../apps/arbor_gateway/lib/arbor/gateway/signed_request_auth.ex),
 [`Identity.Verifier`](../../apps/arbor_security/lib/arbor/security/identity/verifier.ex),
 and [`Reload-Stable Signing Authority`](../../.arbor/decisions/2026-07-11-reload-stable-signing-authority.md).
+
+### Gateway MCP session binding
+
+`ExMCP.HttpPlug` stores a principal with each `/mcp` session. Every later GET/SSE,
+POST or DELETE that presents the session's `mcp-session-id` must resolve to the same
+principal; otherwise the plug answers 404 (`Session not found`), replays nothing and
+leaves the owner's stream open. `Arbor.Gateway.Router.mcp_principal_id/3` resolves the
+principal:
+
+1. the `agent_id` assigned by signed-request or JWT authentication;
+2. otherwise `apikey:<sha256-hex>`, the fingerprint of the API key that
+   `Arbor.Gateway.Auth` accepted.
+
+A request with neither is refused; it never gets an unbound session. The binding
+protects the transport session only. Tool authorization is a separate check, made on
+every call against the caller's own identity.
+
+Authoritative code: [`Arbor.Gateway.Router`](../../apps/arbor_gateway/lib/arbor/gateway/router.ex)
+and [`Arbor.Gateway.Auth`](../../apps/arbor_gateway/lib/arbor/gateway/auth.ex). For
+clients: [External MCP client](./EXTERNAL_MCP_CLIENT.md#session-binding).
 
 ### Capabilities, delegation, and revocation
 
@@ -428,6 +451,9 @@ complete than their current implementation.
 - Signed-request authentication is available, but Gateway intentionally passes through
   to other auth schemes when the signature is absent or invalid. Deployment policy must
   decide which schemes are acceptable on each endpoint.
+- The Gateway has a single API key, so all its holders are one principal and can use
+  each other's MCP sessions. There are no per-client keys: do not share
+  `ARBOR_GATEWAY_API_KEY` between clients that must be kept apart.
 
 ### ACP authorization granularity
 

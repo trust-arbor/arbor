@@ -37,7 +37,11 @@ defmodule Arbor.Gateway.Router do
     server_info: %{name: "arbor", version: "0.1.0"},
     protocol_mode: :legacy_only,
     sse_enabled: true,
-    cors_enabled: false
+    cors_enabled: false,
+    # Binds each session to the caller that created it. Without this option
+    # ExMCP stores no principal and lets any authenticated caller use any
+    # session id.
+    principal_id: {__MODULE__, :mcp_principal_id, []}
   ]
 
   plug(Plug.Logger)
@@ -115,6 +119,27 @@ defmodule Arbor.Gateway.Router do
 
   @doc false
   def mcp_http_init_opts, do: @mcp_http_init_opts
+
+  @doc """
+  The principal that owns an `/mcp` session. `ExMCP.HttpPlug` calls this on
+  every request, and answers 404 when it differs from the session's.
+
+  It is the authenticated `:agent_id` (signed request or JWT) or else the
+  fingerprint of the API key that `Arbor.Gateway.Auth` accepted. The gateway
+  has one API key, so all its holders are the same principal.
+
+  Raises when the request has neither, which the authentication plugs rule
+  out. ExMCP then answers 500. Returning `nil` instead would create a session
+  that every other request without a principal could use.
+  """
+  @spec mcp_principal_id(Plug.Conn.t(), term(), term()) :: String.t()
+  def mcp_principal_id(%Plug.Conn{assigns: assigns}, _request, _token_info) do
+    case assigns do
+      %{agent_id: agent_id} when is_binary(agent_id) and agent_id != "" -> agent_id
+      %{api_key_principal: principal} when is_binary(principal) -> principal
+      _ -> raise ArgumentError, "MCP request has no authenticated principal"
+    end
+  end
 
   # Try SignedRequest auth before JWT — non-destructive passthrough.
   # External agents (Claude Code, etc.) authenticate per-request via Ed25519

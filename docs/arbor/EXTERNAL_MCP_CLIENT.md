@@ -18,6 +18,28 @@ Direct HTTP/Bearer is therefore **not** enough for principal-scoped tools even
 if a dashboard session or API key can reach other Gateway routes. Use the
 signing proxy for those tools.
 
+## Session binding
+
+A `/mcp` session (Streamable HTTP or the deprecated HTTP+SSE transport) belongs
+to the caller that created it, not to whoever holds its `mcp-session-id`. The
+owner is:
+
+1. the authenticated `agent_id`, for signed requests and JWTs;
+2. otherwise `apikey:<sha256-hex>` of the API key the Gateway accepted. The key
+   itself is not stored.
+
+A request that presents another caller's session id gets HTTP 404 with the
+JSON-RPC error `Session not found`, the same answer as for an id that does not
+exist. This applies to GET/SSE, POST and DELETE. No buffered event is replayed
+and the owner's stream stays open. A client must therefore keep one credential
+for the life of a session; after a change of credential it has to `initialize`
+again.
+
+**Shared API key.** The Gateway has one API key (`ARBOR_GATEWAY_API_KEY`, or
+`:arbor_gateway, :api_key`). All callers that use it are the same principal and
+can use each other's sessions, so do not give the key to clients that must be
+kept apart. Signed-request and JWT callers each have their own principal.
+
 ## Signing proxy (required for principal-scoped tools)
 
 1. Register an external agent in the Arbor dashboard (**Settings → External
@@ -80,6 +102,7 @@ private key stays in that subprocess and signs each upstream HTTP request.
 - `mix arbor.signer` — `apps/arbor_gateway/lib/mix/tasks/arbor.signer.ex`
 - `Arbor.Gateway.Signer.Proxy` — stdio signing proxy implementation
 - `Arbor.Gateway.SignedRequestAuth` — HTTP signature verification
+- `Arbor.Gateway.Router.mcp_principal_id/3` — the owner of a `/mcp` session
 - [SOFTWARE_FACTORY.md](./SOFTWARE_FACTORY.md) — what the factory is,
   prerequisites, and first-run setup
 - [CODING_TASK_DISPATCH.md](./CODING_TASK_DISPATCH.md) — signed dispatch of

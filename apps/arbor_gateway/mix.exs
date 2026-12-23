@@ -59,7 +59,7 @@ defmodule ArborGateway.MixProject do
             routes: %{
               owner: Arbor.Gateway.Router,
               path: "apps/arbor_gateway/lib/arbor/gateway/router.ex",
-              sha256: "1b96edc4c05841d379698fb3c24c349bf0fa2013e94b9a0f10409a9157aa192b",
+              sha256: "6726f78bbe65af58198b8e2ef4d650c798f1ecb4f51018033351b16c5f94925f",
               coverage: :top_level_mounts_with_delegation_and_build_guards
             },
             ranch_constructor: %{

@@ -14,6 +14,10 @@ defmodule Arbor.Gateway.Auth do
   If the configured key is the committed development key and this is not a
   development node bound to loopback (see `Arbor.Gateway.CommittedDevKey`),
   all requests are rejected with 503 and the reason is logged.
+
+  An accepted request gets the `:api_key_principal` assign, `"apikey:"` and the
+  SHA-256 of the key in hex. It names the caller where the Gateway needs a
+  principal and there is no agent identity (`Router.mcp_principal_id/3`).
   """
 
   import Plug.Conn
@@ -56,7 +60,7 @@ defmodule Arbor.Gateway.Auth do
         # leaks the key character-by-character through timing analysis.
         # Plug.Crypto.secure_compare/2 is constant-time (XOR-based).
         if Plug.Crypto.secure_compare(presented_key, expected_key) do
-          conn
+          assign(conn, :api_key_principal, fingerprint(presented_key))
         else
           reject(conn, "Invalid API key")
         end
@@ -65,6 +69,9 @@ defmodule Arbor.Gateway.Auth do
         reject(conn, no_key_message(conn))
     end
   end
+
+  defp fingerprint(key),
+    do: "apikey:" <> Base.encode16(:crypto.hash(:sha256, key), case: :lower)
 
   # The message names the Mix env or the bind address, so it goes to the log.
   # The client learns only what the operator has to change.
