@@ -1745,10 +1745,6 @@ defmodule Arbor.Actions do
     # receives neither the session authority nor the one-use request envelope.
     clean_context = Map.delete(context, :capability_grant_request)
 
-    # P0-1: Inject default taint policy from config if not already set in context.
-    # Ensures taint enforcement is active even when callers don't explicitly set policy.
-    clean_context = maybe_inject_taint_policy(clean_context)
-
     # Use canonical facade URI when available; otherwise use the canonical
     # singular action namespace (`arbor://action/<category>/<name>`).
     resource = Map.fetch!(context, @action_authorization_resource_key)
@@ -1855,6 +1851,8 @@ defmodule Arbor.Actions do
 
     maybe_observe_egress(action_module, egress_tier, clean_context)
 
+    held_taint_policies = granted_taint_policies(agent_id, resource, auth_opts)
+
     case authorize_with_self_scope(
            action_module,
            agent_id,
@@ -1876,6 +1874,14 @@ defmodule Arbor.Actions do
             _other ->
               clean_context
           end
+
+        # Asked twice: authorizing uses up a one-use capability, and it can
+        # also be what grants the capability.
+        clean_context =
+          put_taint_policy(
+            clean_context,
+            held_taint_policies ++ granted_taint_policies(agent_id, resource, auth_opts)
+          )
 
         # Check taint before executing
         case TaintEnforcement.check(action_module, params, clean_context) do
@@ -3843,19 +3849,27 @@ defmodule Arbor.Actions do
 
   defp auth_opts_from_context(_context), do: []
 
-  # P0-1: Inject default taint policy from config when not already in context.
-  # TaintEnforcement.check reads :taint_policy from context — this ensures
-  # the configured default (e.g. :audit_only) is used instead of always :permissive.
-  defp maybe_inject_taint_policy(context) when is_map(context) do
-    if Map.has_key?(context, :taint_policy) do
-      context
-    else
-      default = Application.get_env(:arbor_actions, :default_taint_policy, :permissive)
-      Map.put(context, :taint_policy, default)
-    end
+  # P0-1: TaintEnforcement.check reads :taint_policy from the context. The
+  # caller can set a stricter policy there, but not a laxer one than the
+  # configured default or a `taint_policy` constraint on the agent's own
+  # capability for this resource.
+  defp put_taint_policy(context, granted) do
+    default = Application.get_env(:arbor_actions, :default_taint_policy, :permissive)
+    requested = Map.get(context, :taint_policy)
+
+    Map.put(context, :taint_policy, TaintEnforcement.strictest([default, requested | granted]))
   end
 
-  defp maybe_inject_taint_policy(context), do: context
+  defp granted_taint_policies(agent_id, resource, auth_opts) do
+    with {:ok, uri} <- Arbor.Security.normalize_authorization_resource_uri(resource, auth_opts),
+         {:ok, capabilities} <- Arbor.Security.list_capabilities(agent_id) do
+      for %{constraints: %{taint_policy: policy}} = capability <- capabilities,
+          Arbor.Security.capability_authorizes?(capability, uri, auth_opts),
+          do: policy
+    else
+      _ -> [:strict]
+    end
+  end
 
   defp maybe_put_approved_invocation(opts, context) when is_map(context) do
     case Map.get(context, :approved_invocation) || Map.get(context, "approved_invocation") do

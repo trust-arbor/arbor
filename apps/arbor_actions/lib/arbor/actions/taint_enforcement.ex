@@ -12,12 +12,35 @@ defmodule Arbor.Actions.TaintEnforcement do
   - `:audit_only` — logs violations but never blocks execution
   - `:strict` — blocks any non-trusted taint on control parameters
 
+  `Arbor.Actions.authorize_and_execute/4` puts the policy in the context. It
+  takes the strictest of the configured default, the caller's own value and any
+  `taint_policy` constraint on the agent's capabilities for the resource.
+
   After execution, emits taint propagation signals so downstream consumers
   know the output taint level.
   """
 
   alias Arbor.Actions.Taint
   alias Arbor.Actions.TaintEvents
+
+  # From the laxest to the strictest
+  @policies [:audit_only, :permissive, :strict]
+
+  @doc """
+  The strictest of `policies`, each an atom or, as in a caps file, its name.
+
+  `nil` stands for "no policy set". Any other value that is not a policy counts
+  as `:strict`.
+  """
+  @spec strictest([term()]) :: :audit_only | :permissive | :strict
+  def strictest(policies) do
+    policies
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(fn policy ->
+      Enum.find(@policies, :strict, &(policy in [&1, Atom.to_string(&1)]))
+    end)
+    |> Enum.max_by(&Enum.find_index(@policies, fn known -> known == &1 end), fn -> :strict end)
+  end
 
   @doc """
   Check if action parameters comply with taint policy.
