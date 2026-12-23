@@ -5,9 +5,16 @@ defmodule Arbor.Trust.ApprovalGuard do
   This module lives in the policy layer. It decides whether a capability the
   principal already holds may run automatically, must be escalated, or is denied
   by the current trust profile.
+
+  A capability that trust minted under `:ask` is marked `requires_approval`, so
+  the security kernel asks about it before this guard is reached.
+  `before_kernel/3` gives the kernel the reason to show, and stops a use that the
+  policy denies by now, so that nobody is asked for nothing.
   """
 
+  alias Arbor.Contracts.Security.Capability
   alias Arbor.Security
+  alias Arbor.Security.ApprovalReceipts
   alias Arbor.Trust.ApprovalContext
   alias Arbor.Trust.Config
   alias Arbor.Trust.Observation
@@ -34,10 +41,35 @@ defmodule Arbor.Trust.ApprovalGuard do
   @spec check(map(), String.t(), String.t(), keyword()) ::
           :ok | {:ok, :pending_approval, String.t()} | {:error, term()}
   def check(capability, principal_id, resource_uri, opts \\ []) do
-    if enabled?() do
-      check_with_policy(capability, principal_id, resource_uri, opts)
+    cond do
+      enabled?() ->
+        check_with_policy(capability, principal_id, resource_uri, opts)
+
+      # The kernel asked about the marked capability, and this is the answer.
+      approved_invocation?(principal_id, resource_uri, opts) ->
+        :ok
+
+      true ->
+        Security.maybe_escalate(capability, principal_id, resource_uri, opts)
+    end
+  end
+
+  @doc """
+  Prepare the options with which the kernel authorizes a grant that trust minted
+  under `:ask` (`Arbor.Trust.PolicyEnforcer.ask_grant?/1`).
+  """
+  @spec before_kernel(String.t(), String.t(), keyword()) ::
+          {:ok, keyword()} | {:error, :policy_denied}
+  def before_kernel(principal_id, resource_uri, opts) do
+    if denied?(principal_id, resource_uri, opts) do
+      deny(principal_id, resource_uri)
     else
-      Security.maybe_escalate(capability, principal_id, resource_uri, opts)
+      # An answered request comes back through here and through `check/4`.
+      if is_nil(opt(opts, :approved_invocation)) and
+           not ApprovalReceipts.running_approved?(principal_id, resource_uri),
+         do: emit_gated(principal_id, resource_uri)
+
+      {:ok, escalation_opts(opts, :trust_policy, :policy_gated, principal_id, resource_uri)}
     end
   end
 
@@ -60,7 +92,7 @@ defmodule Arbor.Trust.ApprovalGuard do
 
     cond do
       mode == :deny -> {:error, :policy_denied}
-      approval_required?(capability) -> {:error, :notice_approval_required}
+      Capability.requires_approval?(capability) -> {:error, :notice_approval_required}
       mode == :auto -> :ok
       mode == :gated and pre_approved_bypasses_ceiling?(capability, resource_uri) -> :ok
       true -> {:error, :notice_approval_required}
@@ -71,92 +103,104 @@ defmodule Arbor.Trust.ApprovalGuard do
     _, _ -> {:error, :policy_denied}
   end
 
-  defp check_with_policy(capability, principal_id, resource_uri, opts) do
-    mode = get_confirmation_mode(principal_id, resource_uri, opts)
+  @doc """
+  Whether `check/4` would pass without asking anybody.
 
-    # Floor: an always-locked class can never resolve to unattended `:auto`,
-    # whatever the profile or an operator ceiling override says (F-015).
-    mode = if mode == :auto and always_locked?(resource_uri), do: :gated, else: mode
-
-    case mode do
-      :auto ->
-        cond do
-          approved_invocation?(principal_id, resource_uri, opts) ->
-            :ok
-
-          approval_required?(capability) ->
-            Security.maybe_escalate(
-              capability,
-              principal_id,
-              resource_uri,
-              escalation_opts(
-                opts,
-                :capability_constraint,
-                :capability_requires_approval,
-                principal_id,
-                resource_uri
-              )
-            )
-
-          true ->
-            safe_emit_signal(:approval_auto, %{
-              principal_id: principal_id,
-              resource_uri: resource_uri
-            })
-
-            :ok
-        end
-
-      :gated ->
-        safe_emit_signal(:approval_gated, %{
-          principal_id: principal_id,
-          resource_uri: resource_uri
-        })
-
-        cond do
-          approved_invocation?(principal_id, resource_uri, opts) ->
-            :ok
-
-          approval_required?(capability) ->
-            Security.maybe_escalate(
-              capability,
-              principal_id,
-              resource_uri,
-              escalation_opts(
-                opts,
-                :capability_constraint,
-                :capability_requires_approval,
-                principal_id,
-                resource_uri
-              )
-            )
-
-          pre_approved_bypasses_ceiling?(capability, resource_uri) ->
-            :ok
-
-          true ->
-            capability
-            |> require_approval()
-            |> Security.maybe_escalate(
-              principal_id,
-              resource_uri,
-              escalation_opts(opts, :trust_policy, :policy_gated, principal_id, resource_uri)
-            )
-        end
-
-      :deny ->
-        Logger.info("Policy denied access for #{principal_id} to #{resource_uri}",
-          principal_id: principal_id,
-          resource_uri: resource_uri
-        )
-
-        safe_emit_signal(:approval_denied, %{
-          principal_id: principal_id,
-          resource_uri: resource_uri
-        })
-
-        {:error, :policy_denied}
+  Has none of the effects of `check/4`: no question, no signal.
+  """
+  @spec permits?(map(), String.t(), String.t(), keyword()) :: boolean()
+  def permits?(capability, principal_id, resource_uri, opts \\ []) do
+    if enabled?() do
+      mode = policy_mode(principal_id, resource_uri, opts)
+      decide(mode, capability, principal_id, resource_uri, opts) in [:approved, :unattended]
+    else
+      approved_invocation?(principal_id, resource_uri, opts) or
+        not Capability.requires_approval?(capability)
     end
+  end
+
+  @doc "Whether the policy denies `resource_uri`, whatever capability the principal holds."
+  @spec denied?(String.t(), String.t(), keyword()) :: boolean()
+  def denied?(principal_id, resource_uri, opts \\ []),
+    do: enabled?() and get_confirmation_mode(principal_id, resource_uri, opts) == :deny
+
+  defp check_with_policy(capability, principal_id, resource_uri, opts) do
+    mode = policy_mode(principal_id, resource_uri, opts)
+    if mode == :gated, do: emit_gated(principal_id, resource_uri)
+
+    case decide(mode, capability, principal_id, resource_uri, opts) do
+      :deny ->
+        deny(principal_id, resource_uri)
+
+      :approved ->
+        :ok
+
+      :unattended ->
+        if mode == :auto do
+          safe_emit_signal(:approval_auto, %{
+            principal_id: principal_id,
+            resource_uri: resource_uri
+          })
+        end
+
+        :ok
+
+      {:ask, gate, reason} ->
+        capability
+        |> require_approval()
+        |> Security.maybe_escalate(
+          principal_id,
+          resource_uri,
+          escalation_opts(opts, gate, reason, principal_id, resource_uri)
+        )
+    end
+  end
+
+  # Floor: an always-locked class can never resolve to unattended `:auto`,
+  # whatever the profile or an operator ceiling override says (F-015).
+  defp policy_mode(principal_id, resource_uri, opts) do
+    mode = get_confirmation_mode(principal_id, resource_uri, opts)
+    if mode == :auto and always_locked?(resource_uri), do: :gated, else: mode
+  end
+
+  # The gate and the reason of an `:ask` are what the person is shown.
+  defp decide(:deny, _capability, _principal_id, _resource_uri, _opts), do: :deny
+
+  defp decide(mode, capability, principal_id, resource_uri, opts) do
+    cond do
+      approved_invocation?(principal_id, resource_uri, opts) ->
+        :approved
+
+      Capability.requires_approval?(capability) ->
+        {:ask, :capability_constraint, :capability_requires_approval}
+
+      mode == :auto or pre_approved_bypasses_ceiling?(capability, resource_uri) ->
+        :unattended
+
+      true ->
+        {:ask, :trust_policy, :policy_gated}
+    end
+  end
+
+  defp deny(principal_id, resource_uri) do
+    Logger.info("Policy denied access for #{principal_id} to #{resource_uri}",
+      principal_id: principal_id,
+      resource_uri: resource_uri
+    )
+
+    safe_emit_signal(:approval_denied, %{
+      principal_id: principal_id,
+      resource_uri: resource_uri
+    })
+
+    {:error, :policy_denied}
+  end
+
+  defp emit_gated(principal_id, resource_uri) do
+    safe_emit_signal(:approval_gated, %{
+      principal_id: principal_id,
+      resource_uri: resource_uri
+    })
   end
 
   defp get_confirmation_mode(principal_id, resource_uri, opts) do
@@ -214,26 +258,25 @@ defmodule Arbor.Trust.ApprovalGuard do
     end)
   end
 
-  defp approval_required?(capability) do
-    constraints = capability.constraints || %{}
-
-    constraints[:requires_approval] == true or
-      constraints["requires_approval"] == true
-  end
-
+  # Either the answer to this very request, or a check that an approved action
+  # makes on its own address while it runs.
   defp approved_invocation?(principal_id, resource_uri, opts) do
     receipt = opt(opts, :approved_invocation)
     digest = opt(opts, :argument_digest)
     action = receipt_action(opts)
 
-    is_map(receipt) and is_binary(digest) and
-      Arbor.Security.ApprovalReceipts.confirm_consumed(
-        receipt,
-        principal_id,
-        resource_uri,
-        action,
-        digest
-      ) == :ok
+    if is_nil(receipt) do
+      ApprovalReceipts.running_approved?(principal_id, resource_uri)
+    else
+      is_map(receipt) and is_binary(digest) and
+        ApprovalReceipts.confirm_consumed(
+          receipt,
+          principal_id,
+          resource_uri,
+          action,
+          digest
+        ) == :ok
+    end
   rescue
     _ -> false
   catch
@@ -301,13 +344,15 @@ defmodule Arbor.Trust.ApprovalGuard do
 
   defp uri_parameter_bounded?(_), do: false
 
-  defp always_locked?(uri) when is_binary(uri) do
+  @doc "Whether `uri` belongs to a class whose use a person has to approve every time."
+  @spec always_locked?(term()) :: boolean()
+  def always_locked?(uri) when is_binary(uri) do
     Enum.any?(@always_locked_uri_classes, fn class ->
       uri == class or Arbor.Contracts.Security.CapabilityUri.prefix_match?(class, uri)
     end)
   end
 
-  defp always_locked?(_), do: true
+  def always_locked?(_), do: true
 
   defp warn_trust_unavailable(principal_id, resource_uri, cause) do
     Logger.warning(

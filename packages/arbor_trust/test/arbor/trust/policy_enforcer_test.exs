@@ -195,7 +195,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
 
       assert {:ok, spec} = PolicyEnforcer.grant_spec(agent_id, uri)
       assert spec.mode == :ask
-      refute spec.constraints[:requires_approval]
+      assert spec.constraints[:requires_approval]
       refute capability_authorizing?(agent_id, uri)
     end
 
@@ -240,6 +240,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
                  principal: agent_id,
                  resource: uri,
                  delegation_depth: 0,
+                 constraints: %{requires_approval: true},
                  metadata: %{source: :trust_policy_enforcer, mode: :ask},
                  actor_authority: actor_authority
                )

@@ -282,7 +282,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     assert {:error, :escalation_disabled} = Trust.authorize(agent_id, uri, :execute)
   end
 
-  test "security regression: trust-ask minting does not encode kernel approval constraints", %{
+  test "security regression: trust-ask minting tells the kernel that nobody has approved", %{
     agent_id: agent_id,
     agent_identity: agent_identity,
     actor_authority: actor_authority
@@ -302,7 +302,7 @@ defmodule Arbor.Trust.AuthorizationPolicyIntegrationTest do
     assert {:ok, cap} = CapabilityStore.find_authorizing(agent_id, uri)
     assert cap.metadata[:source] == :trust_policy_enforcer
     assert cap.metadata[:mode] == :ask
-    refute cap.constraints[:requires_approval]
+    assert cap.constraints[:requires_approval]
   end
 
   test "security regression: explicit authenticated sync revokes stale policy caps", %{

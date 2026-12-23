@@ -97,6 +97,7 @@ defmodule Arbor.Actions do
   alias Arbor.Contracts.Security.CapabilityProfile
   alias Arbor.Contracts.Security.Classification
   alias Arbor.Contracts.Tool.CallFailure
+  alias Arbor.Security.ApprovalReceipts
   alias Arbor.Signals
 
   @doc false
@@ -1708,12 +1709,16 @@ defmodule Arbor.Actions do
     end
 
     try do
-      do_authorize_and_execute_in_source(
-        agent_id,
-        action_module,
-        params,
-        Map.delete(context, :conversation_source)
-      )
+      # An action that an approved one starts is an invocation of its own. Nobody
+      # was asked about it, so it must not borrow the approval around it.
+      ApprovalReceipts.run_unapproved(fn ->
+        do_authorize_and_execute_in_source(
+          agent_id,
+          action_module,
+          params,
+          Map.delete(context, :conversation_source)
+        )
+      end)
     after
       if previous == :absent, do: Process.delete(key), else: Process.put(key, previous)
     end
@@ -1812,7 +1817,7 @@ defmodule Arbor.Actions do
     operation_taint = Map.get(clean_context, :taint)
 
     approval_argument_digest =
-      case Arbor.Security.ApprovalReceipts.argument_digest(params) do
+      case ApprovalReceipts.argument_digest(params) do
         {:ok, digest} -> digest
         _ -> nil
       end
@@ -1883,10 +1888,17 @@ defmodule Arbor.Actions do
             held_taint_policies ++ granted_taint_policies(agent_id, resource, auth_opts)
           )
 
+        # The receipt is used up. An action that starts another one with its own
+        # context would present it again and be refused instead of asked about.
+        clean_context = Map.drop(clean_context, [:approved_invocation, "approved_invocation"])
+
         # Check taint before executing
         case TaintEnforcement.check(action_module, params, clean_context) do
           :ok ->
-            result = execute_authorized_action(agent_id, action_module, params, clean_context)
+            result =
+              run_invocation(agent_id, resource, auth_opts, fn ->
+                execute_authorized_action(agent_id, action_module, params, clean_context)
+              end)
 
             TaintEnforcement.maybe_emit_propagated(action_module, clean_context, result)
             result
@@ -1932,6 +1944,23 @@ defmodule Arbor.Actions do
 
       {:error, _reason} ->
         {:error, :unauthorized}
+    end
+  end
+
+  # An action checks its own resource again while it runs (the file facade, the
+  # memory facade), and those checks have no receipt to show. When a person has
+  # approved this invocation, they count as answered for as long as it runs.
+  defp run_invocation(agent_id, resource, auth_opts, fun) do
+    case Keyword.fetch(auth_opts, :approved_invocation) do
+      {:ok, receipt} ->
+        with {:ok, uri} <-
+               Arbor.Security.normalize_authorization_resource_uri(resource, auth_opts) do
+          digest = Keyword.get(auth_opts, :argument_digest)
+          ApprovalReceipts.run_approved(receipt, agent_id, uri, :execute, digest, fun)
+        end
+
+      :error ->
+        fun.()
     end
   end
 

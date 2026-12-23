@@ -49,6 +49,7 @@ defmodule Arbor.Trust do
         Arbor.Contracts,
         Arbor.Security,
         Arbor.Common.SafeAtom,
+        Arbor.Common.SafePath,
         Arbor.Common.Pagination.Cursor,
         Arbor.Persistence.Event,
         Jason,
@@ -83,6 +84,7 @@ defmodule Arbor.Trust do
         Arbor.Contracts,
         Arbor.Security,
         Arbor.Common.SafeAtom,
+        Arbor.Common.SafePath,
         Arbor.Common.Pagination.Cursor,
         Arbor.Persistence.Event,
         Jason,
@@ -553,6 +555,12 @@ defmodule Arbor.Trust do
   delegating to the security kernel, then applies approval policy to the held
   capability.
 
+  A capability minted under `:ask` is marked `requires_approval`, and it is the
+  kernel that asks about it. The result is the same `{:ok, :pending_approval, id}`
+  as for any other use that trust policy wants approved. A mark that trust did not
+  set, and an egress policy that asks, still come back as
+  `{:error, {:pending_approval, id}}`.
+
   Call `Arbor.Security.authorize/4` directly when the caller wants a pure
   capability check with no trust-policy minting.
   """
@@ -565,16 +573,43 @@ defmodule Arbor.Trust do
          {:ok, effective_uri} <-
            Arbor.Security.normalize_authorization_resource_uri(resource_uri, opts),
          {:ok, cap} <- PolicyEnforcer.ensure_capability(agent_id, effective_uri, opts),
-         {:ok, authorized_result} <- security_authorize(agent_id, resource_uri, action, opts) do
+         ask_grant? = PolicyEnforcer.ask_grant?(cap),
+         {:ok, kernel_opts} <- kernel_opts(ask_grant?, agent_id, effective_uri, opts),
+         {:ok, authorized_result} <-
+           security_authorize(ask_grant?, agent_id, resource_uri, action, kernel_opts) do
       case ApprovalGuard.check(cap, agent_id, effective_uri, opts) do
         :ok -> authorized_result
         {:ok, :pending_approval, proposal_id} -> {:ok, :pending_approval, proposal_id}
         {:error, reason} -> {:error, reason}
       end
     else
+      {:ok, :pending_approval, proposal_id} -> {:ok, :pending_approval, proposal_id}
       {:error, reason} -> {:error, reason}
     end
   end
+
+  @doc """
+  Whether a held `capability` may be used on `resource_uri` now, without asking anybody.
+
+  This is the approval part of `authorize/4` without its effects. It is meant for
+  code that comes across more resources while it uses one that was authorized, for
+  example the files below a directory that it searches. What a person approved counts
+  while it runs, see `Arbor.Security.ApprovalReceipts.run_approved/6`.
+
+  Whether the capability covers the resource is for the caller to check.
+  """
+  @spec permits?(map(), String.t(), String.t(), keyword()) :: boolean()
+  defdelegate permits?(capability, principal_id, resource_uri, opts \\ []), to: ApprovalGuard
+
+  @doc """
+  Whether the policy denies `resource_uri` to the agent, whatever capability it holds.
+
+  `authorize/4` checks this itself. It is meant for code that has to go to
+  `Arbor.Security` directly, which knows about capabilities but not about the rules
+  in a trust profile. Like `authorize/4`, it says no while the approval guard is off.
+  """
+  @spec denied?(String.t(), String.t(), keyword()) :: boolean()
+  defdelegate denied?(principal_id, resource_uri, opts \\ []), to: ApprovalGuard
 
   defp put_egress_tier(opts, tier) do
     if Keyword.keyword?(opts) do
@@ -584,12 +619,24 @@ defmodule Arbor.Trust do
     end
   end
 
-  defp security_authorize(agent_id, resource_uri, action, opts) do
+  defp kernel_opts(false, _agent_id, _effective_uri, opts), do: {:ok, opts}
+
+  defp kernel_opts(true, agent_id, effective_uri, opts),
+    do: ApprovalGuard.before_kernel(agent_id, effective_uri, opts)
+
+  defp security_authorize(ask_grant?, agent_id, resource_uri, action, opts) do
     case Arbor.Security.authorize(agent_id, resource_uri, action, opts) do
-      {:ok, :authorized} = result -> {:ok, result}
-      {:ok, :pending_approval, proposal_id} -> {:error, {:pending_approval, proposal_id}}
-      {:error, reason} -> {:error, reason}
-      other -> {:error, {:unexpected_auth_result, other}}
+      {:ok, :authorized} = result ->
+        {:ok, result}
+
+      {:ok, :pending_approval, proposal_id} = pending ->
+        if ask_grant?, do: pending, else: {:error, {:pending_approval, proposal_id}}
+
+      {:error, reason} ->
+        {:error, reason}
+
+      other ->
+        {:error, {:unexpected_auth_result, other}}
     end
   end
 

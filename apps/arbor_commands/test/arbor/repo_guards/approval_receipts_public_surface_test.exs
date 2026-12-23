@@ -11,9 +11,16 @@ defmodule Arbor.RepoGuards.ApprovalReceiptsPublicSurfaceTest do
   @facade Arbor.Security.ApprovalReceipts
   @broker Arbor.Security.ApprovalReceiptBroker
   @expected_imports %{
-    Arbor.Actions => [{@facade, :argument_digest, 1}],
+    Arbor.Actions => [
+      {@facade, :argument_digest, 1},
+      {@facade, :run_approved, 6},
+      {@facade, :run_unapproved, 1}
+    ],
     Arbor.Actions.Shell => [{@facade, :argument_digest, 1}],
-    Arbor.Trust.ApprovalGuard => [{@facade, :confirm_consumed, 5}],
+    Arbor.Trust.ApprovalGuard => [
+      {@facade, :confirm_consumed, 5},
+      {@facade, :running_approved?, 2}
+    ],
     Arbor.Trust.ConfirmationTracker => [
       {@facade, :claim_issuer, 1},
       {@facade, :issue, 6}

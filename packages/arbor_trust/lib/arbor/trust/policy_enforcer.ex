@@ -10,6 +10,8 @@ defmodule Arbor.Trust.PolicyEnforcer do
   points policy -> kernel.
   """
 
+  alias Arbor.Contracts.Security.Capability
+  alias Arbor.Trust.ApprovalGuard
   alias Arbor.Trust.CapabilityProfileRegistry
   alias Arbor.Trust.CapabilityGrantOwner
   alias Arbor.Trust.Config
@@ -24,8 +26,12 @@ defmodule Arbor.Trust.PolicyEnforcer do
 
   Existing capabilities are returned unchanged. On a miss, the trust policy may
   mint an explicit capability. `:block` denies; `:ask`, `:allow`, and `:auto`
-  mint normal capabilities stamped with policy provenance. Runtime ask-vs-auto
-  modulation happens in `Arbor.Trust.ApprovalGuard`, not in the security kernel.
+  mint capabilities stamped with policy provenance.
+
+  The policy grants under `:ask` before anyone has been asked, so such a
+  capability carries the `requires_approval` constraint. The security kernel and
+  `Arbor.Security.FileGuard` then refuse it without an approval too, whether or
+  not the caller came through `Arbor.Trust.authorize/4`.
   """
   @spec ensure_capability(String.t(), String.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
@@ -80,7 +86,7 @@ defmodule Arbor.Trust.PolicyEnforcer do
            %{
              profile: profile,
              mode: grant_mode,
-             constraints: profile.default_constraints
+             constraints: grant_constraints(profile, resource_uri, mode)
            }}
 
         {:deny, reason} ->
@@ -130,8 +136,9 @@ defmodule Arbor.Trust.PolicyEnforcer do
   Revoke the trust-minted capabilities a profile change has made stale.
 
   A capability is stale when the mode it was minted under no longer matches
-  the principal's current mode for its resource, or when it can still be
-  delegated. Without a stored profile all of them are stale; if the profile
+  the principal's current mode for its resource, when only one of the two says
+  that a person has to approve each use, or when it can still be delegated.
+  Without a stored profile all of them are stale; if the profile
   store cannot say whether there is one, nothing is revoked and the result is
   `{:error, :trust_profile_unavailable}`. With `scope: :all` every
   trust-minted capability is revoked whatever the current mode says; use it
@@ -159,6 +166,15 @@ defmodule Arbor.Trust.PolicyEnforcer do
       _other -> {:error, :invalid_sync_scope}
     end
   end
+
+  @doc """
+  Whether trust policy minted `capability` under `:ask`.
+
+  Nobody has approved such a grant yet. Each use of it has to be approved.
+  """
+  @spec ask_grant?(map()) :: boolean()
+  def ask_grant?(capability),
+    do: trust_minted?(capability) and Capability.requires_approval?(capability)
 
   @doc "Whether trust-policy JIT minting is enabled."
   @spec enabled?() :: boolean()
@@ -219,18 +235,23 @@ defmodule Arbor.Trust.PolicyEnforcer do
   end
 
   # A capability is stale when minting it again now would be refused, or
-  # would produce a grant of the other approval class, or one that cannot be
-  # delegated: grants minted before 2026-11-22 had a delegation depth of 3, and
-  # a delegated copy is out of the owner's reach. Asking `grant_decision/2`
-  # keeps this in step with minting: a high-risk URI that is minted as `:ask`
-  # under an `:auto` rule is not stale, an unprofiled or forbidden URI is, and
-  # an unknown mode fails closed.
+  # would produce a grant of the other approval class, one that differs in
+  # whether each use needs an approval (before 2026-12-23 an `:ask` grant did not
+  # say so), or one that cannot be delegated: grants minted before 2026-11-22 had
+  # a delegation depth of 3, and a delegated copy is out of the owner's reach.
+  # Asking `grant_decision/2` and `grant_constraints/3` keeps this in step with
+  # minting: a high-risk URI that is minted as `:ask` under an `:auto` rule is not
+  # stale, an unprofiled or forbidden URI is, and an unknown mode fails closed.
   defp stale?(cap, principal_id) do
     current_mode = get_effective_mode(principal_id, cap.resource_uri, [])
 
     case grant_decision(cap.resource_uri, current_mode) do
-      {:grant, _profile, expected_mode} ->
-        cap.delegation_depth > 0 or approval_class(expected_mode) != minted_class(cap)
+      {:grant, profile, expected_mode} ->
+        expected = %{constraints: grant_constraints(profile, cap.resource_uri, current_mode)}
+
+        cap.delegation_depth > 0 or
+          approval_class(expected_mode) != minted_class(cap) or
+          Capability.requires_approval?(expected) != Capability.requires_approval?(cap)
 
       {:deny, _reason} ->
         true
@@ -245,7 +266,7 @@ defmodule Arbor.Trust.PolicyEnforcer do
   # the grant is always stale.
   defp minted_class(cap) do
     case {minted_mode(cap), normalize_minted_mode(minted_mode(cap))} do
-      {nil, nil} -> if approval_required?(cap), do: :attended, else: :unattended
+      {nil, nil} -> if Capability.requires_approval?(cap), do: :attended, else: :unattended
       {_unrecognised, nil} -> :unrecognised
       {_raw, mode} -> approval_class(mode)
     end
@@ -340,8 +361,11 @@ defmodule Arbor.Trust.PolicyEnforcer do
 
   defp grant_decision_for_profile(profile, :ask), do: {:grant, profile, :ask}
 
-  # A profile :auto/:allow rule on a high-risk capability must not mint an
-  # unattended cap. Clamp it to :ask so ApprovalGuard escalates instead.
+  # An :auto/:allow rule on a high-risk capability mints a grant that is recorded
+  # as :ask. The record is all that is clamped. The policy itself says :auto, so
+  # neither `grant_constraints/3` nor ApprovalGuard asks about such a grant. A
+  # resource that must never run unattended needs a security ceiling or a place
+  # in ApprovalGuard's always-locked classes.
   defp grant_decision_for_profile(profile, mode) when mode in [:auto, :allow] do
     if auto_grantable_profile?(profile) do
       {:grant, profile, mode}
@@ -351,6 +375,15 @@ defmodule Arbor.Trust.PolicyEnforcer do
   end
 
   defp grant_decision_for_profile(_profile, mode), do: {:deny, {:unknown_mode, mode}}
+
+  # `mode` is what the policy says about the resource, not the clamped mode that
+  # is recorded on the grant. The mark belongs wherever ApprovalGuard asks about
+  # every use of the resource.
+  defp grant_constraints(profile, resource_uri, mode) do
+    if mode == :ask or ApprovalGuard.always_locked?(resource_uri),
+      do: Map.put(profile.default_constraints, :requires_approval, true),
+      else: profile.default_constraints
+  end
 
   defp auto_grantable_profile?(%{
          blast_radius: :low,
@@ -388,10 +421,5 @@ defmodule Arbor.Trust.PolicyEnforcer do
   defp minted_mode(cap) do
     metadata = cap.metadata || %{}
     Map.get(metadata, :mode) || Map.get(metadata, "mode")
-  end
-
-  defp approval_required?(cap) do
-    cap.constraints[:requires_approval] == true or
-      cap.constraints["requires_approval"] == true
   end
 end

@@ -21,7 +21,7 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
   use Arbor.Orchestrator.Middleware
 
   alias Arbor.Common.SafePath
-  alias Arbor.Contracts.Security.SigningAuthority
+  alias Arbor.Contracts.Security.{Capability, SigningAuthority}
   alias Arbor.Orchestrator.Engine.{Outcome, RunAuthorization}
   alias Arbor.Orchestrator.Handlers.Registry
   alias Arbor.Orchestrator.Stdlib.Aliases
@@ -212,47 +212,82 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
     preflight_native_action(token, agent_id, resource, auth_opts, mode)
   end
 
-  defp authorize_resource(token, agent_id, resource, auth_opts, :ordinary),
-    do: authorize_ordinary_resource(token, agent_id, resource, auth_opts)
+  defp authorize_resource(token, agent_id, resource, auth_opts, :ordinary) do
+    if actions_facade_asks?(token, agent_id, resource, auth_opts),
+      do: {:ok, :authorized},
+      else: authorize_ordinary_resource(token, agent_id, resource, auth_opts)
+  end
+
+  # The Actions facade authorizes an action node again, for its exact arguments,
+  # and it is the one that asks a person and waits for the answer. Presenting a
+  # grant that needs approval here as well would open a second request that
+  # nothing waits for, and halt the run. Only for the fixed handler and executor:
+  # any other code is not known to ask, so its node halts until it is approved.
+  defp actions_facade_asks?(token, agent_id, resource, auth_opts) do
+    with true <- action_node_resource?(token, resource),
+         true <- fixed_action_path?(token),
+         Arbor.Security <- security_module(token),
+         {:ok, normalized} <-
+           Arbor.Security.normalize_authorization_resource_uri(resource, auth_opts),
+         {:ok, capabilities} <-
+           Arbor.Security.list_capabilities(
+             agent_id,
+             RunAuthorization.scope_opts(token.assigns.run_authorization)
+           ) do
+      Enum.any?(
+        capabilities,
+        &(Capability.requires_approval?(&1) and
+            Arbor.Security.capability_authorizes?(&1, normalized, auth_opts))
+      )
+    else
+      _ -> false
+    end
+  end
 
   defp source_bound_native_action(token, resource) do
-    action_name = Map.get(token.node.attrs, "action")
-
-    action? =
-      Registry.node_type(token.node) == "exec" and
-        Map.get(token.node.attrs, "target") == "action" and
-        resource != @orchestrator_uri_prefix <> "exec" and
-        resource == action_resource(action_name)
-
     mode =
       cond do
-        not action? ->
+        not action_node_resource?(token, resource) ->
           :ordinary
 
         Map.has_key?(token.assigns, :conversation_source) ->
           :fixed_conversation
 
         true ->
-          case Arbor.Actions.authorization_admission_owner(action_name) do
+          case Arbor.Actions.authorization_admission_owner(Map.get(token.node.attrs, "action")) do
             {:ok, :ordinary} -> :ordinary
             {:ok, :actions_facade} -> :fixed_facade
             _ -> {:error, :invalid_action_admission_owner}
           end
       end
 
-    if mode in [:fixed_conversation, :fixed_facade] do
-      if Map.get(token.assigns, :execution_handler) == Arbor.Orchestrator.Handlers.ExecHandler and
-           Map.get(token.assigns, :actions_executor) == Arbor.Orchestrator.ActionsExecutor and
-           RunAuthorization.verify_handler(
-             token.assigns.run_authorization,
-             token.node,
-             Arbor.Orchestrator.Handlers.ExecHandler
-           ) == :ok,
-         do: mode,
-         else: :unsupported
-    else
-      mode
-    end
+    if mode in [:fixed_conversation, :fixed_facade] and not fixed_action_path?(token),
+      do: :unsupported,
+      else: mode
+  end
+
+  defp action_node_resource?(token, resource) do
+    Registry.node_type(token.node) == "exec" and
+      Map.get(token.node.attrs, "target") == "action" and
+      resource != @orchestrator_uri_prefix <> "exec" and
+      resource == action_resource(Map.get(token.node.attrs, "action"))
+  end
+
+  defp fixed_action_path?(token) do
+    Map.get(token.assigns, :execution_handler) == Arbor.Orchestrator.Handlers.ExecHandler and
+      Map.get(token.assigns, :actions_executor) == Arbor.Orchestrator.ActionsExecutor and
+      RunAuthorization.verify_handler(
+        token.assigns.run_authorization,
+        token.node,
+        Arbor.Orchestrator.Handlers.ExecHandler
+      ) == :ok
+  end
+
+  # A signing authority, valid or not, always means the fixed Security facade.
+  defp security_module(token) do
+    if Map.has_key?(token.assigns, :signing_authority),
+      do: Arbor.Security,
+      else: Arbor.Orchestrator.Config.security_module()
   end
 
   defp preflight_native_action(token, agent_id, resource, auth_opts, mode) do
