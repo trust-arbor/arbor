@@ -325,15 +325,19 @@ defmodule Arbor.LLM.Adapter.LmStudio do
   defp encode_args(args) when is_map(args), do: Jason.encode!(args)
   defp encode_args(_), do: "{}"
 
+  # ToolLoop runs a tool only on a JSON object within its limits. Hand it
+  # anything else as the JSON the model sent: an empty map in its place would
+  # run the tool on arguments the model never gave.
   defp decode_args(args) when is_binary(args) do
     case ResponseBudget.decode_json(args, @tool_argument_limits) do
       {:ok, m} when is_map(m) -> m
-      _ -> %{}
+      _ -> args
     end
   end
 
   defp decode_args(m) when is_map(m), do: m
-  defp decode_args(_), do: %{}
+  defp decode_args(nil), do: %{}
+  defp decode_args(other), do: Jason.encode!(other)
 
   defp text_of(content) when is_binary(content), do: content
   defp text_of(parts) when is_list(parts), do: parts |> Enum.map_join(" ", &part_text/1)
