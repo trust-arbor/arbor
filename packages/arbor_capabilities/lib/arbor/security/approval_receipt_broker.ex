@@ -92,6 +92,16 @@ defmodule Arbor.Security.ApprovalReceiptBroker do
     |> normalize_verification()
   end
 
+  # The last step of a receipt: the invocation it approved starts to run. Trust may
+  # have confirmed the receipt in between or not, depending on whether its approval
+  # guard is on. Either way a receipt starts one invocation.
+  @spec activate(term(), String.t(), String.t(), atom() | nil, String.t()) ::
+          :ok | {:error, :invalid_approval_receipt}
+  def activate(receipt, principal_id, resource_uri, action, argument_digest) do
+    safe_call({:activate, receipt, principal_id, resource_uri, action, argument_digest})
+    |> normalize_verification()
+  end
+
   @impl true
   def init(_opts) do
     Process.flag(:sensitive, true)
@@ -185,7 +195,7 @@ defmodule Arbor.Security.ApprovalReceiptBroker do
          _from,
          state
        )
-       when operation in [:verify, :consume, :confirm] do
+       when operation in [:verify, :consume, :confirm, :activate] do
     now = System.monotonic_time(:millisecond)
     entries = prune(state.entries, now)
 
@@ -201,11 +211,12 @@ defmodule Arbor.Security.ApprovalReceiptBroker do
            now
          ) do
       {:ok, token} when operation == :consume ->
-        entry = Map.fetch!(entries, token)
-        next = Map.put(entries, token, %{entry | status: :security_consumed})
-        {:reply, :ok, %{state | entries: next}}
+        {:reply, :ok, %{state | entries: put_status(entries, token, :security_consumed)}}
 
       {:ok, token} when operation == :confirm ->
+        {:reply, :ok, %{state | entries: put_status(entries, token, :policy_confirmed)}}
+
+      {:ok, token} when operation == :activate ->
         {:reply, :ok, %{state | entries: Map.delete(entries, token)}}
 
       {:ok, _token} ->
@@ -387,7 +398,12 @@ defmodule Arbor.Security.ApprovalReceiptBroker do
   defp valid_status?(:verify, :issued), do: true
   defp valid_status?(:consume, :issued), do: true
   defp valid_status?(:confirm, :security_consumed), do: true
+  defp valid_status?(:activate, :security_consumed), do: true
+  defp valid_status?(:activate, :policy_confirmed), do: true
   defp valid_status?(_, _), do: false
+
+  defp put_status(entries, token, status),
+    do: Map.update!(entries, token, &%{&1 | status: status})
 
   defp validate_binding(principal, resource, action, digest, request_id) do
     if is_binary(principal) and principal != "" and is_binary(resource) and

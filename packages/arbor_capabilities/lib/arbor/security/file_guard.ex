@@ -8,6 +8,9 @@ defmodule Arbor.Security.FileGuard do
   3. **Pattern matching** - Optional file pattern constraints (e.g., `*.ex` only)
   4. **Reflexes** - No grant reaches a path that a blocking reflex protects,
      such as `~/.aws/credentials`
+  5. **Approval** - A grant marked `requires_approval` opens nothing here, except
+     for an action a person has approved, while it runs and within the address
+     that was approved. FileGuard cannot ask; `Arbor.Security.authorize/4` can
 
   ## Resource URI Format
 
@@ -48,6 +51,7 @@ defmodule Arbor.Security.FileGuard do
 
   alias Arbor.Common.SafePath
   alias Arbor.Contracts.Security.Capability
+  alias Arbor.Security.ApprovedInvocation
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Config
   alias Arbor.Security.Reflex
@@ -84,6 +88,8 @@ defmodule Arbor.Security.FileGuard do
   - `{:error, {:invalid_constraint, key}}` - The grant carries a path constraint
     of the wrong type
   - `{:error, :expired}` - Capability has expired
+  - `{:error, :approval_required}` - The grant is marked `requires_approval` and
+    nobody has approved this use of it
   - `{:error, {:reflex_blocked, id, message}}` - A reflex blocks this path for
     every agent, unless `Arbor.Security.Config.reflex_checking_enabled?/0` is off
 
@@ -139,7 +145,7 @@ defmodule Arbor.Security.FileGuard do
   @spec authorize_with_capability(String.t(), String.t(), operation()) ::
           {:ok, String.t(), Capability.t()} | {:error, term()}
   def authorize_with_capability(agent_id, requested_path, operation) do
-    authorize_path(requested_path, fn ->
+    authorize_path(requested_path, operation, fn ->
       find_fs_capability(agent_id, operation, requested_path)
     end)
   end
@@ -180,7 +186,7 @@ defmodule Arbor.Security.FileGuard do
          else: {:error, :no_capability}
     end
 
-    match?({:ok, _resolved, _capability}, authorize_path(path, held))
+    match?({:ok, _resolved, _capability}, authorize_path(path, operation, held))
   catch
     _kind, _reason -> false
   end
@@ -483,13 +489,31 @@ defmodule Arbor.Security.FileGuard do
   # Shared by `authorize_with_capability/3` and `allows?/3`, so that their answers
   # cannot drift apart. Only the way to the capability differs: looked up for an
   # agent, or already held.
-  defp authorize_path(requested_path, fetch_capability) do
+  defp authorize_path(requested_path, operation, fetch_capability) do
     with :ok <- check_reflexes(requested_path),
          {:ok, capability} <- fetch_capability.(),
          :ok <- check_expiration(capability),
          {:ok, resolved} <- resolve_authorized_path(requested_path, capability),
-         :ok <- check_resolved_reflexes(requested_path, resolved) do
+         :ok <- check_resolved_reflexes(requested_path, resolved),
+         :ok <- check_approval(capability, operation, resolved) do
       {:ok, resolved, capability}
+    end
+  end
+
+  # A marked grant opens what a person approved and no more, so the approved
+  # address is the root here, as the grant's own address is in
+  # `resolve_authorized_path/2`: a link cannot lead out of it either.
+  defp check_approval(capability, operation, resolved) do
+    if Capability.requires_approval?(capability) do
+      with {:ok, approved_uri} <- ApprovedInvocation.approved_uri(capability.principal_id),
+           {:ok, ^operation, approved_root} <- parse_resource_uri(approved_uri),
+           {:ok, _path} <- resolve_and_validate_path(resolved, approved_root) do
+        :ok
+      else
+        _not_approved -> {:error, :approval_required}
+      end
+    else
+      :ok
     end
   end
 

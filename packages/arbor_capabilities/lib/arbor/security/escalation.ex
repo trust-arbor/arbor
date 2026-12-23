@@ -44,6 +44,7 @@ defmodule Arbor.Security.Escalation do
 
   alias Arbor.Common.SafePath
   alias Arbor.Common.SensitiveData
+  alias Arbor.Contracts.Security.Capability
   alias Arbor.Security.Config
 
   require Logger
@@ -92,7 +93,7 @@ defmodule Arbor.Security.Escalation do
   @spec maybe_escalate(map(), String.t(), String.t(), keyword() | map()) ::
           :ok | {:ok, :pending_approval, String.t()} | {:error, term()}
   def maybe_escalate(capability, principal_id, resource_uri, opts \\ []) do
-    requires_approval? = approval_required?(capability)
+    requires_approval? = Capability.requires_approval?(capability)
     escalation_enabled? = Config.consensus_escalation_enabled?()
     consensus_module = Config.consensus_module()
 
@@ -325,13 +326,6 @@ defmodule Arbor.Security.Escalation do
       trust: Map.get(context, :trust)
     }
     |> compact_map()
-  end
-
-  defp approval_required?(capability) do
-    constraints = capability.constraints || %{}
-
-    constraints[:requires_approval] == true or
-      constraints["requires_approval"] == true
   end
 
   defp approval_context(capability, principal_id, resource_uri, opts) do

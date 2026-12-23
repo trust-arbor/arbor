@@ -177,6 +177,34 @@ defmodule Arbor.Contracts.Security.Capability do
   end
 
   @doc """
+  Whether a person has to approve each use of a capability.
+
+  This is what the `:requires_approval` constraint says. Only `nil` and `false`
+  mean no: a value that nobody can read is not permission to skip the question.
+  The key may be an atom or, in a capability restored from storage, a string.
+
+  ## Examples
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.requires_approval?(%{constraints: %{requires_approval: true}})
+      true
+
+      iex> alias Arbor.Contracts.Security.Capability
+      iex> Capability.requires_approval?(%{constraints: %{rate_limit: 50}})
+      false
+  """
+  @spec requires_approval?(t() | map()) :: boolean()
+  def requires_approval?(%{constraints: nil}), do: false
+
+  def requires_approval?(%{constraints: constraints}) when is_map(constraints) do
+    Enum.any?([:requires_approval, "requires_approval"], fn key ->
+      Map.get(constraints, key) not in [nil, false]
+    end)
+  end
+
+  def requires_approval?(_unreadable), do: true
+
+  @doc """
   Check if URI pattern `child` is a subset of URI pattern `parent`.
 
   A child URI pattern is a subset of a parent URI pattern when every concrete

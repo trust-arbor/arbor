@@ -21,7 +21,7 @@ defmodule Arbor.Security.Constraint do
   1. `time_window` — is the current hour within the allowed window?
   2. `allowed_paths` — does the resource URI match an allowed path pattern?
   3. `rate_limit` — consume a token from the rate limiter
-  4. `requires_approval` — always `:ok` (Phase 5 placeholder)
+  4. `requires_approval` — always `:ok` here; `Arbor.Security.Escalation` handles it
 
   `shared_limits` are the rate limits that the use counts against besides the
   capability's own, as `{principal_id, limit}`: those of the capabilities it was
@@ -44,7 +44,6 @@ defmodule Arbor.Security.Constraint do
              resource_uri,
              shared_limits
            ) do
-      # Phase 5 placeholder — requires_approval is recognized but always passes
       evaluate_requires_approval(constraints[:requires_approval])
     end
   end

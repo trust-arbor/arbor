@@ -577,9 +577,10 @@ defmodule Arbor.Security.Config do
   @doc """
   Whether consensus escalation is enabled for `requires_approval` constraints.
 
-  When `true` (default), capabilities with `requires_approval: true` trigger
-  consensus submission through the configured `consensus_module`.
-  When `false`, `requires_approval` is ignored (treated as always approved).
+  When `true` (default), using a capability with `requires_approval: true` asks for
+  approval through the configured `consensus_module` or the interaction router.
+  When `false`, nobody can be asked, so such a use is refused with
+  `{:error, :escalation_disabled}`.
   """
   @spec consensus_escalation_enabled?() :: boolean()
   def consensus_escalation_enabled? do

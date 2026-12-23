@@ -579,11 +579,15 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert "ApprovalReceipts" in test_exports
     assert "ApprovalReceipts" in production_exports
     refute "ApprovalReceiptBroker" in production_exports
+    refute "ApprovedInvocation" in production_exports
 
     facade = Arbor.Security.ApprovalReceipts
     assert Code.ensure_loaded?(facade)
     assert Application.get_application(facade) == :arbor_capabilities
     assert Code.ensure_loaded?(Arbor.Security)
+    assert function_exported?(facade, :run_approved, 6)
+    assert function_exported?(facade, :run_unapproved, 1)
+    assert function_exported?(facade, :running_approved?, 2)
 
     for {old_name, new_name, arity} <- [
           {:approval_argument_digest, :argument_digest, 1},

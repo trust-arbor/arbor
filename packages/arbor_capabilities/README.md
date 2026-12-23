@@ -306,6 +306,34 @@ claimed by the configured owner. The facade calls the same private broker in
 the caller's process, preserving ownership checks, receipt bytes, errors, and
 one-use consumption.
 
+### Running what a person approved
+
+A capability with the `requires_approval` constraint is refused wherever it is
+presented without an approval, by `Arbor.Security.authorize/4` and by
+`Arbor.Security.FileGuard` (`{:error, :approval_required}`). The approved
+operation usually passes such checks itself while it runs, for example when it
+opens the approved file. Run it with `run_approved/6`, and give it the receipt
+that `authorize/4` has just accepted:
+
+```elixir
+opts = [approved_invocation: receipt, argument_digest: digest]
+
+with {:ok, :authorized} <- Arbor.Security.authorize(agent, uri, :execute, opts) do
+  Arbor.Security.ApprovalReceipts.run_approved(receipt, agent, uri, :execute, digest, fn ->
+    # Checks for `agent` on `uri` and below it count as approved in here.
+    perform_the_operation()
+  end)
+end
+```
+
+The approval holds in the calling process, for that principal, for that address
+and the ones below it, and until the function returns. It adds no authority: the
+grant, its other constraints, reflexes and the egress policy still decide. One
+receipt starts one invocation. Use `run_unapproved/1` for an operation that an
+approved one starts and that nobody was asked about, so that it does not borrow
+the approval. A policy layer above Security asks `running_approved?/2` before it
+puts a question to a person again.
+
 ## Invocation provenance migration
 
 Use the exported `Arbor.Security.InvocationProvenance` facade to run a trusted

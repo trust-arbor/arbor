@@ -185,6 +185,7 @@ defmodule Arbor.Security do
   alias Arbor.Security.AuditJournalOwner
   alias Arbor.Security.AuthDecision
   alias Arbor.Security.ApprovalReceiptBroker
+  alias Arbor.Security.ApprovedInvocation
   alias Arbor.Security.DeliveryReceiptBroker
   alias Arbor.Security.DisclosureCapability
   alias Arbor.Security.EgressGate
@@ -4144,6 +4145,8 @@ defmodule Arbor.Security do
                    action,
                    decision_opts
                  ),
+               decision_opts =
+                 put_running_approval(decision_opts, principal_id, resource_uri),
                event_opts = redact_approval_opts(safe_opts),
                reflex_context = build_reflex_context(resource_uri, action, event_opts),
                :ok <-
@@ -4364,6 +4367,17 @@ defmodule Arbor.Security do
     _, _ -> {:error, :invalid_approval_receipt}
   end
 
+  # A check that an approved action makes while it runs carries no receipt. The
+  # answer comes from the frame of the running process, and it replaces whatever
+  # the caller put under this key.
+  defp put_running_approval(opts, principal_id, resource_uri) do
+    Keyword.put(
+      opts,
+      :running_invocation_approved,
+      ApprovedInvocation.covers?(principal_id, resource_uri)
+    )
+  end
+
   defp consume_approval_receipt(:none, _principal, _resource, _action), do: :ok
 
   defp consume_approval_receipt(
@@ -4574,7 +4588,7 @@ defmodule Arbor.Security do
     # request-local copy with requires_approval set so Escalation.maybe_escalate/4
     # does not treat unconstrained caps as already graduated.
     {escalate_cap, escalation_opts} =
-      if capability_requires_approval?(cap) do
+      if Capability.requires_approval?(cap) do
         {cap,
          safe_opts
          |> Keyword.put_new(:gate, :capability_constraint)
@@ -4647,14 +4661,6 @@ defmodule Arbor.Security do
         Events.record_authorization_denied(principal_id, resource_uri, reason, safe_opts)
         error
     end
-  end
-
-  defp capability_requires_approval?(cap) do
-    constraints = Map.get(cap, :constraints)
-
-    is_map(constraints) and
-      (constraints[:requires_approval] == true or
-         constraints["requires_approval"] == true)
   end
 
   defp request_local_approval_capability(cap) do
@@ -6393,7 +6399,11 @@ defmodule Arbor.Security do
           operation = infer_fs_operation(resource_uri)
 
           with {:ok, guard_path} <- file_guard_authorization_path(file_path, opts) do
-            file_guard.authorize(principal_id, guard_path, operation)
+            # The decision above has settled the approval for exactly this path.
+            # FileGuard refuses a grant marked `requires_approval` otherwise.
+            ApprovedInvocation.run_settled(principal_id, resource_uri, fn ->
+              file_guard.authorize(principal_id, guard_path, operation)
+            end)
           end
         else
           :ok

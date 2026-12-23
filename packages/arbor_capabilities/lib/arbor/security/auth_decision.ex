@@ -34,6 +34,7 @@ defmodule Arbor.Security.AuthDecision do
   """
 
   alias Arbor.Contracts.Security.AuthContext
+  alias Arbor.Contracts.Security.Capability
   alias Arbor.Security.{CapabilityStore, EgressGate, Identity.Verifier, UriRegistry}
 
   require Logger
@@ -767,7 +768,7 @@ defmodule Arbor.Security.AuthDecision do
       approved_invocation?(auth.principal_id, resource_uri, opts) ->
         {:authorized, auth}
 
-      has_approval_constraint?(cap) ->
+      Capability.requires_approval?(cap) and not running_invocation_approved?(opts) ->
         {:requires_approval, cap, auth}
 
       true ->
@@ -829,13 +830,14 @@ defmodule Arbor.Security.AuthDecision do
   # Already requires approval (or any other shape) — leave untouched.
   defp apply_egress_ask(result, _cap, _resource_uri, _opts), do: result
 
-  defp has_approval_constraint?(cap) do
-    cap.constraints[:requires_approval] == true or
-      cap.constraints["requires_approval"] == true
-  end
-
   defp approved_invocation?(principal_id, resource_uri, opts) do
     is_binary(principal_id) and is_binary(resource_uri) and
       Keyword.get(opts, :approved_invocation) == :security_verified
   end
+
+  # Set by `Arbor.Security.authorize/4` from the process that runs an approved
+  # action (`Arbor.Security.ApprovedInvocation`). It answers the mark on the grant
+  # and nothing else; in particular the egress policy still asks.
+  defp running_invocation_approved?(opts),
+    do: Keyword.get(opts, :running_invocation_approved) == true
 end
