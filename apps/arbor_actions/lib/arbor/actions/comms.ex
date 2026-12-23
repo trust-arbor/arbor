@@ -53,6 +53,20 @@ defmodule Arbor.Actions.Comms do
     optionally formats the message for the channel's constraints, then
     calls `send_message/3` on the resolved module.
 
+    ## Attachments
+
+    An attachment is read as `file_read` reads a file. The agent needs a
+    capability that allows it, a path that its trust profile blocks is refused,
+    and a relative path starts at the workspace. Without an agent there are no
+    attachments.
+
+    Each file is read once, and the channel gets a private copy of what was read,
+    under the same name. So the recipient gets the bytes that were checked,
+    whatever happens to the file meanwhile. The copies are deleted when the
+    channel returns.
+
+    If one attachment is refused or missing, nothing is sent.
+
     ## Examples
 
         Arbor.Actions.Comms.SendMessage.run(
@@ -62,8 +76,8 @@ defmodule Arbor.Actions.Comms do
 
         Arbor.Actions.Comms.SendMessage.run(
           %{channel: :email, to: "user@example.com", message: "Report attached",
-            subject: "Daily Report", attachments: ["/tmp/report.pdf"]},
-          %{}
+            subject: "Daily Report", attachments: ["reports/daily.pdf"]},
+          %{agent_id: "agent_001", workspace: "/srv/workspace"}
         )
     """
 
@@ -85,6 +99,8 @@ defmodule Arbor.Actions.Comms do
         from: [type: :string, doc: "Sender address override"],
         format: [type: :boolean, default: true, doc: "Format message for channel constraints"]
       ]
+
+    alias Arbor.Actions.File, as: FileActions
 
     def taint_roles do
       %{
@@ -112,38 +128,94 @@ defmodule Arbor.Actions.Comms do
 
     @impl true
     def run(params, context) do
-      case authorize_attachments(params[:attachments], context) do
-        :ok -> do_run(params, context)
-        {:error, _} = error -> error
+      case params[:attachments] do
+        none when none in [nil, []] -> do_run(params, [])
+        paths when is_list(paths) -> with_copies(paths, context, &do_run(params, &1))
+        _other -> {:error, :invalid_attachments}
       end
     end
 
-    # Security regression (2026-10-11 cross-library review F-010): attachment
-    # paths were read verbatim (`File.read!` / `--attachment=`), so a model
-    # could mail `~/.arbor/oauth/*.json` to any recipient. Every attachment
-    # must now be a path the bound principal holds an `arbor://fs/read` cap for;
-    # with no bound principal, attachments are refused outright.
-    defp authorize_attachments(nil, _context), do: :ok
-    defp authorize_attachments([], _context), do: :ok
+    # The channel opens a file later and by itself. It gets copies of the bytes
+    # that were read with the permission of the agent, and not the paths.
+    defp with_copies(paths, %{agent_id: agent_id} = context, fun)
+         when is_binary(agent_id) and agent_id != "" do
+      with_private_dir(fn dir ->
+        with {:ok, copies} <- copy_attachments(paths, dir, context), do: fun.(copies)
+      end)
+    end
 
-    defp authorize_attachments(paths, context) when is_list(paths) do
-      case Map.get(context, :agent_id) do
-        agent_id when is_binary(agent_id) and agent_id != "" ->
-          Enum.reduce_while(paths, :ok, fn path, :ok ->
-            case Arbor.Security.FileGuard.authorize(agent_id, to_string(path), :read) do
-              {:ok, _resolved} -> {:cont, :ok}
-              _other -> {:halt, {:error, {:attachment_unauthorized, to_string(path)}}}
-            end
-          end)
+    defp with_copies(_paths, _context, _fun), do: {:error, :attachments_require_principal}
 
-        _ ->
-          {:error, :attachments_require_principal}
+    # Two attachments can have the same name, so each copy has its own directory.
+    defp copy_attachments(paths, dir, context) do
+      paths
+      |> Enum.with_index()
+      |> Enum.reduce_while({:ok, []}, fn {path, index}, {:ok, copies} ->
+        case copy_attachment(path, Path.join(dir, "#{index}"), context) do
+          {:ok, copy} -> {:cont, {:ok, copies ++ [copy]}}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
+    end
+
+    defp copy_attachment(path, dir, context) when is_binary(path) do
+      with {:ok, named_path} <- FileActions.validate_read_path(path, context),
+           {:ok, content, real_path} <- FileActions.read_authorized_file(context, named_path),
+           # A link can have changed after the rules were asked about its name.
+           :ok <- FileActions.check_path_rules(context, real_path, :read) do
+        write_copy(dir, Path.basename(named_path), content)
+      else
+        {:error, {:unauthorized, :enoent}} -> {:error, {:attachment_not_found, path}}
+        _refused -> {:error, {:attachment_unauthorized, path}}
       end
     end
 
-    defp authorize_attachments(_other, _context), do: {:error, :invalid_attachments}
+    defp copy_attachment(_path, _dir, _context), do: {:error, :invalid_attachments}
 
-    defp do_run(params, _context) do
+    defp write_copy(dir, name, content) do
+      copy = Path.join(dir, name)
+
+      with :ok <- File.mkdir(dir),
+           :ok <- File.write(copy, content) do
+        {:ok, copy}
+      else
+        {:error, reason} -> {:error, {:attachment_copy_failed, reason}}
+      end
+    end
+
+    # Only this call knows the directory, and only this user can open it.
+    defp with_private_dir(fun) do
+      token = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+      dir = Path.join(System.tmp_dir!(), "arbor-attachments-" <> token)
+
+      with :ok <- File.mkdir(dir),
+           :ok <- File.chmod(dir, 0o700) do
+        guard = delete_when_down(self(), dir)
+
+        try do
+          fun.(dir)
+        after
+          File.rm_rf(dir)
+          send(guard, :deleted)
+        end
+      else
+        {:error, reason} -> {:error, {:attachment_copy_failed, reason}}
+      end
+    end
+
+    # A process that is killed, for example by a timeout, runs no `after`.
+    defp delete_when_down(owner, dir) do
+      spawn(fn ->
+        monitor = Process.monitor(owner)
+
+        receive do
+          :deleted -> :ok
+          {:DOWN, ^monitor, :process, ^owner, _reason} -> File.rm_rf(dir)
+        end
+      end)
+    end
+
+    defp do_run(params, attachments) do
       Actions.emit_started(__MODULE__, params)
 
       channel = params.channel
@@ -162,7 +234,7 @@ defmodule Arbor.Actions.Comms do
             []
             |> maybe_add(:subject, params[:subject])
             |> maybe_add(:from, params[:from])
-            |> maybe_add_list(:attachments, params[:attachments])
+            |> maybe_add_list(:attachments, attachments)
 
           case module.send_message(params.to, message, opts) do
             :ok ->
@@ -187,7 +259,6 @@ defmodule Arbor.Actions.Comms do
     defp maybe_add(opts, key, value), do: Keyword.put(opts, key, value)
 
     defp maybe_add_list(opts, _key, []), do: opts
-    defp maybe_add_list(opts, _key, nil), do: opts
     defp maybe_add_list(opts, key, list), do: Keyword.put(opts, key, list)
   end
 

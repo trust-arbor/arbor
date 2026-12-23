@@ -156,12 +156,71 @@ defmodule Arbor.Historian do
           | {:error, term()}
   def authorize_query(agent_id, query_opts \\ [], opts \\ []) do
     case query_scope(query_opts) do
-      {:ok, scope} -> authorize_scoped_query(agent_id, scope, query_opts, opts)
-      {:error, reason} -> {:error, {:invalid_query_options, reason}}
+      {:ok, scope} ->
+        with {:ok, :authorized} <- authorize_scope(agent_id, scope, opts),
+             do: query_opts |> scoped_read_opts(scope) |> query()
+
+      {:error, reason} ->
+        {:error, {:invalid_query_options, reason}}
     end
   end
 
-  defp authorize_scoped_query(agent_id, scope, query_opts, opts) do
+  @doc """
+  Follow a causality chain with authorization check.
+
+  Use this for agent-initiated calls. A chain crosses streams: it is read from the
+  global stream, and it needs what `authorize_query/3` needs when no scope is
+  named, `arbor://historian/query/general`.
+
+  Entries of the `:security` category need `arbor://historian/query/security` as
+  well, as they do in a query for that category. Without it the chain is followed
+  as if they did not exist. They are left out, and so is everything that only they
+  connect with the rest.
+
+  ## Parameters
+
+  - `agent_id` - The agent's ID for capability lookup
+  - `signal_id` - The signal to follow, see `causality_chain/2`
+  - `chain_opts` - The options of `causality_chain/2`
+  - `opts` - The options of `authorize_query/3`
+
+  ## Returns
+
+  - `{:ok, entries}` on success
+  - `{:error, {:unauthorized, reason}}` if agent may not read the global stream
+  - `{:ok, :pending_approval, proposal_id}` if escalation needed, for the global
+    stream or for the security entries of this chain
+
+  A store that cannot be read raises, as in `causality_chain/2`.
+  """
+  @spec authorize_causality_chain(String.t(), String.t(), keyword(), keyword()) ::
+          {:ok, [map()]}
+          | {:ok, :pending_approval, String.t()}
+          | {:error, {:unauthorized, term()}}
+  def authorize_causality_chain(agent_id, signal_id, chain_opts \\ [], opts \\ []) do
+    with {:ok, :authorized} <- authorize_scope(agent_id, :general, opts),
+         {:ok, chain} <- causality_chain(signal_id, chain_opts) do
+      case authorize_security_entries(agent_id, chain, opts) do
+        {:ok, :authorized} ->
+          {:ok, chain}
+
+        {:ok, :pending_approval, _proposal_id} = pending ->
+          pending
+
+        {:error, {:unauthorized, _reason}} ->
+          causality_chain(signal_id, Keyword.put(chain_opts, :except_category, :security))
+      end
+    end
+  end
+
+  # The question can go to a person, so it is asked only about entries that exist.
+  defp authorize_security_entries(agent_id, entries, opts) do
+    if Enum.any?(entries, &(&1.category == :security)),
+      do: authorize_scope(agent_id, {:category, :security}, opts),
+      else: {:ok, :authorized}
+  end
+
+  defp authorize_scope(agent_id, scope, opts) do
     resource = "arbor://historian/query/" <> scope_name(scope)
     {trace_id, _opts} = Keyword.pop(opts, :trace_id)
 
@@ -188,16 +247,7 @@ defmodule Arbor.Historian do
         Authorizer.authorize(agent_id, resource, :query, auth_opts)
       end
 
-    case decision do
-      {:ok, :authorized} ->
-        query_opts |> scoped_read_opts(scope) |> query()
-
-      {:ok, :pending_approval, proposal_id} ->
-        {:ok, :pending_approval, proposal_id}
-
-      {:error, reason} ->
-        {:error, {:unauthorized, reason}}
-    end
+    with {:error, reason} <- decision, do: {:error, {:unauthorized, reason}}
   end
 
   # The single scope a gated query names. The resource that is authorized and

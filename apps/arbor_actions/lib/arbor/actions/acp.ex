@@ -10,9 +10,10 @@ defmodule Arbor.Actions.Acp do
   Managed sessions return opaque `worker_session_id` handles suitable for
   Engine context / checkpoints. The handle is valid only while registered;
   after close, use the distinct provider `session_id` to resume a conversation
-  in a newly authorized managed session. PIDs never appear in public action
-  outputs. Legacy `session_pid` input remains accepted for backward
-  compatibility.
+  in a newly authorized managed session. The handle is the only address of a
+  session. A PID appears in no output and is refused as input. `Arbor.AI` lets
+  a handle answer to the process that started the session and, in any other
+  process, to the same agent in the same task.
 
   ## Actions
 
@@ -94,34 +95,17 @@ defmodule Arbor.Actions.Acp do
   end
 
   @doc false
-  def require_live_pid!(raw_pid) do
-    case resolve_pid(raw_pid) do
-      pid when is_pid(pid) ->
-        if Process.alive?(pid), do: {:ok, pid}, else: {:error, format_error(:session_not_found)}
-
-      nil ->
-        {:error, format_error(:session_not_found)}
-    end
-  end
-
-  @doc false
-  # Resolve the session target from action params.
-  # Prefers `worker_session_id` when present (managed handle path). Falls back to
-  # legacy `session_pid` (PID or stringified PID). Manual one-of validation;
-  # Jido schema cannot express exclusive-or required fields.
+  # The managed handle of the session that a call is for. A PID is refused also
+  # next to a handle: it names any process of the node, and nobody owns it.
   def resolve_session_target(params) when is_map(params) do
-    worker_id = param(params, :worker_session_id)
-    pid_raw = param(params, :session_pid)
+    worker_session_id = param(params, :worker_session_id)
 
     cond do
-      present_string?(worker_id) ->
-        {:ok, {:worker, worker_id}}
+      Map.has_key?(params, :session_pid) or Map.has_key?(params, "session_pid") ->
+        {:error, format_error(:session_pid_refused)}
 
-      not is_nil(pid_raw) and pid_raw != "" ->
-        case require_live_pid!(pid_raw) do
-          {:ok, pid} -> {:ok, {:pid, pid}}
-          error -> error
-        end
+      present_string?(worker_session_id) ->
+        {:ok, worker_session_id}
 
       true ->
         {:error, format_error(:session_target_required)}
@@ -192,34 +176,12 @@ defmodule Arbor.Actions.Acp do
   def caller_task_id(_), do: nil
 
   @doc false
-  def resolve_pid(pid) when is_pid(pid), do: pid
-
-  def resolve_pid(pid_string) when is_binary(pid_string) do
-    # Handle stringified PIDs like "#PID<0.123.0>"
-    cleaned =
-      pid_string
-      |> String.trim_leading("#PID")
-      |> String.trim_leading("<")
-      |> String.trim_trailing(">")
-
-    try do
-      :erlang.list_to_pid(~c"<#{cleaned}>")
-    rescue
-      _ -> nil
-    catch
-      _, _ -> nil
-    end
-  end
-
-  def resolve_pid(_), do: nil
-
-  @doc false
   def format_error({:unauthorized, reason}), do: "Unauthorized: #{inspect(reason)}"
   def format_error(:acp_not_available), do: "ACP is not available in this environment"
-  def format_error(:session_not_found), do: "Session not found or process is dead"
+  def format_error(:session_target_required), do: "worker_session_id is required"
 
-  def format_error(:session_target_required),
-    do: "worker_session_id or session_pid is required"
+  def format_error(:session_pid_refused),
+    do: "session_pid is not accepted. Use worker_session_id, the handle from acp_start_session"
 
   def format_error({:invalid_provider, p}),
     do: "Unknown provider '#{p}'. Valid: #{inspect(allowed_providers())}"
@@ -235,29 +197,6 @@ defmodule Arbor.Actions.Acp do
 
   def format_error(reason) when is_binary(reason), do: reason
   def format_error(reason), do: "ACP error: #{inspect(reason)}"
-
-  @doc false
-  # Legacy PID path only; managed path uses acp_managed_session_status.
-  def check_context_pressure(pid) do
-    # credo:disable-for-next-line Credo.Check.Refactor.Apply
-    apply(Arbor.AI.AcpSession, :context_pressure?, [pid])
-  rescue
-    _ -> false
-  catch
-    :exit, _ -> false
-  end
-
-  @doc false
-  # Legacy PID path only.
-  def get_provider(pid) do
-    # credo:disable-for-next-line Credo.Check.Refactor.Apply
-    info = apply(Arbor.AI.AcpSession, :status, [pid])
-    to_string(info[:provider] || info.provider || "unknown")
-  rescue
-    _ -> "unknown"
-  catch
-    :exit, _ -> "unknown"
-  end
 
   @doc false
   def param(map, key) when is_map(map) and is_atom(key) do
@@ -809,8 +748,7 @@ defmodule Arbor.Actions.Acp do
 
     | Name | Type | Required | Description |
     |------|------|----------|-------------|
-    | `worker_session_id` | string | one-of | Managed handle from StartSession |
-    | `session_pid` | any | one-of | Deprecated legacy PID (or stringified PID) |
+    | `worker_session_id` | string | yes | Managed handle from StartSession |
     | `prompt` | string | yes | The coding prompt to send |
     | `timeout` | integer | no | Optional hard wall-clock timeout in ms |
     | `inactivity_timeout_ms` | integer | no | Silence window before aborting the prompt |
@@ -825,11 +763,8 @@ defmodule Arbor.Actions.Acp do
       schema: [
         worker_session_id: [
           type: :string,
-          doc: "Managed worker handle from StartSession (preferred)"
-        ],
-        session_pid: [
-          type: :any,
-          doc: "Deprecated: legacy PID from StartSession (PID or stringified PID)"
+          required: true,
+          doc: "Managed worker handle from StartSession"
         ],
         prompt: [
           type: :string,
@@ -865,7 +800,6 @@ defmodule Arbor.Actions.Acp do
     def taint_roles do
       %{
         worker_session_id: :control,
-        session_pid: :control,
         prompt: {:control, requires: [:prompt_injection]},
         failure_mode: :control,
         timeout: :data,
@@ -905,7 +839,7 @@ defmodule Arbor.Actions.Acp do
                worker_completion_reserve_ms,
                now_ms
              ),
-           {:ok, target} <- Acp.resolve_session_target(params),
+           {:ok, worker_session_id} <- Acp.resolve_session_target(params),
            {:ok, transcript_opts} <- Acp.transcript_capture_opts(context) do
         request_timeout =
           case budget_timeout do
@@ -914,27 +848,14 @@ defmodule Arbor.Actions.Acp do
             capped_ms when is_integer(capped_ms) -> capped_ms
           end
 
-        case target do
-          {:worker, worker_session_id} ->
-            do_managed_send(
-              worker_session_id,
-              params,
-              request_timeout,
-              context,
-              transcript_opts,
-              failure_mode
-            )
-
-          {:pid, pid} ->
-            do_legacy_send(
-              pid,
-              params,
-              request_timeout,
-              get_param(params, :inactivity_timeout_ms),
-              transcript_opts,
-              failure_mode
-            )
-        end
+        do_managed_send(
+          worker_session_id,
+          params,
+          request_timeout,
+          context,
+          transcript_opts,
+          failure_mode
+        )
       else
         {:error, reason} -> {:error, Acp.format_error(reason)}
       end
@@ -1035,44 +956,6 @@ defmodule Arbor.Actions.Acp do
           format_send_error(reason, failure_mode, fallback_session_id)
       end
     end
-
-    defp do_legacy_send(
-           pid,
-           params,
-           request_timeout_ms,
-           inactivity_timeout_ms,
-           transcript_opts,
-           failure_mode
-         ) do
-      opts =
-        []
-        |> maybe_add(:timeout, request_timeout_ms)
-        |> maybe_add(:inactivity_timeout_ms, inactivity_timeout_ms)
-        |> Keyword.merge(transcript_opts)
-
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      case apply(Acp.ai_module(), :acp_send_message, [pid, get_param(params, :prompt), opts]) do
-        {:ok, response} ->
-          project_send_response(
-            response,
-            transcript_opts,
-            %{
-              text: map_get(response, :text) || map_get(response, "text") || "",
-              stop_reason: normalize_stop_reason(response),
-              session_id: map_get(response, :session_id) || map_get(response, "session_id") || "",
-              context_pressure: Acp.check_context_pressure(pid),
-              usage: plain_usage_map(response) || %{}
-            },
-            failure_mode
-          )
-
-        {:error, reason} ->
-          format_send_error(reason, failure_mode)
-      end
-    end
-
-    defp format_send_error(reason, failure_mode),
-      do: format_send_error(reason, failure_mode, "")
 
     defp format_send_error(reason, :delivery_receipt, fallback_session_id) do
       case Arbor.Actions.Acp.DeliveryFailure.classify(reason) do
@@ -1284,8 +1167,7 @@ defmodule Arbor.Actions.Acp do
 
     | Name | Type | Required | Description |
     |------|------|----------|-------------|
-    | `worker_session_id` | string | one-of | Managed handle from StartSession |
-    | `session_pid` | any | one-of | Deprecated legacy PID (or stringified PID) |
+    | `worker_session_id` | string | yes | Managed handle from StartSession |
     """
 
     use Jido.Action,
@@ -1296,32 +1178,23 @@ defmodule Arbor.Actions.Acp do
       schema: [
         worker_session_id: [
           type: :string,
-          doc: "Managed worker handle from StartSession (preferred)"
-        ],
-        session_pid: [
-          type: :any,
-          doc: "Deprecated: legacy PID from StartSession (PID or stringified PID)"
+          required: true,
+          doc: "Managed worker handle from StartSession"
         ]
       ]
 
     alias Arbor.Actions.Acp
 
     def taint_roles do
-      %{
-        worker_session_id: :control,
-        session_pid: :control
-      }
+      %{worker_session_id: :control}
     end
 
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
       with :ok <- Acp.require_acp!(),
-           {:ok, target} <- Acp.resolve_session_target(params) do
-        case target do
-          {:worker, worker_session_id} -> do_managed_status(worker_session_id, context)
-          {:pid, pid} -> do_legacy_status(pid)
-        end
+           {:ok, worker_session_id} <- Acp.resolve_session_target(params) do
+        do_managed_status(worker_session_id, context)
       else
         {:error, reason} -> {:error, Acp.format_error(reason)}
       end
@@ -1360,22 +1233,6 @@ defmodule Arbor.Actions.Acp do
       end
     end
 
-    defp do_legacy_status(pid) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      info = apply(Arbor.AI.AcpSession, :status, [pid])
-
-      {:ok,
-       %{
-         provider: to_string(info[:provider] || info.provider),
-         model: to_string(info[:model] || info.model || "default"),
-         session_id: info[:session_id] || info.session_id || "",
-         status: to_string(info[:status] || info.status),
-         context_pressure: Acp.check_context_pressure(pid),
-         context_tokens: info[:context_tokens] || info.context_tokens || 0,
-         usage: info[:usage] || info.usage || %{}
-       }}
-    end
-
     defp map_get(map, key) when is_map(map), do: Map.get(map, key)
     defp map_get(_, _), do: nil
   end
@@ -1390,8 +1247,7 @@ defmodule Arbor.Actions.Acp do
 
     | Name | Type | Required | Description |
     |------|------|----------|-------------|
-    | `worker_session_id` | string | one-of | Managed handle from StartSession |
-    | `session_pid` | any | one-of | Deprecated legacy PID (or stringified PID) |
+    | `worker_session_id` | string | yes | Managed handle from StartSession |
     | `return_to_pool` | boolean | no | Return to pool instead of closing (default: false) |
     """
 
@@ -1403,11 +1259,8 @@ defmodule Arbor.Actions.Acp do
       schema: [
         worker_session_id: [
           type: :string,
-          doc: "Managed worker handle from StartSession (preferred)"
-        ],
-        session_pid: [
-          type: :any,
-          doc: "Deprecated: legacy PID from StartSession (PID or stringified PID)"
+          required: true,
+          doc: "Managed worker handle from StartSession"
         ],
         return_to_pool: [
           type: :boolean,
@@ -1428,7 +1281,6 @@ defmodule Arbor.Actions.Acp do
     def taint_roles do
       %{
         worker_session_id: :control,
-        session_pid: :control,
         return_to_pool: :data
       }
     end
@@ -1437,11 +1289,8 @@ defmodule Arbor.Actions.Acp do
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
       with :ok <- Acp.require_acp!(),
-           {:ok, target} <- Acp.resolve_session_target(params) do
-        case target do
-          {:worker, worker_session_id} -> do_managed_close(worker_session_id, params, context)
-          {:pid, pid} -> do_legacy_close(pid, params)
-        end
+           {:ok, worker_session_id} <- Acp.resolve_session_target(params) do
+        do_managed_close(worker_session_id, params, context)
       else
         {:error, reason} -> {:error, Acp.format_error(reason)}
       end
@@ -1629,23 +1478,6 @@ defmodule Arbor.Actions.Acp do
     end
 
     defp clean_usage_value(_value, _depth), do: :drop
-
-    defp do_legacy_close(pid, %{return_to_pool: true}) do
-      provider = Acp.get_provider(pid)
-
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      case apply(Acp.ai_module(), :acp_checkin, [pid]) do
-        :ok -> {:ok, %{status: "returned_to_pool", provider: provider}}
-        {:error, reason} -> {:error, Acp.format_error(reason)}
-      end
-    end
-
-    defp do_legacy_close(pid, _params) do
-      provider = Acp.get_provider(pid)
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      apply(Acp.ai_module(), :acp_close_session, [pid])
-      {:ok, %{status: "closed", provider: provider}}
-    end
 
     defp map_get(map, key) when is_map(map), do: Map.get(map, key)
     defp map_get(_, _), do: nil

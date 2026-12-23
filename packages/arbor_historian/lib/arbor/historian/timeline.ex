@@ -60,13 +60,15 @@ defmodule Arbor.Historian.Timeline do
   @doc """
   Follow a causality chain starting from a signal ID.
 
-  Traces forward (effects) and backward (causes) through cause_id links.
+  Traces forward (effects) and backward (causes) through cause_id links. The
+  chain is followed as if entries of `:except_category` did not exist.
   """
   @spec for_causality_chain(String.t(), keyword()) :: {:ok, [HistoryEntry.t()]}
   def for_causality_chain(signal_id, opts) do
     # Enforce a read limit to prevent loading unbounded data into memory
     opts = Keyword.put_new(opts, :limit, @default_max_results)
     {:ok, all_entries} = QueryEngine.read_global(opts)
+    all_entries = Enum.reject(all_entries, &(&1.category == opts[:except_category]))
 
     # Build a lookup by signal_id and by cause_id
     by_signal_id = Map.new(all_entries, &{&1.signal_id, &1})

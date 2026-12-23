@@ -118,7 +118,8 @@ implementers should use these corresponding facade names:
 
 Set `:arbor_historian, :authorizer` to an implementation of
 `Arbor.Historian.Contracts.Authorizer`: authorize/4 and authorize_self_scoped/6.
-Missing, unavailable or malformed providers deny agent-facing queries. Trusted
+Missing, unavailable or malformed providers deny agent-facing queries. These are
+`Arbor.Historian.authorize_query/3` and `authorize_causality_chain/4`. Trusted
 host query APIs remain intentionally ungated and must not be exposed to agents.
 Set `:authority_source` to `Contracts.AuthoritySource`, whose reconcile, batch and
 acknowledgement callbacks run synchronously in the actual puller's PID. A proxy
