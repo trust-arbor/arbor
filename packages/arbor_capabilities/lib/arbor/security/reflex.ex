@@ -115,9 +115,22 @@ defmodule Arbor.Security.Reflex do
 
   """
   @spec check(check_context()) :: check_result()
-  def check(context) when is_map(context) do
+  def check(context) when is_map(context), do: check_all([context])
+
+  @doc """
+  Check all enabled reflexes against several contexts.
+
+  The result is a block if any context is blocked, and otherwise holds the
+  warnings of all of them. The reflexes are read once, not once per context,
+  which keeps thousands of contexts affordable.
+  """
+  @spec check_all([check_context(), ...]) :: check_result()
+  def check_all([_ | _] = contexts) do
     reflexes = Registry.list(enabled_only: true)
-    {blocked, warnings} = evaluate_reflexes(reflexes, context, requested_paths(context))
+
+    {blocked, warnings} =
+      Enum.reduce(contexts, {nil, []}, &evaluate_reflexes(reflexes, &1, &2))
+
     build_result(blocked, warnings)
   end
 
@@ -301,10 +314,13 @@ defmodule Arbor.Security.Reflex do
   # ── Private Functions ──
 
   # Evaluate all reflexes against the context, collecting blocks and warnings
-  defp evaluate_reflexes(reflexes, context, paths) do
-    Enum.reduce(reflexes, {nil, []}, fn reflex, acc ->
-      evaluate_single_reflex(reflex, context, paths, acc)
-    end)
+  defp evaluate_reflexes(_reflexes, _context, {blocked, warnings}) when blocked != nil do
+    {blocked, warnings}
+  end
+
+  defp evaluate_reflexes(reflexes, context, acc) do
+    paths = requested_paths(context)
+    Enum.reduce(reflexes, acc, &evaluate_single_reflex(&1, context, paths, &2))
   end
 
   # Skip evaluation if already blocked

@@ -187,6 +187,35 @@ defmodule Arbor.Security.ReflexTest do
     end
   end
 
+  describe "check_all/1" do
+    test "blocks if any context is blocked" do
+      assert {:blocked, %{id: "ssrf_metadata"}, "Blocked" <> _} =
+               Reflex.check_all([
+                 %{url: "http://localhost/"},
+                 %{url: "http://169.254.169.254/"},
+                 %{url: "harmless"}
+               ])
+    end
+
+    test "returns the warnings of every context" do
+      assert {:warned, warnings} =
+               Reflex.check_all([
+                 %{url: "http://localhost/"},
+                 %{url: "harmless"},
+                 %{url: "http://10.1.1.1/"}
+               ])
+
+      assert ["ssrf_localhost", "ssrf_internal_10"] ==
+               Enum.map(warnings, fn {reflex, _message} -> reflex.id end)
+    end
+
+    test "does not answer :ok when there is nothing to check" do
+      # The type checker already refuses a literal empty list.
+      nothing = Enum.take([%{}], 0)
+      assert_raise FunctionClauseError, fn -> Reflex.check_all(nothing) end
+    end
+  end
+
   describe "matches?/2" do
     test "matches pattern reflexes against command" do
       reflex = ReflexContract.pattern("test", ~r/danger/)
