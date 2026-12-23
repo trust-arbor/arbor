@@ -940,6 +940,9 @@ defmodule Arbor.Actions.File do
     Searches for a pattern (regex or literal string) within files. Can search
     a single file or recursively search a directory with glob filtering.
 
+    A match shows text of the file, so files that the agent may not read are
+    left out, and the result does not mention them.
+
     ## Parameters
 
     | Name | Type | Required | Description |
@@ -1003,6 +1006,7 @@ defmodule Arbor.Actions.File do
       ]
 
     alias Arbor.Actions
+    alias Arbor.Security.FileGuard
 
     # Provenance (taint-tracking-rebuild Phase 1): search matches are file
     # content from disk — untrusted when the searched path is foreign/shared.
@@ -1019,7 +1023,11 @@ defmodule Arbor.Actions.File do
       use_regex = params[:regex] || false
 
       with {:ok, safe_path} <- Arbor.Actions.File.validate_path(path, context),
+           # Looked up first, because the authorization spends a grant for one use.
+           grant = search_grant(context, safe_path),
            {:ok, safe_path} <- Arbor.Actions.File.authorize_file_op(context, safe_path, :read),
+           # Without a grant, the authorization can have minted one.
+           grant = grant || search_grant(context, safe_path),
            :ok <-
              (
                Actions.emit_started(__MODULE__, %{path: safe_path, pattern: pattern})
@@ -1027,8 +1035,10 @@ defmodule Arbor.Actions.File do
              ),
            {:ok, search_pattern} <- compile_pattern(pattern, use_regex),
            {:ok, files} <- get_files_to_search(safe_path, glob_pattern),
+           readable? = &readable?(&1, context, grant),
+           select = &readable_matches(&1, readable?, max_results),
            {:ok, matches} <-
-             search_files(files, pattern, search_pattern, use_regex, ctx_lines, max_results) do
+             search_files(files, pattern, search_pattern, use_regex, ctx_lines, select) do
         result = %{
           matches: matches,
           count: length(matches)
@@ -1040,6 +1050,35 @@ defmodule Arbor.Actions.File do
         {:error, reason} ->
           Actions.emit_failed(__MODULE__, reason)
           {:error, reason}
+      end
+    end
+
+    # The search path was authorized, the files under it were not. A link can
+    # lead out of it, and the grant can exclude a file. Refused matches must not
+    # count towards the limit either: whether other matches still fit would tell
+    # what the refused file contains.
+    defp readable_matches(matches, readable?, max_results) do
+      matches
+      |> Stream.chunk_by(& &1.file)
+      |> Stream.filter(fn [%{file: file} | _] -> readable?.(file) end)
+      |> Stream.concat()
+      |> Enum.take(max_results)
+    end
+
+    defp readable?(file, context, grant) do
+      match?({:ok, _path}, Arbor.Actions.File.validate_path(file, context)) and
+        (is_nil(context[:agent_id]) or
+           (grant != nil and FileGuard.allows?(grant, file, :read)))
+    end
+
+    # The capability that covers the searched path, which decides about each file.
+    defp search_grant(context, path) do
+      with agent_id when agent_id != nil <- context[:agent_id],
+           {:ok, _path, capability} <-
+             FileGuard.authorize_with_capability(agent_id, path, :read) do
+        capability
+      else
+        _none -> nil
       end
     end
 
@@ -1100,9 +1139,12 @@ defmodule Arbor.Actions.File do
     # grep, and is also used when the file list is empty (no point
     # shelling out for nothing). It's also the most portable path —
     # no dependency on external binaries.
-    defp search_files([], _pattern, _regex, _use_regex, _ctx, _max), do: {:ok, []}
+    #
+    # Each strategy passes its matches to `select`, which picks the ones to
+    # return.
+    defp search_files([], _pattern, _regex, _use_regex, _ctx, _select), do: {:ok, []}
 
-    defp search_files(files, pattern, regex, use_regex, ctx_lines, max_results) do
+    defp search_files(files, pattern, regex, use_regex, ctx_lines, select) do
       strategy =
         case Process.get(:__arbor_file_search_force_strategy__) do
           nil -> detect_strategy()
@@ -1111,7 +1153,7 @@ defmodule Arbor.Actions.File do
 
       case strategy do
         :ripgrep ->
-          ripgrep_search(files, pattern, use_regex, ctx_lines, max_results)
+          ripgrep_search(files, pattern, use_regex, ctx_lines, select)
 
         # grep's `-E` engine is POSIX ERE, which does NOT understand
         # PCRE escapes (`\d`, `\w`, `\b`, lookarounds, …). The compiled
@@ -1123,13 +1165,13 @@ defmodule Arbor.Actions.File do
         # already-compiled PCRE `regex` and keeps semantics identical to
         # ripgrep and to the action's documented behavior.
         :grep when use_regex ->
-          beam_search(files, regex, ctx_lines, max_results)
+          beam_search(files, regex, ctx_lines, select)
 
         :grep ->
-          grep_search(files, pattern, use_regex, ctx_lines, max_results)
+          grep_search(files, pattern, use_regex, ctx_lines, select)
 
         :beam ->
-          beam_search(files, regex, ctx_lines, max_results)
+          beam_search(files, regex, ctx_lines, select)
       end
     end
 
@@ -1146,7 +1188,7 @@ defmodule Arbor.Actions.File do
 
     # ── ripgrep strategy ───────────────────────────────────────────
 
-    defp ripgrep_search(files, pattern, use_regex, ctx_lines, max_results) do
+    defp ripgrep_search(files, pattern, use_regex, ctx_lines, select) do
       # `-N --no-heading` → uniform `file:line:content` output
       # `--color=never`   → no ANSI noise
       # `-F`              → literal instead of regex matching
@@ -1162,7 +1204,7 @@ defmodule Arbor.Actions.File do
       try do
         case System.cmd("rg", args, stderr_to_stdout: false) do
           {output, 0} ->
-            {:ok, parse_tool_output_and_context(output, ctx_lines, max_results)}
+            {:ok, parse_tool_output_and_context(output, ctx_lines, select)}
 
           {_output, 1} ->
             # rg's "no matches" exit code
@@ -1173,19 +1215,19 @@ defmodule Arbor.Actions.File do
             # so the search still returns something useful.
             require Logger
             Logger.debug("[File.Search] rg returned non-zero, falling back: #{error}")
-            beam_search_from_files(files, pattern, use_regex, ctx_lines, max_results)
+            beam_search_from_files(files, pattern, use_regex, ctx_lines, select)
         end
       rescue
         e ->
           require Logger
           Logger.debug("[File.Search] rg raised, falling back: #{Exception.message(e)}")
-          beam_search_from_files(files, pattern, use_regex, ctx_lines, max_results)
+          beam_search_from_files(files, pattern, use_regex, ctx_lines, select)
       end
     end
 
     # ── grep strategy ──────────────────────────────────────────────
 
-    defp grep_search(files, pattern, use_regex, ctx_lines, max_results) do
+    defp grep_search(files, pattern, use_regex, ctx_lines, select) do
       # `-n -H` → line numbers + filename on every line, even for
       #           single-file searches (consistent parse path).
       # `-F` literal, `-E` extended-regex, default basic-regex. Use `-E`
@@ -1198,7 +1240,7 @@ defmodule Arbor.Actions.File do
       try do
         case System.cmd("grep", args, stderr_to_stdout: false) do
           {output, 0} ->
-            {:ok, parse_tool_output_and_context(output, ctx_lines, max_results)}
+            {:ok, parse_tool_output_and_context(output, ctx_lines, select)}
 
           {_output, 1} ->
             # grep's "no matches"
@@ -1207,13 +1249,13 @@ defmodule Arbor.Actions.File do
           {error, _code} ->
             require Logger
             Logger.debug("[File.Search] grep returned non-zero, falling back: #{error}")
-            beam_search_from_files(files, pattern, use_regex, ctx_lines, max_results)
+            beam_search_from_files(files, pattern, use_regex, ctx_lines, select)
         end
       rescue
         e ->
           require Logger
           Logger.debug("[File.Search] grep raised, falling back: #{Exception.message(e)}")
-          beam_search_from_files(files, pattern, use_regex, ctx_lines, max_results)
+          beam_search_from_files(files, pattern, use_regex, ctx_lines, select)
       end
     end
 
@@ -1223,11 +1265,11 @@ defmodule Arbor.Actions.File do
     # per line. Parse into match records, group by file, re-read each
     # file in BEAM to extract `context_lines`-style multi-line content
     # so the output shape is identical to the BEAM-native path.
-    defp parse_tool_output_and_context(output, ctx_lines, max_results) do
+    defp parse_tool_output_and_context(output, ctx_lines, select) do
       output
       |> String.split("\n", trim: true)
-      |> Enum.take(max_results)
-      |> Enum.flat_map(&parse_match_line/1)
+      |> Stream.flat_map(&parse_match_line/1)
+      |> select.()
       |> attach_context(ctx_lines)
     end
 
@@ -1238,7 +1280,7 @@ defmodule Arbor.Actions.File do
       case String.split(line, ":", parts: 3) do
         [file, line_str, _content] ->
           case Integer.parse(line_str) do
-            {line_num, ""} -> [{file, line_num}]
+            {line_num, ""} -> [%{file: file, line: line_num}]
             _ -> []
           end
 
@@ -1250,14 +1292,13 @@ defmodule Arbor.Actions.File do
     # Group matches by file; for each file, read once and assemble
     # context for each match. Preserves source order.
     defp attach_context(matches, ctx_lines) do
-      grouped = Enum.group_by(matches, fn {file, _} -> file end)
-
       file_lines_cache =
-        Enum.into(grouped, %{}, fn {file, _} ->
-          {file, read_lines_safe(file)}
-        end)
+        matches
+        |> Enum.map(& &1.file)
+        |> Enum.uniq()
+        |> Map.new(&{&1, read_lines_safe(&1)})
 
-      Enum.flat_map(matches, fn {file, line_num} ->
+      Enum.flat_map(matches, fn %{file: file, line: line_num} ->
         case Map.fetch(file_lines_cache, file) do
           {:ok, nil} ->
             []
@@ -1286,21 +1327,16 @@ defmodule Arbor.Actions.File do
 
     # ── BEAM-native strategy (fallback) ────────────────────────────
 
-    defp beam_search(files, pattern, ctx_lines, max_results) do
-      matches =
-        files
-        |> Enum.flat_map(fn file -> search_file(file, pattern, ctx_lines) end)
-        |> Enum.take(max_results)
-
-      {:ok, matches}
+    defp beam_search(files, pattern, ctx_lines, select) do
+      {:ok, files |> Stream.flat_map(&search_file(&1, pattern, ctx_lines)) |> select.()}
     end
 
     # Used when a shell strategy fails mid-search — compile the regex
     # fresh from `pattern + use_regex` so the BEAM fallback can take
     # over without the caller knowing.
-    defp beam_search_from_files(files, pattern, use_regex, ctx_lines, max_results) do
+    defp beam_search_from_files(files, pattern, use_regex, ctx_lines, select) do
       case compile_pattern(pattern, use_regex) do
-        {:ok, regex} -> beam_search(files, regex, ctx_lines, max_results)
+        {:ok, regex} -> beam_search(files, regex, ctx_lines, select)
         {:error, _} = err -> err
       end
     end
