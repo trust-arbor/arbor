@@ -66,19 +66,18 @@ defmodule Arbor.Dashboard.LiveViewJoinSecurityRegressionTest do
   defp open_page(conn, path) do
     {:ok, proof} = SessionToken.generate(@subject)
 
-    html =
-      conn
-      |> init_test_session(%{
-        "agent_id" => @subject,
-        "user_display_name" => "Join test",
-        "session_token" => proof
-      })
-      |> get(path)
-      |> html_response(200)
+    cookie = %{
+      "agent_id" => @subject,
+      "user_display_name" => "Join test",
+      "session_token" => proof
+    }
+
+    html = conn |> init_test_session(cookie) |> get(path) |> html_response(200)
 
     [tag] = Regex.run(~r/<div[^>]*data-phx-main[^>]*>/, html)
 
     %{
+      cookie: cookie,
       id: attribute(tag, "id"),
       session: attribute(tag, "data-phx-session"),
       static: attribute(tag, "data-phx-static"),
@@ -91,7 +90,8 @@ defmodule Arbor.Dashboard.LiveViewJoinSecurityRegressionTest do
     value
   end
 
-  # One browser connection: a fresh socket and a `phx_join` text frame.
+  # One browser connection: a fresh socket with the session cookie, and a
+  # `phx_join` text frame.
   defp join(page, route_params) do
     {:ok, state} =
       Socket.connect(%{
@@ -99,7 +99,7 @@ defmodule Arbor.Dashboard.LiveViewJoinSecurityRegressionTest do
         transport: :websocket,
         options: [serializer: [{Phoenix.Socket.V2.JSONSerializer, "~> 2.0.0"}]],
         params: %{"vsn" => "2.0.0"},
-        connect_info: %{}
+        connect_info: %{session: page.cookie}
       })
 
     {:ok, state} = Socket.init(state)
