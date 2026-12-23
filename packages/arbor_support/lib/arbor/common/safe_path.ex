@@ -518,6 +518,33 @@ defmodule Arbor.Common.SafePath do
   end
 
   @doc """
+  Resolve symlinks like `resolve_real/1`, but accept a path that does not exist yet.
+
+  Links are followed in filesystem order, dangling ones included, so the result
+  is the file that creating or writing `path` would touch. Components after the
+  first missing one are kept as written, with `.` and `..` applied.
+
+  This says where a path leads, not whether it may be used. Use
+  `resolve_within/2` to check containment.
+
+  Returns `{:error, :not_found}` when a component cannot be inspected or the
+  links loop.
+
+  ## Examples
+
+      # Assuming /workspace/link is a symlink to /etc/new.conf, which is missing
+      iex> Arbor.Common.SafePath.resolve_real_allow_missing("/workspace/link")
+      {:ok, "/etc/new.conf"}
+  """
+  @spec resolve_real_allow_missing(path()) :: {:ok, path()} | {:error, :not_found}
+  def resolve_real_allow_missing(path) when is_binary(path) do
+    path
+    |> absolute_without_normalizing()
+    |> path_components()
+    |> then(&walk_symlinks("/", &1, 0, true))
+  end
+
+  @doc """
   Check if a path is absolute.
 
   ## Examples
@@ -1459,17 +1486,6 @@ defmodule Arbor.Common.SafePath do
     |> absolute_without_normalizing()
     |> path_components()
     |> then(&walk_symlinks("/", &1, 0, false))
-  end
-
-  # Containment checks also need to support a not-yet-created leaf. Existing
-  # components are resolved exactly as `resolve_real/1`; after the first
-  # missing component, the remaining lexical components are still processed
-  # in order so `..` cannot escape the resolved prefix.
-  defp resolve_real_allow_missing(path) do
-    path
-    |> absolute_without_normalizing()
-    |> path_components()
-    |> then(&walk_symlinks("/", &1, 0, true))
   end
 
   defp absolute_without_normalizing(path) do

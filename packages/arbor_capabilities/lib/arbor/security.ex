@@ -49,6 +49,7 @@ defmodule Arbor.Security do
         Arbor.Contracts.API.Identity,
         Arbor.Contracts.API.Security,
         Arbor.Contracts.Security,
+        Arbor.Common.HomeCredentialPaths,
         Arbor.Common.OAuth,
         Arbor.Common.SafePath,
         Arbor.Common.SensitiveData,
@@ -115,6 +116,7 @@ defmodule Arbor.Security do
         Arbor.Contracts.API.Identity,
         Arbor.Contracts.API.Security,
         Arbor.Contracts.Security,
+        Arbor.Common.HomeCredentialPaths,
         Arbor.Common.OAuth,
         Arbor.Common.SafePath,
         Arbor.Common.SensitiveData,
@@ -6368,7 +6370,12 @@ defmodule Arbor.Security do
   end
 
   defp build_reflex_context(resource_uri, action, opts) do
-    context = %{resource: resource_uri, action: action}
+    # The URI holds a normalized path; the options hold it as the caller wrote it.
+    context =
+      opts
+      |> Keyword.take([:file_path, :workspace])
+      |> Map.new()
+      |> Map.merge(%{resource: resource_uri, action: action})
 
     # Add command if provided in opts (for shell operations)
     context =

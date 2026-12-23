@@ -29,6 +29,13 @@ secret detection/redaction patterns. `SafePath` retains path validation,
 symlink-aware resolution, root bindings and descriptor-bound read operations.
 Callers still own authorization and the lifetime of each read operation.
 
+`SafePath.resolve_real_allow_missing/1` resolves links for a path that may not
+exist yet. It was private when the package was adopted.
+
+`Arbor.Common.HomeCredentialPaths` lists the credential files and directories
+that common tools keep in a home directory, such as `~/.aws/credentials`. It is
+data for guards to share. It matches no paths and denies nothing by itself.
+
 `Arbor.Common.Pagination.Cursor` provides timestamp/ID cursor encoding and
 ordered filtering, including microsecond DateTime comparisons. Invalid cursor
 strings fail closed with `:error` when parsed and an empty list when filtering;

@@ -823,6 +823,50 @@ defmodule Arbor.Common.SafePathTest do
     end
   end
 
+  describe "resolve_real_allow_missing/1" do
+    setup %{tmp_dir: tmp_dir} do
+      {:ok, root} = SafePath.resolve_real(tmp_dir)
+      %{root: root}
+    end
+
+    test "follows links to an existing file", %{root: root} do
+      File.write!(Path.join(root, "real.txt"), "test")
+      File.ln_s!("real.txt", Path.join(root, "link.txt"))
+
+      assert {:ok, Path.join(root, "real.txt")} ==
+               SafePath.resolve_real_allow_missing(Path.join(root, "link.txt"))
+    end
+
+    test "keeps the components after the first missing one", %{root: root} do
+      File.mkdir!(Path.join(root, "actual"))
+      File.ln_s!("actual", Path.join(root, "alias"))
+
+      for {path, expected} <- [
+            {"alias/new/file.txt", "actual/new/file.txt"},
+            {"alias/new/../file.txt", "actual/file.txt"}
+          ] do
+        assert {:error, :not_found} = SafePath.resolve_real(Path.join(root, path))
+
+        assert {:ok, Path.join(root, expected)} ==
+                 SafePath.resolve_real_allow_missing(Path.join(root, path))
+      end
+    end
+
+    test "follows a dangling link to the file a write would create", %{root: root} do
+      File.ln_s!("missing.txt", Path.join(root, "dangling"))
+
+      assert {:ok, Path.join(root, "missing.txt")} ==
+               SafePath.resolve_real_allow_missing(Path.join(root, "dangling"))
+    end
+
+    test "reports links that loop", %{root: root} do
+      File.ln_s!("second", Path.join(root, "first"))
+      File.ln_s!("first", Path.join(root, "second"))
+
+      assert {:error, :not_found} = SafePath.resolve_real_allow_missing(Path.join(root, "first"))
+    end
+  end
+
   describe "TraversalError" do
     test "has meaningful messages for all reason types" do
       assert Exception.message(%SafePath.TraversalError{reason: :path_traversal}) =~
