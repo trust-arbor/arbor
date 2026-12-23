@@ -39,6 +39,25 @@ its bare prefix (`arbor://fs/read`, not `arbor://fs/read/**`). Store exits remai
 exits. Use `ensure_trust_profile/2` when creation is intended; it applies the same
 checks.
 
+### Grants under "ask"
+
+`Arbor.Trust.authorize/4` grants a capability when a rule says `:ask`, before it asks
+anybody. That grant carries `requires_approval: true`, so the security kernel and
+`Arbor.Security.FileGuard` refuse it until a person has approved the use at hand. A
+grant from before 2026-12-23 without the mark is revoked at the next synchronization.
+An explicit capability of an operator is not marked, and it wins over a marked one.
+
+### Rules about files
+
+A rule about a path, such as `arbor://fs/read/srv/app/secrets`, holds for the file
+under every name: a link, a system alias, or other letter case on a volume that
+ignores it. The stricter of the rule for the spelled path and the rule for the real
+one applies.
+
+Code that comes across more files than the one it was authorized for asks
+`Arbor.Trust.permits?/4` about each of them. Code that has to go to `Arbor.Security`
+directly, which knows no rules, asks `Arbor.Trust.denied?/3` as well.
+
 Adoption also corrects an inherited JSONFile incompatibility in the grant
 producer: the duplicate diagnostic `metadata.granted_at` is now an ISO 8601
 string rather than a `DateTime` struct. The formal `Capability.granted_at`

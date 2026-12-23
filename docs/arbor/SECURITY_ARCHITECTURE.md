@@ -192,6 +192,9 @@ segment-boundary-aware longest-prefix matching and resolve one of four modes:
 
 The effective decision is the most restrictive combination of the profile rule,
 system security ceiling, optional model constraint, and taint-derived restriction.
+A rule about a path applies to the file under every name that leads to it. A
+capability that Trust grants under `ask` is marked, and the security kernel and
+FileGuard refuse it until a person has approved the use at hand.
 Trust policy can also resolve egress standing per destination tier. A capability may
 refine an ask only when its egress constraints cover the resolved tier and destination.
 
@@ -212,7 +215,7 @@ the current model. The retirement rationale is recorded in
 combines capability lookup with safe-root resolution, traversal rejection, symlink or
 junction containment, file-pattern and exclusion constraints, and depth limits. It
 refuses a path that a blocking reflex protects, such as a credential file in the home
-directory, whatever the grant.
+directory, whatever the grant. It does not read trust rules; its callers do.
 
 The security facade integrates FileGuard into filesystem authorization in two ways:
 

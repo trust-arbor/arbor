@@ -171,7 +171,8 @@ another one. It doubles as user documentation — anyone standing up agents need
   (reconfirmed 2026-10-04 during protected profile-read qualification).
   An explicit `:allow` rule permits automatic use under trust policy; a held
   capability's `requires_approval` constraint still requires approval. Taint,
-  capability, and egress checks also remain in force.
+  capability, and egress checks also remain in force. After a change from `:ask` to
+  `:allow`, Trust replaces the marked capability it had granted itself.
 
 ## 5. The egress gate is ENFORCING by default (dev + prod)
 
@@ -1437,11 +1438,34 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
 ## 2026-12-23 security fixes — new gates and changed ones
 
 - **Home credential files are blocked, even with an exact grant.** `~/.aws/credentials`,
-  `~/.ssh/config`, `~/.netrc`, `~/.npmrc`, `~/.kube/config`, `~/.docker/config.json` and
-  the others in `Arbor.Common.HomeCredentialPaths` are `:block` reflexes; most of them
-  only warned or were not listed before. **Symptom:** `{:reflex_blocked, id, message}`
+  `~/.ssh/config`, `~/.netrc`, `~/.npmrc`, `~/.kube/config`, `~/.docker/config.json`,
+  Arbor's own secrets (`~/.arbor/security`, `identity`, `oauth`, `distribution`, `.env`
+  and the key files) and the others in `Arbor.Common.HomeCredentialPaths` are `:block`
+  reflexes; most of them only warned or were not listed before. Letter case makes no
+  difference: `~/.SSH/id_rsa` is blocked too. **Symptom:** `{:reflex_blocked, id, message}`
   from `Security.authorize/4` or `FileGuard`. **Action:** give the tool its credential
   another way. There is no per-agent or per-grant exception.
+- **A grant under "ask" opens nothing until a person approves the use.** Trust marks the
+  capability that it grants under an `:ask` rule with `requires_approval`. Before that,
+  everything that asked `Security.authorize/4` or `FileGuard` directly used it without a
+  question, once the agent had requested the resource a single time. **Symptom:**
+  `{:error, :approval_required}` from FileGuard, or `{:error, :escalation_disabled}` or a
+  pending approval from `Security.authorize/4`. **Action:** go through
+  `Trust.authorize/4` and, once approved, run the operation in
+  `ApprovalReceipts.run_approved/6`. For a run without a person, set the rule to `:auto`
+  or grant the capability explicitly.
+- **A caller needs a grant that works without a question.** A run on behalf of somebody
+  else checks both of them, and nobody is asked about the caller. **Symptom:**
+  `caller_authority_missing` although the caller has a grant: it is a marked one.
+  **Action:** grant the caller the capability explicitly.
+- **A rule about a path holds for the file, however it is reached:** by a link, a
+  relative path, other letter case, a search or a glob of the parent directory, a
+  pipeline `read` or `write` node, a pipeline source file, or a coding agent's file
+  request. **Symptom:** `:policy_denied` for a path that no rule names; or `file_search`
+  and `file_glob` leave files out. **Action:** `Trust.explain/2` names the rule.
+- **A coding agent's file request needs the trust policy.** While Trust is not running it
+  is refused with `:trust_policy_unavailable`, as tool requests are. **In tests:** set
+  `config :arbor_ai, :trust_policy_module` to a stub, for example `AutoTrustPolicy`.
 - **A dot segment in a capability URI is refused.** `arbor://fs/read/a/../b`, a trailing
   `/.` and their encoded forms return
   `{:uri_rejected, {:invalid_uri, :traversal_segment}}`, on a grant and on a request.
