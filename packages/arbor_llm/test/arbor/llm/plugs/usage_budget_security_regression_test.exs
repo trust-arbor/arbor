@@ -157,6 +157,7 @@ defmodule Arbor.LLM.Plugs.UsageBudgetSecurityRegressionTest do
       assert {:error, reason} = call(:complete, url)
       assert %{type: :budget, retryable: false, message: message} = LLMError.classify(reason)
       assert message =~ @default
+      assert message =~ "openrouter is paid"
       refute message =~ "..."
     end
 

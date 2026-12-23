@@ -324,7 +324,7 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
 
   # ── Limits ──────────────────────────────────────────────────────────
 
-  defp book(%{accounts: accounts, usd: usd}) do
+  defp book(%{accounts: accounts, usd: usd, name: name}) do
     limits = Enum.map(accounts, &{&1, limit(&1)})
     amounts = Enum.map(limits, fn {account, {amount, _setting}} -> {account, amount} end)
 
@@ -332,7 +332,7 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
          :ok <- CostLedger.reserve(amounts, usd) do
       :ok
     else
-      {_account, {_amount, setting}} -> not_configured(setting)
+      {_account, {_amount, setting}} -> not_configured(setting, name)
       {:exceeded, account, spent} -> exceeded(account, spent, limit(account))
       :error -> {:error, {:budget_unavailable, unavailable()}}
     end
@@ -388,10 +388,12 @@ defmodule Arbor.LLM.Plugs.Usage.Budget do
   defp amount(_value), do: 0
 
   # `Arbor.AI.LLMError` cuts a message after 200 characters.
-  defp not_configured(setting) do
+  defp not_configured(setting, name) do
+    [provider | _model] = String.split(name, ":", parts: 2)
+
     message =
-      "Paid model calls need a budget. Set #{setting} to an amount in US dollars above 0 " <>
-        "and restart Arbor. Local models need none."
+      "Paid model calls need a budget, and #{provider} is paid. Set #{setting} to an amount " <>
+        "in US dollars above 0 and restart Arbor. Local models need none."
 
     # Some callers do without the answer and do not say why. The log says it once.
     if CostLedger.first?(message), do: Logger.warning(message)
