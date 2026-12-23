@@ -526,6 +526,8 @@ defmodule Arbor.Contracts.Security.Capability do
   - Reduced delegation depth
   - Same or shorter expiration time
   - Additional constraints as specified
+  - `:metadata` as given, without a `provenance` marker (see
+    `provenance_marked?/1`). The parent's metadata is not inherited.
   """
   @spec delegate(t(), Types.agent_id(), keyword()) :: {:ok, t()} | {:error, term()}
   def delegate(%__MODULE__{} = parent, new_principal_id, opts \\ []) do
@@ -585,9 +587,40 @@ defmodule Arbor.Contracts.Security.Capability do
           principal_scope: principal_scope,
           constraints: new_constraints,
           delegation_chain: delegation_chain,
-          metadata: opts[:metadata] || %{}
+          metadata: drop_provenance(opts[:metadata] || %{})
         )
     end
+  end
+
+  @doc """
+  Whether the capability's metadata carries the `provenance` marker.
+
+  The marker says that a grant went through an approval, and
+  `Arbor.Trust.ApprovalGuard` lets a capability that carries it past a trust
+  policy that would otherwise ask. Only an authorized grant may set it, so
+  `delegate/3` drops it and the system authority refuses a delegated capability
+  that has it.
+
+  A key counts by the name the signed payload and the capability store give it:
+  `:provenance`, `"provenance"` and `~c"provenance"` are the same marker,
+  whatever the value.
+  """
+  @spec provenance_marked?(t()) :: boolean()
+  def provenance_marked?(%__MODULE__{metadata: metadata}) when is_map(metadata),
+    do: metadata |> Map.keys() |> Enum.any?(&provenance_key?/1)
+
+  def provenance_marked?(%__MODULE__{}), do: false
+
+  defp drop_provenance(metadata) when is_map(metadata),
+    do: Map.reject(metadata, fn {key, _value} -> provenance_key?(key) end)
+
+  defp drop_provenance(metadata), do: metadata
+
+  defp provenance_key?(key) do
+    to_string(key) == "provenance"
+  rescue
+    # A key without a string form cannot be signed or stored either.
+    _ -> false
   end
 
   # Signed-payload version. Bumped when the signed field set or the

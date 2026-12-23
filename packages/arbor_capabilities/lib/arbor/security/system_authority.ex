@@ -3246,6 +3246,8 @@ defmodule Arbor.Security.SystemAuthority do
          true <- Capability.valid?(parent),
          true <- Capability.envelope_subset?(cap, parent),
          true <- delegation_scope_attenuated?(cap, parent),
+         # Only an authorized grant may carry the pre-approval marker.
+         false <- Capability.provenance_marked?(cap),
          :ok <- verify_capability_signature_safe(parent, state),
          :ok <- Signer.verify_delegation_chain(parent, &registry_lookup(state, &1)),
          :ok <- Signer.verify_delegation_chain(cap, &registry_lookup(state, &1)),

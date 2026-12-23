@@ -2952,6 +2952,8 @@ defmodule Arbor.Security do
 
   - `:constraints` - Additional constraints to apply
   - `:expires_at` - Override expiration (cannot exceed parent)
+  - `:metadata` - Metadata for the new capability. A `provenance` marker is
+    dropped: only an authorized grant may carry one
   - `:actor_authority` - Caller-owned signing authority for the current parent
   """
   @impl Arbor.Contracts.API.Security
