@@ -37,6 +37,15 @@ Use `Arbor.Historian.agent_stream_id(agent_id)` when a caller needs the
 canonical `agent:<id>` stream name. `StreamIds` is an internal builder and is
 not part of the package Boundary export list.
 
+The former root `authorize_for_category/2,3,4`,
+`authorize_for_agent/2,3,4`, and `authorize_recent/1,2,3` shortcuts are
+retired. They were not contract callbacks and had no tracked or compiled
+product or test callers. The used `authorize_query/1,2,3` method remains,
+but it derives a query resource from options and does not reproduce each
+retired wrapper's resource choice or read path. The trusted-host
+`for_category/2`, `for_agent/2`, and `recent/1` methods do not authorize
+agent access; a host must admit an agent before exposing those reads.
+
 The former `Arbor.Historian.cluster_pipeline_events/1,2` root helper is retired.
 It embedded Orchestrator's pipeline stream name in this generic package, and no
 compiled product caller used it. Orchestrator owns that name and its configured
