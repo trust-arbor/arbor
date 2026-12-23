@@ -361,6 +361,10 @@ same. The unused `introspect_preferences/1`, `set_context_preference/3`, and
 root and `IdentityOps`. Their underlying PreferencesStore operations remain
 available to Memory's internal code.
 
+Agent MaintenanceServer now calls `IdentityOps.deduplicate_self_knowledge/2`
+directly. The Memory root alias is retired. The existing absent-row count,
+stronger-trait selection, and best-effort save result remain unchanged.
+
 ### `Arbor.Memory.IndexOps` (5 arities)
 
 `authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.
