@@ -532,6 +532,8 @@ defmodule Arbor.Consensus do
   Submit a proposal with authorization check.
 
   Verifies the caller has the `arbor://consensus/propose` capability.
+  Returns `{:error, {:unauthorized, {:pending_approval, id}}}` without running
+  the operation when the capability requires approval.
 
   ## Parameters
 
@@ -542,7 +544,7 @@ defmodule Arbor.Consensus do
   @spec authorize_propose(String.t(), map(), keyword()) ::
           {:ok, String.t()} | {:error, {:unauthorized, term()} | term()}
   def authorize_propose(caller_id, attrs, opts \\ []) do
-    case authorize(caller_id, "arbor://consensus/propose") do
+    case authorize(caller_id, "arbor://consensus/propose") |> authorization_result() do
       :ok ->
         # The cap check just passed — submit DIRECTLY. Do NOT call propose/2
         # here: it would re-apply its own :caller_id gate (we already stripped
@@ -556,8 +558,8 @@ defmodule Arbor.Consensus do
 
         Coordinator.submit(attrs, opts)
 
-      {:error, reason} ->
-        {:error, {:unauthorized, reason}}
+      {:error, _} = error ->
+        error
     end
   end
 
@@ -565,6 +567,8 @@ defmodule Arbor.Consensus do
   Ask an advisory question with authorization check.
 
   Verifies the caller has the `arbor://consensus/ask` capability.
+  Returns `{:error, {:unauthorized, {:pending_approval, id}}}` without running
+  the operation when the capability requires approval.
 
   ## Parameters
 
@@ -575,9 +579,9 @@ defmodule Arbor.Consensus do
   @spec authorize_ask(String.t(), String.t(), keyword()) ::
           {:ok, String.t()} | {:error, {:unauthorized, term()} | term()}
   def authorize_ask(caller_id, description, opts \\ []) do
-    case authorize(caller_id, "arbor://consensus/ask") do
+    case authorize(caller_id, "arbor://consensus/ask") |> authorization_result() do
       :ok -> ask(description, opts)
-      {:error, reason} -> {:error, {:unauthorized, reason}}
+      {:error, _} = error -> error
     end
   end
 
@@ -585,6 +589,8 @@ defmodule Arbor.Consensus do
   Run a binding council decision with authorization check.
 
   Verifies the caller has the `arbor://consensus/decide` capability.
+  Returns `{:error, {:unauthorized, {:pending_approval, id}}}` without running
+  the operation when the capability requires approval.
 
   ## Parameters
 
@@ -595,9 +601,9 @@ defmodule Arbor.Consensus do
   @spec authorize_decide(String.t(), String.t(), keyword()) ::
           {:ok, map()} | {:error, {:unauthorized, term()} | term()}
   def authorize_decide(caller_id, description, opts \\ []) do
-    case authorize(caller_id, "arbor://consensus/decide") do
+    case authorize(caller_id, "arbor://consensus/decide") |> authorization_result() do
       :ok -> decide(description, opts)
-      {:error, reason} -> {:error, {:unauthorized, reason}}
+      {:error, _} = error -> error
     end
   end
 
@@ -605,6 +611,8 @@ defmodule Arbor.Consensus do
   Cancel a proposal with authorization check.
 
   Verifies the caller has the `arbor://consensus/cancel` capability.
+  Returns `{:error, {:unauthorized, {:pending_approval, id}}}` without running
+  the operation when the capability requires approval.
 
   ## Parameters
 
@@ -617,9 +625,9 @@ defmodule Arbor.Consensus do
   def authorize_cancel(caller_id, proposal_id, opts \\ []) do
     server = Keyword.get(opts, :server, Coordinator)
 
-    case authorize(caller_id, "arbor://consensus/cancel") do
+    case authorize(caller_id, "arbor://consensus/cancel") |> authorization_result() do
       :ok -> cancel(proposal_id, server)
-      {:error, reason} -> {:error, {:unauthorized, reason}}
+      {:error, _} = error -> error
     end
   end
 
@@ -679,11 +687,7 @@ defmodule Arbor.Consensus do
   # rest is checked here first, so that a bare name does not make `authorize/2` start
   # an approval request.
   defp authorize_override(caller_id, caller_id, [_proof], resource_uri) do
-    case authorize(caller_id, resource_uri) do
-      :ok -> :ok
-      {:ok, :pending_approval, id} -> {:error, {:unauthorized, {:pending_approval, id}}}
-      {:error, reason} -> {:error, {:unauthorized, reason}}
-    end
+    authorize(caller_id, resource_uri) |> authorization_result()
   end
 
   defp authorize_override(_caller_id, _recorded_id, [], _resource_uri),
@@ -806,6 +810,13 @@ defmodule Arbor.Consensus do
   # ============================================================================
   # Private — Runtime authorization bridge
   # ============================================================================
+
+  defp authorization_result(:ok), do: :ok
+
+  defp authorization_result({:ok, :pending_approval, id}),
+    do: {:error, {:unauthorized, {:pending_approval, id}}}
+
+  defp authorization_result({:error, reason}), do: {:error, {:unauthorized, reason}}
 
   # arbor_security is a hard dep (so the module is always loaded — no
   # Code.ensure_loaded?/function_exported? module-presence guard). The runtime

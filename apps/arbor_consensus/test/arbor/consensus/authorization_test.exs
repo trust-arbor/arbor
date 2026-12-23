@@ -9,6 +9,14 @@ defmodule Arbor.Consensus.AuthorizationTest do
 
   @caller_id "agent_test_caller"
 
+  # Keep approval delivery deterministic; capability checks use real Security.
+  defmodule ApprovalRequests do
+    def submit(_proposal, _opts) do
+      send(self(), :approval_requested)
+      {:ok, "prop_waiting"}
+    end
+  end
+
   setup_all do
     # The consensus facade fails CLOSED when Security is unavailable, so these
     # "delegates ... when security permits" tests must run with a genuinely
@@ -62,7 +70,57 @@ defmodule Arbor.Consensus.AuthorizationTest do
     :ok
   end
 
+  setup context do
+    if context[:requires_approval] do
+      for {key, value} <- [
+            consensus_escalation_enabled: true,
+            consensus_module: ApprovalRequests,
+            use_interaction_router_for_approval: false
+          ] do
+        original = Application.fetch_env(:arbor_capabilities, key)
+        Application.put_env(:arbor_capabilities, key, value)
+
+        on_exit(fn ->
+          case original do
+            {:ok, value} -> Application.put_env(:arbor_capabilities, key, value)
+            :error -> Application.delete_env(:arbor_capabilities, key)
+          end
+        end)
+      end
+
+      caller_id = "agent_approval_#{System.unique_integer([:positive])}"
+
+      {:ok, cap} =
+        Arbor.Contracts.Security.Capability.new(
+          resource_uri: "arbor://consensus/#{context.requires_approval}",
+          principal_id: caller_id,
+          actions: [:all],
+          constraints: %{requires_approval: true}
+        )
+
+      Arbor.Security.TestCapabilityMutation.put_capability(cap)
+      {:ok, approval_caller: caller_id}
+    else
+      :ok
+    end
+  end
+
   describe "authorize_propose/3" do
+    @tag requires_approval: :propose
+    test "security regression: pending approval does not submit a proposal", ctx do
+      before = MapSet.new(Arbor.Consensus.list_proposals(), & &1.id)
+
+      assert {:error, {:unauthorized, {:pending_approval, "prop_waiting"}}} =
+               Arbor.Consensus.authorize_propose(ctx.approval_caller, %{
+                 proposer: ctx.approval_caller,
+                 topic: :code_modification,
+                 description: "Approval required"
+               })
+
+      assert_received :approval_requested
+      assert MapSet.new(Arbor.Consensus.list_proposals(), & &1.id) == before
+    end
+
     test "delegates to propose when security permits" do
       attrs = %{
         proposer: @caller_id,
@@ -77,6 +135,17 @@ defmodule Arbor.Consensus.AuthorizationTest do
   end
 
   describe "authorize_ask/3" do
+    @tag requires_approval: :ask
+    test "security regression: pending approval does not submit a question", ctx do
+      before = MapSet.new(Arbor.Consensus.list_proposals(), & &1.id)
+
+      assert {:error, {:unauthorized, {:pending_approval, "prop_waiting"}}} =
+               Arbor.Consensus.authorize_ask(ctx.approval_caller, "Approval required")
+
+      assert_received :approval_requested
+      assert MapSet.new(Arbor.Consensus.list_proposals(), & &1.id) == before
+    end
+
     test "delegates to ask when security permits" do
       assert {:ok, proposal_id} =
                Arbor.Consensus.authorize_ask(@caller_id, "Test advisory question")
@@ -86,6 +155,24 @@ defmodule Arbor.Consensus.AuthorizationTest do
   end
 
   describe "authorize_cancel/3" do
+    @tag requires_approval: :cancel
+    test "security regression: pending approval does not cancel a proposal", ctx do
+      {:ok, proposal_id} =
+        Arbor.Consensus.authorize_propose(
+          @caller_id,
+          %{proposer: @caller_id, topic: :code_modification, description: "Keep pending"},
+          human_approval: true
+        )
+
+      assert {:ok, :pending} = Arbor.Consensus.get_status(proposal_id)
+
+      assert {:error, {:unauthorized, {:pending_approval, "prop_waiting"}}} =
+               Arbor.Consensus.authorize_cancel(ctx.approval_caller, proposal_id)
+
+      assert_received :approval_requested
+      assert {:ok, :pending} = Arbor.Consensus.get_status(proposal_id)
+    end
+
     test "delegates to cancel when security permits" do
       # propose/2 fails closed without an authenticated :caller_id. @caller_id was
       # granted arbor://consensus/propose in setup, so authenticate for real.
@@ -96,13 +183,12 @@ defmodule Arbor.Consensus.AuthorizationTest do
             topic: :code_modification,
             description: "Proposal to cancel"
           },
+          human_approval: true,
           caller_id: @caller_id
         )
 
-      # The cancel may succeed or fail depending on proposal state,
-      # but it should not return {:error, {:unauthorized, _}}
-      result = Arbor.Consensus.authorize_cancel(@caller_id, proposal_id)
-      refute match?({:error, {:unauthorized, _}}, result)
+      assert :ok = Arbor.Consensus.authorize_cancel(@caller_id, proposal_id)
+      assert {:ok, :vetoed} = Arbor.Consensus.get_status(proposal_id)
     end
   end
 
@@ -177,6 +263,24 @@ defmodule Arbor.Consensus.AuthorizationTest do
   end
 
   describe "authorize_decide/3" do
+    @tag requires_approval: :decide
+    test "security regression: pending approval does not run the decision engine", ctx do
+      caller = self()
+
+      runner = fn _graph, _opts ->
+        send(caller, :decision_engine_ran)
+        {:error, :unexpected_execution}
+      end
+
+      assert {:error, {:unauthorized, {:pending_approval, "prop_waiting"}}} =
+               Arbor.Consensus.authorize_decide(ctx.approval_caller, "Approval required",
+                 engine_runner: runner
+               )
+
+      assert_received :approval_requested
+      refute_received :decision_engine_ran
+    end
+
     @tag :llm
     test "delegates to decide when security permits" do
       # decide requires LLM — tag as :llm
