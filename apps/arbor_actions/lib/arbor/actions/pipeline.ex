@@ -106,6 +106,11 @@ defmodule Arbor.Actions.Pipeline do
       }
     end
 
+    # The steps of the pipeline are part of the call, and they can be anything. An
+    # agent could otherwise put a step it has to ask about into a pipeline and run
+    # that as if it were reading.
+    def effect_class, do: :process_spawn
+
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do

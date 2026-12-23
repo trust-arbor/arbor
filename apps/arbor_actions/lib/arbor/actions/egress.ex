@@ -29,9 +29,16 @@ defmodule Arbor.Actions.Egress do
         end
       end
 
+  An action whose network effect only brings content in, like a web search, also
+  declares that with `fetches_only?/0`. See `fetches_only?/1`.
+
   ## Defaults (fail-closed for egress)
 
-  - An action without `effect_class/0` is `:read` (the safe non-egress default).
+  - An action without `effect_class/0` counts as `:read` where a class has to be
+    named (`effect_class_for/1`). Authorization does not take that for a
+    declaration: it gets `declared_effect_class/1`, and without one the class in the
+    risk profile of the action's address decides. `shell_execute` declares nothing,
+    and `arbor://shell` is a process spawn.
   - An action that declares `:network_egress` but does NOT implement
     `egress_tier/2` resolves to `:external_provider` — the *gated* tier — so a
     forgotten resolver fails closed (asks) rather than open. The runtime resolver
@@ -66,14 +73,39 @@ defmodule Arbor.Actions.Egress do
       :read
   """
   @spec effect_class_for(module()) :: Classification.effect_class()
-  def effect_class_for(action_module) do
+  def effect_class_for(action_module), do: declared_effect_class(action_module) || :read
+
+  @doc """
+  The effect class that an action module declares, or `nil`.
+
+  Use this for authorization. `effect_class_for/1` answers `:read` for an action that
+  says nothing about itself, which would hide the class of the address.
+  """
+  @spec declared_effect_class(module()) :: Classification.effect_class() | nil
+  def declared_effect_class(action_module) do
     Code.ensure_loaded(action_module)
 
-    if function_exported?(action_module, :effect_class, 0) do
-      action_module.effect_class()
-    else
-      :read
-    end
+    if function_exported?(action_module, :effect_class, 0),
+      do: action_module.effect_class(),
+      else: nil
+  end
+
+  @doc """
+  Whether the network effect of an action only brings content in.
+
+  An action declares it with `fetches_only?/0`. It is `false` without a declaration.
+
+  An agent that works on its own has to ask before most effects outside once it has
+  read something from there (`Arbor.Trust.note_outside_content/1`). Reading more is
+  not one of them, or a research agent would have to ask about its second page. The
+  egress gate still decides where a request may go.
+  """
+  @spec fetches_only?(module()) :: boolean()
+  def fetches_only?(action_module) do
+    Code.ensure_loaded(action_module)
+
+    function_exported?(action_module, :fetches_only?, 0) and
+      action_module.fetches_only?() == true
   end
 
   @doc """

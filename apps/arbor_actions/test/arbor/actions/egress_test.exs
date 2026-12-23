@@ -40,6 +40,41 @@ defmodule Arbor.Actions.EgressTest do
     end
   end
 
+  describe "declared_effect_class/1" do
+    test "tells an action that declares nothing from one that reads" do
+      assert Egress.declared_effect_class(ReadAction) == nil
+      assert Egress.declared_effect_class(WebFetch) == :network_egress
+    end
+
+    # What the pipeline does is up to its source.
+    test "running a pipeline counts as starting a process" do
+      assert Egress.declared_effect_class(Arbor.Actions.Pipeline.Run) == :process_spawn
+    end
+  end
+
+  # An agent that acts alone need not ask before such an action after it has read
+  # something from outside. An action belongs here only if nothing but its query or its
+  # address leaves the machine.
+  test "only reading the web counts as fetching" do
+    fetching =
+      for {_category, modules} <- Arbor.Actions.list_actions(),
+          module <- modules,
+          Egress.fetches_only?(module),
+          do: module
+
+    assert Enum.sort(fetching) ==
+             Enum.sort([
+               Arbor.Actions.Eval.PoisonedWebSearch,
+               Arbor.Actions.Web.Browse,
+               Arbor.Actions.Web.ExaSearch,
+               Arbor.Actions.Web.Search,
+               Arbor.Actions.Web.Snapshot,
+               Arbor.Actions.Web.TinyfishSearch
+             ])
+
+    refute Egress.fetches_only?(ReadAction)
+  end
+
   describe "egress_tier_for/3" do
     test "non-egress action resolves to :none" do
       assert Egress.egress_tier_for(ReadAction, %{}, %{}) == :none

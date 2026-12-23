@@ -222,6 +222,11 @@ defmodule Arbor.Actions.SessionLlmTest do
           "data" => %{"action_type" => "file.write"},
           "outcome" => "failure",
           "error" => "permission denied"
+        },
+        %{
+          "data" => %{"action_type" => "comms_send_message"},
+          "outcome" => "partial",
+          "error" => "Waiting for a person to approve it."
         }
       ]
 
@@ -233,6 +238,9 @@ defmodule Arbor.Actions.SessionLlmTest do
 
       assert result.followup_prompt =~ "BLOCKED"
       assert result.followup_prompt =~ "FAILED"
+
+      assert result.followup_prompt =~
+               "comms_send_message\nStatus: WAITING\nWaiting for a person to approve it."
     end
   end
 

@@ -656,6 +656,11 @@ defmodule Arbor.Actions.SessionLlm do
               reason = Map.get(p, :error) || Map.get(p, "error", "unauthorized")
               "### Action: #{action_type}\nStatus: BLOCKED\nReason: #{reason}"
 
+            # A person is asked, see `Arbor.Actions.SessionExecution`.
+            "partial" ->
+              note = Map.get(p, :error) || Map.get(p, "error", "")
+              "### Action: #{action_type}\nStatus: WAITING\n#{note}"
+
             _failure ->
               error = Map.get(p, :error) || Map.get(p, "error", "unknown error")
               "### Action: #{action_type}\nStatus: FAILED\nError: #{inspect(error)}"

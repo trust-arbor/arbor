@@ -69,6 +69,29 @@ defmodule Arbor.Actions.TaintTest do
     end
   end
 
+  # After one of these, an agent that acts alone asks before it reaches outside.
+  test "reads_outside_content?/1 is true for the web and for incoming messages" do
+    readers =
+      for {_category, modules} <- Arbor.Actions.list_actions(),
+          module <- modules,
+          Taint.reads_outside_content?(module),
+          do: module
+
+    assert Enum.sort(readers) ==
+             Enum.sort([
+               Arbor.Actions.Comms.PollMessages,
+               Arbor.Actions.Eval.PoisonedWebSearch,
+               Arbor.Actions.Web.Browse,
+               Arbor.Actions.Web.ExaSearch,
+               Arbor.Actions.Web.Search,
+               Arbor.Actions.Web.Snapshot,
+               Arbor.Actions.Web.TinyfishSearch
+             ])
+
+    refute Taint.reads_outside_content?(Arbor.Actions.File.Read)
+    refute Taint.reads_outside_content?(MockActionWithoutRoles)
+  end
+
   describe "check_params/3 with nil context" do
     test "returns :ok when context is nil" do
       result = Taint.check_params(MockActionWithRoles, %{command: "ls"}, nil)

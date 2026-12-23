@@ -11,6 +11,9 @@ defmodule Arbor.Agent.Executor do
   `Arbor.Comms.await_interaction_response/3` in a linked-off waiter so the
   GenServer stays free to process other intents.
 
+  A heartbeat runs its actions itself. For one that a person has to approve first, it
+  leaves the waiting and the running to `run_in_background/3`.
+
   ## States
 
   - `:running` — actively processing intents
@@ -34,6 +37,7 @@ defmodule Arbor.Agent.Executor do
   alias Arbor.Contracts.Security.SandboxLevel
 
   @default_approval_timeout_ms 900_000
+  @max_background_calls 5
 
   require Logger
 
@@ -46,6 +50,7 @@ defmodule Arbor.Agent.Executor do
           current_intent: Intent.t() | nil,
           awaiting_approval: map(),
           approval_timeout_ms: pos_integer(),
+          background_calls: %{reference() => term()},
           stats: map()
         }
 
@@ -113,6 +118,31 @@ defmodule Arbor.Agent.Executor do
     end
   end
 
+  @doc """
+  Run `fun` in a process that lives no longer than this Executor.
+
+  A heartbeat uses this for a call that a person has to approve: `fun` waits for the
+  answer and then runs the call. Once the agent is stopped, neither happens.
+
+  `call` says what `fun` is going to do. While it runs, the same call is refused, and
+  `background_calls/1` lists it. At most #{@max_background_calls} calls run at a time, so
+  that a model cannot fill the list of questions.
+  """
+  @spec run_in_background(String.t(), term(), (-> any())) ::
+          :ok | {:error, :not_found | :already_running | :too_many_calls}
+  def run_in_background(agent_id, call, fun) when is_function(fun, 0) do
+    call(agent_id, {:run_in_background, call, fun})
+  end
+
+  @doc "The calls that `run_in_background/3` has not finished."
+  @spec background_calls(String.t()) :: [term()]
+  def background_calls(agent_id) do
+    case call(agent_id, :background_calls) do
+      calls when is_list(calls) -> calls
+      {:error, :not_found} -> []
+    end
+  end
+
   # -- GenServer Callbacks --
 
   @impl true
@@ -133,6 +163,7 @@ defmodule Arbor.Agent.Executor do
       current_intent: nil,
       awaiting_approval: %{},
       approval_timeout_ms: approval_timeout_ms,
+      background_calls: %{},
       stats: %{
         intents_received: 0,
         intents_executed: 0,
@@ -184,10 +215,32 @@ defmodule Arbor.Agent.Executor do
       status: state.status,
       pending_count: :queue.len(state.pending_intents),
       awaiting_count: map_size(awaiting_approval(state)),
+      background_count: map_size(background_calls_in(state)),
       stats: state.stats
     }
 
     {:reply, {:ok, info}, state}
+  end
+
+  def handle_call(:background_calls, _from, state) do
+    {:reply, Map.values(background_calls_in(state)), state}
+  end
+
+  def handle_call({:run_in_background, call, fun}, _from, state) do
+    running = background_calls_in(state)
+
+    cond do
+      call in Map.values(running) ->
+        {:reply, {:error, :already_running}, state}
+
+      map_size(running) >= @max_background_calls ->
+        {:reply, {:error, :too_many_calls}, state}
+
+      true ->
+        {pid, monitor} = spawn_monitor(fun)
+        end_with_this_process(pid)
+        {:reply, :ok, Map.put(state, :background_calls, Map.put(running, monitor, call))}
+    end
   end
 
   # H3: Authorize intent source before processing. The intent's source_agent
@@ -235,7 +288,14 @@ defmodule Arbor.Agent.Executor do
 
   @impl true
   def handle_info({:DOWN, mon, :process, _pid, reason}, state) do
-    {:noreply, waiter_down(state, mon, reason)}
+    if Map.has_key?(background_calls_in(state), mon) do
+      if reason != :normal,
+        do: Logger.warning("[Executor] a background call crashed: #{inspect(reason)}")
+
+      {:noreply, Map.update!(state, :background_calls, &Map.delete(&1, mon))}
+    else
+      {:noreply, waiter_down(state, mon, reason)}
+    end
   end
 
   def handle_info(_msg, state), do: {:noreply, state}
@@ -685,6 +745,23 @@ defmodule Arbor.Agent.Executor do
   defp granted_response?(_), do: false
 
   defp awaiting_approval(state), do: Map.get(state, :awaiting_approval, %{})
+  defp background_calls_in(state), do: Map.get(state, :background_calls, %{})
+
+  # Whatever ends this process also ends the call. There is no link, because a call
+  # that crashes must not take the Executor with it.
+  defp end_with_this_process(pid) do
+    executor = self()
+
+    spawn(fn ->
+      executor_monitor = Process.monitor(executor)
+      call_monitor = Process.monitor(pid)
+
+      receive do
+        {:DOWN, ^executor_monitor, _type, _pid, _reason} -> Process.exit(pid, :kill)
+        {:DOWN, ^call_monitor, _type, _pid, _reason} -> :ok
+      end
+    end)
+  end
 
   defp drop_awaiting(state, intent_id) do
     Map.put(state, :awaiting_approval, Map.delete(awaiting_approval(state), intent_id))

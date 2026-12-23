@@ -393,14 +393,19 @@ defmodule Arbor.Agent.Executor.ActionDispatch do
 
   # Thread the agent's declared sandbox level so sandbox-create can cap a
   # requested level. Empty for system-level callers that pass no context.
+  #
+  # A stored plan runs while nobody watches, so Trust may ask more often
+  # (see `Arbor.Trust.authorize/4`).
   defp executor_context(context) when is_map(context) do
+    context = Map.put(context, :autonomous, true)
+
     case fetch_sandbox_level(context) do
       nil -> context
       level -> Map.put(context, :sandbox_level, level)
     end
   end
 
-  defp executor_context(_context), do: %{}
+  defp executor_context(_context), do: %{autonomous: true}
 
   defp fetch_sandbox_level(context) do
     Map.get(context, :sandbox_level) || Map.get(context, "sandbox_level")

@@ -205,6 +205,14 @@ security kernel alone: messages to another agent, spawning agents, memory reques
 the Gateway, sandboxes and signal subscriptions. Nothing freezes an agent automatically
 today; the circuit breaker exists, but no part of Arbor feeds it.
 
+An agent that has read a web page or an incoming message asks more for 24 hours. While it
+works alone (a heartbeat, a stored plan, a tool loop in a pipeline), `allow` and `auto`
+count as `ask` for sending something out, starting a process, spending money or changing
+an identity. Reading more of the web needs no question. A heartbeat goes on while a
+person is asked, and the call runs once after a yes. This does not cover an instruction
+that stays in the agent's memory for longer, what a coding agent or a shell command
+reads by itself, or a later step of a pipeline that its author fixed.
+
 Trust policy can also resolve egress standing per destination tier. A capability may
 refine an ask only when its egress constraints cover the resolved tier and destination.
 

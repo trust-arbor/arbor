@@ -126,6 +126,22 @@ defmodule Arbor.Actions.Taint do
   end
 
   @doc """
+  Whether what an action returns was written by somebody outside.
+
+  True for an action that declares it with `output_taint/0`, like the web searches
+  and `comms_poll_messages`. The guess that a file read makes from its path
+  (`output_taint/1`) does not count: a file below `/tmp` is not a message to the
+  agent.
+  """
+  @spec reads_outside_content?(module()) :: boolean()
+  def reads_outside_content?(action_module) do
+    Code.ensure_loaded(action_module)
+
+    function_exported?(action_module, :output_taint, 0) and
+      action_module.output_taint() in [:untrusted, :hostile]
+  end
+
+  @doc """
   Provenance for content read from a filesystem path (taint-rebuild Phase 1).
 
   Foreign / shared / sensitive locations are `:untrusted`; everything else

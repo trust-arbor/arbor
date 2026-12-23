@@ -87,6 +87,7 @@ defmodule Arbor.Actions do
   alias Arbor.Actions.Config
   alias Arbor.Actions.Egress
   alias Arbor.Actions.MemoryWritePolicy
+  alias Arbor.Actions.Taint
   alias Arbor.Actions.TaintEnforcement
   alias Arbor.Actions.TaintEvents
   alias Arbor.Common.{SafePath, SensitiveData}
@@ -1808,7 +1809,11 @@ defmodule Arbor.Actions do
     # then emit observability telemetry for boundary-crossing egress. The gate
     # itself is inert unless `:arbor_capabilities, :egress_gate_enforcing` is on —
     # this resolves + observes regardless, so the gate can land dark.
-    effect_class = Egress.effect_class_for(action_module)
+    #
+    # Only a declared class is passed on. Without one, Trust takes the class from
+    # the risk profile of the address; `:read` for "nothing declared" would hide
+    # that `shell_execute` starts a process.
+    effect_class = Egress.declared_effect_class(action_module)
     egress_tier = Egress.egress_tier_for(action_module, params, clean_context)
     egress_destination = Egress.egress_destination_for(action_module, params, clean_context)
     operation_taint = Map.get(clean_context, :taint)
@@ -1822,7 +1827,8 @@ defmodule Arbor.Actions do
     auth_opts =
       auth_opts
       |> maybe_put_auth_scope(:capability_grant_request, capability_grant_request)
-      |> Keyword.put(:effect_class, effect_class)
+      |> maybe_put_auth_scope(:effect_class, effect_class)
+      |> maybe_put_autonomous(action_module, clean_context)
       |> Keyword.put(:operation_taint, operation_taint)
       |> Keyword.put(:egress_tier, egress_tier)
       |> Keyword.put(:egress_taint, egress_taint_for(operation_taint))
@@ -1892,13 +1898,15 @@ defmodule Arbor.Actions do
         # Check taint before executing
         case TaintEnforcement.check(action_module, params, clean_context) do
           :ok ->
-            result =
-              run_invocation(agent_id, resource, auth_opts, fn ->
-                execute_authorized_action(agent_id, action_module, params, clean_context)
-              end)
+            with :ok <- note_outside_content(action_module, agent_id) do
+              result =
+                run_invocation(agent_id, resource, auth_opts, fn ->
+                  execute_authorized_action(agent_id, action_module, params, clean_context)
+                end)
 
-            TaintEnforcement.maybe_emit_propagated(action_module, clean_context, result)
-            result
+              TaintEnforcement.maybe_emit_propagated(action_module, clean_context, result)
+              result
+            end
 
           {:error, {:taint_blocked, param, level, role}} = taint_error ->
             TaintEvents.emit_taint_blocked(action_module, param, level, role, clean_context)
@@ -1941,6 +1949,18 @@ defmodule Arbor.Actions do
 
       {:error, _reason} ->
         {:error, :unauthorized}
+    end
+  end
+
+  # Trust asks before the riskier actions of an agent that nobody watches once the
+  # agent has read something from outside. This is where it learns about that, before
+  # the content is there. If it cannot be written down, the action does not run.
+  defp note_outside_content(action_module, agent_id) do
+    if Taint.reads_outside_content?(action_module) do
+      with {:error, reason} <- Arbor.Trust.note_outside_content(agent_id),
+           do: {:error, {:outside_content_not_recorded, reason}}
+    else
+      :ok
     end
   end
 
@@ -3343,6 +3363,11 @@ defmodule Arbor.Actions do
 
   Each spec should be a map with `"type"` (action name) and `"params"` keys.
   Returns a list of `{spec, result}` tuples where result is `{:ok, value}` or `{:error, reason}`.
+  It is `{:ok, :pending_approval, request_id}` for an action that a person was asked
+  about. It did not run; see `execute_approved/4`.
+
+  A batch is what a model decided to do while nobody watched, so the actions run with
+  `autonomous: true` in their context (see `Arbor.Trust.authorize/4`).
 
   ## Options
 
@@ -3358,7 +3383,9 @@ defmodule Arbor.Actions do
       )
       # => [{spec, {:ok, %{content: "..."}}}]
   """
-  @spec execute_batch([map()], keyword()) :: [{map(), {:ok, any()} | {:error, term()}}]
+  @spec execute_batch([map()], keyword()) :: [
+          {map(), {:ok, any()} | {:ok, :pending_approval, String.t()} | {:error, term()}}
+        ]
   def execute_batch(action_specs, opts \\ []) do
     agent_id = Keyword.fetch!(opts, :agent_id)
     context = Keyword.get(opts, :context, %{})
@@ -3366,38 +3393,99 @@ defmodule Arbor.Actions do
 
     Enum.map(List.wrap(action_specs), fn spec ->
       result =
-        try do
-          dispatch_batch_spec(spec, agent_id, child_context)
-        rescue
-          e ->
-            {:error, {:action_crashed, Exception.message(e)}}
-        catch
-          :exit, reason ->
-            {:error, {:action_crashed, inspect(reason)}}
-        end
+        contain_batch_crash(fn ->
+          with {:ok, {module, params}} <- batch_call(spec),
+               do: authorize_and_execute(agent_id, module, params, child_context)
+        end)
 
       {spec, result}
     end)
   end
 
-  defp dispatch_batch_spec(spec, agent_id, child_context) when is_map(spec) do
+  @doc """
+  Run a call of `execute_batch/2` that a person was asked about, now that it is approved.
+
+  `request_id` is the one the batch returned, `spec` and `context` are what it was
+  given. Trust reads the answer itself and hands out a receipt for one use, for the
+  address in the question and for these arguments. So this returns an error if the
+  request was not approved, and if it was about something else. Everything else about
+  the call is authorized again.
+
+  Call it once per answer. Trust does not count how often a receipt is asked for.
+  """
+  @spec execute_approved(map(), String.t(), String.t(), map()) :: {:ok, any()} | {:error, term()}
+  def execute_approved(spec, request_id, agent_id, context) when is_binary(request_id) do
+    child_context = batch_child_context!(context)
+
+    contain_batch_crash(fn ->
+      with {:ok, {module, params}} <- batch_call(spec),
+           {:ok, resource} <-
+             asked_resource(module, params, Map.put(child_context, :agent_id, agent_id)),
+           {:ok, receipt} <- approval_receipt(request_id, agent_id, resource, params) do
+        approved_context = Map.put(child_context, :approved_invocation, receipt)
+
+        case authorize_and_execute(agent_id, module, params, approved_context) do
+          {:ok, :pending_approval, _request_id} -> {:error, :still_requires_approval}
+          result -> result
+        end
+      end
+    end)
+  end
+
+  @doc """
+  The action and the parameters that `execute_batch/2` runs for a spec.
+
+  Two specs with the same call do the same, even if the model has worded them
+  differently.
+  """
+  @spec batch_call(term()) :: {:ok, {module(), map()}} | {:error, term()}
+  def batch_call(spec) when is_map(spec) do
     type = Map.get(spec, "type") || Map.get(spec, :type, "")
 
     case name_to_module(to_string(type)) do
-      {:ok, module} ->
-        authorize_and_execute(
-          agent_id,
-          module,
-          normalize_batch_params(spec, module),
-          child_context
-        )
-
-      {:error, :unknown_action} ->
-        {:error, {:unknown_action, type}}
+      {:ok, module} -> {:ok, {module, normalize_batch_params(spec, module)}}
+      {:error, :unknown_action} -> {:error, {:unknown_action, type}}
     end
   end
 
-  defp dispatch_batch_spec(_spec, _agent_id, _child_context), do: {:error, :invalid_action_spec}
+  def batch_call(_spec), do: {:error, :invalid_action_spec}
+
+  @doc """
+  The address that a person is asked about for a call.
+
+  For a file action that is the resource of the operation with the file in it.
+  """
+  @spec asked_resource(module(), map(), map()) :: {:ok, String.t()} | {:error, term()}
+  def asked_resource(action_module, params, context) do
+    with {:ok, bound_context} <-
+           bind_action_authorization_resource(action_module, params, context) do
+      resource = Map.fetch!(bound_context, @action_authorization_resource_key)
+
+      Arbor.Security.normalize_authorization_resource_uri(
+        resource,
+        authorization_file_opts(action_module, resource, params, context)
+      )
+    end
+  end
+
+  defp approval_receipt(request_id, agent_id, resource, params) do
+    source = if String.starts_with?(request_id, "irq"), do: :interaction, else: :consensus
+
+    Arbor.Trust.issue_approval_receipt(
+      source,
+      request_id,
+      %{agent_id: agent_id, principal_id: agent_id, resource_uri: resource, decision: :approve},
+      params
+    )
+  end
+
+  defp contain_batch_crash(fun) do
+    fun.()
+  rescue
+    e -> {:error, {:action_crashed, Exception.message(e)}}
+  catch
+    :exit, reason -> {:error, {:action_crashed, inspect(reason)}}
+  end
 
   # LLM JSON (ProcessResults) produces string-keyed params. Action run/2 clauses
   # match atom keys from the Jido schema. Heartbeats then FunctionClauseError'd
@@ -3440,7 +3528,8 @@ defmodule Arbor.Actions do
   # authorize_and_execute/4 rebinds both transient authorization fields for the
   # selected child after principal consistency checks.
   defp batch_child_context!(context) when is_map(context) and not is_struct(context) do
-    Map.drop(context, [
+    context
+    |> Map.drop([
       :allow_pipeline_internal,
       "allow_pipeline_internal",
       :pinned_action_binding,
@@ -3449,8 +3538,10 @@ defmodule Arbor.Actions do
       "action_authorization",
       :approved_invocation,
       "approved_invocation",
+      "autonomous",
       @action_authorization_resource_key
     ])
+    |> Map.put(:autonomous, true)
   end
 
   defp batch_child_context!(_context) do
@@ -4504,6 +4595,14 @@ defmodule Arbor.Actions do
 
   defp maybe_put_auth_scope(opts, _key, nil), do: opts
   defp maybe_put_auth_scope(opts, key, value), do: Keyword.put(opts, key, value)
+
+  # `context.autonomous` says that a model chose this call while nobody watched. The
+  # value is passed on as it is: Trust refuses one that is not a boolean.
+  defp maybe_put_autonomous(opts, action_module, context) do
+    if Egress.fetches_only?(action_module),
+      do: opts,
+      else: maybe_put_auth_scope(opts, :autonomous, context_value(context, :autonomous))
+  end
 
   defp maybe_put_conversation_source(opts) do
     case Process.get({__MODULE__, :conversation_source}, :absent) do

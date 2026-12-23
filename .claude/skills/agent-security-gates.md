@@ -1472,6 +1472,18 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   why it was frozen (`frozen_reason` in its profile), then lift the freeze. Code that
   asks `Security.authorize/4` directly does not notice a freeze: use
   `Trust.authorize/4`, or refuse on `Trust.frozen?/2`.
+- **An agent that works alone asks after it has read something from outside.** For 24
+  hours after a web page, a web search or `comms_poll_messages`, `:allow` and `:auto`
+  count as `:ask` for network egress, process spawn, financial and identity-mutating
+  actions in heartbeats, stored plans and tool loops of pipelines. Chats, fixed pipeline
+  steps and MCP clients are not affected. **Symptom:** an approval request with the
+  reason `:outside_content`; in a heartbeat a percept with the outcome `:partial`
+  ("Waiting for a person to approve it"); `{:outside_content_not_recorded, _}` when Trust
+  cannot store the time, and then nothing is read. **Action:** answer the request; the
+  agent's Executor runs that call once, for up to 15 minutes after it asked and for as
+  long as the agent runs. A new action that brings in outside content declares
+  `output_taint/0`, and one that only fetches also `fetches_only?/0`. A new loop in which
+  a model chooses calls while nobody watches puts `autonomous: true` in the context.
 - **A coding agent's file request needs the trust policy.** While Trust is not running it
   is refused with `:trust_policy_unavailable`, as tool requests are. **In tests:** set
   `config :arbor_ai, :trust_policy_module` to a stub, for example `AutoTrustPolicy`.

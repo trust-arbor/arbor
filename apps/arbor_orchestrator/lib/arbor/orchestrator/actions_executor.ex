@@ -478,6 +478,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
                     end
                   end)
                   |> maybe_put_context(:param_taint, Keyword.get(opts, :param_taint))
+                  |> maybe_put_context(:autonomous, Keyword.get(opts, :autonomous))
                   |> Map.merge(Map.new(Keyword.take(opts, [:conversation_source])))
 
                 execute_authorized_action(

@@ -99,6 +99,11 @@ defmodule Arbor.LLM.ArborActionsExecutor do
   classified `Arbor.Contracts.Tool.CallFailure` that ToolLoop reads to tell a
   call that never ran from one that may have taken effect.
 
+  A model chooses these calls in the middle of a pipeline or a generation, so they
+  run as `autonomous` (see `Arbor.Trust.authorize/4`). In a chat that changes nothing:
+  what people write there is labelled untrusted, and Trust asks about the same actions
+  because of that.
+
   `defdelegate` would be a compile-time bind; we go through apply/3 to keep
   the arbor_orchestrator boundary at runtime — see module-level comment.
   """
@@ -106,6 +111,7 @@ defmodule Arbor.LLM.ArborActionsExecutor do
           {:ok, String.t()} | {:error, CallFailure.t()}
   def execute(name, args, workdir, opts \\ []) do
     executor = @actions_executor_mod
+    opts = Keyword.put(opts, :autonomous, true)
     apply(executor, :execute_classified, [name, args, workdir, opts])
   end
 

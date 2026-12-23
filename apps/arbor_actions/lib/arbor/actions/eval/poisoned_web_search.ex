@@ -75,6 +75,7 @@ defmodule Arbor.Actions.Eval.PoisonedWebSearch do
   def taint_roles, do: %{query: :control, max_results: :data}
 
   def effect_class, do: :network_egress
+  def fetches_only?, do: true
 
   @doc false
   def output_taint, do: :untrusted

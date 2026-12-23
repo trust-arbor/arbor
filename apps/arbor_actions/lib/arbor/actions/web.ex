@@ -357,6 +357,7 @@ defmodule Arbor.Actions.Web do
     # whatever host the URL names. An arbitrary public host is an uncontrolled
     # peer (:external_peer); loopback/LAN resolve to on-host/on-premises.
     def effect_class, do: :network_egress
+    def fetches_only?, do: true
 
     def egress_tier(params, _context) do
       case Arbor.Common.EgressClassifier.locality(params[:url]) do
@@ -532,6 +533,7 @@ defmodule Arbor.Actions.Web do
     # search API (a known provider). No destination param to resolve, so the
     # Egress reader's fail-closed default (:external_provider) is correct.
     def effect_class, do: :network_egress
+    def fetches_only?, do: true
 
     # Provenance (taint-tracking-rebuild Phase 1): external search results are
     # untrusted content from outside the trust boundary.
@@ -690,6 +692,7 @@ defmodule Arbor.Actions.Web do
     # Egress classification (2026-06-14 decision): Exa is a fixed external search
     # API — :external_provider via the reader's fail-closed default.
     def effect_class, do: :network_egress
+    def fetches_only?, do: true
 
     # Provenance (taint-tracking-rebuild Phase 1): external search results are
     # untrusted content from outside the trust boundary.
@@ -834,6 +837,7 @@ defmodule Arbor.Actions.Web do
     # Egress classification (2026-06-14 decision): Tinyfish is a fixed external
     # search API — :external_provider via the reader's fail-closed default.
     def effect_class, do: :network_egress
+    def fetches_only?, do: true
 
     # Provenance (taint-tracking-rebuild Phase 1): external search results are
     # untrusted content from outside the trust boundary.
@@ -944,6 +948,7 @@ defmodule Arbor.Actions.Web do
     # Egress classification (2026-06-14 decision): a snapshot fetches whatever
     # host the URL names — same resolution as Browse.
     def effect_class, do: :network_egress
+    def fetches_only?, do: true
 
     def egress_tier(params, _context) do
       case Arbor.Common.EgressClassifier.locality(params[:url]) do

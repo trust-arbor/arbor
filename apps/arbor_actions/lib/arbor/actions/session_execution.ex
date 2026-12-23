@@ -11,9 +11,226 @@ defmodule Arbor.Actions.SessionExecution do
   |--------|-------------|
   | `RouteActions` | Dispatch via execute_batch or route_pending_intentions |
   | `ExecuteActions` | Execute actions + create Percept structs + record in memory |
+
+  ## Actions that need approval
+
+  A heartbeat does not stop while a person is asked. The agent's Executor keeps the
+  call, waits for the answer in the background and runs the call once it is approved.
+  The result is recorded as a percept, and the next heartbeat finds it. When the agent
+  is stopped, nothing runs any more.
   """
 
+  alias Arbor.Actions.SessionMemory
+  alias Arbor.Contracts.Comms.ApprovalAnswer
+  alias Arbor.Contracts.Memory.Percept
+
   require Logger
+
+  # `arbor_agent` depends on this library, so its Executor is called at runtime.
+  @executor Arbor.Agent.Executor
+  @approval_wait_ms 15 * 60 * 1000
+
+  @doc false
+  # Runs what a model has decided to do, one action after the other. The result of an
+  # action that a person has to approve first is `{:waiting, request_id}`, or
+  # `{:waiting, nil}` if the same call is waiting already.
+  @spec run_actions([map()], String.t(), map()) :: [{map(), term()}]
+  def run_actions(actions, agent_id, context) do
+    context = if is_map(context) and not is_struct(context), do: context, else: %{}
+
+    Enum.map(actions, fn spec -> {spec, run_action(spec, agent_id, context)} end)
+  end
+
+  defp run_action(spec, agent_id, context) do
+    call = Arbor.Actions.batch_call(spec)
+
+    if call in SessionMemory.bridge(@executor, :background_calls, [agent_id], []) do
+      {:waiting, nil}
+    else
+      [{_spec, result}] =
+        Arbor.Actions.execute_batch([spec], agent_id: agent_id, context: context)
+
+      case result do
+        {:ok, :pending_approval, request_id} ->
+          leave_to_executor(call, spec, request_id, agent_id, context)
+
+        result ->
+          result
+      end
+    end
+  rescue
+    e ->
+      Logger.warning("[SessionExecution] action raised: #{Exception.message(e)}")
+      {:error, {:action_crashed, Exception.message(e)}}
+  catch
+    :exit, reason ->
+      Logger.warning("[SessionExecution] action exited: #{inspect(reason)}")
+      {:error, {:action_crashed, inspect(reason)}}
+  end
+
+  defp leave_to_executor(call, spec, request_id, agent_id, context) do
+    finish = fn -> finish_when_answered(spec, request_id, agent_id, context) end
+
+    case SessionMemory.bridge(
+           @executor,
+           :run_in_background,
+           [agent_id, call, finish],
+           {:error, :executor_unavailable}
+         ) do
+      :ok ->
+        {:waiting, request_id}
+
+      {:error, reason} ->
+        # Nobody would act on the answer, so nobody should be asked for one.
+        withdraw(request_id)
+        {:error, {:approval_not_awaited, reason}}
+    end
+  end
+
+  @doc false
+  @spec finish_when_answered(map(), String.t(), String.t(), map(), pos_integer()) :: :ok
+  def finish_when_answered(spec, request_id, agent_id, context, wait_ms \\ @approval_wait_ms) do
+    result =
+      case answer(request_id, agent_id, wait_ms) do
+        {:ok, :approve} ->
+          note_answer(spec, request_id, agent_id, context, :approve)
+          Arbor.Actions.execute_approved(spec, request_id, agent_id, context)
+
+        {:ok, decision, note} ->
+          note_answer(spec, request_id, agent_id, context, decision)
+          {:error, {:refused, note}}
+
+        {:error, :timeout} ->
+          withdraw(request_id)
+          {:error, :not_answered}
+
+        {:error, reason} ->
+          {:error, {:approval_not_awaited, reason}}
+      end
+
+    record_percept(agent_id, percept(spec, result, %{approval_id: request_id}))
+  end
+
+  defp answer(request_id, agent_id, wait_ms) do
+    if interaction?(request_id) do
+      with {:ok, response, metadata} <-
+             Arbor.Comms.await_interaction_response(request_id, agent_id, timeout: wait_ms),
+           do: ApprovalAnswer.normalize(response, metadata)
+    else
+      case Arbor.Consensus.await(request_id, timeout: wait_ms) do
+        {:ok, :approved} -> {:ok, :approve}
+        {:ok, decision} -> ApprovalAnswer.normalize_consensus_decision(decision)
+        {:error, reason} -> {:error, reason}
+      end
+    end
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  # The history of answers, from which Trust suggests rules. It does not decide
+  # whether the call may run.
+  defp note_answer(spec, request_id, agent_id, context, decision) do
+    context = Map.put(context, :agent_id, agent_id)
+    source = if interaction?(request_id), do: :interaction, else: :consensus
+
+    with {:ok, {module, params}} <- Arbor.Actions.batch_call(spec),
+         {:ok, resource} <- Arbor.Actions.asked_resource(module, params, context) do
+      Arbor.Trust.record_approval_answer(source, request_id, %{
+        agent_id: agent_id,
+        principal_id: agent_id,
+        resource_uri: resource,
+        decision: decision
+      })
+    end
+
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp withdraw(request_id) do
+    if interaction?(request_id),
+      do:
+        SessionMemory.bridge(Arbor.Comms, :abandon_interaction, [request_id, :not_awaited], :ok),
+      else: SessionMemory.bridge(Arbor.Consensus, :cancel, [request_id], :ok)
+  end
+
+  defp interaction?(request_id), do: String.starts_with?(request_id, "irq")
+
+  @doc false
+  # What the agent is told about an action.
+  @spec percept(map(), term(), map()) :: Percept.t() | map()
+  def percept(spec, result, extra \\ %{}) do
+    action_type =
+      if is_map(spec),
+        do: Map.get(spec, "type") || Map.get(spec, :type, "unknown"),
+        else: "unknown"
+
+    {outcome, data, error} = outcome(result, action_type)
+    fields = [data: data |> Map.merge(extra) |> Map.put(:action_type, action_type), error: error]
+
+    SessionMemory.bridge(
+      Percept,
+      :new,
+      [:action_result, outcome, fields],
+      Map.new([id: generate_percept_id(), type: :action_result, outcome: outcome] ++ fields)
+    )
+  end
+
+  defp outcome({:ok, result}, _type), do: {:success, %{result: truncate_result(result)}, nil}
+
+  defp outcome({:waiting, _request_id}, _type) do
+    {:partial, %{status: :awaiting_approval},
+     "Waiting for a person to approve it. It runs on its own after that. Do not request it again."}
+  end
+
+  defp outcome({:error, :unauthorized}, type), do: blocked("unauthorized: #{type}")
+  defp outcome({:error, {:refused, ""}}, _type), do: blocked("A person refused it.")
+
+  defp outcome({:error, {:refused, note}}, _type),
+    do: blocked("A person refused it: #{note}")
+
+  defp outcome({:error, :not_answered}, _type),
+    do: blocked("It needs approval, and nobody answered in time.")
+
+  defp outcome({:error, {:approval_not_awaited, :too_many_calls}}, _type),
+    do: blocked("It needs approval, and too many other calls are waiting for that.")
+
+  defp outcome({:error, {:approval_not_awaited, reason}}, _type),
+    do: blocked("It needs approval, and nothing can wait for that: #{inspect(reason)}")
+
+  defp outcome({:error, reason}, _type), do: {:failure, %{}, reason}
+
+  defp blocked(reason), do: {:blocked, %{reason: reason}, reason}
+
+  @doc false
+  @spec record_percept(String.t(), Percept.t() | map()) :: :ok
+  def record_percept(agent_id, percept) do
+    SessionMemory.bridge(Arbor.Memory, :record_percept, [agent_id, percept], :ok)
+    :ok
+  end
+
+  defp truncate_result(result) when is_binary(result) and byte_size(result) > 4000 do
+    String.slice(result, 0, 3997) <> "..."
+  end
+
+  defp truncate_result(result) when is_map(result) do
+    Map.new(result, fn
+      {k, v} when is_binary(v) and byte_size(v) > 4000 ->
+        {k, String.slice(v, 0, 3997) <> "..."}
+
+      {k, v} ->
+        {k, v}
+    end)
+  end
+
+  defp truncate_result(result), do: result
+
+  defp generate_percept_id do
+    "prc_" <> Base.encode32(:crypto.strong_rand_bytes(8), case: :lower, padding: false)
+  end
 
   # ============================================================================
   # RouteActions
@@ -70,12 +287,7 @@ defmodule Arbor.Actions.SessionExecution do
           actions =
             List.wrap(params[:actions] || params["actions"] || params["session.actions"] || [])
 
-          Arbor.Actions.SessionMemory.bridge(
-            Arbor.Actions,
-            :execute_batch,
-            [actions, [agent_id: agent_id, context: context]],
-            :ok
-          )
+          Arbor.Actions.SessionExecution.run_actions(actions, agent_id, context)
 
           {:ok, %{actions_routed: true}}
       end
@@ -113,6 +325,8 @@ defmodule Arbor.Actions.SessionExecution do
         tool_turn: [type: :integer, required: false, doc: "Current tool turn counter"]
       ]
 
+    alias Arbor.Actions.SessionExecution
+
     @impl true
     def run(params, context) do
       agent_id = params[:agent_id] || params["agent_id"] || params["session.agent_id"]
@@ -133,20 +347,12 @@ defmodule Arbor.Actions.SessionExecution do
       if actions == [] do
         {:ok, %{has_action_results: false, percepts: [], tool_turn: tool_turn}}
       else
-        results = run_execute_batch(actions, agent_id, context)
-
         percepts =
-          Enum.map(List.wrap(results), fn {spec, result} ->
-            action_type = Map.get(spec, "type") || Map.get(spec, :type, "unknown")
-            percept = result_to_percept(action_type, result)
-
-            Arbor.Actions.SessionMemory.bridge(
-              Arbor.Memory,
-              :record_percept,
-              [agent_id, percept],
-              :ok
-            )
-
+          actions
+          |> SessionExecution.run_actions(agent_id, context)
+          |> Enum.map(fn {spec, result} ->
+            percept = SessionExecution.percept(spec, result)
+            SessionExecution.record_percept(agent_id, percept)
             percept_to_map(percept)
           end)
 
@@ -161,65 +367,6 @@ defmodule Arbor.Actions.SessionExecution do
            tool_turn: tool_turn + 1
          }}
       end
-    end
-
-    defp run_execute_batch(actions, agent_id, context) do
-      batch_context =
-        if is_map(context) and not is_struct(context), do: context, else: %{}
-
-      try do
-        Arbor.Actions.execute_batch(actions, agent_id: agent_id, context: batch_context)
-      rescue
-        e ->
-          Logger.warning("[SessionExecution] execute_batch raised: #{Exception.message(e)}")
-
-          Enum.map(actions, &{&1, {:error, {:action_crashed, Exception.message(e)}}})
-      catch
-        :exit, reason ->
-          Logger.warning("[SessionExecution] execute_batch exited: #{inspect(reason)}")
-
-          Enum.map(actions, &{&1, {:error, {:action_crashed, inspect(reason)}}})
-      end
-    end
-
-    defp result_to_percept(action_type, {:ok, result}) do
-      data = %{action_type: action_type, result: truncate_result(result)}
-
-      Arbor.Actions.SessionMemory.bridge(
-        Arbor.Contracts.Memory.Percept,
-        :success,
-        [nil, data],
-        %{id: generate_percept_id(), type: :action_result, outcome: :success, data: data}
-      )
-    end
-
-    defp result_to_percept(action_type, {:error, :unauthorized}) do
-      Arbor.Actions.SessionMemory.bridge(
-        Arbor.Contracts.Memory.Percept,
-        :blocked,
-        [nil, "unauthorized: #{action_type}"],
-        %{
-          id: generate_percept_id(),
-          type: :action_result,
-          outcome: :blocked,
-          data: %{action_type: action_type}
-        }
-      )
-    end
-
-    defp result_to_percept(action_type, {:error, reason}) do
-      Arbor.Actions.SessionMemory.bridge(
-        Arbor.Contracts.Memory.Percept,
-        :failure,
-        [nil, reason],
-        %{
-          id: generate_percept_id(),
-          type: :action_result,
-          outcome: :failure,
-          error: reason,
-          data: %{action_type: action_type}
-        }
-      )
     end
 
     defp percept_to_map(%{__struct__: _} = percept) do
@@ -237,26 +384,6 @@ defmodule Arbor.Actions.SessionExecution do
     end
 
     defp percept_to_map(map) when is_map(map), do: map
-
-    defp truncate_result(result) when is_binary(result) and byte_size(result) > 4000 do
-      String.slice(result, 0, 3997) <> "..."
-    end
-
-    defp truncate_result(result) when is_map(result) do
-      Map.new(result, fn
-        {k, v} when is_binary(v) and byte_size(v) > 4000 ->
-          {k, String.slice(v, 0, 3997) <> "..."}
-
-        {k, v} ->
-          {k, v}
-      end)
-    end
-
-    defp truncate_result(result), do: result
-
-    defp generate_percept_id do
-      "prc_" <> Base.encode32(:crypto.strong_rand_bytes(8), case: :lower, padding: false)
-    end
 
     defp parse_int(nil, default), do: default
     defp parse_int(v, _default) when is_integer(v), do: v
