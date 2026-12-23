@@ -502,12 +502,14 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert "McpServerApproval" in test_exports
     assert "McpServerApproval" in production_exports
     refute "McpServerApprovalCore" in production_exports
+    refute "McpServerAdmissionCore" in production_exports
 
     facade = Arbor.Security.McpServerApproval
     assert Code.ensure_loaded?(facade)
     assert Application.get_application(facade) == :arbor_capabilities
     assert function_exported?(facade, :resource_uri, 2)
     assert function_exported?(facade, :prefix, 0)
+    assert function_exported?(facade, :admit, 1)
     refute function_exported?(Arbor.Security, :mcp_server_approval_uri, 2)
     refute function_exported?(Arbor.Security, :mcp_server_approval_prefix, 0)
 

@@ -32,18 +32,17 @@ defmodule Arbor.Gateway do
   ## MCP Client Usage
 
       # Connect to an external MCP server
-      {:ok, pid} = Arbor.Gateway.connect_mcp_server("github", %{
+      {:ok, pid} = Arbor.Gateway.connect_mcp_server("filesystem", %{
         transport: :stdio,
-        command: ["npx", "-y", "@modelcontextprotocol/server-github"],
-        env: %{"GITHUB_TOKEN" => System.get_env("GITHUB_TOKEN")}
+        command: ["npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/workspace"]
       })
 
       # List tools from all connected servers
       tools = Arbor.Gateway.list_mcp_tools()
 
       # Call a specific tool (capability-checked for the calling agent)
-      {:ok, result} = Arbor.Gateway.call_mcp_tool("github", "create_issue", %{
-        "owner" => "org", "repo" => "project", "title" => "Bug report"
+      {:ok, result} = Arbor.Gateway.call_mcp_tool("filesystem", "list_directory", %{
+        "path" => "/workspace"
       }, agent_id: agent_id)
 
   ## Configuration
@@ -111,7 +110,9 @@ defmodule Arbor.Gateway do
   - `:agent_id` — owning agent ID. An agent-bound connection requires that
     agent to hold the exact approval capability for this config
     (`Arbor.Security.McpServerApproval.resource_uri/2`, granted by
-    `Arbor.Agent.set_mcp_config/2`); otherwise `{:error, :mcp_server_not_approved}`.
+    `Arbor.Agent.set_mcp_config/3`); otherwise `{:error, :mcp_server_not_approved}`.
+    That call also requires an exact version for a package that the command
+    fetches. This function does not check versions.
     Operator connections without `:agent_id` are not gated here.
   """
   @spec connect_mcp_server(String.t(), map()) :: {:ok, pid()} | {:error, term()}

@@ -20,17 +20,16 @@ defmodule Arbor.Gateway.MCP.ClientSupervisor do
   ## Usage
 
       # Connect to an MCP server
-      {:ok, pid} = ClientSupervisor.start_connection("github", %{
+      {:ok, pid} = ClientSupervisor.start_connection("filesystem", %{
         transport: :stdio,
-        command: ["npx", "-y", "@modelcontextprotocol/server-github"],
-        env: %{"GITHUB_TOKEN" => token}
+        command: ["npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/workspace"]
       })
 
       # List active connections
       ClientSupervisor.list_connections()
 
       # Stop a connection
-      ClientSupervisor.stop_connection("github")
+      ClientSupervisor.stop_connection("filesystem")
   """
 
   use Supervisor

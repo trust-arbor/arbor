@@ -7,9 +7,12 @@ defmodule Arbor.Security.McpServerApproval do
   name or normalized launch and endpoint fields produce a different URI.
   Bookkeeping fields do not affect it. These pure operations neither grant
   nor authorize a connection.
+
+  The URI covers what a config says, not whether it is wise to approve. Call
+  `admit/1` before the grant.
   """
 
-  alias Arbor.Security.McpServerApprovalCore
+  alias Arbor.Security.{McpServerAdmissionCore, McpServerApprovalCore}
 
   @doc "Derives the approval URI bound to a server name and normalized connection projection."
   @spec resource_uri(String.t(), map()) ::
@@ -19,4 +22,24 @@ defmodule Arbor.Security.McpServerApproval do
   @doc "Returns the registered prefix shared by all MCP server approval URIs."
   @spec prefix() :: String.t()
   defdelegate prefix(), to: McpServerApprovalCore
+
+  @doc """
+  Checks that a server config may be approved. Call it before the grant.
+
+  A command that runs a package from npm or PyPI (`npx`, `npm exec`, `pnpm dlx`,
+  `yarn dlx`, `bunx`, `uvx`, `pipx run`) must name an exact version of every
+  package: `server@1.2.3`, or `server==1.2.3` for PyPI. Without one, each start
+  runs whatever the registry serves then. Archived `@modelcontextprotocol`
+  servers are refused at any version. The message says what to write instead.
+
+  This is a guard against copied examples, not against a hostile operator. It
+  admits `sh -c "npx ..."`, a wrapper script and a container image without a
+  version tag. `Arbor.Security.McpServerAdmissionCore` lists the limits.
+  """
+  @spec admit(map()) ::
+          :ok
+          | {:error,
+             :invalid_mcp_server
+             | {:unpinned_mcp_package | :archived_mcp_package, String.t()}}
+  defdelegate admit(config), to: McpServerAdmissionCore
 end

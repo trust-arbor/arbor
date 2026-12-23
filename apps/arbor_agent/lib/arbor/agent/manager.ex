@@ -478,6 +478,18 @@ defmodule Arbor.Agent.Manager do
   edited afterwards) does not connect (Imp review D7, 2026-09-28). Every server
   needs a non-empty `:name`.
 
+  Every server is checked first (`Arbor.Security.McpServerApproval.admit/1`). One
+  refused server refuses the whole list: nothing is granted, revoked or stored.
+  The message in the error says what to write instead.
+
+  - `{:error, {:unpinned_mcp_package, message}}`: `npx`, `uvx` or a similar runner
+    without the exact version of its package, as in `server@1.2.3`
+  - `{:error, {:archived_mcp_package, message}}`: a server that its authors no
+    longer maintain
+
+  A server that was approved with an unpinned package before 2026-12-23 keeps
+  connecting. It is refused when the list is set again.
+
   ## Server Config
 
   Each server spec is a map with:
@@ -493,8 +505,11 @@ defmodule Arbor.Agent.Manager do
       Manager.set_mcp_config(
         agent_id,
         [
-          %{name: "github", transport: :stdio, command: ["npx", "@modelcontextprotocol/server-github"]},
-          %{name: "filesystem", transport: :stdio, command: ["npx", "@modelcontextprotocol/server-filesystem", "/workspace"]}
+          %{
+            name: "filesystem",
+            transport: :stdio,
+            command: ["npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/workspace"]
+          }
         ],
         actor_authority: operator_authority
       )
@@ -524,9 +539,16 @@ defmodule Arbor.Agent.Manager do
     Enum.reduce_while(servers, {:ok, []}, fn server, {:ok, acc} ->
       name = is_map(server) && (Map.get(server, :name) || Map.get(server, "name"))
 
-      case is_binary(name) && Arbor.Security.McpServerApproval.resource_uri(name, server) do
-        {:ok, uri} -> {:cont, {:ok, [uri | acc]}}
-        _invalid -> {:halt, {:error, {:invalid_mcp_server, server}}}
+      with true <- is_binary(name),
+           :ok <- Arbor.Security.McpServerApproval.admit(server),
+           {:ok, uri} <- Arbor.Security.McpServerApproval.resource_uri(name, server) do
+        {:cont, {:ok, [uri | acc]}}
+      else
+        {:error, {kind, message}} ->
+          {:halt, {:error, {kind, "MCP server #{inspect(name)}: #{message}"}}}
+
+        _invalid ->
+          {:halt, {:error, {:invalid_mcp_server, server}}}
       end
     end)
   end
