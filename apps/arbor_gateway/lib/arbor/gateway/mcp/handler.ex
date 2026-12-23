@@ -2179,14 +2179,12 @@ defmodule Arbor.Gateway.MCP.Handler do
     end
   end
 
+  # One agent's server that is down must not keep the catalog from every caller,
+  # so a connection in any other state is left out.
   defp collect_mcp_tools_by_server do
-    Arbor.Gateway.list_mcp_connections()
-    |> Enum.flat_map(fn {name, _pid, :connected} ->
-      case Arbor.Gateway.list_mcp_tools(name) do
-        [] -> []
-        tools -> [{name, tools}]
-      end
-    end)
+    for {name, _pid, :connected} <- Arbor.Gateway.list_mcp_connections(),
+        [_ | _] = tools <- [Arbor.Gateway.list_mcp_tools(name)],
+        do: {name, tools}
   end
 
   defp format_mcp_tools_body(servers) do
