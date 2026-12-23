@@ -17,7 +17,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerCallerAuthoritySecurityRegressio
     @behaviour Arbor.LLM.ProviderAdapter
 
     @impl true
-    def provider, do: "llm_caller_scope_test"
+    def provider, do: "lm_studio"
 
     @impl true
     def complete(%Request{} = request, _opts) do
@@ -52,7 +52,12 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerCallerAuthoritySecurityRegressio
     Application.put_env(:arbor_orchestrator, :security_module, Arbor.Security)
     Application.put_env(:arbor_orchestrator, :llm_authority_test_pid, self())
 
+    guarded = Application.fetch_env!(:arbor_llm, :sensitivity_guarded_adapters)
+    Application.put_env(:arbor_llm, :sensitivity_guarded_adapters, guarded ++ [ScopedToolAdapter])
+
     on_exit(fn ->
+      Application.put_env(:arbor_llm, :sensitivity_guarded_adapters, guarded)
+
       if previous_security do
         Application.put_env(:arbor_orchestrator, :security_module, previous_security)
       else

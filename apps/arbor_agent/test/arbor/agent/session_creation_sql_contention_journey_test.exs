@@ -123,6 +123,8 @@ defmodule Arbor.Agent.SessionCreationSQLContentionJourneyTest do
           {:arbor_orchestrator, :private_conversation_memory, false},
           {:arbor_orchestrator, :preprocessor_enabled, false},
           {:arbor_orchestrator, :session_sql_observer, self()},
+          {:arbor_llm, :sensitivity_guarded_adapters,
+           Application.fetch_env!(:arbor_llm, :sensitivity_guarded_adapters) ++ [OfflineProvider]},
           {:arbor_comms, :conversation_journal,
            [
              backend: Arbor.Persistence.EventLog.Ecto,

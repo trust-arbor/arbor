@@ -99,7 +99,12 @@ defmodule Arbor.Orchestrator.Session.TranscriptRecoveryTest do
 
     :ok = Client.set_default_client(client)
 
+    guarded = Application.fetch_env!(:arbor_llm, :sensitivity_guarded_adapters)
+    Application.put_env(:arbor_llm, :sensitivity_guarded_adapters, guarded ++ [CaptureProvider])
+
     on_exit(fn ->
+      Application.put_env(:arbor_llm, :sensitivity_guarded_adapters, guarded)
+
       if previous_client,
         do: Client.set_default_client(previous_client),
         else: Client.clear_default_client()

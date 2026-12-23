@@ -168,6 +168,8 @@ defmodule Arbor.Agent.ConversationEntrypointJourneyTest do
           {:arbor_orchestrator, :private_conversation_memory, false},
           {:arbor_orchestrator, :preprocessor_enabled, false},
           {:arbor_orchestrator, :conversation_journey_observer, self()},
+          {:arbor_llm, :sensitivity_guarded_adapters,
+           Application.fetch_env!(:arbor_llm, :sensitivity_guarded_adapters) ++ [CaptureProvider]},
           {:arbor_dashboard, :conversation_api, Arbor.Agent},
           {:arbor_gateway, :chat_agent_facade, Arbor.Agent},
           {:arbor_comms, :conversation_journal,

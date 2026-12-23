@@ -57,6 +57,13 @@ defmodule Arbor.Orchestrator.Session.PrivateGoalPromptSecurityRegressionTest do
     set_env(:arbor_orchestrator, :preprocessor_enabled, false)
     set_env(:arbor_orchestrator, :private_conversation_memory, enabled: false)
     set_env(:arbor_orchestrator, :_private_goal_observer, self())
+
+    set_env(
+      :arbor_llm,
+      :sensitivity_guarded_adapters,
+      Application.fetch_env!(:arbor_llm, :sensitivity_guarded_adapters) ++ [CaptureProvider]
+    )
+
     fixture = Fixture.start!()
 
     # Authenticated turns reconcile the acknowledged transcript before calling

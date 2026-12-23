@@ -124,6 +124,13 @@ defmodule Arbor.Orchestrator.Session.PrivateConversationMemoryJourneyTest do
     set_env(:arbor_persistence_host, :vector_store_backend, Arbor.Persistence.VectorStore.Ecto)
     set_env(:arbor_persistence_host, :vector_store_repo, Repo)
     set_env(:arbor_orchestrator, :_private_memory_journey_observer, self())
+
+    set_env(
+      :arbor_llm,
+      :sensitivity_guarded_adapters,
+      Application.fetch_env!(:arbor_llm, :sensitivity_guarded_adapters) ++ [CaptureProvider]
+    )
+
     set_env(:arbor_orchestrator, :preprocessor_enabled, false)
     snapshot_fixture = SnapshotFixture.start!()
 
