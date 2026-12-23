@@ -48,6 +48,28 @@ defmodule Arbor.Security.RevokeAllIndexCleanupSecurityRegressionTest do
     assert {:ok, 1} = CapabilityStore.cascade_revoke_fixture(parent.id)
   end
 
+  test "security regression: a cascade after the expiry cleanup does not revisit the expired child",
+       %{owner: owner, holder: holder, resource: resource} do
+    hours_ago = &DateTime.add(DateTime.utc_now(), -&1, :hour)
+    {:ok, parent} = Capability.new(resource_uri: resource, principal_id: owner)
+
+    {:ok, child} =
+      Capability.new(
+        resource_uri: resource,
+        principal_id: holder,
+        parent_capability_id: parent.id,
+        granted_at: hours_ago.(2),
+        expires_at: hours_ago.(1)
+      )
+
+    assert {:ok, :stored} = CapabilityStore.put_fixture(parent)
+    assert {:ok, :stored} = CapabilityStore.put_fixture(child)
+
+    send(CapabilityStore, :cleanup)
+
+    assert {:ok, 1} = CapabilityStore.cascade_revoke_fixture(parent.id)
+  end
+
   test "security regression: a capability stored again after revoke_all starts with no uses", %{
     holder: holder,
     resource: resource

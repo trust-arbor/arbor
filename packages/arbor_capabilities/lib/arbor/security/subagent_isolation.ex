@@ -50,8 +50,9 @@ defmodule Arbor.Security.SubagentIsolation do
   @doc """
   Create an isolation context with task-scoped capabilities for a worker.
 
-  Finds the parent's capabilities for each requested resource URI and
-  delegates them to the worker with task binding, usage limits, and depth 0.
+  Finds the parent's capability for each requested resource URI and delegates
+  that URI, not the parent's whole resource, to the worker with task binding,
+  usage limits, and depth 0.
 
   ## Options
 
@@ -163,6 +164,7 @@ defmodule Arbor.Security.SubagentIsolation do
       {:ok, parent_cap} ->
         Security.delegate(parent_cap.id, worker_id,
           actor_authority: actor_authority,
+          resource_uri: resource_uri,
           task_id: task_id,
           session_id: session_id,
           max_uses: max_uses,

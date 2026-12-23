@@ -2252,9 +2252,9 @@ defmodule Arbor.Security do
   `revoke_all/2`, `cascade_revoke/2` or scope revocation.
 
   Revoking a capability also revokes every capability delegated from it,
-  whoever holds the copies. If a delegated copy cannot be removed the
-  capability itself is left in place and an error is returned, so the call can
-  be repeated.
+  whoever holds the copies, and also when a capability in between was used up
+  or replaced. If a delegated copy cannot be removed the capability itself is
+  left in place and an error is returned, so the call can be repeated.
 
   The authority is checked again by `SystemAuthority`, and the resulting
   one-use receipt is bound to the exact current capability payload before the
@@ -2307,7 +2307,12 @@ defmodule Arbor.Security do
     end
   end
 
-  @doc "Revoke all capabilities held by a principal using an authenticated actor authority."
+  @doc """
+  Revoke all capabilities held by a principal using an authenticated actor authority.
+
+  This includes every capability the principal delegated, and what was delegated
+  from those in turn, even if the principal used up or replaced its own since.
+  """
   @spec revoke_all(String.t(), keyword()) :: {:ok, non_neg_integer()} | {:error, term()}
   def revoke_all(principal_id, opts \\ []) do
     with {:ok, actor_authority, _actor_id} <- mutation_actor(opts),
@@ -2950,8 +2955,18 @@ defmodule Arbor.Security do
 
   ## Options
 
+  - `:resource_uri` - The part of the parent's resource to hand over (default:
+    all of it). One the parent does not cover is refused with
+    `{:error, :widens_envelope}`. Only the URIs are compared. A file path that
+    is a symbolic link gives the delegate what it points to, also outside the
+    parent's tree, so do not hand over a path somebody else can replace
   - `:constraints` - Additional constraints to apply
   - `:expires_at` - Override expiration (cannot exceed parent)
+  - `:not_before`, `:session_id`, `:task_id`, `:principal_scope`,
+    `:allowed_delegatees` - Narrow the parent's value. One that is wider, or a
+    binding to something else, is refused with `{:error, :widens_scope}`
+  - `:metadata` - Metadata for the new capability. A `provenance` marker is
+    dropped: only an authorized grant may carry one
   - `:actor_authority` - Caller-owned signing authority for the current parent
   """
   @impl Arbor.Contracts.API.Security
@@ -2963,8 +2978,9 @@ defmodule Arbor.Security do
   Delegate matching capabilities from a parent to an agent.
 
   For each resource URI, finds the parent's authorizing capability and
-  creates a signed delegation. Skips resources where the parent has no
-  matching capability (logs a warning).
+  creates a signed delegation for that URI, not for the parent's whole
+  resource. Skips resources where the parent has no matching capability
+  (logs a warning).
 
   ## Options
 
@@ -2991,7 +3007,10 @@ defmodule Arbor.Security do
         Enum.reduce(resources, [], fn resource_uri, acc ->
           case CapabilityStore.find_authorizing(parent_id, resource_uri) do
             {:ok, parent_cap} ->
-              case delegate(parent_cap.id, agent_id, actor_authority: actor_authority) do
+              case delegate(parent_cap.id, agent_id,
+                     actor_authority: actor_authority,
+                     resource_uri: resource_uri
+                   ) do
                 {:ok, delegated_cap} ->
                   [delegated_cap | acc]
 
@@ -4700,6 +4719,7 @@ defmodule Arbor.Security do
          # Create the delegated capability once (without delegation record)
          {:ok, new_cap} <-
            Capability.delegate(parent_cap, new_principal_id,
+             resource_uri: Keyword.get(opts, :resource_uri),
              constraints: Keyword.get(opts, :constraints, %{}),
              expires_at: Keyword.get(opts, :expires_at),
              not_before: Keyword.get(opts, :not_before),
