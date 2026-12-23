@@ -12,8 +12,8 @@ defmodule Arbor.Dashboard.Auth do
   Without a password there is nothing to check a request against:
   - prod (`require_auth: true`) refuses every request with a 503, whatever
     credentials it carries
-  - dev/test skips authentication, except that a user name with its password
-    left blank is refused like in prod
+  - dev/test skips authentication, unless there is a user name. That asks for a
+    login, so it is refused like in prod
   """
 
   import Plug.Conn
@@ -73,9 +73,9 @@ defmodule Arbor.Dashboard.Auth do
       Application.get_env(:arbor_dashboard, :require_auth, false) ->
         :deny_all
 
-      # A user name with its password left blank asks for auth, and a blank
-      # password is not one
-      user && pass ->
+      # A user name asks for auth, and so do two blank values. Neither gives a
+      # password to check
+      user not in [nil, ""] or (user && pass) ->
         :deny_all
 
       # Dev/test without credentials — skip auth

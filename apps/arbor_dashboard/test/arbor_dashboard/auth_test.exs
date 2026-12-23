@@ -160,6 +160,22 @@ defmodule Arbor.Dashboard.AuthTest do
       end
     end
 
+    # Whoever sets a user name expects a login. Without a password the dashboard
+    # stayed open and nothing said so.
+    test "security regression: a user name without a password refuses every request" do
+      Application.put_env(:arbor_dashboard, :require_auth, false)
+      System.put_env("DASHBOARD_USER", "admin")
+
+      conn = Auth.call(conn(:get, "/"), @opts)
+      assert_refused(conn)
+      assert conn.resp_body =~ "DASHBOARD_PASS"
+      assert_refused(request("admin", ""))
+
+      System.delete_env("DASHBOARD_USER")
+      Application.put_env(:arbor_dashboard, :auth_user, "admin")
+      assert_refused(Auth.call(conn(:get, "/"), @opts))
+    end
+
     test "security regression: a blank user name still means the default user" do
       Application.put_env(:arbor_dashboard, :auth_user, "")
       Application.put_env(:arbor_dashboard, :auth_pass, "s3cret")
