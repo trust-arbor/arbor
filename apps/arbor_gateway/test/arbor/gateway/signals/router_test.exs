@@ -1,18 +1,27 @@
 defmodule Arbor.Gateway.Signals.RouterTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   import Plug.Test
   import Plug.Conn
   @moduletag :fast
 
   alias Arbor.Gateway.Signals.Router
+  alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
   @opts Router.init([])
+
+  # The parent router's authentication plugs leave the caller's ID here.
+  @sender "agent_signal_sender"
+
+  setup_all do
+    :ok = SignalsRuntime.restore_runtime_fixture()
+  end
 
   describe "POST /:source/:type" do
     test "accepts valid claude signal type" do
       conn =
         conn(:post, "/claude/session_start", Jason.encode!(%{session_id: "s1"}))
         |> put_req_header("content-type", "application/json")
+        |> assign(:agent_id, @sender)
         |> Router.call(@opts)
 
       assert conn.status == 202
@@ -23,6 +32,7 @@ defmodule Arbor.Gateway.Signals.RouterTest do
       conn =
         conn(:post, "/sdlc/session_started", Jason.encode!(%{}))
         |> put_req_header("content-type", "application/json")
+        |> assign(:agent_id, @sender)
         |> Router.call(@opts)
 
       assert conn.status == 202
@@ -32,6 +42,7 @@ defmodule Arbor.Gateway.Signals.RouterTest do
       conn =
         conn(:post, "/unknown/session_start", Jason.encode!(%{}))
         |> put_req_header("content-type", "application/json")
+        |> assign(:agent_id, @sender)
         |> Router.call(@opts)
 
       assert conn.status == 400
@@ -44,6 +55,7 @@ defmodule Arbor.Gateway.Signals.RouterTest do
       conn =
         conn(:post, "/claude/invalid_type", Jason.encode!(%{}))
         |> put_req_header("content-type", "application/json")
+        |> assign(:agent_id, @sender)
         |> Router.call(@opts)
 
       assert conn.status == 400
@@ -55,6 +67,7 @@ defmodule Arbor.Gateway.Signals.RouterTest do
       conn =
         conn(:post, "/sdlc/invalid_type", Jason.encode!(%{}))
         |> put_req_header("content-type", "application/json")
+        |> assign(:agent_id, @sender)
         |> Router.call(@opts)
 
       assert conn.status == 400
@@ -69,6 +82,7 @@ defmodule Arbor.Gateway.Signals.RouterTest do
         conn =
           conn(:post, "/claude/#{type}", Jason.encode!(%{}))
           |> put_req_header("content-type", "application/json")
+          |> assign(:agent_id, @sender)
           |> Router.call(@opts)
 
         assert conn.status == 202, "Expected 202 for claude/#{type}, got #{conn.status}"
@@ -82,6 +96,7 @@ defmodule Arbor.Gateway.Signals.RouterTest do
         conn =
           conn(:post, "/sdlc/#{type}", Jason.encode!(%{}))
           |> put_req_header("content-type", "application/json")
+          |> assign(:agent_id, @sender)
           |> Router.call(@opts)
 
         assert conn.status == 202, "Expected 202 for sdlc/#{type}, got #{conn.status}"
