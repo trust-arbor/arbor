@@ -2950,6 +2950,11 @@ defmodule Arbor.Security do
 
   ## Options
 
+  - `:resource_uri` - The part of the parent's resource to hand over (default:
+    all of it). One the parent does not cover is refused with
+    `{:error, :widens_envelope}`. Only the URIs are compared. A file path that
+    is a symbolic link gives the delegate what it points to, also outside the
+    parent's tree, so do not hand over a path somebody else can replace
   - `:constraints` - Additional constraints to apply
   - `:expires_at` - Override expiration (cannot exceed parent)
   - `:not_before`, `:session_id`, `:task_id`, `:principal_scope`,
@@ -2968,8 +2973,9 @@ defmodule Arbor.Security do
   Delegate matching capabilities from a parent to an agent.
 
   For each resource URI, finds the parent's authorizing capability and
-  creates a signed delegation. Skips resources where the parent has no
-  matching capability (logs a warning).
+  creates a signed delegation for that URI, not for the parent's whole
+  resource. Skips resources where the parent has no matching capability
+  (logs a warning).
 
   ## Options
 
@@ -2996,7 +3002,10 @@ defmodule Arbor.Security do
         Enum.reduce(resources, [], fn resource_uri, acc ->
           case CapabilityStore.find_authorizing(parent_id, resource_uri) do
             {:ok, parent_cap} ->
-              case delegate(parent_cap.id, agent_id, actor_authority: actor_authority) do
+              case delegate(parent_cap.id, agent_id,
+                     actor_authority: actor_authority,
+                     resource_uri: resource_uri
+                   ) do
                 {:ok, delegated_cap} ->
                   [delegated_cap | acc]
 
@@ -4705,6 +4714,7 @@ defmodule Arbor.Security do
          # Create the delegated capability once (without delegation record)
          {:ok, new_cap} <-
            Capability.delegate(parent_cap, new_principal_id,
+             resource_uri: Keyword.get(opts, :resource_uri),
              constraints: Keyword.get(opts, :constraints, %{}),
              expires_at: Keyword.get(opts, :expires_at),
              not_before: Keyword.get(opts, :not_before),

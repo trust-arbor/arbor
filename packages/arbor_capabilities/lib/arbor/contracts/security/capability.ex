@@ -487,6 +487,8 @@ defmodule Arbor.Contracts.Security.Capability do
   The parent's constraints are not inherited here. A child that leaves out a
   limit the parent carries is NOT contained, so a child built independently of
   `delegate/3` has to state every limit of its parent or envelope itself.
+  `max_depth` counts from a capability's own root: a child whose root lies
+  deeper than the parent's has to state a number lower by that many levels.
 
   Note: this does NOT check `expires_at`, `not_before`, `delegation_depth`,
   `max_uses`, `session_id`, `task_id`, `principal_scope`, or
@@ -495,7 +497,34 @@ defmodule Arbor.Contracts.Security.Capability do
   @spec envelope_subset?(t(), t()) :: boolean()
   def envelope_subset?(%__MODULE__{} = child, %__MODULE__{} = parent) do
     uri_subset?(child.resource_uri, parent.resource_uri) and
-      constraints_subset?(child.constraints, parent.constraints)
+      constraints_subset?(child.constraints, constraints_at(parent, child.resource_uri))
+  end
+
+  # The parent's constraints as they apply to a capability for `resource_uri`,
+  # a part of the parent's resource. `Arbor.Security.FileGuard` counts
+  # `max_depth` from the root of the capability it checks, so each level
+  # between the two roots uses up one. With the parent's number unchanged, a
+  # deeper root would reach files the parent cannot.
+  defp constraints_at(%__MODULE__{} = parent, resource_uri) do
+    levels = root_level(resource_uri) - root_level(parent.resource_uri)
+
+    Map.new(parent.constraints, fn
+      {key, depth} when key in [:max_depth, "max_depth"] and is_integer(depth) ->
+        {key, depth - levels}
+
+      constraint ->
+        constraint
+    end)
+  end
+
+  # `arbor://fs/**` covers every operation and starts at the same directory as
+  # `arbor://fs/read/**`, so the operation is not a level.
+  defp root_level(resource_uri) do
+    case CapabilityUri.parse(resource_uri) do
+      {:ok, %{segments: segments, wildcard: :none}} -> max(length(segments), 2)
+      {:ok, %{segments: segments}} -> max(length(segments) - 1, 2)
+      {:error, _reason} -> 2
+    end
   end
 
   @doc """
@@ -605,9 +634,14 @@ defmodule Arbor.Contracts.Security.Capability do
   Create a delegated capability with reduced permissions.
 
   The new capability will have:
+  - The parent's resource, or the part of it that `:resource_uri` names. A
+    resource the parent does not cover is refused with
+    `{:error, :widens_envelope}`, see `uri_subset?/2`.
   - Reduced delegation depth
   - Same or shorter expiration time
-  - Additional constraints as specified
+  - The parent's constraints, and additional ones as specified. `max_depth`
+    counts from a capability's own root, so it is lowered by one for each level
+    that `:resource_uri` lies below the parent's root.
   - The parent's `not_before`, session, task and principal bindings, and
     allowed delegatees, or a narrower value from the options of these names. A
     wider one is refused with `{:error, :widens_scope}`, see
@@ -617,7 +651,9 @@ defmodule Arbor.Contracts.Security.Capability do
   """
   @spec delegate(t(), Types.agent_id(), keyword()) :: {:ok, t()} | {:error, term()}
   def delegate(%__MODULE__{} = parent, new_principal_id, opts \\ []) do
-    new_constraints = Map.merge(parent.constraints, opts[:constraints] || %{})
+    resource_uri = opts[:resource_uri] || parent.resource_uri
+    inherited_constraints = constraints_at(parent, resource_uri)
+    new_constraints = Map.merge(inherited_constraints, opts[:constraints] || %{})
 
     cond do
       parent.delegation_depth <= 0 ->
@@ -627,12 +663,15 @@ defmodule Arbor.Contracts.Security.Capability do
           new_principal_id not in parent.allowed_delegatees ->
         {:error, {:delegatee_not_allowed, new_principal_id}}
 
+      not uri_subset?(resource_uri, parent.resource_uri) ->
+        {:error, :widens_envelope}
+
       # Envelope enforcement: the merged constraints must not widen the parent's
       # constraints. `Map.merge` lets `opts[:constraints]` override parent values,
       # so without this check a delegator could call delegate/3 with
       # `constraints: %{rate_limit: 1_000_000}` and silently expand a parent
       # cap that only allowed 100/sec. Reject construction.
-      not constraints_subset?(new_constraints, parent.constraints) ->
+      not constraints_subset?(new_constraints, inherited_constraints) ->
         {:error, :widens_envelope}
 
       true ->
@@ -657,7 +696,7 @@ defmodule Arbor.Contracts.Security.Capability do
 
         # Attenuation: delegated caps can only restrict, never expand
         new(
-          resource_uri: parent.resource_uri,
+          resource_uri: resource_uri,
           principal_id: new_principal_id,
           expires_at: new_expires_at,
           not_before: new_not_before,
