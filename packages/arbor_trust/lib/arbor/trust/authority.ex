@@ -16,7 +16,7 @@ defmodule Arbor.Trust.Authority do
 
   alias Arbor.Contracts.Security.CapabilityUri
   alias Arbor.Contracts.Trust.Profile
-  alias Arbor.Trust.{Config, TaintConjunct}
+  alias Arbor.Trust.{Config, Presets, TaintConjunct}
 
   # ===========================================================================
   # Construct
@@ -46,13 +46,13 @@ defmodule Arbor.Trust.Authority do
   # Reduce — Freeze
   # ===========================================================================
 
-  @doc "Freeze trust progression."
+  @doc "Freeze trust: from now on the agent has to ask, see `frozen_mode/3`."
   @spec freeze(Profile.t(), atom() | String.t()) :: Profile.t()
   def freeze(%Profile{} = profile, reason) do
     %{profile | frozen: true, frozen_reason: reason, frozen_at: DateTime.utc_now()}
   end
 
-  @doc "Unfreeze trust progression."
+  @doc "End a freeze: the rules of the profile count again."
   @spec unfreeze(Profile.t()) :: Profile.t()
   def unfreeze(%Profile{} = profile) do
     %{profile | frozen: false, frozen_reason: nil, frozen_at: nil}
@@ -116,10 +116,12 @@ defmodule Arbor.Trust.Authority do
   @doc """
   Resolve effective mode for a resource URI.
 
-  3-layer resolution (most restrictive wins):
+  The most restrictive layer wins:
   1. User preference (longest-prefix match in profile rules)
   2. Security ceiling (system-enforced maximums)
   3. Model constraint (optional per-model-class ceiling)
+  4. Taint of the operation's inputs (`Arbor.Trust.TaintConjunct`)
+  5. A freeze of the profile (`frozen_mode/3`)
   """
   @spec effective_mode(Profile.t(), String.t(), keyword()) :: :block | :ask | :allow | :auto
   def effective_mode(%Profile{} = profile, resource_uri, opts \\ []) do
@@ -153,7 +155,53 @@ defmodule Arbor.Trust.Authority do
     taint_mode = TaintConjunct.mode(resource_uri, opts)
 
     # Most restrictive wins
-    most_restrictive([user_mode, ceiling_mode, model_mode, taint_mode])
+    most_restrictive([
+      user_mode,
+      ceiling_mode,
+      model_mode,
+      taint_mode,
+      frozen_mode(profile, resource_uri, opts)
+    ])
+  end
+
+  @doc """
+  What a freeze of the profile allows for `resource_uri`: `:ask`, or `:auto` where
+  the freeze does not apply.
+
+  A frozen agent has to ask before anything that reaches beyond itself, whatever
+  its rules say. It can still run its own turns and heartbeats
+  (`Arbor.Trust.Presets.frozen_exempt_prefixes/0`), use its own memory, and whatever
+  the host has designated as infrastructure.
+  """
+  @spec frozen_mode(Profile.t(), String.t(), keyword()) :: :ask | :auto
+  def frozen_mode(profile, resource_uri, opts \\ [])
+
+  def frozen_mode(%Profile{frozen: frozen}, _resource_uri, _opts) when frozen in [false, nil],
+    do: :auto
+
+  def frozen_mode(%Profile{} = profile, resource_uri, opts) do
+    if own_thinking?(profile.agent_id, resource_uri) or infrastructure_auto?(resource_uri, opts),
+      do: :auto,
+      else: :ask
+  end
+
+  defp own_thinking?(agent_id, resource_uri) do
+    case CapabilityUri.parse(resource_uri) do
+      {:ok, %{segments: ["memory", _operation], wildcard: :none}} ->
+        true
+
+      {:ok, %{segments: ["memory", _operation, ^agent_id | _part]}} ->
+        true
+
+      {:ok, _parsed} ->
+        Enum.any?(
+          Presets.frozen_exempt_prefixes(),
+          &CapabilityUri.prefix_match?(&1, resource_uri)
+        )
+
+      {:error, _reason} ->
+        false
+    end
   end
 
   @doc "Explain the mode resolution chain for debugging."
@@ -184,10 +232,12 @@ defmodule Arbor.Trust.Authority do
       end
 
     taint = TaintConjunct.explain(resource_uri, opts)
+    frozen_mode = frozen_mode(profile, resource_uri, opts)
 
     %{
       resource_uri: resource_uri,
-      effective_mode: most_restrictive([user_mode, ceiling_mode, model_mode, taint.taint_mode]),
+      effective_mode:
+        most_restrictive([user_mode, ceiling_mode, model_mode, taint.taint_mode, frozen_mode]),
       user_mode: user_mode,
       ceiling_mode: ceiling_mode,
       ceiling_match: ceiling_match,
@@ -196,6 +246,8 @@ defmodule Arbor.Trust.Authority do
       taint_mode: taint.taint_mode,
       operation_taint: taint.operation_taint,
       effect_class: taint.effect_class,
+      frozen_mode: frozen_mode,
+      frozen_reason: if(frozen_mode == :ask, do: profile.frozen_reason),
       baseline: profile.baseline,
       matching_rule: matching_rule
     }
@@ -310,7 +362,7 @@ defmodule Arbor.Trust.Authority do
   `Arbor.Trust.Presets`, the single source of preset + ceiling policy data.
   """
   @spec preset_rules(atom()) :: {atom(), map()}
-  defdelegate preset_rules(preset), to: Arbor.Trust.Presets
+  defdelegate preset_rules(preset), to: Presets
 
   @doc """
   Most restrictive mode from a list.
@@ -439,7 +491,7 @@ defmodule Arbor.Trust.Authority do
   # === the real ceiling, so direct `Authority.effective_mode` callers that bypass
   # ProfileResolver's injection get the full write-gating ceiling too (closes the
   # disclosure-vs-authorization drift — see security-ceiling-duplication.md).
-  defp default_security_ceilings, do: Arbor.Trust.Presets.default_security_ceilings()
+  defp default_security_ceilings, do: Presets.default_security_ceilings()
 
   # ── Persistence helpers (used by for_persistence/from_persistence) ─────────
 

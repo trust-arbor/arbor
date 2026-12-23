@@ -73,7 +73,7 @@ defmodule Arbor.Trust.Manager do
   end
 
   @doc """
-  Freeze an agent's trust.
+  Freeze an agent's trust. It has to ask until `unfreeze_trust/1`.
   """
   @impl Trust
   @spec freeze_trust(String.t(), atom()) :: :ok | {:error, term()}
@@ -365,11 +365,9 @@ defmodule Arbor.Trust.Manager do
     # NOTE: the rapid-rollbacks branch that demoted tier was removed in the
     # tier-minting kill sweep (P0 gate #1) — tier demotion minted/stripped
     # capabilities through a second authority path. The freeze branches remain.
-    # A freeze pauses graduation only: it does not change the modes a profile
-    # resolves to and revokes nothing (the :trust_frozen handler that once
-    # revoked is an observer now), and nothing here unfreezes it. A
-    # rollback-based abuse response will return with the capability-risk-
-    # profiles work.
+    # A frozen agent has to ask before each use of a permission, until a person
+    # unfreezes it. A rollback-based abuse response will return with the
+    # capability-risk-profiles work.
     cond do
       recent_failures >= 5 ->
         {_reply, state} = do_freeze_trust(agent_id, :rapid_failures, state)

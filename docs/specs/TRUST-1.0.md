@@ -52,8 +52,13 @@ RFC 2119.
 - **TRUST-10** (MUST): Profiles restored from persistence MUST coerce string-form modes
   and tiers to validated atoms; a string-form mode MUST NOT bypass ceiling comparison.
   *(Regression: 2026-04-07 — a string baseline slipped past `most_restrictive/1`.)*
-- **TRUST-11** (MUST): A frozen profile MUST block trust-gated authorization
-  (`:trust_frozen`) until explicitly unfrozen.
+- **TRUST-11** (MUST): While a profile is frozen, every `:allow` and `:auto` that it
+  resolves to MUST count as `:ask` (`:trust_frozen`), until a person lifts the freeze.
+  Where nobody can be asked, the operation MUST be refused. A `:block` MUST stay a
+  `:block`. Exempt are the agent's own thinking and memory, calls to its model, and
+  what the host designates as infrastructure.
+  *(Decided 2026-12-23. The earlier text demanded that a freeze blocks. Nothing
+  implemented it: until then a freeze changed no mode at all.)*
 - **TRUST-12** (MUST): Changing a profile's tier label MUST NOT modify its baseline or
   rules. User customizations are sacrosanct across tier transitions.
   *(Regression: graduation previously overwrote user rules — see

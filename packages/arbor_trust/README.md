@@ -240,10 +240,27 @@ A complete consumer supplies its own explicit Phoenix.PubSub name. The product
 retains `Arbor.Core.PubSub`. PubSub and ProfileSync serve different purposes.
 
 CapabilitySync observes profile-created, freeze and unfreeze events without
-granting or revoking capabilities. Freezing stores the existing frozen state;
-it does not itself change a URI's effective policy mode. Capability changes use
-explicit caller-owned policy synchronization with actual actor authority.
-These are the preserved Main semantics, not an automatic revocation claim.
+granting or revoking capabilities. Capability changes use explicit caller-owned
+policy synchronization with actual actor authority.
+
+## Freezing an agent
+
+`freeze_trust/2` makes an agent ask. What its rules resolve to as `:allow` or `:auto`
+is `:ask` from then on, until a person calls `unfreeze_trust/1`. Neither time nor a
+restart lifts a freeze, and the CircuitBreaker does not either. `:block` stays `:block`.
+
+- The CapabilityGrantOwner revokes the capabilities it had minted for unattended use.
+  A capability that somebody granted explicitly stays, and `authorize/4` asks about it.
+- An approval that was given in advance, in a template or a coding grant, waits as well.
+  The person is asked with the reason `:trust_frozen`.
+- The agent still thinks, uses its own memory and calls its model. The exact list is in
+  `Arbor.Trust.Authority.frozen_mode/3`. Without it nobody could talk to a frozen agent
+  about what happened.
+- Code that cannot ask has to look at `frozen?/2` and refuse. `Arbor.Security.authorize/4`
+  knows capabilities and nothing about a freeze.
+
+Nothing in this package freezes an agent by itself unless the host sends the
+CircuitBreaker its events. No Arbor host does that today.
 
 `observation: nil` omits optional diagnostics. Configured observations cannot
 change authority decisions or persistence acknowledgement. Policy-enforcer and

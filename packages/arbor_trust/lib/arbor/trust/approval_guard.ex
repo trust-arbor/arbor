@@ -69,7 +69,8 @@ defmodule Arbor.Trust.ApprovalGuard do
            not ApprovalReceipts.running_approved?(principal_id, resource_uri),
          do: emit_gated(principal_id, resource_uri)
 
-      {:ok, escalation_opts(opts, :trust_policy, :policy_gated, principal_id, resource_uri)}
+      reason = policy_reason(principal_id, resource_uri)
+      {:ok, escalation_opts(opts, :trust_policy, reason, principal_id, resource_uri)}
     end
   end
 
@@ -94,7 +95,7 @@ defmodule Arbor.Trust.ApprovalGuard do
       mode == :deny -> {:error, :policy_denied}
       Capability.requires_approval?(capability) -> {:error, :notice_approval_required}
       mode == :auto -> :ok
-      mode == :gated and pre_approved_bypasses_ceiling?(capability, resource_uri) -> :ok
+      mode == :gated and approved_in_advance?(capability, principal_id, resource_uri) -> :ok
       true -> {:error, :notice_approval_required}
     end
   rescue
@@ -123,6 +124,11 @@ defmodule Arbor.Trust.ApprovalGuard do
   @spec denied?(String.t(), String.t(), keyword()) :: boolean()
   def denied?(principal_id, resource_uri, opts \\ []),
     do: enabled?() and get_confirmation_mode(principal_id, resource_uri, opts) == :deny
+
+  @doc "Whether a freeze of the principal's trust applies to `resource_uri`."
+  @spec frozen?(String.t(), String.t()) :: boolean()
+  def frozen?(principal_id, resource_uri),
+    do: enabled?() and policy_frozen?(principal_id, resource_uri)
 
   defp check_with_policy(capability, principal_id, resource_uri, opts) do
     mode = policy_mode(principal_id, resource_uri, opts)
@@ -174,12 +180,33 @@ defmodule Arbor.Trust.ApprovalGuard do
       Capability.requires_approval?(capability) ->
         {:ask, :capability_constraint, :capability_requires_approval}
 
-      mode == :auto or pre_approved_bypasses_ceiling?(capability, resource_uri) ->
+      mode == :auto or approved_in_advance?(capability, principal_id, resource_uri) ->
         :unattended
 
       true ->
-        {:ask, :trust_policy, :policy_gated}
+        {:ask, :trust_policy, policy_reason(principal_id, resource_uri)}
     end
+  end
+
+  # A freeze suspends what an operator approved before it.
+  defp approved_in_advance?(capability, principal_id, resource_uri) do
+    pre_approved_bypasses_ceiling?(capability, resource_uri) and
+      not policy_frozen?(principal_id, resource_uri)
+  end
+
+  defp policy_reason(principal_id, resource_uri),
+    do: if(policy_frozen?(principal_id, resource_uri), do: :trust_frozen, else: :policy_gated)
+
+  # A policy module of the host need not know about freezes.
+  defp policy_frozen?(principal_id, resource_uri) do
+    policy = Config.policy_module()
+
+    Code.ensure_loaded?(policy) and function_exported?(policy, :frozen?, 2) and
+      apply(policy, :frozen?, [principal_id, resource_uri])
+  rescue
+    _ -> true
+  catch
+    _, _ -> true
   end
 
   defp deny(principal_id, resource_uri) do

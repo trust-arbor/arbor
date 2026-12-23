@@ -7,13 +7,14 @@ defmodule Arbor.Contracts.Trust.Profile do
 
   ## Frozen State
 
-  `frozen` pauses trust graduation: a frozen profile earns no new autonomy.
-  It does not change the modes its `baseline` and `rules` resolve to, and it
-  does not revoke capabilities. (An earlier version of this text said freezing
-  revokes modifiable capabilities; nothing has done that since the handler was
-  reduced to an observer.) Circuit breakers freeze a profile when they detect
-  anomalous behavior. To stop an agent, set its rules or baseline to `:block`
-  or delete the profile.
+  A frozen agent has to ask. What its `baseline` and `rules` resolve to stays
+  recorded, but `:allow` and `:auto` count as `:ask` until a person lifts the
+  freeze, except for the agent's own thinking and memory
+  (`Arbor.Trust.Authority.frozen_mode/3`). It also earns no new autonomy.
+
+  A freeze does not revoke a capability that somebody granted explicitly. To stop
+  an agent altogether, set its rules and baseline to `:block` or delete the
+  profile.
 
   ## Authorization
 

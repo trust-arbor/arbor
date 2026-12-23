@@ -11,15 +11,19 @@ defmodule Arbor.Trust.CircuitBreaker do
   | Trigger | Threshold | Window | Action |
   |---------|-----------|--------|--------|
   | Rapid failures | 5 failures | 60 seconds | Freeze trust |
-  | Security violations | 3 violations | 1 hour | Freeze trust for 24h |
+  | Security violations | 3 violations | 1 hour | Freeze trust |
   | Rollback spike | 3 rollbacks | 1 hour | Log a warning; no state change |
-  | Test failure spike | 5 failures | 5 minutes | Pause improvements |
+  | Test failure spike | 5 failures | 5 minutes | Freeze trust |
+
+  A frozen agent has to ask before each use of a permission
+  (`Arbor.Trust.Authority.frozen_mode/3`). Only a person ends that, with `reset/1`
+  or `Arbor.Trust.unfreeze_trust/1`. Time does not.
 
   ## States
 
   - `:closed` - Normal operation, events flow through
   - `:open` - Circuit tripped, trust frozen
-  - `:half_open` - Testing recovery, limited operations
+  - `:half_open` - `freeze_duration_seconds` later; trust is still frozen
 
   ## Usage
 
@@ -82,7 +86,7 @@ defmodule Arbor.Trust.CircuitBreaker do
   end
 
   @doc """
-  Reset the circuit breaker for an agent (admin action).
+  Reset the circuit breaker for an agent and unfreeze its trust (admin action).
   """
   @spec reset(String.t()) :: :ok
   def reset(agent_id) do
@@ -211,12 +215,12 @@ defmodule Arbor.Trust.CircuitBreaker do
 
   @impl true
   def handle_info({:auto_close, agent_id}, state) do
-    # Auto-close circuit after half-open period
+    # Auto-close circuit after half-open period. The agent stays frozen: nobody
+    # has looked at what it did yet.
     case Map.get(state.circuit_states, agent_id) do
       :half_open ->
         Logger.info("Circuit breaker auto-closing for agent #{agent_id}")
         new_states = Map.put(state.circuit_states, agent_id, :closed)
-        Manager.unfreeze_trust(agent_id)
         {:noreply, %{state | circuit_states: new_states}}
 
       _ ->

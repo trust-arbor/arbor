@@ -7,7 +7,7 @@ defmodule Arbor.Trust do
 
   - **Trust Profiles** - Create and manage agent trust profiles
   - **Trust Events** - Record trust-affecting events
-  - **Trust Freezing** - Freeze/unfreeze trust progression
+  - **Trust Freezing** - Make an agent ask before everything, until a person lifts it
   - **Trust Policy** - Resolve effective modes from baseline + rules
 
   Authorization runs on the granular `baseline` + `rules` + capability checks.
@@ -347,12 +347,24 @@ defmodule Arbor.Trust do
   def record_trust_event(agent_id, event_type, metadata \\ %{}),
     do: Manager.record_trust_event(agent_id, event_type, metadata)
 
-  @doc "Freeze an agent's trust progression."
+  @doc """
+  Freeze an agent's trust. Nothing but `unfreeze_trust/1` ends that.
+
+  What the agent's rules let it do alone (`:auto`, `:allow`) needs an approval from
+  then on, each time. What trust had granted for unattended use is revoked, an
+  approval that was given in advance waits, and the agent earns no new autonomy. A
+  `:block` stays a block. The agent can still think, use its own memory and call its
+  model, see `Arbor.Trust.Authority.frozen_mode/3`.
+
+  A capability that somebody granted explicitly stays. It is asked about wherever
+  `authorize/4` is used. Code that goes to `Arbor.Security` directly has to look at
+  `frozen?/2`.
+  """
   @spec freeze_trust(String.t(), atom()) :: :ok | {:error, term()}
   @impl true
   defdelegate freeze_trust(agent_id, reason), to: Manager
 
-  @doc "Unfreeze an agent's trust progression."
+  @doc "End a freeze. The rules in the agent's profile count again."
   @spec unfreeze_trust(String.t()) :: :ok | {:error, term()}
   @impl true
   defdelegate unfreeze_trust(agent_id), to: Manager
@@ -477,6 +489,16 @@ defmodule Arbor.Trust do
   @doc "Check if agent's trust profile allows a resource URI."
   @spec policy_allowed?(String.t(), String.t()) :: boolean()
   defdelegate policy_allowed?(agent_id, resource_uri), to: Arbor.Trust.Policy, as: :allowed?
+
+  @doc """
+  Whether a freeze of the agent's trust applies to `resource_uri`.
+
+  `authorize/4` asks a person then. This is for code that has to go to
+  `Arbor.Security` directly and cannot ask: it has to refuse. Like `authorize/4`, it
+  says no while the approval guard is off.
+  """
+  @spec frozen?(String.t(), String.t()) :: boolean()
+  defdelegate frozen?(agent_id, resource_uri), to: ApprovalGuard
 
   @doc "Get confirmation mode for a resource at agent's current trust level."
   @spec confirmation_mode(String.t(), String.t(), keyword()) :: :auto | :gated | :deny

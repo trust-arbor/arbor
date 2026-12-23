@@ -19,13 +19,15 @@ defmodule Arbor.Trust.Policy do
 
   ## Resolution
 
-  `effective_mode/3` resolves the mode using three layers:
+  `effective_mode/3` resolves the mode using these layers:
 
   1. User preference — longest-prefix match in the agent's profile rules
   2. Security ceiling — system-enforced maximums (shell/governance → :ask)
   3. Model constraint — optional per-model-class ceiling
+  4. Taint — hostile or untrusted inputs of the operation
+  5. Freeze — a frozen agent has to ask, see `frozen?/2`
 
-  The effective mode is the most restrictive of all three.
+  The effective mode is the most restrictive of them.
 
   A rule about a path holds for the file, also when it is reached through a link
   or under another spelling of its name (`Arbor.Trust.FileRules`).
@@ -60,7 +62,16 @@ defmodule Arbor.Trust.Policy do
   """
 
   alias Arbor.Contracts.Security.{CapabilityUri, Classification}
-  alias Arbor.Trust.{Config, FileRules, Observation, PolicyHost, ProfileResolver}
+
+  alias Arbor.Trust.{
+    Authority,
+    Config,
+    FileRules,
+    Observation,
+    PolicyHost,
+    ProfileResolver,
+    Store
+  }
 
   require Logger
 
@@ -123,6 +134,43 @@ defmodule Arbor.Trust.Policy do
       ])
     else
       _ -> :block
+    end
+  end
+
+  @doc """
+  Whether the agent's trust is frozen, and the freeze applies to `resource_uri`.
+
+  `effective_mode/3` answers `:ask` or `:block` then. This tells apart whether the
+  freeze is why, for code that has no way to ask, and for an approval that was given
+  before the freeze. `Arbor.Trust.Authority.frozen_mode/3` says what a freeze does not
+  apply to. It does not apply to calls to a model either (`egress_mode/2`).
+
+  An agent that has no profile is not frozen. One whose profile nobody can read counts
+  as frozen (fail closed).
+  """
+  @spec frozen?(String.t(), String.t()) :: boolean()
+  def frozen?(agent_id, resource_uri) do
+    # The first check looks nothing up, and it settles most steps of a turn.
+    freeze_covers?(agent_id, resource_uri, []) and profile_frozen?(agent_id) and
+      freeze_covers?(agent_id, resource_uri, infrastructure_opts())
+  end
+
+  defp freeze_covers?(agent_id, resource_uri, opts) do
+    frozen = %{missing_profile_stub(agent_id) | frozen: true}
+    Authority.frozen_mode(frozen, resource_uri, opts) == :ask
+  end
+
+  defp profile_frozen?(agent_id) do
+    case get_profile(agent_id) do
+      {:ok, profile} -> profile.frozen not in [false, nil]
+      {:error, _reason} -> not Store.profile_absent?(agent_id)
+    end
+  end
+
+  defp infrastructure_opts do
+    case PolicyHost.snapshot() do
+      {:ok, snapshot} -> [infrastructure_auto_prefixes: snapshot.infrastructure_auto_prefixes]
+      {:error, _reason} -> []
     end
   end
 
@@ -198,6 +246,9 @@ defmodule Arbor.Trust.Policy do
   conservative default for unset tiers, and fails closed (`:ask` for external)
   when the trust system is unavailable. Tolerant of string keys/values from JSON
   profile round-trips.
+
+  A freeze changes nothing here. A call to a model cannot wait for an answer, so
+  `:ask` would mean that a frozen agent falls silent.
 
   ## Examples
 

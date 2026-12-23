@@ -87,19 +87,61 @@ defmodule Arbor.Trust.AuthorityTest do
   # that fails CLOSED (annoying); under an `allow` baseline a "/** block" rule
   # fails OPEN (a security hole). `canonical_trust_prefix/1` strips the trailing
   # glob at match time so the rule covers the subtree its author intended.
+  # With the real store and security kernel: frozen_trust_security_regression_test.exs.
   describe "effective_mode/3 — frozen profiles" do
-    # A freeze pauses graduation only. On 2026-11-22 it was briefly made to
-    # resolve every URI to :block and reverted the same day: the Trust manager
-    # freezes a profile automatically after five failures in a minute and
-    # nothing unfreezes it, so that change would have stopped agents for good.
-    # Changing this needs a decision about automatic freezes first.
-    test "a frozen profile resolves modes exactly as it did before the freeze" do
+    setup do
       profile = Authority.apply_preset(Authority.new_profile("agent_frozen"), :full_trust)
-      frozen = Authority.freeze(profile, :rapid_failures)
+      %{profile: profile, frozen: Authority.freeze(profile, :rapid_failures)}
+    end
 
-      for uri <- ["arbor://fs/read/notes", "arbor://shell/exec", "arbor://agent/discover_tools"] do
-        assert Authority.effective_mode(frozen, uri) == Authority.effective_mode(profile, uri)
+    test "what ran alone asks, and nothing gets looser", %{profile: profile, frozen: frozen} do
+      frozen = Authority.set_rule(frozen, "arbor://net", :block)
+
+      for {uri, before, now} <- [
+            {"arbor://fs/read/notes", :auto, :ask},
+            {"arbor://comms/send", :auto, :ask},
+            {"arbor://shell/exec", :ask, :ask},
+            {"arbor://net/http", :ask, :block}
+          ] do
+        assert {uri, Authority.effective_mode(profile, uri)} == {uri, before}
+        assert {uri, Authority.effective_mode(frozen, uri)} == {uri, now}
+        assert Authority.explain(frozen, uri).effective_mode == now
       end
+    end
+
+    test "the agent's own thinking and the host's infrastructure go on", %{frozen: frozen} do
+      opts = [infrastructure_auto_prefixes: [@discover_tools]]
+
+      for uri <- ["arbor://orchestrator/execute", "arbor://memory/write", @discover_tools],
+          do: assert({uri, Authority.effective_mode(frozen, uri, opts)} == {uri, :auto})
+
+      # A grant for all memory reaches that of other agents.
+      for uri <- [@discover_tools, "arbor://memory/**", "arbor://memory/read/**"],
+          do: assert({uri, Authority.effective_mode(frozen, uri)} == {uri, :ask})
+    end
+
+    test "only an explicit false is not frozen", %{profile: profile} do
+      for {frozen, mode} <- [
+            {false, :auto},
+            {nil, :auto},
+            {true, :ask},
+            {"true", :ask},
+            {0, :ask}
+          ] do
+        assert Authority.effective_mode(%{profile | frozen: frozen}, "arbor://fs/read") == mode
+      end
+    end
+
+    test "a freeze survives the round trip through a store", %{frozen: frozen} do
+      {:ok, loaded} =
+        frozen
+        |> Authority.for_persistence()
+        |> Jason.encode!()
+        |> Jason.decode!()
+        |> Authority.from_persistence()
+
+      assert Authority.effective_mode(loaded, "arbor://fs/read") == :ask
+      assert Authority.explain(loaded, "arbor://fs/read").frozen_reason == "rapid_failures"
     end
   end
 

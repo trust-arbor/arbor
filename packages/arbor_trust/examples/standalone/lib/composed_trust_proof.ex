@@ -35,7 +35,7 @@ defmodule ComposedTrustProof do
       "phase" => Atom.to_string(phase),
       "canonical_application" => "arbor_trust",
       "claims" => %{
-        "freeze" => "state and observe-only delivery; no automatic revoke claim",
+        "freeze" => "the agent has to ask, except about its own memory",
         "revocation" => "explicit policy block plus caller-owned actor sync"
       }
     })
@@ -50,11 +50,15 @@ defmodule ComposedTrustProof do
     } = context
 
     resource = "arbor://memory/read/" <> agent <> "/trust-cold"
+    code = "arbor://code/read/" <> agent
     session = "trust-cold-session-" <> agent
     ensure(not File.exists?(evidence_file()), "write reused prior Trust evidence")
 
     {:ok, profile} =
-      Trust.ensure_trust_profile(agent, baseline: :block, rules: %{resource => :allow})
+      Trust.ensure_trust_profile(agent,
+        baseline: :block,
+        rules: %{resource => :allow, code => :allow}
+      )
 
     ensure(profile.rules[resource] == :allow, "profile acknowledgement changed requested policy")
 
@@ -178,10 +182,11 @@ defmodule ComposedTrustProof do
       "real signed Trust admission failed"
     )
 
-    # PubSub lifecycle messages are real, but current Main makes them observe-only.
+    # A freeze makes the agent ask, except about its own memory. PubSub only reports it.
     :ok = Phoenix.PubSub.subscribe(pubsub, "trust:events")
     before_ids = capability_ids!(agent)
     before_mode = Trust.effective_mode(agent, resource)
+    ensure(Trust.effective_mode(agent, code) == :allow, "explicit code rule was not admitted")
     :ok = Trust.freeze_trust(agent, :cold_qualification)
 
     receive do
@@ -194,8 +199,13 @@ defmodule ComposedTrustProof do
     ensure(frozen.frozen == true, "freeze write was not acknowledged")
 
     ensure(
+      Trust.effective_mode(agent, code) == :ask and Trust.frozen?(agent, code),
+      "a frozen agent did not have to ask"
+    )
+
+    ensure(
       Trust.effective_mode(agent, resource) == before_mode,
-      "current Main freeze behavior changed; this draft must not assume new enforcement"
+      "a freeze kept the agent from its own memory"
     )
 
     # Status is a public OTP mailbox barrier behind the event, not a timing sleep.
@@ -216,11 +226,12 @@ defmodule ComposedTrustProof do
 
     {:ok, thawed} = Trust.get_trust_profile(agent)
     ensure(thawed.frozen == false, "unfreeze write was not acknowledged")
+    ensure(Trust.effective_mode(agent, code) == :allow, "the freeze was not lifted")
 
     approval = approval!(context)
     {:ok, blocked} = Trust.set_rule(agent, resource, :block)
     ensure(blocked.rules[resource] == :block, "block rule was not acknowledged")
-    :ok = PolicyEnforcer.sync_capabilities(agent, actor_authority: actor)
+    {:ok, _revoked} = PolicyEnforcer.sync_capabilities(agent, actor_authority: actor)
 
     ensure(
       not Enum.member?(capability_ids!(agent), capability.id),
@@ -269,7 +280,7 @@ defmodule ComposedTrustProof do
         "canonical supervised grant-owner provisioning and inaccessible private custody",
         "target-signed JIT grant, wrong-signer denial and one-use replay denial",
         "real strict signed Trust admission",
-        "actual freeze/unfreeze state and observe-only private PubSub delivery",
+        "freeze that makes the agent ask, its lifting, and private PubSub delivery",
         "owner-read human approval and canonical one-use receipt",
         "explicit block plus actor-owned sync revocation with active identity and key"
       ],

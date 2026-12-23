@@ -7,7 +7,7 @@ defmodule Arbor.Contracts.API.Trust do
 
   - **Trust Profiles** - Create and manage agent trust profiles
   - **Trust Events** - Record trust-affecting events
-  - **Trust Freezing** - Freeze/unfreeze trust progression
+  - **Trust Freezing** - Make an agent ask before what it may otherwise do alone
 
   ## Quick Start
 
@@ -64,9 +64,10 @@ defmodule Arbor.Contracts.API.Trust do
             ) :: :ok
 
   @doc """
-  Freeze trust progression for a principal with a stated reason.
+  Freeze the trust of a principal with a stated reason.
 
-  Frozen principals keep current capabilities but cannot earn more trust.
+  A frozen principal has to ask before what its rules let it do alone, and cannot
+  earn more trust. It keeps the capabilities that were granted to it explicitly.
   """
   @callback freeze_trust(
               principal_id(),
@@ -74,7 +75,7 @@ defmodule Arbor.Contracts.API.Trust do
             ) :: :ok | {:error, term()}
 
   @doc """
-  Unfreeze trust progression for a principal.
+  Lift the freeze of a principal's trust.
   """
   @callback unfreeze_trust(principal_id()) ::
               :ok | {:error, term()}

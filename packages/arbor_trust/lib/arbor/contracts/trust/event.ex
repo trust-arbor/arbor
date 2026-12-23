@@ -21,7 +21,7 @@ defmodule Arbor.Contracts.Trust.Event do
   | :security_violation | -security (20 pts) | Security policy violated |
   | :improvement_applied | +improvement_count | Self-improvement applied |
   | :trust_frozen | Frozen | Circuit breaker triggered |
-  | :trust_unfrozen | Unfrozen | Manual/auto unfreeze |
+  | :trust_unfrozen | Unfrozen | Manual unfreeze |
 
   ## Usage
 

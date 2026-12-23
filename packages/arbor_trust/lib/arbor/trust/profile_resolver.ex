@@ -3,13 +3,15 @@ defmodule Arbor.Trust.ProfileResolver do
   URI-prefix trust resolution engine.
 
   Resolves the effective trust mode for an agent performing an operation,
-  using three layers:
+  using these layers:
 
   1. **User preference** — longest-prefix match in the agent's trust profile rules
   2. **Security ceiling** — system-enforced maximums that no user preference can override
   3. **Model constraint** — optional per-model-class ceiling
+  4. **Taint** — hostile or untrusted inputs of the operation (`Arbor.Trust.TaintConjunct`)
+  5. **Freeze** — a frozen agent has to ask (`Arbor.Trust.Authority.frozen_mode/3`)
 
-  The effective mode is the most restrictive of all three layers.
+  The effective mode is the most restrictive of all layers.
   Prefix rules are segment-boundary-aware: a rule matches only when the
   resource URI is exactly the rule prefix or starts with the prefix followed
   by `/`.
@@ -75,12 +77,13 @@ defmodule Arbor.Trust.ProfileResolver do
     # partial Profile struct so Authority's pattern match succeeds.
     {:ok, profile} = Arbor.Contracts.Trust.Profile.new("__profile_resolver_stub__")
 
-    %{
-      profile
-      | baseline: Map.get(profile_map, :baseline, :ask),
-        rules: Map.get(profile_map, :rules, %{}),
-        model_constraints: Map.get(profile_map, :model_constraints, %{})
-    }
+    Map.merge(
+      profile,
+      Map.take(
+        profile_map,
+        [:agent_id, :baseline, :rules, :model_constraints, :frozen, :frozen_reason]
+      )
+    )
   end
 
   @doc """
@@ -150,7 +153,8 @@ defmodule Arbor.Trust.ProfileResolver do
   Explain the resolution chain for debugging.
 
   Returns a map showing how the effective mode was determined:
-  user preference, security ceiling, model constraint, and final result.
+  user preference, security ceiling, model constraint, taint, freeze, and final
+  result.
   """
   @spec explain(map(), String.t(), keyword()) :: map()
   def explain(profile, resource_uri, opts \\ []) do
@@ -173,6 +177,8 @@ defmodule Arbor.Trust.ProfileResolver do
       taint_mode: resolution.taint_mode,
       operation_taint: resolution.operation_taint,
       effect_class: resolution.effect_class,
+      frozen_mode: resolution.frozen_mode,
+      frozen_reason: resolution.frozen_reason,
       effective_mode: resolution.effective_mode
     }
   end

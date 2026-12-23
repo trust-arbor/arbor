@@ -63,19 +63,19 @@ Use distinct private state roots for each normal and ERTS invocation. The
 protected production PolicyHost claim intentionally survives app restart; the
 proof never invokes a test-only claim release or hot profile rebinding.
 
-## Actual freeze behavior and acceptance limit
+## Actual freeze behavior
 
-Current Main's freeze API acknowledges the frozen flag/reason/time and emits
-real PubSub events. CapabilitySync deliberately treats those messages as
-non-authoritative observations. Current effective-mode resolution does not read
-the frozen flag. The proof preserves and reports this behavior: state/event is
-real, effective mode and capabilities remain unchanged after observation, and
-no automatic freeze-denial/revocation claim is made.
+The freeze API records the frozen flag, reason and time and emits real PubSub
+events. CapabilitySync deliberately treats those messages as non-authoritative
+observations. Mode resolution reads the frozen flag: `:allow` and `:auto` count as
+`:ask` until the freeze is lifted. The agent's own memory is exempt, so the
+capability for it stays. The proof checks both, and that lifting the freeze brings
+the recorded rule back.
 
 The proof then installs an explicit `:block` rule and uses the caller-owned
 operator authority with the public PolicyEnforcer sync API. It requires actual
 revocation and denial while the enrolled identity and encrypted key remain
-available. A follow-up freeze enforcement feature is outside this adoption.
+available.
 
 ## Composed integration API
 

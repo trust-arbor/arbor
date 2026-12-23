@@ -157,6 +157,17 @@ defmodule Arbor.Trust.Presets do
   def preset_rules(_), do: preset_rules(:cautious)
 
   @doc """
+  What a frozen agent goes on doing without a question, besides using its own memory.
+
+  These are the steps of its own turns and heartbeats. If a freeze covered them,
+  every message to the agent would wait for several approvals before the model could
+  answer, and every heartbeat would ask for more. What the agent then wants to do has
+  an address of its own, and that is asked about.
+  """
+  @spec frozen_exempt_prefixes() :: [String.t()]
+  def frozen_exempt_prefixes, do: ["arbor://orchestrator", "arbor://action/session_goals"]
+
+  @doc """
   The default security ceiling generated from capability risk profiles.
   System ceilings clamp a profile to a maximum:
   `most_restrictive([user, ceiling, model])`.
