@@ -40,7 +40,7 @@ defmodule Arbor.Dashboard.LiveViewLoggingSecurityRegressionTest do
       nested_token = "nested-session-token-private-sentinel"
       password = "nested-password-private-sentinel"
 
-      session =
+      conn =
         :get
         |> Plug.Test.conn("/")
         |> Plug.Test.init_test_session(%{
@@ -48,8 +48,15 @@ defmodule Arbor.Dashboard.LiveViewLoggingSecurityRegressionTest do
           "agent_id" => "human_logging_test",
           "user_display_name" => "Logging test"
         })
-        |> Router.live_session_data()
+
+      # As LiveView hands it to a mount: the cookie's session, then the page's.
+      session =
+        conn
+        |> Plug.Conn.get_session()
+        |> Map.merge(Router.live_session_data(conn))
         |> Map.put("nested", [%{"session_token" => nested_token, "password" => password}])
+
+      assert session["session_token"] == token
 
       socket = %Socket{view: unquote(view), transport_pid: self()}
 

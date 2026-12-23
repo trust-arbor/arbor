@@ -80,6 +80,8 @@ When **both** `OIDC_ISSUER` and `OIDC_CLIENT_ID` are present, Arbor activates OI
 
 `runtime.exs` sets `:arbor_dashboard, require_auth: true` in `:prod`. If `require_auth` is true but OIDC isn't configured, the dashboard halts with **503 Service Unavailable** rather than falling through to open access. You **must** configure OIDC for any production deployment, or the dashboard will refuse to serve traffic.
 
+If a proxy serves the dashboard over HTTPS only, also set `ARBOR_DASHBOARD_SECURE_COOKIE=1`, so that browsers never send the session cookie over plain HTTP. Arbor cannot detect the proxy, so this is off by default.
+
 Dev / test environments leave `require_auth` unset, so the dashboard runs open if you haven't wired OIDC yet. It then answers only to `localhost` and to IP addresses; see [`QUICKSTART.md`](QUICKSTART.md#caveats) for opening it by another host name.
 
 ---
@@ -280,6 +282,7 @@ rm ~/.arbor/identity/oidc_tokens.enc
 |---|---|---|
 | Dashboard returns **503** with "Dashboard authentication required but no OIDC provider configured" | `require_auth: true` (production default) but `OIDC_ISSUER` / `OIDC_CLIENT_ID` not set | Set both env vars and restart. |
 | Dashboard returns **403** with "it answers only to localhost and to IP addresses" | Outside production, and the browser used a host name such as `devbox.lan` | List the name in `ARBOR_DEV_ALLOWED_HOSTS` and restart, or use the IP address. |
+| Every login ends in **401** "Authentication failed", or pages keep reloading | `ARBOR_DASHBOARD_SECURE_COOKIE=1`, but the browser uses `http://`, where it drops the session cookie | Use HTTPS, or unset the variable and restart. |
 | Dashboard returns **404** at `/auth/login` | OIDC not configured (handler is in the no-OIDC branch) | Same as above. |
 | Dashboard returns **502** with "OIDC issuer uses http://" or logs `{:invalid_issuer, :scheme_not_allowed}` | `OIDC_ISSUER` is `http://…` but `allow_http` is off (production default, or a non-loopback HTTP issuer in dev) | For local Zitadel keep `http://localhost:8080` in non-prod (loopback HTTP is allowed automatically). Otherwise set `OIDC_ALLOW_HTTP=true` and restart. |
 | Provider rejects the redirect with "redirect_uri mismatch" | The provider's configured redirect URI doesn't match `http://localhost:4001/auth/callback` exactly (scheme, host, port, path must match) | Update the provider's app config. |

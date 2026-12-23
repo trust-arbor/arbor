@@ -16,23 +16,42 @@ defmodule Arbor.Web.Endpoint do
     * `:otp_app` - The OTP application name (required)
     * `:session_key` - Session cookie key (default: "_arbor_\#{otp_app}_key")
     * `:session_salt` - Session signing salt (default: "arbor_\#{otp_app}")
+    * `:encryption_salt` - Session encryption salt
+      (default: "arbor_\#{otp_app}_encryption")
+    * `:same_site` - SameSite attribute of the session cookie (default: "Lax").
+      "Strict" breaks a login that comes back from another site.
+    * `:secure` - `true` keeps the session cookie off plain HTTP (default: only
+      when the request itself arrived over HTTPS)
+    * `:max_age` - Seconds a browser keeps the session cookie (default: until it
+      is closed)
     * `:static_from` - Static file source (default: `{otp_app, "priv/static"}`)
     * `:static_only` - Allowed static file patterns (default: standard web assets)
     * `:check_host` - `{module, function, args}` that answers, for each request,
       whether its Host must pass `Arbor.Web.LoopbackHost`. Set it on any surface
       that can run without requiring a login; without it every Host is served.
+
+  ## Session options at runtime
+
+  `:session_options` in the endpoint's own configuration overrides these, under
+  the names `Plug.Session` gives them. A release that learns at boot that TLS
+  ends in front of it sets:
+
+      config :my_app, MyApp.Endpoint, session_options: [secure: true]
   """
 
   defmacro __using__(opts) do
     otp_app = Keyword.fetch!(opts, :otp_app)
 
-    # One definition for the cookie the browser pipeline writes and the LiveView
-    # socket reads.
-    session_options = [
-      store: :cookie,
-      key: Keyword.get(opts, :session_key, "_arbor_#{otp_app}_key"),
-      signing_salt: Keyword.get(opts, :session_salt, "arbor_#{otp_app}")
-    ]
+    # `:secure` stays out unless given: Plug sets it by itself on an HTTPS
+    # request, and an explicit `false` would turn that off.
+    session_options =
+      [
+        store: :cookie,
+        key: Keyword.get(opts, :session_key, "_arbor_#{otp_app}_key"),
+        signing_salt: Keyword.get(opts, :session_salt, "arbor_#{otp_app}"),
+        encryption_salt: Keyword.get(opts, :encryption_salt, "arbor_#{otp_app}_encryption"),
+        same_site: Keyword.get(opts, :same_site, "Lax")
+      ] ++ Keyword.take(opts, [:secure, :max_age])
 
     static_from =
       Keyword.get_lazy(opts, :static_from, fn ->
@@ -51,12 +70,24 @@ defmodule Arbor.Web.Endpoint do
       @before_compile Arbor.Web.Endpoint
       @arbor_web_check_host unquote(Keyword.get(opts, :check_host))
 
-      # LiveView socket. It carries the session so that a `live_socket_id` in it
-      # names the socket and a logout can close it. LiveView turns away a socket
-      # without a valid session cookie and the CSRF token of its page.
+      # The one definition of the session cookie, for the browser pipeline that
+      # writes it and the LiveView socket that reads it.
+      @doc false
+      def session_options,
+        do: Keyword.merge(unquote(session_options), config(:session_options, []))
+
+      # LiveView socket. It carries the session, so a page need not contain what
+      # only its LiveView should know, and a `live_socket_id` in it names the
+      # socket for a logout to close. LiveView turns away a socket without a
+      # valid session cookie and the CSRF token of its page.
       socket("/live", Phoenix.LiveView.Socket,
         websocket: [
-          connect_info: [:peer_data, :x_headers, :uri, session: unquote(session_options)]
+          connect_info: [
+            :peer_data,
+            :x_headers,
+            :uri,
+            session: {__MODULE__, :session_options, []}
+          ]
         ]
       )
 
@@ -122,7 +153,10 @@ defmodule Arbor.Web.Endpoint do
       plug(Plug.MethodOverride)
       plug(Plug.Head)
 
-      plug(Plug.Session, unquote(session_options))
+      plug(:put_arbor_web_session)
+
+      defp put_arbor_web_session(conn, _opts),
+        do: Plug.Session.call(conn, Plug.Session.init(session_options()))
     end
   end
 

@@ -151,7 +151,7 @@ defmodule Arbor.Dashboard.FeatureTest do
 
     assert_source_pin(
       "../../lib/arbor_dashboard/router.ex",
-      "e42d26d7ccae83f5fc66a177d2e043d55cce38993a60d3372ccd441f78f84298"
+      "2f8867be2a08f25b622c55ee8ee2cde8eb42adf141c597d055e6f7565921ea90"
     )
 
     assert_source_pin(

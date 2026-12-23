@@ -51,7 +51,7 @@ defmodule Arbor.Dashboard.MixProject do
             routes: %{
               owner: Arbor.Dashboard.Router,
               path: "apps/arbor_dashboard/lib/arbor_dashboard/router.ex",
-              sha256: "e42d26d7ccae83f5fc66a177d2e043d55cce38993a60d3372ccd441f78f84298",
+              sha256: "2f8867be2a08f25b622c55ee8ee2cde8eb42adf141c597d055e6f7565921ea90",
               coverage: :explicit_routes_with_macro_delegation
             },
             direct_global_action_catalog: :no_additional_contribution_declared_here,

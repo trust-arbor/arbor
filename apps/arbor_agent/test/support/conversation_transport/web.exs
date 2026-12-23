@@ -14,12 +14,7 @@ defmodule Arbor.Agent.Test.ConversationTransportWeb do
 
     case conn.request_path do
       path when path == prefix <> "/login" ->
-        session =
-          Plug.Session.init(
-            store: :cookie,
-            key: "_arbor_arbor_dashboard_key",
-            signing_salt: "arbor_arbor_dashboard"
-          )
+        session = Plug.Session.init(Arbor.Dashboard.Endpoint.session_options())
 
         conn
         |> Map.put(:secret_key_base, Arbor.Dashboard.Endpoint.config(:secret_key_base))

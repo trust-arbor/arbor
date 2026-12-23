@@ -681,6 +681,14 @@ else
     check_origin: if(dev_allow_any_host, do: false, else: :conn)
 end
 
+# The dashboard cannot see a proxy that ends TLS in front of it, so behind HTTPS
+# ARBOR_DASHBOARD_SECURE_COOKIE=1 has to say that the session cookie must never
+# travel over plain HTTP. Plain-HTTP deployments are supported and a browser
+# drops such a cookie there, which makes a login impossible: off unless set.
+if System.get_env("ARBOR_DASHBOARD_SECURE_COOKIE") in ["1", "true"] do
+  config :arbor_dashboard, Arbor.Dashboard.Endpoint, session_options: [secure: true]
+end
+
 # Dashboard auth credentials (any environment). A password alone is enough:
 # Arbor.Dashboard.Auth then uses its default user name, "arbor".
 dashboard_user = System.get_env("DASHBOARD_USER")
