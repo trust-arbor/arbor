@@ -6,13 +6,18 @@ defmodule Arbor.Gateway.MCP.Authorization do
   Then the rules of its trust profile block the call, let it pass, or hold it until a
   person approves it. No rule creates the capability.
 
-  A person approves one call, with the arguments that go to the server. Therefore the
-  caller's options count only for `:approved_invocation`, the receipt for an answered
-  request. What that receipt has to match is worked out here.
+  Two of the caller's options count, and both are proofs that others issued:
+
+  - `:auth_context` — the context of the request that the gateway has verified. In
+    production, `Arbor.Security` answers nobody who has not proven who it is.
+  - `:approved_invocation` — the receipt for an answered request. A person approves one
+    call, with the arguments that go to the server. What the receipt has to match is
+    worked out here.
 
   What a server says about its own tools, such as `readOnlyHint`, is not considered.
   """
 
+  alias Arbor.Contracts.Security.{AuthContext, SignedRequest}
   alias Arbor.Security.ApprovalReceipts
 
   @typedoc """
@@ -61,7 +66,9 @@ defmodule Arbor.Gateway.MCP.Authorization do
   end
 
   defp ask_trust(agent_id, %{uri: uri} = call, opts) do
-    case Arbor.Trust.authorize(agent_id, uri, call.action, trust_opts(call, opts)) do
+    trust_opts = trust_opts(call, opts) ++ proof(agent_id, Keyword.get(opts, :auth_context))
+
+    case Arbor.Trust.authorize(agent_id, uri, call.action, trust_opts) do
       {:ok, :authorized} ->
         :ok
 
@@ -96,6 +103,17 @@ defmodule Arbor.Gateway.MCP.Authorization do
     |> put_unless_nil(:argument_digest, digest(call.arguments))
     |> put_unless_nil(:approved_invocation, Keyword.get(opts, :approved_invocation))
   end
+
+  # The signature has been used up, so it cannot be checked again. As in
+  # `Arbor.Actions`, only the typed context for this agent counts.
+  defp proof(agent_id, %AuthContext{
+         identity_verified: true,
+         principal_id: agent_id,
+         signed_request: %SignedRequest{agent_id: agent_id} = signed_request
+       }),
+       do: [signed_request: signed_request, identity_verified: true]
+
+  defp proof(_agent_id, _none), do: []
 
   # Arguments that have no digest cannot be approved, only allowed.
   defp digest(arguments) do

@@ -199,6 +199,9 @@ defmodule Arbor.Gateway do
   - `:timeout` — call timeout in ms (default: 30_000)
   - `:agent_id` — the agent whose capability and trust rules are checked
     (required). There is no option that skips the check.
+  - `:auth_context` — the verified `Arbor.Contracts.Security.AuthContext` of the
+    request that the call came with. Without it the call is refused wherever the
+    `:identity_verification` of `:arbor_capabilities` is on, as in production.
   - `:approved_invocation` — the receipt for a call that a person approved. It opens
     that call once, with exactly the approved arguments.
 
@@ -219,6 +222,9 @@ defmodule Arbor.Gateway do
     trust rules block the call.
   - `{:error, {:not_connected, server_name}}` — no connection to the server
     serves this agent.
+  - `{:error, {:outside_content_not_recorded, reason}}` — Arbor could not store that
+    the agent gets something from outside (`Arbor.Trust.note_outside_content/1`). The
+    tool was not called.
   - `{:error, %Arbor.Contracts.Tool.CallFailure{}}` — the call reached the
     connection and failed; `outcome` says whether it may have taken effect
     (see `Arbor.Gateway.MCP.ClientConnection.call_tool/4`).
@@ -229,12 +235,14 @@ defmodule Arbor.Gateway do
           | {:error,
              :missing_agent_id
              | {:not_connected, String.t()}
+             | {:outside_content_not_recorded, term()}
              | Arbor.Contracts.Tool.CallFailure.t()}
           | {:error, :unauthorized, term()}
   def call_mcp_tool(server_name, tool_name, arguments, opts \\ []) do
     with {:ok, agent_id} <- fetch_agent_id(opts),
          :ok <- ToolBridge.authorize(agent_id, server_name, tool_name, arguments, opts),
          {:ok, pid} <- find_connection(server_name, agent_id),
+         :ok <- note_outside_content(agent_id),
          {:ok, result} <- ClientConnection.call_tool(pid, tool_name, arguments, opts) do
       {:ok, ToolBridge.taint_result(result, server_name, tool_name)}
     end
@@ -298,6 +306,7 @@ defmodule Arbor.Gateway do
   - `:timeout` — read timeout in ms (default: 30_000)
   - `:agent_id` — the agent whose capability and trust rules are checked
     (required). There is no option that skips the check.
+  - `:auth_context` — as in `call_mcp_tool/4`.
   - `:approved_invocation` — the receipt for a read that a person approved. It opens
     that read once, for exactly the approved URI.
 
@@ -310,6 +319,7 @@ defmodule Arbor.Gateway do
   - `{:error, {:not_connected, server_name_or_status}}` — no connection to the
     server serves this agent, or it is not connected.
   - `{:error, :unauthorized, reason}` — the read is refused.
+  - `{:error, {:outside_content_not_recorded, reason}}` — as in `call_mcp_tool/4`.
   - `{:error, reason}` — the read reached the connection and failed.
   """
   @spec read_mcp_resource(String.t(), String.t(), keyword()) ::
@@ -325,6 +335,7 @@ defmodule Arbor.Gateway do
          {:ok, resources} <- ClientConnection.list_resources(pid),
          {:ok, resource_name} <- ResourceBridge.advertised_name(resources, resource_uri),
          :ok <- ResourceBridge.authorize(agent_id, server_name, resource_name, arguments, opts),
+         :ok <- note_outside_content(agent_id),
          {:ok, contents} <- ClientConnection.read_resource(pid, resource_uri, opts) do
       {:ok, ResourceBridge.taint_contents(contents, server_name, resource_uri)}
     end
@@ -478,6 +489,13 @@ defmodule Arbor.Gateway do
       {:ok, pid} -> {:ok, pid}
       :error -> {:error, {:not_connected, server_name}}
     end
+  end
+
+  # What a server answers can carry instructions. Trust asks before the riskier actions
+  # of an agent that nobody watches once the agent has read something like that.
+  defp note_outside_content(agent_id) do
+    with {:error, reason} <- Arbor.Trust.note_outside_content(agent_id),
+         do: {:error, {:outside_content_not_recorded, reason}}
   end
 
   # For listings and diagnosis only: ignores who owns the connection.

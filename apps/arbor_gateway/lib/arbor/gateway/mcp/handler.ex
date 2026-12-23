@@ -1425,6 +1425,7 @@ defmodule Arbor.Gateway.MCP.Handler do
 
     case Arbor.Gateway.call_mcp_tool(server_name, tool_name, params,
            agent_id: agent_id,
+           auth_context: Map.get(maybe_put_signed_request(%{}), :auth_context),
            timeout: 30_000
          ) do
       {:ok, %{value: value}} ->

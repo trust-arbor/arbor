@@ -103,7 +103,7 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
   `arguments` is what the read sends to the server, `%{"uri" => resource_uri}`. The
   agent needs the capability for the resource, and its trust profile decides whether
   the read goes ahead, waits for a person or is blocked. Only `:ok` lets it go ahead.
-  Of `opts` only `:approved_invocation` counts. Fails closed. See
+  Of `opts` only `:auth_context` and `:approved_invocation` count. Fails closed. See
   `Arbor.Gateway.MCP.Authorization`.
   """
   @spec authorize(String.t(), String.t(), String.t(), map(), keyword()) ::
