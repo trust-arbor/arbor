@@ -330,7 +330,7 @@ defmodule Arbor.Trust.Authority do
 
   @doc false
   @spec normalize_mode(atom() | String.t() | term()) :: atom()
-  def normalize_mode(mode) when is_atom(mode), do: mode
+  def normalize_mode(mode) when mode in [:block, :ask, :allow, :auto], do: mode
   def normalize_mode("block"), do: :block
   def normalize_mode("ask"), do: :ask
   def normalize_mode("allow"), do: :allow

@@ -104,6 +104,20 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
     end
   end
 
+  # The Store itself takes any profile, and only a reload corrects its modes.
+  test "security regression: an unknown mode already in the Store counts as :ask",
+       %{agent_id: agent_id} do
+    for unknown <- [nil, :nope, true], capped <- @capped do
+      {:ok, _} = Store.update_profile(agent_id, &%{&1 | baseline: unknown, rules: %{}})
+      assert {unknown, Trust.effective_mode(agent_id, capped)} == {unknown, :ask}
+
+      {:ok, _} =
+        Store.update_profile(agent_id, &%{&1 | baseline: :block, rules: %{capped => unknown}})
+
+      assert {unknown, Trust.effective_mode(agent_id, capped)} == {unknown, :ask}
+    end
+  end
+
   test "security regression: rules that are not a plain map are refused",
        %{agent_id: agent_id, before: before} do
     # A list of pairs was stored as it came and then ignored, block rules included.
