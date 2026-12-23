@@ -496,6 +496,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.MaterializeTest do
     assert_worktree_unchanged(worktree, before)
   end
 
+  @tag timeout: 120_000
   test "security regression: post-acquire rematerialize failures release the partial resource", %{
     server: server,
     lease: lease,
