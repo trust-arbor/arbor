@@ -55,8 +55,11 @@ defmodule Arbor.Trust.TaintConjunct do
   """
   @spec mode(String.t(), keyword()) :: mode()
   def mode(resource_uri, opts \\ []) when is_list(opts) do
-    %{taint_mode: mode} = explain(resource_uri, opts)
-    mode
+    # Every rule lookup comes through here. Finding the effect class means going
+    # through all risk profiles, and it only matters for a tainted operation.
+    if operation_taint(opts) in @blocking_taint,
+      do: explain(resource_uri, opts).taint_mode,
+      else: :auto
   end
 
   @doc "Return the inputs that drove the taint conjunct decision."

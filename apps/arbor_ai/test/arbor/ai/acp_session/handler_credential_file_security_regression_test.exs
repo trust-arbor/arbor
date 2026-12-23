@@ -22,6 +22,7 @@ defmodule Arbor.AI.AcpSession.HandlerCredentialFileSecurityRegressionTest do
   setup do
     previous_home = System.get_env("HOME")
     previous_guard = Application.get_env(:arbor_ai, :file_guard_module)
+    previous_policy = Application.get_env(:arbor_ai, :trust_policy_module)
     previous_reflexes = Application.get_env(:arbor_capabilities, :reflex_checking_enabled)
     unique = System.unique_integer([:positive])
     home = Path.join(System.tmp_dir!(), "acp_credentials_#{unique}")
@@ -30,12 +31,14 @@ defmodule Arbor.AI.AcpSession.HandlerCredentialFileSecurityRegressionTest do
     on_exit(fn ->
       restore_env(:arbor_capabilities, :reflex_checking_enabled, previous_reflexes)
       restore_env(:arbor_ai, :file_guard_module, previous_guard)
+      restore_env(:arbor_ai, :trust_policy_module, previous_policy)
       if previous_home, do: System.put_env("HOME", previous_home), else: System.delete_env("HOME")
       File.rm_rf!(home)
     end)
 
     Application.put_env(:arbor_capabilities, :reflex_checking_enabled, true)
     Application.delete_env(:arbor_ai, :file_guard_module)
+    Application.put_env(:arbor_ai, :trust_policy_module, Arbor.AI.TestSupport.AutoTrustPolicy)
     System.put_env("HOME", home)
 
     File.mkdir_p!(Path.join(home, ".aws"))

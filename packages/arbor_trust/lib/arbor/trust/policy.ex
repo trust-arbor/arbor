@@ -27,6 +27,9 @@ defmodule Arbor.Trust.Policy do
 
   The effective mode is the most restrictive of all three.
 
+  A rule about a path holds for the file, also when it is reached through a link
+  or under another spelling of its name (`Arbor.Trust.FileRules`).
+
   ## Backward Compatibility
 
   `confirmation_mode/2` maps the 4-mode result to the 3-mode vocabulary
@@ -57,7 +60,7 @@ defmodule Arbor.Trust.Policy do
   """
 
   alias Arbor.Contracts.Security.{CapabilityUri, Classification}
-  alias Arbor.Trust.{Config, Observation, PolicyHost, ProfileResolver}
+  alias Arbor.Trust.{Config, FileRules, Observation, PolicyHost, ProfileResolver}
 
   require Logger
 
@@ -104,8 +107,18 @@ defmodule Arbor.Trust.Policy do
       host_opts = public_host_opts(opts, snapshot)
       host_result = ProfileResolver.effective_mode(profile, resource_uri, host_opts)
 
+      file_result =
+        case FileRules.restate(profile, resource_uri, host_opts) do
+          {:ok, profile, uri, host_opts} ->
+            ProfileResolver.effective_mode(profile, uri, host_opts)
+
+          :none ->
+            nil
+        end
+
       ProfileResolver.most_restrictive([
         host_result,
+        file_result,
         caller_ceiling_mode(opts, resource_uri)
       ])
     else
@@ -298,7 +311,7 @@ defmodule Arbor.Trust.Policy do
          {:ok, snapshot} <- PolicyHost.snapshot() do
       profile = profile_or_stub(agent_id)
       host_opts = public_host_opts(opts, snapshot)
-      result = ProfileResolver.explain(profile, resource_uri, host_opts)
+      result = explain_file(profile, resource_uri, host_opts)
       caller_mode = caller_ceiling_mode(opts, resource_uri)
       effective = ProfileResolver.most_restrictive([result.effective_mode, caller_mode])
       ceiling = ProfileResolver.most_restrictive([result.security_ceiling, caller_mode])
@@ -309,6 +322,20 @@ defmodule Arbor.Trust.Policy do
 
       {:error, reason} ->
         %{resource_uri: resource_uri, error: reason, effective_mode: :block}
+    end
+  end
+
+  # The rule about the file explains the mode only when it is the stricter one.
+  defp explain_file(profile, resource_uri, host_opts) do
+    named = ProfileResolver.explain(profile, resource_uri, host_opts)
+
+    with {:ok, profile, uri, host_opts} <- FileRules.restate(profile, resource_uri, host_opts),
+         file = ProfileResolver.explain(profile, uri, host_opts),
+         false <-
+           ProfileResolver.at_least_as_restrictive?(named.effective_mode, file.effective_mode) do
+      %{file | resource_uri: resource_uri}
+    else
+      _same_answer -> named
     end
   end
 

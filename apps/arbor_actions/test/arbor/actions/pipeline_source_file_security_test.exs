@@ -188,6 +188,30 @@ defmodule Arbor.Actions.Pipeline.SourceFileSecurityTest do
              "expected fs/read denial, got: #{inspect(result)}"
     end
 
+    test "security regression: a path rule of the executor or the caller blocks source_file",
+         ctx do
+      guard = Application.fetch_env!(:arbor_trust, :approval_guard_enabled)
+      Application.put_env(:arbor_trust, :approval_guard_enabled, true)
+      on_exit(fn -> Application.put_env(:arbor_trust, :approval_guard_enabled, guard) end)
+
+      for agent <- [ctx.principal, ctx.caller],
+          do: grant!(agent, "arbor://fs/read#{ctx.workdir}/**")
+
+      context = run_context(ctx.principal, ctx.signer, ctx.workdir, caller_id: ctx.caller)
+      validate = fn -> Validate.run(%{source_file: ctx.relative_dot}, context) end
+      assert auth_passed_or_orchestrator?(validate.())
+
+      {:ok, _profile} = Arbor.Trust.create_trust_profile(ctx.caller)
+
+      for agent <- [ctx.principal, ctx.caller] do
+        {:ok, _profile} = Arbor.Trust.set_rule(agent, "arbor://fs/read#{ctx.dot_path}", :block)
+        assert {:error, {:source_file_read_denied, _reason}} = validate.()
+
+        {:ok, _profile} = Arbor.Trust.set_rule(agent, "arbor://fs/read#{ctx.dot_path}", :auto)
+        assert auth_passed_or_orchestrator?(validate.())
+      end
+    end
+
     test "caller != executor is denied without caller exact read capability", %{
       principal: principal,
       caller: caller,

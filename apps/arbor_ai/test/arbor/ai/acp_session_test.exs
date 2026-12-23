@@ -247,6 +247,7 @@ defmodule Arbor.AI.AcpSessionTest do
 
     Application.put_env(:arbor_ai, :file_guard_module, PassthroughFileGuard)
     Application.put_env(:arbor_ai, :security_module, PassthroughSecurity)
+    install_trust_policy_module(AutoTrustPolicy)
 
     on_exit(fn ->
       restore_env(:file_guard_module, original_file_guard)
@@ -1788,7 +1789,6 @@ defmodule Arbor.AI.AcpSessionTest do
     # prompts for a single tool use until it gave up.
     test "handle_permission_request returns spec-shaped outcome when options are offered" do
       install_passthrough_authz()
-      install_trust_policy_module(AutoTrustPolicy)
       {:ok, state} = Handler.init(agent_id: "test-agent", permission_timeout_ms: 10)
 
       options = [

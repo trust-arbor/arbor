@@ -737,13 +737,15 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
        when caller_id in [nil, ""] or caller_id == agent_id,
        do: :ok
 
-  defp verify_caller_authority(action_module, params, _agent_id, caller_id, opts) do
+  # Nobody is asked about the caller, so a capability that needs approval does not
+  # count.
+  defp verify_caller_authority(action_module, params, agent_id, caller_id, opts) do
     security = Arbor.Orchestrator.Config.security_module()
     scope_opts = scope_opts(opts)
 
     case action_authorization_resource(action_module, params) do
       {:ok, resource} ->
-        resource_opts = maybe_put_file_path(scope_opts, resource, params)
+        resource_opts = scope_opts ++ file_opts(action_module, resource, params, agent_id)
 
         with true <- function_exported?(security, :list_capabilities, 2),
              true <- function_exported?(security, :capability_authorizes?, 3),
@@ -786,15 +788,9 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
     |> maybe_put_opt(:session_id, Keyword.get(opts, :session_id))
   end
 
-  defp maybe_put_file_path(opts, resource, params) do
-    if resource in ["arbor://fs/read", "arbor://fs/write"] do
-      case params[:path] || params[:file_path] || params[:base_path] do
-        path when is_binary(path) and path != "" -> Keyword.put(opts, :file_path, path)
-        _ -> opts
-      end
-    else
-      opts
-    end
+  # `action_params/3` has made the path absolute already.
+  defp file_opts(action_module, resource, params, agent_id) do
+    Arbor.Actions.authorization_file_opts(action_module, resource, params, %{agent_id: agent_id})
   end
 
   defp maybe_put_opt(opts, _key, nil), do: opts
@@ -1080,6 +1076,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
          :ok <- verify_retry_binding(name, action_module, context),
          :ok <- verify_retry_caller_authority(action_module, params, agent_id, context),
          {:ok, resource} <- action_authorization_resource(action_module, params),
+         {:ok, asked_resource} <- asked_resource(action_module, resource, params, agent_id),
          {:ok, approval_receipt} <-
            Arbor.Trust.issue_approval_receipt(
              if(backend == :consensus, do: :consensus, else: :interaction),
@@ -1087,7 +1084,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
              %{
                agent_id: agent_id,
                principal_id: agent_id,
-               resource_uri: resource,
+               resource_uri: asked_resource,
                decision: :approve
              },
              params
@@ -1292,13 +1289,14 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   # The answer facade and this waiter can race. Trust re-reads the committed
   # owner answer and deduplicates its exact request/scope, never the tool name.
   defp track_approval_answer(agent_id, action_module, params, request_id, backend, decision) do
-    with {:ok, resource} <- action_authorization_resource(action_module, params) do
+    with {:ok, resource} <- action_authorization_resource(action_module, params),
+         {:ok, asked_resource} <- asked_resource(action_module, resource, params, agent_id) do
       source = if backend == :consensus, do: :consensus, else: :interaction
 
       Arbor.Trust.record_approval_answer(source, request_id, %{
         agent_id: agent_id,
         principal_id: agent_id,
-        resource_uri: resource,
+        resource_uri: asked_resource,
         decision: decision
       })
     end
@@ -1460,8 +1458,10 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   defp normalize_workdir(_workdir), do: File.cwd!()
 
   defp maybe_resolve_file_paths(params, Arbor.Actions.File.Glob, workdir) do
+    base_path = Arbor.Actions.File.Glob.base_path(params, %{workspace: workdir})
+
     params
-    |> put_new_either(:base_path, "base_path", workdir)
+    |> Map.put(:base_path, base_path)
     |> resolve_path_param(:base_path, workdir)
   end
 
@@ -1978,7 +1978,8 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
        )
        when is_binary(session_id) and session_id != "" do
     with {:ok, resource} <- action_authorization_resource(action_module, params),
-         resource_opts <- maybe_put_file_path(scope_opts(opts), resource, params),
+         resource_opts <-
+           scope_opts(opts) ++ file_opts(action_module, resource, params, agent_id),
          {:ok, payload} <-
            Arbor.Trust.build_capability_grant_request(
              agent_id,
@@ -2190,6 +2191,15 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   end
 
   defp sign_for_module(_, _, _), do: nil
+
+  # The address in the question, which the answer has to match. Requests are signed
+  # for `resource` itself.
+  defp asked_resource(action_module, resource, params, agent_id) do
+    Arbor.Security.normalize_authorization_resource_uri(
+      resource,
+      file_opts(action_module, resource, params, agent_id)
+    )
+  end
 
   defp action_authorization_resource(action_module, params) do
     result =

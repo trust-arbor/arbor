@@ -642,11 +642,23 @@ defmodule Arbor.Actions.Pipeline do
     file_opts = Keyword.put(scope_opts, :file_path, resolved_path)
 
     with {:ok, signed_request} <- sign_fs_read(authority.signer),
+         :ok <- check_path_rules(authority, resolved_path),
          :ok <-
            authorize_execution_principal_read(authority, resolved_path, signed_request, file_opts),
          :ok <- authorize_caller_read_capability(authority, file_opts) do
       :ok
     end
+  end
+
+  defp check_path_rules(authority, path) do
+    Enum.reduce_while([authority.execution_principal, authority.caller_id], :ok, fn id, :ok ->
+      context = Map.put(authority, :agent_id, id)
+
+      case Arbor.Actions.File.check_path_rules(context, path, :read) do
+        :ok -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, {:source_file_read_denied, reason}}}
+      end
+    end)
   end
 
   defp sign_fs_read(signer) when is_function(signer, 1) do

@@ -24,6 +24,8 @@ defmodule Arbor.AI.AcpSession.HandlerStoreOutageSecurityRegressionTest do
 
     previous = Application.fetch_env(:arbor_ai, :file_guard_module)
     Application.delete_env(:arbor_ai, :file_guard_module)
+    previous_policy = Application.fetch_env(:arbor_ai, :trust_policy_module)
+    Application.put_env(:arbor_ai, :trust_policy_module, Arbor.AI.TestSupport.AutoTrustPolicy)
 
     assert :ok = Handler.authorize_file(identity.agent_id, "/private/tmp/synthetic-input", :read)
 
@@ -45,6 +47,11 @@ defmodule Arbor.AI.AcpSession.HandlerStoreOutageSecurityRegressionTest do
       case previous do
         {:ok, value} -> Application.put_env(:arbor_ai, :file_guard_module, value)
         :error -> Application.delete_env(:arbor_ai, :file_guard_module)
+      end
+
+      case previous_policy do
+        {:ok, value} -> Application.put_env(:arbor_ai, :trust_policy_module, value)
+        :error -> Application.delete_env(:arbor_ai, :trust_policy_module)
       end
     end)
 

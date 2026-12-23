@@ -125,7 +125,8 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
   defp check_all_resources(token, agent_id, [resource | rest]) do
     with {:ok, resource, mode} <- resolve_authorization_resource(token, resource),
          {:ok, auth_opts} <- build_auth_opts(token, resource),
-         :ok <- authorize_caller(token, resource, auth_opts) do
+         :ok <- authorize_caller(token, resource, auth_opts),
+         :ok <- check_path_rules(token, agent_id, resource, auth_opts) do
       case authorize_resource(token, agent_id, resource, auth_opts, mode) do
         {:ok, :authorized} ->
           check_all_resources(token, agent_id, rest)
@@ -476,6 +477,24 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
 
       true ->
         {:ok, resource}
+    end
+  end
+
+  # The security kernel knows the capabilities of an agent, not the rules in its
+  # trust profile. A rule that blocks a path holds for a node as it does for an
+  # action, and also for the caller on whose authority the node runs.
+  defp check_path_rules(token, agent_id, resource, auth_opts) do
+    with true <- Keyword.has_key?(auth_opts, :file_path),
+         {:ok, uri} <- Arbor.Security.normalize_authorization_resource_uri(resource, auth_opts) do
+      scope = RunAuthorization.scope_opts(token.assigns.run_authorization)
+      principals = [agent_id, token.assigns.run_authorization.caller_id]
+
+      if Enum.any?(principals, &Arbor.Trust.denied?(&1, uri, scope)),
+        do: {:error, :policy_denied},
+        else: :ok
+    else
+      false -> :ok
+      {:error, _reason} = error -> error
     end
   end
 

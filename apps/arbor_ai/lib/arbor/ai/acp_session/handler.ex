@@ -383,9 +383,11 @@ defmodule Arbor.AI.AcpSession.Handler do
   def authorize_file(nil, _path, _operation), do: {:error, :no_agent_identity}
 
   def authorize_file(agent_id, path, operation) do
-    case file_guard_module().authorize(agent_id, path, operation) do
-      {:ok, _resolved} -> :ok
-      {:error, reason} -> {:error, reason}
+    with :ok <- check_path_rules(agent_id, path, operation) do
+      case file_guard_module().authorize(agent_id, path, operation) do
+        {:ok, _resolved} -> :ok
+        {:error, reason} -> {:error, reason}
+      end
     end
   rescue
     # FAIL CLOSED: a crash while checking file access must DENY, never grant.
@@ -401,6 +403,23 @@ defmodule Arbor.AI.AcpSession.Handler do
 
     kind, reason ->
       {:error, {:authorization_check_failed, kind, Arbor.LLM.sanitize_external_reason(reason)}}
+  end
+
+  # FileGuard knows the grants of the agent, not the rules in its trust profile.
+  # Only a rule that blocks is enforced here. A file request cannot wait for a
+  # person, so under a rule that asks, the grant has to allow it by itself.
+  defp check_path_rules(agent_id, path, operation) do
+    uri = Arbor.Security.FileGuard.resource_uri(operation, path)
+
+    case trust_policy_module() do
+      {:ok, policy_module} ->
+        if policy_module.confirmation_mode(agent_id, uri) in [:auto, :gated],
+          do: :ok,
+          else: {:error, :policy_denied}
+
+      _unavailable ->
+        {:error, :trust_policy_unavailable}
+    end
   end
 
   # Generic action authorization via Security.authorize/4.

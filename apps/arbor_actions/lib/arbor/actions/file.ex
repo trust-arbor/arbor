@@ -32,6 +32,7 @@ defmodule Arbor.Actions.File do
   """
 
   alias Arbor.Common.SafePath
+  alias Arbor.Security.FileGuard
 
   @doc false
   def validate_path(path, context) do
@@ -49,54 +50,45 @@ defmodule Arbor.Actions.File do
 
   @doc false
   def validate_read_path(path, context) do
-    case Map.get(context, :workspace) do
-      nil ->
-        {:ok, path}
+    named_path = named_path(path, context)
+    with {:ok, _real_path} <- validate_path(named_path, context), do: {:ok, named_path}
+  end
 
-      workspace ->
-        with {:ok, canonical_path} <- SafePath.resolve_within(path, workspace),
-             {:ok, execution_path} <-
-               lexical_workspace_path(path, workspace, canonical_path) do
-          {:ok, execution_path}
-        else
-          {:error, _reason} -> {:error, "Path traversal denied: #{path}"}
-        end
+  @doc """
+  The absolute path that a call names. Links in it are not followed.
+
+  A relative path starts at the workspace, or at the current directory if there is
+  none. `Arbor.Actions` authorizes this path before the action runs, and the action
+  asks about the same one again, so that the approval of the first covers the
+  second. The spelling stays the one of the caller, because grants are written for
+  the workspace as it was named: `/var` and not `/private/var` on macOS.
+
+  Without a workspace and an agent, the path is returned as it is. So is an empty
+  one, which names nothing and is refused later.
+  """
+  @spec named_path(String.t(), map()) :: String.t()
+  def named_path(path, context) do
+    workspace = Map.get(context, :workspace)
+
+    cond do
+      path == "" -> path
+      is_nil(workspace) and is_nil(context[:agent_id]) -> path
+      SafePath.absolute?(path) -> SafePath.normalize(path)
+      true -> SafePath.normalize(Path.join(workspace || File.cwd!(), path))
     end
   end
 
-  # Capability URIs are minted from the workspace spelling owned by the
-  # caller. Preserve that spelling after the real-path containment check so a
-  # platform alias such as macOS `/var` -> `/private/var` does not make the
-  # authorization resource differ from the grant. The descriptor-bound read
-  # resolves the selected capability root and execution path canonically.
-  defp lexical_workspace_path(path, workspace, canonical_path) do
-    lexical_root = SafePath.normalize(workspace)
+  @doc """
+  Check that `path` is in the workspace and that the agent may use it.
 
-    lexical_candidate =
-      if SafePath.absolute?(path),
-        do: SafePath.normalize(path),
-        else: SafePath.normalize(Path.join(lexical_root, path))
-
-    if lexically_within?(lexical_candidate, lexical_root) do
-      {:ok, lexical_candidate}
-    else
-      with {:ok, canonical_root} <- SafePath.resolve_within(workspace, "/") do
-        relative = Path.relative_to(canonical_path, canonical_root)
-
-        projected =
-          if relative == ".",
-            do: lexical_root,
-            else: Path.join(lexical_root, relative)
-
-        {:ok, SafePath.normalize(projected)}
-      end
+  Returns the path to work on.
+  """
+  @spec authorize_path(map(), String.t(), atom()) :: {:ok, String.t()} | {:error, term()}
+  def authorize_path(context, path, operation) do
+    with {:ok, named_path} <- validate_read_path(path, context),
+         {:ok, authorized_path} <- authorize_file_op(context, named_path, operation) do
+      validate_path(authorized_path, context)
     end
-  end
-
-  defp lexically_within?(_path, "/"), do: true
-
-  defp lexically_within?(path, root) do
-    path == root or String.starts_with?(path, root <> "/")
   end
 
   @doc """
@@ -105,6 +97,9 @@ defmodule Arbor.Actions.File do
   When an `agent_id` is in context, checks the agent's capabilities
   and validates the path via FileGuard (integrated into Security.authorize).
   Returns `{:ok, resolved_path}` on success or `{:error, reason}` on denial.
+
+  A path that the trust profile blocks is refused, so a rule about a path also
+  holds for an action with another address that opens files, like `skill_compile`.
 
   When no agent_id (system-level calls), passes through.
   """
@@ -125,31 +120,33 @@ defmodule Arbor.Actions.File do
         |> Arbor.Actions.auth_scope()
         |> Keyword.merge(file_path: path, verify_identity: false)
 
-      case security_module().authorize(
-             context[:agent_id],
-             resource_uri,
-             :execute,
-             auth_opts
-           ) do
-        {:ok, :authorized, resolved_path} ->
-          {:ok, resolved_path}
+      with :ok <- check_path_rules(context, path, operation) do
+        case security_module().authorize(
+               context[:agent_id],
+               resource_uri,
+               :execute,
+               auth_opts
+             ) do
+          {:ok, :authorized, resolved_path} ->
+            {:ok, resolved_path}
 
-        {:ok, :authorized} ->
-          {:ok, path}
+          {:ok, :authorized} ->
+            {:ok, path}
 
-        # Escalation: the op needs human approval and is NOT yet authorized.
-        # This facade has no approval-wait, so DENY — never let it through.
-        {:ok, :pending_approval, proposal_id} ->
-          {:error, {:unauthorized, {:requires_approval, proposal_id}}}
+          # Escalation: the op needs human approval and is NOT yet authorized.
+          # This facade has no approval-wait, so DENY — never let it through.
+          {:ok, :pending_approval, proposal_id} ->
+            {:error, {:unauthorized, {:requires_approval, proposal_id}}}
 
-        {:error, reason} ->
-          {:error, {:unauthorized, reason}}
+          {:error, reason} ->
+            {:error, {:unauthorized, reason}}
 
-        # FAIL CLOSED on any unexpected shape. The previous `_ -> {:ok, path}`
-        # default swallowed {:ok, :pending_approval, _} (and anything else) into
-        # an allow — an approval bypass (2026-06-09 Sentinel finding).
-        other ->
-          {:error, {:unauthorized, {:unexpected_authz_result, other}}}
+          # FAIL CLOSED on any unexpected shape. The previous `_ -> {:ok, path}`
+          # default swallowed {:ok, :pending_approval, _} (and anything else) into
+          # an allow — an approval bypass (2026-06-09 Sentinel finding).
+          other ->
+            {:error, {:unauthorized, {:unexpected_authz_result, other}}}
+        end
       end
     else
       # No agent_id — system-level call, pass through
@@ -182,7 +179,8 @@ defmodule Arbor.Actions.File do
           |> Arbor.Actions.auth_scope()
           |> Keyword.put(:verify_identity, false)
 
-        if function_exported?(security, :read_authorized_file, 3) do
+        with :ok <- check_path_rules(context, path, :read),
+             true <- function_exported?(security, :read_authorized_file, 3) do
           case security.read_authorized_file(agent_id, path, opts) do
             {:ok, content, opened_path}
             when is_binary(content) and is_binary(opened_path) ->
@@ -198,12 +196,75 @@ defmodule Arbor.Actions.File do
               {:error, {:unauthorized, {:unexpected_authz_result, other}}}
           end
         else
-          {:error, {:unauthorized, :file_read_boundary_unavailable}}
+          false -> {:error, {:unauthorized, :file_read_boundary_unavailable}}
+          {:error, _reason} = error -> error
         end
 
       _trusted_system_context ->
         read_validated_path(path, context)
     end
+  end
+
+  @doc """
+  Authorize a search below `path`, and return a check for what it comes across.
+
+  Only `path` itself was authorized. A link can lead out of it, the grant can
+  exclude a file, and the trust profile can have a stricter rule for a part of it.
+  A person who approved `path` has approved that part too, unless a rule blocks it.
+  """
+  @spec authorize_search(map(), String.t()) ::
+          {:ok, String.t(), (String.t() -> boolean())} | {:error, term()}
+  def authorize_search(context, path) do
+    # Looked up first, because the authorization spends a grant for one use.
+    grant = read_grant(context, path)
+
+    with {:ok, safe_path} <- authorize_path(context, path, :read) do
+      # Without a grant, the authorization can have minted one.
+      grant = grant || read_grant(context, path)
+      named_path = named_path(path, context)
+
+      readable? = fn found ->
+        match?({:ok, _path}, validate_path(found, context)) and
+          (is_nil(context[:agent_id]) or
+             (grant != nil and FileGuard.allows?(grant, found, :read) and
+                rules_permit?(context, grant, renamed(found, safe_path, named_path))))
+      end
+
+      {:ok, safe_path, readable?}
+    end
+  end
+
+  defp read_grant(context, path) do
+    with agent_id when agent_id != nil <- context[:agent_id],
+         {:ok, _path, capability} <-
+           FileGuard.authorize_with_capability(agent_id, named_path(path, context), :read) do
+      capability
+    else
+      _none -> nil
+    end
+  end
+
+  # An approval holds for the path as the call named it.
+  defp renamed(found, safe_path, named_path) do
+    case Path.relative_to(found, safe_path) do
+      "." -> named_path
+      relative -> Path.join(named_path, relative)
+    end
+  end
+
+  defp rules_permit?(context, grant, path) do
+    uri = FileGuard.resource_uri(:read, path)
+    Arbor.Trust.permits?(grant, context[:agent_id], uri, Arbor.Actions.auth_scope(context))
+  end
+
+  @doc "Refuse a path that the trust profile of the agent blocks."
+  @spec check_path_rules(map(), String.t(), atom()) :: :ok | {:error, term()}
+  def check_path_rules(context, path, operation) do
+    uri = FileGuard.resource_uri(operation, named_path(path, context))
+
+    if Arbor.Trust.denied?(context[:agent_id], uri, Arbor.Actions.auth_scope(context)),
+      do: {:error, {:unauthorized, :policy_denied}},
+      else: :ok
   end
 
   # Security module, overridable via config for tests / deployment swaps.
@@ -404,8 +465,7 @@ defmodule Arbor.Actions.File do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path, content: content} = params, context) do
-      with {:ok, safe_path} <- Arbor.Actions.File.validate_path(path, context),
-           {:ok, safe_path} <- Arbor.Actions.File.authorize_file_op(context, safe_path, :write) do
+      with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :write) do
         Actions.emit_started(__MODULE__, %{path: safe_path, size: byte_size(content)})
 
         create_dirs = params[:create_dirs] || false
@@ -493,8 +553,7 @@ defmodule Arbor.Actions.File do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path} = params, context) do
-      with {:ok, safe_path} <- Arbor.Actions.File.validate_path(path, context),
-           {:ok, safe_path} <- Arbor.Actions.File.authorize_file_op(context, safe_path, :list) do
+      with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :list) do
         Actions.emit_started(__MODULE__, params)
 
         include_hidden = params[:include_hidden] || false
@@ -590,13 +649,12 @@ defmodule Arbor.Actions.File do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{pattern: pattern} = params, context) do
-      base_path = effective_base_path(params, context)
+      base_path = base_path(params, context)
 
       # Agent calls must bind the pattern to an authorized directory. System-level
       # calls retain the legacy base-less behavior for internal utilities.
       with :ok <- require_authorized_base(context, base_path),
-           {:ok, safe_base} <- validate_base_path(base_path, context),
-           {:ok, safe_base} <- authorize_glob(context, safe_base),
+           {:ok, safe_base, readable?} <- authorize_glob(context, base_path),
            :ok <- reject_pattern_escape(pattern, safe_base) do
         Actions.emit_started(__MODULE__, params)
         match_dot = params[:match_dot] || false
@@ -611,7 +669,9 @@ defmodule Arbor.Actions.File do
         opts = if match_dot, do: [match_dot: true], else: []
 
         matches =
-          Path.wildcard(full_pattern, opts)
+          full_pattern
+          |> Path.wildcard(opts)
+          |> in_readable_directories(readable?)
           |> Enum.sort()
 
         result = %{
@@ -625,7 +685,9 @@ defmodule Arbor.Actions.File do
       end
     end
 
-    defp effective_base_path(params, context) do
+    @doc "The directory that the pattern starts at, or nil."
+    @spec base_path(map(), map()) :: String.t() | nil
+    def base_path(params, context) do
       case Map.get(params, :base_path) || Map.get(params, "base_path") do
         nil -> Map.get(context, :workspace) || Map.get(context, "workspace")
         "" -> Map.get(context, :workspace) || Map.get(context, "workspace")
@@ -645,13 +707,18 @@ defmodule Arbor.Actions.File do
 
     defp require_authorized_base(_context, _base_path), do: :ok
 
-    defp validate_base_path(nil, _context), do: {:ok, nil}
-    defp validate_base_path(path, context), do: Arbor.Actions.File.validate_path(path, context)
-
-    defp authorize_glob(_context, nil), do: {:ok, nil}
+    defp authorize_glob(_context, nil), do: {:ok, nil, fn _directory -> true end}
 
     defp authorize_glob(context, base_path),
-      do: Arbor.Actions.File.authorize_file_op(context, base_path, :read)
+      do: Arbor.Actions.File.authorize_search(context, base_path)
+
+    # To see the name of a file is to read its directory.
+    defp in_readable_directories(matches, readable?) do
+      matches
+      |> Enum.group_by(&Path.dirname/1)
+      |> Enum.filter(fn {directory, _matches} -> readable?.(directory) end)
+      |> Enum.flat_map(fn {_directory, matches} -> matches end)
+    end
 
     # SECURITY (codex path-traversal.file-glob-pattern-base-escape): when a base
     # directory is authorized, the glob PATTERN must not climb out of it. Pre-fix,
@@ -712,8 +779,7 @@ defmodule Arbor.Actions.File do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path} = params, context) do
-      with {:ok, safe_path} <- Arbor.Actions.File.validate_path(path, context),
-           {:ok, safe_path} <- Arbor.Actions.File.authorize_file_op(context, safe_path, :read) do
+      with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :read) do
         Actions.emit_started(__MODULE__, params)
 
         result =
@@ -806,8 +872,7 @@ defmodule Arbor.Actions.File do
     def run(%{path: path, old_string: old_string, new_string: new_string} = params, context) do
       replace_all = params[:replace_all] || false
 
-      with {:ok, safe_path} <- Arbor.Actions.File.validate_path(path, context),
-           {:ok, safe_path} <- Arbor.Actions.File.authorize_file_op(context, safe_path, :write),
+      with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :write),
            :ok <-
              (
                Actions.emit_started(__MODULE__, %{path: safe_path})
@@ -1006,7 +1071,6 @@ defmodule Arbor.Actions.File do
       ]
 
     alias Arbor.Actions
-    alias Arbor.Security.FileGuard
 
     # Provenance (taint-tracking-rebuild Phase 1): search matches are file
     # content from disk — untrusted when the searched path is foreign/shared.
@@ -1022,12 +1086,7 @@ defmodule Arbor.Actions.File do
       glob_pattern = params[:glob]
       use_regex = params[:regex] || false
 
-      with {:ok, safe_path} <- Arbor.Actions.File.validate_path(path, context),
-           # Looked up first, because the authorization spends a grant for one use.
-           grant = search_grant(context, safe_path),
-           {:ok, safe_path} <- Arbor.Actions.File.authorize_file_op(context, safe_path, :read),
-           # Without a grant, the authorization can have minted one.
-           grant = grant || search_grant(context, safe_path),
+      with {:ok, safe_path, readable?} <- Arbor.Actions.File.authorize_search(context, path),
            :ok <-
              (
                Actions.emit_started(__MODULE__, %{path: safe_path, pattern: pattern})
@@ -1035,7 +1094,6 @@ defmodule Arbor.Actions.File do
              ),
            {:ok, search_pattern} <- compile_pattern(pattern, use_regex),
            {:ok, files} <- get_files_to_search(safe_path, glob_pattern),
-           readable? = &readable?(&1, context, grant),
            select = &readable_matches(&1, readable?, max_results),
            {:ok, matches} <-
              search_files(files, pattern, search_pattern, use_regex, ctx_lines, select) do
@@ -1053,33 +1111,14 @@ defmodule Arbor.Actions.File do
       end
     end
 
-    # The search path was authorized, the files under it were not. A link can
-    # lead out of it, and the grant can exclude a file. Refused matches must not
-    # count towards the limit either: whether other matches still fit would tell
-    # what the refused file contains.
+    # Refused matches must not count towards the limit: whether other matches still
+    # fit would tell what the refused file contains.
     defp readable_matches(matches, readable?, max_results) do
       matches
       |> Stream.chunk_by(& &1.file)
       |> Stream.filter(fn [%{file: file} | _] -> readable?.(file) end)
       |> Stream.concat()
       |> Enum.take(max_results)
-    end
-
-    defp readable?(file, context, grant) do
-      match?({:ok, _path}, Arbor.Actions.File.validate_path(file, context)) and
-        (is_nil(context[:agent_id]) or
-           (grant != nil and FileGuard.allows?(grant, file, :read)))
-    end
-
-    # The capability that covers the searched path, which decides about each file.
-    defp search_grant(context, path) do
-      with agent_id when agent_id != nil <- context[:agent_id],
-           {:ok, _path, capability} <-
-             FileGuard.authorize_with_capability(agent_id, path, :read) do
-        capability
-      else
-        _none -> nil
-      end
     end
 
     @max_pattern_length 500

@@ -1800,10 +1800,7 @@ defmodule Arbor.Actions do
     # match the bare URI in `uri_matches?/2`.
     # Surfaced 2026-06-06 by the morning-digest LLM pipelines.
     auth_opts =
-      case extract_fs_path(resource, params) do
-        nil -> auth_opts
-        path -> Keyword.put(auth_opts, :file_path, path)
-      end
+      auth_opts ++ authorization_file_opts(action_module, resource, params, clean_context)
 
     # Egress classification (2026-06-14 URI-addressing-vs-classification
     # decision): resolve the action's effect class + runtime egress tier and
@@ -3540,7 +3537,8 @@ defmodule Arbor.Actions do
          egress_destination,
          operation_taint
        ) do
-    {target_type, target} = approval_target(resource, params, context, egress_destination)
+    {target_type, target} =
+      approval_target(action_module, resource, params, context, egress_destination)
 
     %{
       requested_resource_uri: resource,
@@ -3565,7 +3563,7 @@ defmodule Arbor.Actions do
     |> compact_approval_map()
   end
 
-  defp approval_target(resource, params, context, egress_destination) do
+  defp approval_target(action_module, resource, params, context, egress_destination) do
     cond do
       command = param_value(params, :command) ->
         {:command, truncate_approval_value(command)}
@@ -3573,7 +3571,7 @@ defmodule Arbor.Actions do
       script = param_value(params, :script) ->
         {:script, truncate_approval_value(script)}
 
-      file_path = resolved_approval_file_path(resource, params, context) ->
+      file_path = resolved_approval_file_path(action_module, resource, params, context) ->
         {:file_path, file_path}
 
       egress_destination ->
@@ -3587,8 +3585,9 @@ defmodule Arbor.Actions do
     end
   end
 
-  defp resolved_approval_file_path(resource, params, context) do
-    with path when is_binary(path) <- extract_fs_path(resource, params) do
+  defp resolved_approval_file_path(action_module, resource, params, context) do
+    with [file_path: path] when is_binary(path) <-
+           authorization_file_opts(action_module, resource, params, context) do
       case context_value(context, :workspace) do
         workspace when is_binary(workspace) ->
           case SafePath.resolve_within(path, workspace) do
@@ -4470,18 +4469,38 @@ defmodule Arbor.Actions do
     end
   end
 
-  # For fs actions, pull `path` from params so `Security.authorize` can
-  # synthesize the path-embedded URI. Returns nil for non-fs actions or
-  # when no path param is present.
-  defp extract_fs_path(resource, params) when is_map(params) do
-    if is_binary(resource) and String.starts_with?(resource, "arbor://fs/") do
-      Map.get(params, :path) || Map.get(params, "path") ||
-        Map.get(params, :file_path) || Map.get(params, "file_path") ||
-        Map.get(params, :base_path) || Map.get(params, "base_path")
+  @doc """
+  The option that adds the file to the address of a call.
+
+  A file action has the resource of its operation, `arbor://fs/read`, and a request
+  is signed for that. The address that `authorize_and_execute/4` asks about also
+  names the file. `Arbor.Security.normalize_authorization_resource_uri/2` builds it
+  from the resource and this option. Take the option from here to look up what was
+  decided about a call, so that both sides name the same file.
+
+  Empty for an action that is not about a file.
+  """
+  @spec authorization_file_opts(module(), String.t(), map(), map()) :: keyword()
+  def authorization_file_opts(action_module, "arbor://fs/" <> _operation, params, context)
+      when is_map(params) do
+    case call_path(action_module, params, context) do
+      nil -> []
+      path when is_binary(path) -> [file_path: Arbor.Actions.File.named_path(path, context)]
+      # Not a path. Security refuses it.
+      other -> [file_path: other]
     end
   end
 
-  defp extract_fs_path(_resource, _params), do: nil
+  def authorization_file_opts(_action_module, _resource, _params, _context), do: []
+
+  defp call_path(Arbor.Actions.File.Glob, params, context),
+    do: Arbor.Actions.File.Glob.base_path(params, context)
+
+  defp call_path(_action_module, params, _context) do
+    Map.get(params, :path) || Map.get(params, "path") ||
+      Map.get(params, :file_path) || Map.get(params, "file_path") ||
+      Map.get(params, :base_path) || Map.get(params, "base_path")
+  end
 
   defp maybe_put_auth_scope(opts, _key, nil), do: opts
   defp maybe_put_auth_scope(opts, key, value), do: Keyword.put(opts, key, value)
