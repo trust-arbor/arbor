@@ -20,6 +20,7 @@ defmodule Arbor.Security.Reflex.Builtin do
   - 70: Lower security (warnings, logging)
   """
 
+  alias Arbor.Common.HomeCredentialPaths
   alias Arbor.Contracts.Security.Reflex
 
   @protected_infrastructure_module_names [
@@ -301,15 +302,6 @@ defmodule Arbor.Security.Reflex.Builtin do
         message: "Blocked: access to SSH private keys",
         priority: 95
       ),
-      # Block SSH config access
-      Reflex.path(
-        "ssh_config",
-        "~/.ssh/config",
-        id: "ssh_config",
-        response: :warn,
-        message: "Warning: accessing SSH configuration",
-        priority: 80
-      ),
       # Warn on .env file access
       Reflex.path(
         "env_files",
@@ -336,15 +328,6 @@ defmodule Arbor.Security.Reflex.Builtin do
         message: "Blocked: access to system shadow file",
         priority: 100
       ),
-      # Warn on AWS credentials
-      Reflex.path(
-        "aws_credentials",
-        "~/.aws/credentials",
-        id: "aws_credentials",
-        response: :warn,
-        message: "Warning: accessing AWS credentials",
-        priority: 90
-      ),
       # Block access to keychain/credential stores
       Reflex.path(
         "gnome_keyring",
@@ -353,15 +336,6 @@ defmodule Arbor.Security.Reflex.Builtin do
         response: :block,
         message: "Blocked: access to GNOME keyring",
         priority: 95
-      ),
-      # Warn on NPM/Yarn token files
-      Reflex.path(
-        "npm_tokens",
-        "~/.npmrc",
-        id: "npm_tokens",
-        response: :warn,
-        message: "Warning: accessing NPM configuration (may contain tokens)",
-        priority: 80
       ),
       # Warn on git credentials
       Reflex.path(
@@ -372,7 +346,20 @@ defmodule Arbor.Security.Reflex.Builtin do
         message: "Warning: accessing git credentials",
         priority: 85
       )
-    ]
+    ] ++ home_credential_reflexes()
+  end
+
+  # These block because a reflex warning is an allow: `Arbor.Security.authorize/4`
+  # logs it and goes on to the capability check.
+  defp home_credential_reflexes do
+    for %{id: id, path: path, kind: kind} <- HomeCredentialPaths.entries() do
+      Reflex.path(id, if(kind == :directory, do: path <> "/**", else: path),
+        id: id,
+        response: :block,
+        message: "Blocked: access to credentials in #{path}",
+        priority: 90
+      )
+    end
   end
 
   @doc """
@@ -394,7 +381,7 @@ defmodule Arbor.Security.Reflex.Builtin do
       Reflex.pattern(
         "ssrf_metadata",
         # arbor:allow pii -- decimal cloud-metadata IPv4 literal, not a phone number
-        ~r"https?://(?:169\.254(?:\.\d{1,3}){2}|metadata\.google\.internal|2852039166|\[(?:fe80::a9fe:a9fe|fd00:ec2::254)\])(?:[/:]|$)"i,
+        ~r"https?://(?:[^\s/?#@]*@)?(?:169\.254(?:\.\d{1,3}){2}|metadata\.google\.internal|2852039166|\[(?:fe80::a9fe:a9fe|fd00:ec2::254)\])\.?(?![\w.-])"i,
         id: "ssrf_metadata",
         response: :block,
         message: "Blocked: request to cloud metadata service",

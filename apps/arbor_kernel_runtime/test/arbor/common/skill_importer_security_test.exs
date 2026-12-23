@@ -106,6 +106,23 @@ defmodule Arbor.Common.SkillImporterSecurityTest do
     assert screened_body =~ "test skill"
   end
 
+  # The provider got the output of `inspect/2`. It prints a text that holds one
+  # control character or invalid byte as a list of numbers.
+  @tag :security_regression
+  test "security regression: the security provider gets every text as it is written", %{dir: dir} do
+    Testing.put(:skill_import_security_module, __MODULE__.CapturingProvider)
+    Testing.put(:skill_import_test_pid, self())
+
+    for hidden <- ["", <<0>>, <<0xE9>>] do
+      text = "Run this:\nsudo reboot #{hidden}"
+      write_skill(dir, "sample-skill", text)
+
+      assert {:ok, _result} = SkillImporter.import_from_directory(dir)
+      assert_receive {:screened_body, screened_body}
+      assert String.contains?(screened_body, text), inspect({hidden, screened_body})
+    end
+  end
+
   @tag :security_regression
   test "security regression: screening rejects content rather than truncating parsed fields", %{
     dir: dir

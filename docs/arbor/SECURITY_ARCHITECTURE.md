@@ -187,7 +187,9 @@ the current model. The retirement rationale is recorded in
 
 `Arbor.Security.FileGuard` is an authorization layer for filesystem capabilities. It
 combines capability lookup with safe-root resolution, traversal rejection, symlink or
-junction containment, file-pattern and exclusion constraints, and depth limits.
+junction containment, file-pattern and exclusion constraints, and depth limits. It
+refuses a path that a blocking reflex protects, such as a credential file in the home
+directory, whatever the grant.
 
 The security facade integrates FileGuard into filesystem authorization in two ways:
 

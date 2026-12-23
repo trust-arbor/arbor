@@ -6,12 +6,26 @@ defmodule Arbor.Contracts.Security.CapabilityUri do
   kernel and policy layers one segment-aware parser so prefix checks do not fall
   back to raw string matching. In particular, `arbor://action` must not match
   the retired plural namespace `arbor://actions/execute/...`.
+
+  A segment is a name, never a path instruction. `.` and `..` do not parse, and
+  neither does a segment that a consumer would turn into one by dropping its
+  `;` parameters or percent-decoding it (`..;x`, `%2e%2e`, `%252e%252e`). Other
+  names are kept byte for byte.
+
+  An encoded separator is not looked inside: `arbor://net/http/<url>` holds a
+  whole percent-encoded URL in one segment. `..%2Fname` is therefore an ordinary
+  name here, and a consumer that decodes a segment must check what it gets.
   """
 
   use TypedStruct
 
   @scheme_prefix "arbor://"
   @domain_or_operation ~r/^[a-z][a-z0-9_]*$/
+
+  # How many levels of percent-encoding are followed when looking for a dot
+  # segment. One pass removes one level, so following them all would cost
+  # quadratic time on a hostile segment. No real name is nested this deeply.
+  @max_decode_passes 8
 
   @type wildcard :: :none | :single | :recursive
 
@@ -29,11 +43,17 @@ defmodule Arbor.Contracts.Security.CapabilityUri do
   @spec new(String.t()) :: {:ok, t()} | {:error, term()}
   def new(uri), do: parse(uri)
 
-  @doc "Parse and validate an Arbor capability URI."
+  @doc """
+  Parse and validate an Arbor capability URI.
+
+  Returns `{:error, :traversal_segment}` for a plain or disguised dot segment.
+  Malformed percent escapes are ordinary characters, not an error.
+  """
   @spec parse(String.t()) :: {:ok, t()} | {:error, term()}
   def parse(uri) when is_binary(uri) do
     with {:ok, rest} <- strip_scheme(uri),
          {:ok, raw_segments} <- split_segments(rest),
+         :ok <- reject_dot_segments(raw_segments),
          {:ok, wildcard} <- validate_wildcard(raw_segments),
          {:ok, body_segments} <- validate_domain_and_operation(raw_segments, wildcard) do
       {:ok,
@@ -179,6 +199,33 @@ defmodule Arbor.Contracts.Security.CapabilityUri do
       {_segment, _index} -> false
     end)
   end
+
+  defp reject_dot_segments(segments) do
+    if Enum.any?(segments, &dot_segment?(&1, @max_decode_passes)) do
+      {:error, :traversal_segment}
+    else
+      :ok
+    end
+  end
+
+  # Looking at the name before the first ";" at every decoding level covers a
+  # consumer that strips and decodes in any order, any number of times. Neither
+  # step changes a leading byte other than "%", so a segment that starts with
+  # anything but "." or "%" can never become a dot segment and is not decoded.
+  defp dot_segment?(<<first, _rest::binary>> = segment, passes_left) when first in [?., ?%] do
+    [name | _parameters] = :binary.split(segment, ";")
+    decoded = URI.decode(segment)
+
+    cond do
+      name in [".", ".."] -> true
+      decoded == segment -> false
+      # Still encoded at the limit, so it cannot be shown to be an ordinary name.
+      passes_left == 0 -> true
+      true -> dot_segment?(decoded, passes_left - 1)
+    end
+  end
+
+  defp dot_segment?(_segment, _passes_left), do: false
 
   defp validate_wildcard(["**"]), do: {:ok, :recursive}
 

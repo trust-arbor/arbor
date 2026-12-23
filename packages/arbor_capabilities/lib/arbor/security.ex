@@ -49,6 +49,7 @@ defmodule Arbor.Security do
         Arbor.Contracts.API.Identity,
         Arbor.Contracts.API.Security,
         Arbor.Contracts.Security,
+        Arbor.Common.HomeCredentialPaths,
         Arbor.Common.OAuth,
         Arbor.Common.SafePath,
         Arbor.Common.SensitiveData,
@@ -115,6 +116,7 @@ defmodule Arbor.Security do
         Arbor.Contracts.API.Identity,
         Arbor.Contracts.API.Security,
         Arbor.Contracts.Security,
+        Arbor.Common.HomeCredentialPaths,
         Arbor.Common.OAuth,
         Arbor.Common.SafePath,
         Arbor.Common.SensitiveData,
@@ -1939,8 +1941,12 @@ defmodule Arbor.Security do
   Validate an imported skill map through reflex screening.
 
   Checks the skill name as command context and the skill body as URL
-  context via `Arbor.Security.Reflex.check/1`. Warnings are admissible;
-  blocks reject. Reflex operational failures become `:reflex_unavailable`.
+  context against the reflexes, in plain text and after undoing rot13, base64,
+  url-safe base64 and hex. Warnings are admissible; blocks reject. Reflex
+  operational failures become `:reflex_unavailable`.
+
+  Undoing encodings is a heuristic. `Arbor.Security.ImportedSkillScreen` lists
+  what it misses.
   """
   @spec validate_imported_skill(map()) ::
           :ok
@@ -1949,8 +1955,8 @@ defmodule Arbor.Security do
     name = imported_skill_text(skill, :name)
     body = imported_skill_text(skill, :body)
 
-    with :ok <- check_imported_skill_context(%{command: name}),
-         :ok <- check_imported_skill_context(%{url: body}) do
+    with :ok <- check_imported_skill_text(:command, name),
+         :ok <- check_imported_skill_text(:url, body) do
       :ok
     end
   end
@@ -1964,9 +1970,11 @@ defmodule Arbor.Security do
     end
   end
 
-  defp check_imported_skill_context(context) do
-    context
-    |> Reflex.check()
+  defp check_imported_skill_text(field, text) do
+    text
+    |> Arbor.Security.ImportedSkillScreen.views()
+    |> Enum.map(&%{field => &1})
+    |> Reflex.check_all()
     |> normalize_imported_skill_reflex()
   rescue
     _ -> {:error, :reflex_unavailable}
@@ -6388,7 +6396,12 @@ defmodule Arbor.Security do
   end
 
   defp build_reflex_context(resource_uri, action, opts) do
-    context = %{resource: resource_uri, action: action}
+    # The URI holds a normalized path; the options hold it as the caller wrote it.
+    context =
+      opts
+      |> Keyword.take([:file_path, :workspace])
+      |> Map.new()
+      |> Map.merge(%{resource: resource_uri, action: action})
 
     # Add command if provided in opts (for shell operations)
     context =

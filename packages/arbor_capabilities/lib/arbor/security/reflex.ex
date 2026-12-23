@@ -23,6 +23,7 @@ defmodule Arbor.Security.Reflex do
   | `rm_rf_root` | pattern | block | `rm -rf /` and variants |
   | `sudo_su` | pattern | block | `sudo`/`su` commands |
   | `ssh_private_keys` | path | block | `~/.ssh/id_*` access |
+  | `aws_credentials`, `netrc`, ... | path | block | `Arbor.Common.HomeCredentialPaths` |
   | `env_files` | path | warn | `.env*` file access |
   | `ssrf_metadata` | pattern | block | Cloud metadata (169.254.x.x) |
 
@@ -48,7 +49,8 @@ defmodule Arbor.Security.Reflex do
   ## Integration
 
   Reflexes are automatically checked by `Arbor.Security.authorize/3` before
-  capability verification. You can also check directly:
+  capability verification. `Arbor.Security.FileGuard` checks the blocking ones
+  itself, for callers that ask it directly. You can also check directly:
 
       case Arbor.Security.Reflex.check(%{command: "rm -rf /"}) do
         :ok -> proceed_with_authorization()
@@ -61,9 +63,13 @@ defmodule Arbor.Security.Reflex do
   alias Arbor.Common.SafePath
   alias Arbor.Security.Reflex.Registry
 
+  @home_spellings ["~", "$HOME", "${HOME}"]
+
   @type check_context :: %{
           optional(:command) => String.t(),
           optional(:path) => String.t(),
+          optional(:file_path) => String.t(),
+          optional(:workspace) => String.t(),
           optional(:resource) => String.t(),
           optional(:action) => atom(),
           optional(:url) => String.t(),
@@ -85,6 +91,9 @@ defmodule Arbor.Security.Reflex do
 
   - `:command` — Shell command string
   - `:path` — File path being accessed
+  - `:file_path` — The same path as the caller spelled it, if that differs
+  - `:workspace` — Directory that a relative `:file_path` starts from, or the
+    `:path` if there is no `:file_path`
   - `:resource` — Resource URI
   - `:action` — Action being performed
   - `:url` — URL being accessed
@@ -106,54 +115,135 @@ defmodule Arbor.Security.Reflex do
 
   """
   @spec check(check_context()) :: check_result()
-  def check(context) when is_map(context) do
+  def check(context) when is_map(context), do: check_all([context])
+
+  @doc """
+  Check all enabled reflexes against several contexts.
+
+  The result is a block if any context is blocked, and otherwise holds the
+  warnings of all of them. The reflexes are read once, not once per context,
+  which keeps thousands of contexts affordable.
+  """
+  @spec check_all([check_context(), ...]) :: check_result()
+  def check_all([_ | _] = contexts) do
     reflexes = Registry.list(enabled_only: true)
-    {blocked, warnings} = evaluate_reflexes(reflexes, context)
+
+    {blocked, warnings} =
+      Enum.reduce(contexts, {nil, []}, &evaluate_reflexes(reflexes, &1, &2))
+
     build_result(blocked, warnings)
+  end
+
+  @doc """
+  Check only the enabled reflexes that block.
+
+  Unlike `check/1` this has no side effects: it skips the reflexes that log or
+  warn. It suits a caller that needs a yes or no, perhaps once per file.
+  """
+  @spec check_blocking(check_context()) :: :ok | {:blocked, ReflexContract.t(), String.t()}
+  def check_blocking(context) when is_map(context) do
+    paths = requested_paths(context)
+
+    [enabled_only: true]
+    |> Registry.list()
+    |> Enum.find(&(&1.response == :block and matches?(&1, context, paths)))
+    |> build_result([])
   end
 
   @doc """
   Check if a single reflex matches the given context.
 
   Useful for testing individual reflexes.
+
+  A path reflex also matches a path that is spelled with `~`, `$HOME` or `..`, or
+  that leads to the file through symlinks, whether or not the file exists yet.
+
+  Names are compared byte for byte, so another name that is not a symlink is not
+  recognized: a hard link, or a different letter case on a case-insensitive
+  volume. A request for a directory does not match a reflex for a file in it.
   """
   @spec matches?(ReflexContract.t(), check_context()) :: boolean()
-  def matches?(%ReflexContract{trigger: {:path, glob}} = reflex, %{path: path} = context)
-      when is_binary(glob) and is_binary(path) do
-    globs = [glob, normalize_reflex_path(glob)] |> Enum.uniq()
-    paths = [path, normalize_reflex_path(path)] |> Enum.uniq()
+  def matches?(%ReflexContract{} = reflex, context) do
+    matches?(reflex, context, requested_paths(context))
+  end
 
-    Enum.any?(globs, fn candidate_glob ->
-      candidate_reflex = %{reflex | trigger: {:path, candidate_glob}}
+  defp matches?(%ReflexContract{trigger: {:path, _glob}}, _context, []), do: false
 
-      Enum.any?(paths, fn candidate_path ->
-        ReflexContract.matches?(candidate_reflex, Map.put(context, :path, candidate_path))
-      end)
+  defp matches?(%ReflexContract{trigger: {:path, glob}} = reflex, _context, paths) do
+    Enum.any?(glob_spellings(glob), fn candidate ->
+      reflex = %{reflex | trigger: {:path, candidate}}
+      Enum.any?(paths, &ReflexContract.matches?(reflex, %{path: &1}))
     end)
   end
 
-  def matches?(%ReflexContract{} = reflex, context) do
-    ReflexContract.matches?(reflex, context)
+  defp matches?(reflex, context, _paths), do: ReflexContract.matches?(reflex, context)
+
+  # A resource URI holds a normalized path: `..` is folded, `~/x` has become
+  # `/~/x`, and a workspace root is left out. The caller opens the path it
+  # spelled, so that one has to be looked at too.
+  defp requested_paths(context) do
+    [Map.get(context, :path), caller_path(context)]
+    |> Enum.filter(&is_binary/1)
+    |> Enum.uniq()
+    |> Enum.flat_map(&spellings(&1, fn path -> resolve_links(path) end))
+    |> Enum.uniq()
   end
 
-  defp normalize_reflex_path(path) do
-    home = System.user_home!()
+  defp caller_path(%{file_path: path, workspace: workspace})
+       when is_binary(path) and is_binary(workspace) do
+    if SafePath.absolute?(path), do: path, else: Path.join(workspace, path)
+  end
 
-    expanded =
-      path
-      |> String.replace_prefix("$HOME", home)
-      |> Path.expand()
+  defp caller_path(%{path: path, workspace: workspace})
+       when is_binary(path) and is_binary(workspace),
+       do: Path.join(workspace, path)
 
-    if String.contains?(expanded, ["*", "?"]) do
-      expanded
-    else
-      case SafePath.resolve_real(expanded) do
-        {:ok, real} -> real
-        _ -> expanded
-      end
+  defp caller_path(context), do: Map.get(context, :file_path)
+
+  # `dir/**` covers `dir` itself as well, as it does in a capability URI.
+  defp glob_spellings(glob) do
+    [glob, String.replace_suffix(glob, "/**", "")]
+    |> Enum.uniq()
+    |> Enum.flat_map(&spellings(&1, fn glob -> resolve_glob(glob) end))
+  end
+
+  # As written, with the home directory filled in, and with links resolved. A
+  # `..` after a link leads elsewhere once it is folded, so both are resolved.
+  defp spellings(path, resolve) do
+    names = path |> fill_in_home() |> Enum.flat_map(&[&1, Path.expand(&1)]) |> Enum.uniq()
+    [path | names ++ Enum.map(names, resolve)]
+  end
+
+  defp fill_in_home(path) do
+    case path |> String.trim_leading("/") |> Path.split() do
+      [home | rest] when home in @home_spellings -> Enum.map(homes(), &Path.join([&1 | rest]))
+      _ -> [path]
     end
-  rescue
-    _ -> path
+  end
+
+  # `$HOME` can change while the VM runs. `System.user_home/0` and `Path.expand/1`
+  # keep the value it had at boot.
+  defp homes do
+    [System.get_env("HOME"), System.user_home()]
+    |> Enum.filter(&(is_binary(&1) and &1 != ""))
+    |> Enum.uniq()
+  end
+
+  # The part of a glob before its first wildcard can contain links too.
+  defp resolve_glob(glob) do
+    case glob |> Path.split() |> Enum.split_while(&(not String.contains?(&1, ["*", "?"]))) do
+      {[], _pattern} -> glob
+      {directories, pattern} -> Path.join([resolve_links(Path.join(directories)) | pattern])
+    end
+  end
+
+  # Only a path that cannot be followed (a link loop, a directory without
+  # access) is left as it is.
+  defp resolve_links(path) do
+    case SafePath.resolve_real_allow_missing(path) do
+      {:ok, real} -> real
+      {:error, :not_found} -> path
+    end
   end
 
   @doc """
@@ -224,20 +314,24 @@ defmodule Arbor.Security.Reflex do
   # ── Private Functions ──
 
   # Evaluate all reflexes against the context, collecting blocks and warnings
-  defp evaluate_reflexes(reflexes, context) do
-    Enum.reduce(reflexes, {nil, []}, fn reflex, acc ->
-      evaluate_single_reflex(reflex, context, acc)
-    end)
+  defp evaluate_reflexes(_reflexes, _context, {blocked, warnings}) when blocked != nil do
+    {blocked, warnings}
+  end
+
+  defp evaluate_reflexes(reflexes, context, acc) do
+    paths = requested_paths(context)
+    Enum.reduce(reflexes, acc, &evaluate_single_reflex(&1, context, paths, &2))
   end
 
   # Skip evaluation if already blocked
-  defp evaluate_single_reflex(_reflex, _context, {blocked, warnings}) when blocked != nil do
+  defp evaluate_single_reflex(_reflex, _context, _paths, {blocked, warnings})
+       when blocked != nil do
     {blocked, warnings}
   end
 
   # Evaluate a single reflex
-  defp evaluate_single_reflex(reflex, context, {nil, warnings}) do
-    if matches?(reflex, context) do
+  defp evaluate_single_reflex(reflex, context, paths, {nil, warnings}) do
+    if matches?(reflex, context, paths) do
       handle_reflex_match(reflex, context, warnings)
     else
       {nil, warnings}

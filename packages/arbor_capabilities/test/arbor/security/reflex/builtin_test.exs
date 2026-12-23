@@ -122,12 +122,12 @@ defmodule Arbor.Security.Reflex.BuiltinTest do
       assert shadow.priority == 100
     end
 
-    test "includes AWS credentials warning" do
+    test "includes AWS credentials protection" do
       reflexes = Builtin.file_reflexes()
       aws = Enum.find(reflexes, &(&1.id == "aws_credentials"))
 
       assert aws != nil
-      assert aws.response == :warn
+      assert aws.response == :block
     end
   end
 

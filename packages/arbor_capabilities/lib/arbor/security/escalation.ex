@@ -42,6 +42,7 @@ defmodule Arbor.Security.Escalation do
       }
   """
 
+  alias Arbor.Common.SafePath
   alias Arbor.Common.SensitiveData
   alias Arbor.Security.Config
 
@@ -352,7 +353,7 @@ defmodule Arbor.Security.Escalation do
         provenance: provenance(opts),
         gate: opt(opts, :gate, :requires_approval),
         reason: opt(opts, :reason, :capability_requires_approval),
-        risk_hints: risk_hints(opts),
+        risk_hints: risk_hints(opts, supplied),
         constraints: capability.constraints
       }
       |> compact_map()
@@ -468,11 +469,14 @@ defmodule Arbor.Security.Escalation do
     |> compact_map()
   end
 
-  defp risk_hints(opts) do
+  defp risk_hints(opts, supplied) do
     %{
       workspace: opt(opts, :workspace),
       in_workspace:
-        in_workspace?(opt(opts, :file_path) || opt(opts, :target), opt(opts, :workspace)),
+        in_workspace?(
+          opt(opts, :file_path) || opt(opts, :target),
+          opt(opts, :workspace) || supplied_workspace(supplied)
+        ),
       effect_class: opt(opts, :effect_class),
       operation_taint: opt(opts, :operation_taint),
       egress_taint: opt(opts, :egress_taint),
@@ -483,21 +487,25 @@ defmodule Arbor.Security.Escalation do
     |> compact_map()
   end
 
-  defp in_workspace?(path, workspace) when is_binary(path) and is_binary(workspace) do
-    case Arbor.Common.SafePath.resolve_within(path, workspace) do
-      {:ok, _resolved} ->
-        true
-
-      {:error, _} ->
-        expanded_path = Path.expand(path)
-        expanded_workspace = Path.expand(workspace)
-
-        expanded_path == expanded_workspace or
-          String.starts_with?(expanded_path, expanded_workspace <> "/")
-    end
-  end
+  # An approver reads `true` as "routine", so it needs proof: links are followed,
+  # and a path that cannot be resolved counts as outside.
+  defp in_workspace?(path, workspace) when is_binary(path) and is_binary(workspace),
+    do: SafePath.within?(expand_home(path), expand_home(workspace))
 
   defp in_workspace?(_path, _workspace), do: nil
+
+  # `Arbor.Actions` names the workspace in the context it supplies. The label it
+  # puts next to it is not taken over but derived again.
+  defp supplied_workspace(%{risk_hints: hints}), do: opt(hints, :workspace)
+  defp supplied_workspace(_supplied), do: nil
+
+  # `SafePath` takes `~` for an ordinary name. A workspace can be configured as
+  # `~/.arbor/workspace`, and an approver reads `~/x` as a path in the home
+  # directory. `Path.expand/1` on the whole path would fold a `..` that follows a
+  # link before the link is resolved.
+  defp expand_home("~"), do: Path.expand("~")
+  defp expand_home("~/" <> rest), do: Path.join(Path.expand("~"), rest)
+  defp expand_home(path), do: path
 
   defp external?(opts) do
     cond do

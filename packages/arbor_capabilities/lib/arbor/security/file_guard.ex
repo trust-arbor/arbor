@@ -6,6 +6,8 @@ defmodule Arbor.Security.FileGuard do
   1. **Capability verification** - Agent must hold a valid fs capability
   2. **Path resolution** - SafePath ensures paths stay within allowed roots
   3. **Pattern matching** - Optional file pattern constraints (e.g., `*.ex` only)
+  4. **Reflexes** - No grant reaches a path that a blocking reflex protects,
+     such as `~/.aws/credentials`
 
   ## Resource URI Format
 
@@ -47,6 +49,8 @@ defmodule Arbor.Security.FileGuard do
   alias Arbor.Common.SafePath
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Security.CapabilityStore
+  alias Arbor.Security.Config
+  alias Arbor.Security.Reflex
 
   @type operation :: :read | :write | :execute | :delete | :list
   @type authorize_result ::
@@ -54,6 +58,10 @@ defmodule Arbor.Security.FileGuard do
           | {:error, :no_capability | :path_traversal | :pattern_mismatch | :expired | term()}
 
   @fs_operations [:read, :write, :execute, :delete, :list]
+
+  # The constraint keys FileGuard enforces, as atoms and as the string keys a
+  # JSON-authored grant keeps.
+  @path_constraint_keys [:patterns, :exclude, :max_depth, "patterns", "exclude", "max_depth"]
 
   @doc """
   Authorize a file operation for an agent.
@@ -73,7 +81,11 @@ defmodule Arbor.Security.FileGuard do
   - `{:error, :no_capability}` - Agent has no fs capability for this path/operation
   - `{:error, :path_traversal}` - Path escapes the allowed root
   - `{:error, :pattern_mismatch}` - File doesn't match allowed patterns
+  - `{:error, {:invalid_constraint, key}}` - The grant carries a path constraint
+    of the wrong type
   - `{:error, :expired}` - Capability has expired
+  - `{:error, {:reflex_blocked, id, message}}` - A reflex blocks this path for
+    every agent, unless `Arbor.Security.Config.reflex_checking_enabled?/0` is off
 
   ## Examples
 
@@ -88,27 +100,17 @@ defmodule Arbor.Security.FileGuard do
   """
   @spec authorize(String.t(), String.t(), operation()) :: authorize_result()
   def authorize(agent_id, requested_path, operation) when operation in @fs_operations do
-    with {:ok, capability} <- find_fs_capability(agent_id, operation, requested_path),
-         :ok <- check_expiration(capability) do
-      if wildcard_capability?(capability) do
-        # Wildcard fs capability (arbor://fs/**) — grants all operations on all paths.
-        # Skip root-based path validation since there is no root constraint.
-        # Still resolve to absolute path to prevent relative path tricks.
-        {:ok, Path.expand(requested_path)}
-      else
-        with {:ok, root} <- extract_root_from_capability(capability),
-             {:ok, resolved} <- resolve_and_validate_path(requested_path, root),
-             :ok <- check_pattern_constraints(resolved, capability.constraints),
-             :ok <- check_exclude_constraints(resolved, capability.constraints),
-             :ok <- check_depth_constraints(resolved, root, capability.constraints) do
-          {:ok, resolved}
-        end
-      end
+    with {:ok, resolved, _capability} <-
+           authorize_with_capability(agent_id, requested_path, operation) do
+      {:ok, resolved}
     end
   end
 
   @doc """
   Fast boolean check for file access authorization.
+
+  It records nothing. To ask about many files, authorize their directory once and
+  use `allows?/3`.
 
   ## Examples
 
@@ -137,21 +139,53 @@ defmodule Arbor.Security.FileGuard do
   @spec authorize_with_capability(String.t(), String.t(), operation()) ::
           {:ok, String.t(), Capability.t()} | {:error, term()}
   def authorize_with_capability(agent_id, requested_path, operation) do
-    with {:ok, capability} <- find_fs_capability(agent_id, operation, requested_path),
-         :ok <- check_expiration(capability) do
-      if wildcard_capability?(capability) do
-        {:ok, Path.expand(requested_path), capability}
-      else
-        with {:ok, root} <- extract_root_from_capability(capability),
-             {:ok, resolved} <- resolve_and_validate_path(requested_path, root),
-             :ok <- check_pattern_constraints(resolved, capability.constraints),
-             :ok <- check_exclude_constraints(resolved, capability.constraints),
-             :ok <- check_depth_constraints(resolved, root, capability.constraints) do
-          {:ok, resolved, capability}
-        end
-      end
-    end
+    authorize_path(requested_path, fn ->
+      find_fs_capability(agent_id, operation, requested_path)
+    end)
   end
+
+  @doc """
+  Check whether a capability that the caller already holds allows an operation.
+
+  The answer is the one that `authorize_with_capability/3` gives for this
+  capability and path, but nothing is looked up, recorded or counted. A search can
+  authorize its directory once and then ask about each file, even if that took the
+  last use of the grant.
+
+  This does not check revocation, the signature, whose capability it is, its
+  session or task scope, or its remaining uses. Pass only a capability that
+  `authorize_with_capability/3` has just returned for the agent.
+
+  Like that function, this lets a grant for a directory cover everything below it,
+  even if the grant is exact or ends in `/*`. `Arbor.Security.authorize/4` does not.
+
+  Pass the absolute path that will be opened: a relative one is taken from the root
+  of the grant, not from the working directory. Malformed input is `false`.
+
+  ## Examples
+
+      iex> {:ok, _path, cap} = FileGuard.authorize_with_capability("agent_001", "/workspace", :read)
+      iex> FileGuard.allows?(cap, "/workspace/file.ex", :read)
+      true
+      iex> FileGuard.allows?(cap, "/workspace/file.ex", :write)
+      false
+  """
+  @spec allows?(Capability.t(), String.t(), operation()) :: boolean()
+  def allows?(%Capability{constraints: %{}} = capability, path, operation)
+      when is_binary(path) and operation in @fs_operations do
+    held = fn ->
+      if Capability.valid?(capability) and
+           path_covered_by_capability?(capability, operation, path),
+         do: {:ok, capability},
+         else: {:error, :no_capability}
+    end
+
+    match?({:ok, _resolved, _capability}, authorize_path(path, held))
+  catch
+    _kind, _reason -> false
+  end
+
+  def allows?(_capability, _path, _operation), do: false
 
   @type read_mode :: :exact | :within_root
   @type read_plan :: %{
@@ -446,6 +480,41 @@ defmodule Arbor.Security.FileGuard do
   # Private Functions
   # ===========================================================================
 
+  # Shared by `authorize_with_capability/3` and `allows?/3`, so that their answers
+  # cannot drift apart. Only the way to the capability differs: looked up for an
+  # agent, or already held.
+  defp authorize_path(requested_path, fetch_capability) do
+    with :ok <- check_reflexes(requested_path),
+         {:ok, capability} <- fetch_capability.(),
+         :ok <- check_expiration(capability),
+         {:ok, resolved} <- resolve_authorized_path(requested_path, capability),
+         :ok <- check_resolved_reflexes(requested_path, resolved) do
+      {:ok, resolved, capability}
+    end
+  end
+
+  # `Arbor.Security.authorize/4` runs the reflexes too, before it comes here. The
+  # second run is the price of having no function that skips it: this module is
+  # called directly as well, and such a function would be open to every caller.
+  defp check_reflexes(path) do
+    if Config.reflex_checking_enabled?() do
+      case Reflex.check_blocking(%{path: path}) do
+        :ok -> :ok
+        {:blocked, reflex, message} -> {:error, {:reflex_blocked, reflex.id, message}}
+      end
+    else
+      :ok
+    end
+  catch
+    _kind, _reason -> {:error, {:reflex_check_failed, :exception}}
+  end
+
+  # A relative request can start at the root of the grant, so only the resolved
+  # path tells which file it names. The reflexes resolve an absolute one.
+  defp check_resolved_reflexes(requested_path, resolved) do
+    if SafePath.absolute?(requested_path), do: :ok, else: check_reflexes(resolved)
+  end
+
   defp find_fs_capability(agent_id, operation, requested_path) do
     resource_uri = resource_uri(operation, requested_path)
 
@@ -595,6 +664,81 @@ defmodule Arbor.Security.FileGuard do
     end
   end
 
+  # Single resolver behind authorize/3 and authorize_with_capability/3, so the
+  # capability's pattern, exclude and depth constraints run on every branch.
+  #
+  # A bare `arbor://fs/**` grant has no directory root to bound-check against,
+  # so its request is only expanded to an absolute path, and that path is what
+  # it returns. That is all the grant's breadth excuses: it still carries
+  # constraints, and returning the expanded path without checking them let
+  # `exclude: [".env"]` authorize `.env`. Depth for the bare wildcard is counted
+  # from the filesystem root, the root that extract_root_from_capability/1 and
+  # the descriptor-bound read path use.
+  defp resolve_authorized_path(requested_path, capability) do
+    if wildcard_capability?(capability) do
+      resolved = Path.expand(requested_path)
+      constraints = capability.constraints
+
+      with :ok <- check_path_constraints(resolved, "/", constraints),
+           :ok <- check_link_target_constraints(requested_path, resolved, constraints) do
+        {:ok, resolved}
+      end
+    else
+      with {:ok, root} <- extract_root_from_capability(capability),
+           {:ok, resolved} <- resolve_and_validate_path(requested_path, root),
+           :ok <- check_path_constraints(resolved, root, capability.constraints) do
+        {:ok, resolved}
+      end
+    end
+  end
+
+  defp check_path_constraints(resolved_path, root, constraints) do
+    with :ok <- check_pattern_constraints(resolved_path, constraints),
+         :ok <- check_exclude_constraints(resolved_path, constraints) do
+      check_depth_constraints(resolved_path, root, constraints)
+    end
+  end
+
+  # The expanded path is only a name. A scoped grant checks its constraints
+  # against the path SafePath resolves through symlinks, so a link with an
+  # innocent name cannot reach an excluded target; hold the bare wildcard to the
+  # same standard. Both spellings are resolved because they can lead to
+  # different files when `..` follows a link: the expanded path is what
+  # authorize/3 returns, and the request as written is what a caller that keeps
+  # its own path will open. A path that cannot be resolved is denied.
+  #
+  # A grant with none of these constraints skips this entirely, so an
+  # unconstrained wildcard never touches the filesystem and behaves as before.
+  defp check_link_target_constraints(requested_path, expanded_path, constraints) do
+    if path_constrained?(constraints) do
+      [expanded_path, absolute_as_written(requested_path)]
+      |> Enum.uniq()
+      |> Enum.reduce_while(:ok, fn path, :ok ->
+        with {:ok, target} <- normalize_or_traversal(path, "/"),
+             :ok <- check_path_constraints(target, "/", constraints) do
+          {:cont, :ok}
+        else
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
+    else
+      :ok
+    end
+  end
+
+  # Key presence, not a usable value: a grant someone tried to constrain gets
+  # the full check, and so does anything that is not a plain constraints map.
+  defp path_constrained?(constraints) when is_map(constraints) do
+    Enum.any?(@path_constraint_keys, &Map.has_key?(constraints, &1))
+  end
+
+  defp path_constrained?(_constraints), do: true
+
+  # Absolute, but with `.` and `..` left for SafePath to walk in filesystem order.
+  defp absolute_as_written(path) do
+    if SafePath.absolute?(path), do: path, else: Path.join(File.cwd!(), path)
+  end
+
   defp resolve_and_validate_path(requested_path, root) do
     # H2: pre-fix, FileGuard relied only on SafePath.resolve_within/2 — string
     # normalization that does NOT follow symlinks. A symlink inside the
@@ -660,58 +804,61 @@ defmodule Arbor.Security.FileGuard do
   end
 
   defp check_pattern_constraints(resolved_path, constraints) do
-    patterns = constraints[:patterns] || constraints["patterns"]
-
-    if is_list(patterns) && patterns != [] do
-      filename = Path.basename(resolved_path)
-
-      if Enum.any?(patterns, &pattern_matches?(filename, &1)) do
-        :ok
-      else
-        {:error, :pattern_mismatch}
-      end
-    else
-      :ok
+    with {:ok, patterns} <- name_patterns(constraints, :patterns) do
+      if patterns == [] or matches_any?(resolved_path, patterns),
+        do: :ok,
+        else: {:error, :pattern_mismatch}
     end
   end
 
   defp check_exclude_constraints(resolved_path, constraints) do
-    excludes = constraints[:exclude] || constraints["exclude"]
-
-    if is_list(excludes) && excludes != [] do
-      filename = Path.basename(resolved_path)
-
-      if Enum.any?(excludes, &pattern_matches?(filename, &1)) do
-        {:error, :excluded_pattern}
-      else
-        :ok
-      end
-    else
-      :ok
+    with {:ok, patterns} <- name_patterns(constraints, :exclude) do
+      if matches_any?(resolved_path, patterns),
+        do: {:error, :excluded_pattern},
+        else: :ok
     end
   end
 
   defp check_depth_constraints(resolved_path, root, constraints) do
-    max_depth = constraints[:max_depth] || constraints["max_depth"]
-
-    if max_depth && is_integer(max_depth) do
-      # Calculate depth relative to root
-      depth =
-        resolved_path
-        |> Path.relative_to(root)
-        |> Path.split()
-        |> Enum.reject(&(&1 in ["", "."]))
-        |> length()
-
-      if depth <= max_depth do
+    case path_constraint(constraints, :max_depth) do
+      nil ->
         :ok
-      else
-        {:error, :max_depth_exceeded}
-      end
-    else
-      :ok
+
+      max_depth when is_integer(max_depth) ->
+        # Calculate depth relative to root
+        depth =
+          resolved_path
+          |> Path.relative_to(root)
+          |> Path.split()
+          |> Enum.reject(&(&1 in ["", "."]))
+          |> length()
+
+        if depth <= max_depth do
+          :ok
+        else
+          {:error, :max_depth_exceeded}
+        end
+
+      _unreadable ->
+        {:error, {:invalid_constraint, :max_depth}}
     end
   end
+
+  # A constraint that cannot be read refuses the path. To skip it would grant what
+  # somebody meant to withhold, for example with `exclude: "*.key"`.
+  defp name_patterns(constraints, key) do
+    patterns = path_constraint(constraints, key) || []
+
+    if is_list(patterns) and Enum.all?(patterns, &is_binary/1),
+      do: {:ok, patterns},
+      else: {:error, {:invalid_constraint, key}}
+  end
+
+  defp path_constraint(constraints, key),
+    do: constraints[key] || constraints[Atom.to_string(key)]
+
+  defp matches_any?(path, patterns),
+    do: Enum.any?(patterns, &pattern_matches?(Path.basename(path), &1))
 
   defp pattern_matches?(filename, pattern) do
     # Convert glob pattern to regex
@@ -735,7 +882,8 @@ defmodule Arbor.Security.FileGuard do
          _operation,
          _requested_path
        ) do
-    # Wildcard capability grants all operations on all paths
+    # Coverage only: the bare wildcard matches every fs operation and path.
+    # Its constraints are still enforced by resolve_authorized_path/2.
     true
   end
 
