@@ -147,7 +147,8 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionTest do
     repo = create_git_repo(Path.join(tmp_dir, "repo"))
     branch = "test/unauthorized-reactivation"
     base = Path.join(tmp_dir, "worktrees")
-    server = start_registry(5_000)
+    # Keep the retained target alive throughout the bounded authorization check.
+    server = start_registry(2 * @owner_operation_timeout)
     parent = self()
 
     assert {:ok, lease} =
@@ -180,7 +181,9 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionTest do
       send(parent, {:unauthorized_result, result})
     end)
 
-    assert_receive {:unauthorized_result, {:error, :retained_workspace_not_authorized}}, 2_000
+    assert_receive {:unauthorized_result, {:error, :retained_workspace_not_authorized}},
+                   @owner_operation_timeout
+
     refute_receive :create_must_not_run, 100
     assert File.read!(Path.join(lease.worktree_path, "dirty.txt")) == "must stay\n"
     assert git!(lease.worktree_path, ["rev-parse", "HEAD"]) == before
@@ -190,7 +193,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionTest do
     repo = create_git_repo(Path.join(tmp_dir, "repo"))
     branch = "test/retained-target-mismatch"
     base = Path.join(tmp_dir, "worktrees")
-    server = start_registry(5_000)
+    server = start_registry(2 * @owner_operation_timeout)
     parent = self()
 
     assert {:ok, lease} = acquire(server, repo, branch, tmp_dir, base)
@@ -217,7 +220,7 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionTest do
     end)
 
     assert_receive {:target_mismatch_unauthorized, {:error, :retained_workspace_not_authorized}},
-                   2_000
+                   @owner_operation_timeout
 
     refute File.dir?(Path.join(tmp_dir, "other"))
     refute File.dir?(Path.join(tmp_dir, "third"))
