@@ -784,7 +784,6 @@ end
 signal_account = System.get_env("SIGNAL_FROM") || System.get_env("SIGNAL_ACCOUNT")
 signal_cli_path = System.get_env("SIGNAL_CLI_PATH")
 signal_to = System.get_env("SIGNAL_TO")
-arbor_user_id = System.get_env("ARBOR_USER_ID") || "operator"
 
 if signal_account do
   signal_config =
@@ -796,15 +795,22 @@ if signal_account do
     end)
     # HITL router Phase 2 (2026-06-06): if SIGNAL_TO is set, also use
     # it as the interaction-routing recipient so approval requests
-    # delivered to this user route to their phone. The user_id maps
-    # to ARBOR_USER_ID (default "operator") — must match the agent's
-    # operator binding so the router's PresenceTracker lookup hits.
+    # delivered to this user route to their phone. The user is the one
+    # in ARBOR_USER_ID below, "operator" without it.
     |> then(fn cfg ->
       if signal_to, do: Keyword.put(cfg, :interaction_recipient, signal_to), else: cfg
     end)
-    |> Keyword.put_new(:interaction_user_id, arbor_user_id)
+    |> Keyword.put_new(:interaction_user_id, "operator")
 
   config :arbor_comms, :signal, signal_config
+end
+
+# The person who is asked when an agent needs approval. This does not take a Signal
+# account: the question then waits for `mix arbor.approve`. With neither, nobody can
+# be asked, and Arbor refuses what needs approval.
+case String.trim(System.get_env("ARBOR_USER_ID", "")) do
+  "" -> :ok
+  user_id -> config :arbor_comms, :signal, interaction_user_id: user_id
 end
 
 # Owner phone number — used for authorized_senders, response routing, and contact aliases

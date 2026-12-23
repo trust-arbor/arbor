@@ -353,8 +353,8 @@ defmodule Mix.Tasks.Arbor.User.Init do
     but this user and host derive #{principal_id}.
 
     Nothing was sent. To create a key for #{principal_id}, keep this file and
-    pass a new path with --key-file PATH. Then fold one id onto the other with
-    mix arbor.user.link so grants and agents carry over.
+    pass a new path with --key-file PATH. Then link one id to the other with
+    mix arbor.user.link so your conversations carry over.
     """)
 
     :error
@@ -476,6 +476,10 @@ defmodule Mix.Tasks.Arbor.User.Init do
     Mix.shell().info(
       "    mix arbor.user.link <new_oidc_id> --to #{agent_id} --as #{agent_id} --key-file #{key_path}"
     )
+
+    Mix.shell().info("")
+    Mix.shell().info("To be asked when an agent needs approval, add this to .env and restart:")
+    Mix.shell().info("    ARBOR_USER_ID=#{agent_id}")
   end
 
   # -- Helpers ---------------------------------------------------------------

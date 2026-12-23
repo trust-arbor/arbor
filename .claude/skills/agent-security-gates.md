@@ -99,12 +99,20 @@ another one. It doubles as user documentation — anyone standing up agents need
   resolution denies before submitting a request; it never substitutes the
   requesting agent or falls back to consensus after resolution fails.
 - **Symptom:** authorization returns `:operator_resolver_unavailable` or
-  `:operator_resolution_failed` instead of a pending approval.
-- **Action:** Arbor injects `Arbor.Comms.Adapters.SecurityOperatorResolver`.
-  Configure `:arbor_comms, :signal, :interaction_user_id` with the human's exact
-  interaction ID. Channel enablement and delivery readiness are separate. A
-  custom host must inject its own resolver through
-  `:arbor_security, :operator_resolver`; request options cannot override it.
+  `:operator_resolution_failed` instead of a pending approval. The action layer
+  turns that into a plain "unauthorized", so everything at `:ask` looks like a
+  missing grant. The log says `nobody can be asked`.
+- **Action:** set `ARBOR_USER_ID` to the person's exact Arbor ID (`human_...`) and
+  restart. It fills `:arbor_comms, :signal, :interaction_user_id` and takes no
+  Signal account: the question then waits for `mix arbor.approve`. Until 2026-12-23
+  it was read only together with `SIGNAL_FROM`, so an install without Signal could
+  ask nobody. A question from a chat in the dashboard goes to the owner of that
+  chat, whoever is named, but somebody must be named. Their login needs its own
+  `arbor://chat/agent/<agent>` and `arbor://approval/answer`; linking it to another
+  account (section 23) shares conversations, not capabilities.
+  Arbor injects `Arbor.Comms.Adapters.SecurityOperatorResolver`; a custom host
+  must inject its own resolver through `:arbor_capabilities, :operator_resolver`.
+  Request options cannot override it.
 
 ## 3. File tools need **path-scoped** fs caps (not the bare tool cap)
 

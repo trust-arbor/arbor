@@ -245,7 +245,8 @@ therefore performed *by an existing administrator*, passing
   identity `arbor://**`. Once any wildcard grant-holder exists, genesis is
   closed and the task reports it. Do this *before* configuring OIDC: genesis
   is refused while an OIDC provider is configured. Later OIDC logins can be
-  folded onto the local operator with `mix arbor.user.link`.
+  linked to the local operator with `mix arbor.user.link`. They then share the
+  operator's conversations, but not its capabilities.
 - **OIDC-only installs (production):** there is currently **no supported
   genesis path**. Local genesis is gated off whenever an OIDC provider is
   configured (and `allow_local_human_identity` is `false` outside `dev.exs`).
@@ -266,7 +267,7 @@ The built-in `:admin` role grants `arbor://**` (wildcard), which matches every A
 In `config/dev.exs`:
 
 ```elixir
-config :arbor_security, :enable_dev_admin_role, true
+config :arbor_capabilities, :enable_dev_admin_role, true
 ```
 
 Then:
@@ -282,7 +283,7 @@ The `:dev_admin` role bundles the three capabilities that previously auto-grante
 Define exactly what each role grants in your `config/runtime.exs`:
 
 ```elixir
-config :arbor_security,
+config :arbor_capabilities,
   roles: %{
     operator: [
       "arbor://memory/read/**",
@@ -298,9 +299,20 @@ config :arbor_security,
 
 Then an administrator runs `Arbor.Security.assign_role(human_id, :operator, actor_authority: authority)` etc. Custom roles override built-ins of the same name.
 
-`config :arbor_security, :default_human_role` is still read by
+`config :arbor_capabilities, :default_human_role` is still read by
 `Arbor.Security.Role.default_human_role/0`, but as of 2026-10 no login path
 assigns it, so setting it does not grant anything to new OIDC logins.
+
+### Chatting and answering in the dashboard
+
+A login that is not `:admin` needs these capabilities:
+
+- `arbor://chat/agent/<agent_id>` to chat with an agent. Whoever created the agent has it.
+- `arbor://approval/answer` to answer when the agent asks for approval. The question
+  appears in the chat.
+
+`ARBOR_USER_ID` must also name a person (`docs/QUICKSTART.md`, step 5). Otherwise Arbor
+refuses the action without asking.
 
 ---
 
@@ -334,7 +346,7 @@ rm ~/.arbor/identity/oidc_tokens.enc
 | Logged in but `current_agent_id` is missing from socket assigns | The OidcAuth plug isn't running for the route (e.g. you removed it from the endpoint, or you're hitting an MCP endpoint that uses signed-request auth instead) | Check `apps/arbor_dashboard/lib/arbor_dashboard/endpoint.ex:7`. |
 | "Authenticated agent" log shows the correct `human_id` but it doesn't match the one I tried to `assign_role` to | Stale typo. Derive deterministically: `human_id = "human_" <> sha256("#{iss}:#{sub}")[:40]`. Re-grep the logs for the exact hash from your most recent login. |
 | Identity gets created but immediately rejected with `:identity_suspended` | Someone (or a previous test) suspended the identity in `Arbor.Security.Identity.Registry`. After H5, suspended identities deny regardless of capability presence. | `Arbor.Security.Identity.Registry.resume(your_human_id)` from iex. |
-| Identity status looks correct but `Arbor.Security.authorize/4` still denies | The `arbor_security` strict-mode flags are flipped in your environment. Check `config :arbor_security, :strict_identity_mode` and the per-facade `:strict_facade_mode` keys. | Either grant the missing cap, or relax the flags in dev. |
+| Identity status looks correct but `Arbor.Security.authorize/4` still denies | The strict-mode flags are flipped in your environment. Check `config :arbor_capabilities, :strict_identity_mode`. | Either grant the missing cap, or relax the flags in dev. |
 
 ---
 

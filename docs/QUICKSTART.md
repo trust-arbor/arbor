@@ -375,7 +375,32 @@ and if you do move, fold the new id onto the original one:
 > `dev`.
 
 When you later add a real identity-provider login, it derives its own id; link
-it to this one the same way so your grants and agents carry over.
+it to this one the same way, so your conversations with your agents carry over.
+Permissions do not: the new login needs its own ([oidc-setup.md](oidc-setup.md), §7).
+
+### Say who approves
+
+Arbor asks a person before the riskier things an agent does, such as writing a
+file. It has to know whom to ask, so put the id that the task printed into
+`.env` and restart Arbor:
+
+```bash
+ARBOR_USER_ID=human_<your id>
+```
+
+Without it, and without a Signal account, Arbor refuses these actions. The agent
+then says it is not authorized, and the log says `nobody can be asked`.
+
+See what is waiting, and answer it:
+
+```bash
+./bin/mix arbor.approve --list --key-file ~/.arbor/operator.key
+./bin/mix arbor.approve irq_<id> --key-file ~/.arbor/operator.key
+```
+
+Add `--reject` to say no. In a chat, the agent waits one minute for your answer.
+With `SIGNAL_FROM` and `SIGNAL_TO` set, the questions go to your phone. Questions
+from a chat in the dashboard appear in that chat.
 
 ### Provision the scheduler
 

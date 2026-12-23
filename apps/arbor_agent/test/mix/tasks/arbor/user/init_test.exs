@@ -71,6 +71,7 @@ defmodule Mix.Tasks.Arbor.User.InitTest do
     assert output =~ "Generated an Ed25519 keypair locally for #{principal}"
     assert output =~ "Registered local operator identity: #{principal}"
     assert output =~ "Genesis: granted arbor://** to #{principal}"
+    assert output =~ "ARBOR_USER_ID=#{principal}"
     assert [_root] = root_caps(peer, principal)
     # The mutation-bound proof `mix arbor.user.link` signs from this key file
     # verifies against the registered key and authorizes alias management.
