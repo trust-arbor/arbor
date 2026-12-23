@@ -369,7 +369,7 @@ defmodule Arbor.Actions.Pipeline do
          {:ok, task_id} <- context_id(context, :task_id, nil),
          {:ok, session_id} <- context_id(context, :session_id, auth.session_id),
          :ok <- verify_execution_run_capability(principal, task_id, session_id),
-         :ok <- verify_caller_run_capability(caller_id, task_id, session_id) do
+         :ok <- verify_caller_run_capability(caller_id, principal, task_id, session_id) do
       {:ok,
        %{
          execution_principal: principal,
@@ -708,7 +708,11 @@ defmodule Arbor.Actions.Pipeline do
            {:ok, capabilities} <- Arbor.Security.list_capabilities(caller_id, scope_opts),
            true <-
              Enum.any?(capabilities, fn capability ->
-               Arbor.Security.capability_authorizes?(capability, effective_resource, scope_opts)
+               Arbor.Security.capability_authorizes?(
+                 capability,
+                 effective_resource,
+                 [unattended: true] ++ scope_opts
+               )
              end) do
         :ok
       else
@@ -758,11 +762,21 @@ defmodule Arbor.Actions.Pipeline do
     )
   end
 
-  defp verify_caller_run_capability(caller_id, task_id, session_id) do
-    verify_run_capability(caller_id, task_id, session_id, :caller_pipeline_run_authority_missing)
+  # The principal's own use of this action has been authorized, or approved, by
+  # now. Nobody was asked about the caller.
+  defp verify_caller_run_capability(principal, principal, _task_id, _session_id), do: :ok
+
+  defp verify_caller_run_capability(caller_id, _principal, task_id, session_id) do
+    verify_run_capability(
+      caller_id,
+      task_id,
+      session_id,
+      :caller_pipeline_run_authority_missing,
+      unattended: true
+    )
   end
 
-  defp verify_run_capability(principal_id, task_id, session_id, missing_error) do
+  defp verify_run_capability(principal_id, task_id, session_id, missing_error, opts \\ []) do
     scope_opts = [] |> maybe_put_opt(:task_id, task_id) |> maybe_put_opt(:session_id, session_id)
 
     with {:ok, capabilities} <- Arbor.Security.list_capabilities(principal_id, scope_opts),
@@ -771,7 +785,7 @@ defmodule Arbor.Actions.Pipeline do
              Arbor.Security.capability_authorizes?(
                capability,
                "arbor://action/pipeline/run",
-               scope_opts
+               opts ++ scope_opts
              )
            end) do
       :ok

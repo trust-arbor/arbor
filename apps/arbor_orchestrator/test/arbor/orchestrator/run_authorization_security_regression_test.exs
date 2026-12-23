@@ -1151,6 +1151,63 @@ defmodule Arbor.Orchestrator.RunAuthorizationSecurityRegressionTest do
              )
   end
 
+  test "security regression: a caller whose right to run needs approval cannot resume a run", %{
+    root: root
+  } do
+    use_security(AllowAllSecurity)
+    caller = "agent_resume_caller_#{System.unique_integer([:positive])}"
+    :ok = Arbor.Orchestrator.TestCapabilities.grant_orchestrator_access("agent_executor")
+
+    on_exit(fn ->
+      for id <- ["agent_executor", caller],
+          do: Arbor.Orchestrator.TestCapabilities.revoke_all(id)
+    end)
+
+    run_id = CheckpointResumeHelper.unique_run_id("resume_caller_approval")
+    CheckpointResumeHelper.schedule_journal_cleanup(run_id)
+    checkpoint_root = Path.join(root, "caller-checkpoint")
+
+    dot = """
+    digraph CallerCheckpoint {
+      start [shape=Mdiamond]
+      copy [type="transform", transform="identity", source_key="value", output_key="copied"]
+      done [shape=Msquare]
+      start -> copy -> done
+    }
+    """
+
+    opts =
+      authorized_opts(root,
+        caller_id: caller,
+        run_id: run_id,
+        logs_root: checkpoint_root,
+        identity_private_key: :crypto.strong_rand_bytes(32),
+        resumable: true,
+        cache: false,
+        initial_values: %{"value" => "persisted"}
+      )
+
+    assert {:ok, _result} = Arbor.Orchestrator.run(dot, opts)
+
+    resume = fn ->
+      CheckpointResumeHelper.reopen_as_recovering!(run_id)
+      checkpoint = Path.join(checkpoint_root, "checkpoint.json")
+
+      Arbor.Orchestrator.run(
+        dot,
+        opts |> Keyword.delete(:initial_values) |> Keyword.put(:resume_from, checkpoint)
+      )
+    end
+
+    grant = [principal: caller, resource: "arbor://orchestrator/execute"]
+    marked = Keyword.put(grant, :constraints, %{requires_approval: true})
+    {:ok, _capability} = Arbor.Security.grant_fixture(marked)
+    assert {:error, {:unauthorized_resume, :caller_authority_missing}} = resume.()
+
+    {:ok, _capability} = Arbor.Security.grant_fixture(grant)
+    assert {:ok, _resumed} = resume.()
+  end
+
   test "security regression: full manifest, not caller mirrors, reconstructs pinned indexes", %{
     root: root
   } do

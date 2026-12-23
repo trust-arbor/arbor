@@ -284,6 +284,26 @@ defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizonTest do
                diagnostic["evidence_ref"] =~ "missing_n="
     end
 
+    test "security regression: a caller's capability that needs approval does not count", %{
+      base_opts: opts
+    } do
+      plain = %{expires_at: nil, resources: [:all], needs_approval: false}
+      Process.put({:horizon_caps, "agent_exec"}, [%{plain | needs_approval: true}])
+
+      Process.put(:horizon_authorizes, fn capability, _resource, opts ->
+        not (Keyword.get(opts, :unattended, false) and capability.needs_approval)
+      end)
+
+      opts = Keyword.put(opts, :caller_id, "caller_other")
+      Process.put({:horizon_caps, "caller_other"}, [plain])
+      assert :ok = AuthorityHorizon.preflight(opts)
+
+      Process.put({:horizon_caps, "caller_other"}, [%{plain | needs_approval: true}])
+
+      assert {:error, {:authority_horizon_diagnostic, %{"code" => "authority_horizon_missing"}}} =
+               AuthorityHorizon.preflight(opts)
+    end
+
     test "exact task scope rejects wrong task-bound caps", %{base_opts: opts} do
       Process.put({:horizon_caps, "agent_exec"}, [
         %{expires_at: nil, resources: [:all], task_id: "task_other"}

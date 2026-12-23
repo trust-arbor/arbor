@@ -214,6 +214,24 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
     assert delegated(principal_id, agent_id) == []
   end
 
+  test "security regression: a human cannot delegate a start right that needs approval",
+       %{human: human, principal_id: principal_id} do
+    agent_id = create!(human)
+    resources = SystemLifecycleAuthority.delegated_resources(agent_id)
+    needs_approval = %{requires_approval: true}
+    narrow = open_narrow_human!(principal_id, resources, needs_approval)
+
+    # Nobody would be asked: the principal starts the agent on its own.
+    assert {:error, :capability_mutation_unauthorized} =
+             Manager.set_auto_start(agent_id, true, actor_authority: narrow)
+
+    assert {:ok, %{auto_start: false}} = ProfileStore.load_profile(agent_id)
+    assert delegated(principal_id, agent_id) == []
+
+    plain = open_narrow_human!(principal_id, resources)
+    assert :ok = Manager.set_auto_start(agent_id, true, actor_authority: plain)
+  end
+
   test "security regression: the principal holds only exact per-agent rights, never wildcard or global ones",
        %{human: human, principal_id: principal_id} do
     agent_id = create!(human)
@@ -336,7 +354,7 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
 
   defp intents_for(intents, agent_id), do: Enum.filter(intents, &(&1.agent_id == agent_id))
 
-  defp open_narrow_human!(principal_id) do
+  defp open_narrow_human!(principal_id, resources \\ [], constraints \\ %{}) do
     {:ok, actor} = Identity.generate(name: "narrow-human-#{System.unique_integer([:positive])}")
     :ok = Arbor.Security.register_identity_fixture(Identity.public_only(actor))
 
@@ -345,6 +363,15 @@ defmodule Arbor.Agent.SystemLifecycleAuthoritySecurityRegressionTest do
         Arbor.Security.grant_fixture(
           principal: actor.agent_id,
           resource: "arbor://security/#{operation}/#{principal_id}"
+        )
+    end
+
+    for resource <- resources do
+      {:ok, _cap} =
+        Arbor.Security.grant_fixture(
+          principal: actor.agent_id,
+          resource: resource,
+          constraints: constraints
         )
     end
 

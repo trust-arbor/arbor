@@ -3345,7 +3345,7 @@ defmodule Arbor.Orchestrator.Engine do
              Arbor.Security.capability_authorizes?(
                capability,
                @orchestrator_execute_resource,
-               scope_opts
+               [unattended: true] ++ scope_opts
              )
            end) do
       :ok

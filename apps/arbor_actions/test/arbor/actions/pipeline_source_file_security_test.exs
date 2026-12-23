@@ -83,8 +83,10 @@ defmodule Arbor.Actions.Pipeline.SourceFileSecurityTest do
     end
   end
 
-  defp grant!(agent, resource) do
-    {:ok, cap} = Security.grant_fixture(principal: agent, resource: resource)
+  defp grant!(agent, resource, constraints \\ %{}) do
+    {:ok, cap} =
+      Security.grant_fixture(principal: agent, resource: resource, constraints: constraints)
+
     cap
   end
 
@@ -207,6 +209,35 @@ defmodule Arbor.Actions.Pipeline.SourceFileSecurityTest do
       assert result == {:error, :caller_source_file_authority_missing} or
                match?({:error, {:caller_source_file_authority_missing, _}}, result),
              "expected caller read-cap denial, got: #{inspect(result)}"
+    end
+
+    test "security regression: a capability of the caller that needs approval does not count",
+         ctx do
+      for resource <- ["arbor://action/pipeline/run", "arbor://fs/read#{ctx.workdir}/**"],
+          do: grant!(ctx.principal, resource)
+
+      run = fn caller ->
+        Run.run(
+          %{source_file: ctx.relative_dot, initial_context: %{}},
+          run_context(ctx.principal, ctx.signer, ctx.workdir, caller_id: caller)
+        )
+      end
+
+      # The principal acts without a question, so nobody would approve it.
+      needs_approval = %{requires_approval: true}
+
+      cases = [
+        {%{}, needs_approval, :caller_source_file_authority_missing},
+        {needs_approval, %{}, :caller_pipeline_run_authority_missing}
+      ]
+
+      for {on_run, on_read, reason} <- cases do
+        caller = "agent_pipeline_caller_#{System.unique_integer([:positive])}"
+        grant!(caller, "arbor://action/pipeline/run", on_run)
+        grant!(caller, "arbor://fs/read#{ctx.workdir}/**", on_read)
+
+        assert {reason, run.(caller)} == {reason, {:error, reason}}
+      end
     end
 
     test "traversal / outside-workdir path is denied", %{

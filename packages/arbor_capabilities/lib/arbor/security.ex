@@ -3198,6 +3198,10 @@ defmodule Arbor.Security do
   enumeration and self-inspection paths: capability validity, scope bindings,
   resource matching, and signature acceptability. It does not emit signals,
   increment usage counters, or revoke max-use capabilities.
+
+  A capability marked `requires_approval` counts, because a person may approve its
+  use. Pass `unattended: true` where nobody is going to be asked, for example to
+  find out whether somebody holds what another agent does or gets on their behalf.
   """
   @spec capability_authorizes?(Capability.t(), String.t(), keyword()) :: boolean()
   def capability_authorizes?(capability, resource_uri, opts \\ [])
@@ -3205,7 +3209,8 @@ defmodule Arbor.Security do
   def capability_authorizes?(%Capability{} = cap, resource_uri, opts)
       when is_binary(resource_uri) do
     Capability.valid?(cap) and Capability.scope_matches?(cap, scope_context(opts)) and
-      Capability.grants_access?(cap, resource_uri) and capability_signature_acceptable?(cap)
+      Capability.grants_access?(cap, resource_uri) and capability_signature_acceptable?(cap) and
+      not (Keyword.get(opts, :unattended, false) and Capability.requires_approval?(cap))
   end
 
   def capability_authorizes?(_capability, _resource_uri, _opts), do: false

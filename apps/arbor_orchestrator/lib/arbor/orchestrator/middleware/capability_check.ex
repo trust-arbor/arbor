@@ -441,6 +441,8 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
     end
   end
 
+  # Nobody is asked about the caller, so a capability that needs approval does not
+  # count.
   defp authorize_caller_with_security(security, authority, resource, auth_opts) do
     with true <- function_exported?(security, :list_capabilities, 2),
          true <- function_exported?(security, :capability_authorizes?, 3),
@@ -455,7 +457,7 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
              security.capability_authorizes?(
                capability,
                effective_resource,
-               RunAuthorization.scope_opts(authority)
+               [unattended: true] ++ RunAuthorization.scope_opts(authority)
              )
            end) do
       :ok

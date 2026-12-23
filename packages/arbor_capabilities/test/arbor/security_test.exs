@@ -311,6 +311,25 @@ defmodule Arbor.SecurityTest do
                session_id: "session_1"
              )
     end
+
+    test "a capability that needs approval counts, unless nobody is going to be asked", %{
+      agent_id: agent_id
+    } do
+      uri = "arbor://fs/read/project/file.txt"
+
+      for {constraints, unattended?} <- [
+            {%{}, true},
+            {%{requires_approval: false}, true},
+            {%{requires_approval: true}, false}
+          ] do
+        {:ok, cap} =
+          Security.grant_fixture(principal: agent_id, resource: uri, constraints: constraints)
+
+        assert Security.capability_authorizes?(cap, uri)
+        assert Security.capability_authorizes?(cap, uri, unattended: false)
+        assert Security.capability_authorizes?(cap, uri, unattended: true) == unattended?
+      end
+    end
   end
 
   describe "healthy?/0" do

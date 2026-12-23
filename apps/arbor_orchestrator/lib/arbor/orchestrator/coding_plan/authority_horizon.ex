@@ -574,8 +574,14 @@ defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizon do
        ) do
     case list_capabilities(security, principal_id, scope_opts) do
       {:ok, capabilities} when is_list(capabilities) ->
+        # A person can be asked while the principal acts, but not about the caller.
+        match_opts =
+          if role == :execution_principal,
+            do: scope_opts,
+            else: [unattended: true] ++ scope_opts
+
         Enum.map(resources, fn resource ->
-          authorizing = authorizing_caps(security, capabilities, resource, scope_opts)
+          authorizing = authorizing_caps(security, capabilities, resource, match_opts)
 
           classification =
             AuthorityHorizonCore.classify_resource_coverage(authorizing, horizon_dt)
@@ -602,15 +608,15 @@ defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizon do
     _, _ -> {:error, :list_capabilities_failed}
   end
 
-  defp authorizing_caps(security, capabilities, resource, scope_opts) do
+  defp authorizing_caps(security, capabilities, resource, match_opts) do
     effective =
-      case effective_resource(security, resource, scope_opts) do
+      case effective_resource(security, resource, match_opts) do
         {:ok, uri} -> uri
         _ -> resource
       end
 
     Enum.filter(capabilities, fn capability ->
-      capability_authorizes?(security, capability, effective, scope_opts)
+      capability_authorizes?(security, capability, effective, match_opts)
     end)
   end
 

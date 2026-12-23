@@ -751,7 +751,11 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
              {:ok, capabilities} <- security.list_capabilities(caller_id, scope_opts),
              true <-
                Enum.any?(capabilities, fn capability ->
-                 security.capability_authorizes?(capability, effective_resource, scope_opts)
+                 security.capability_authorizes?(
+                   capability,
+                   effective_resource,
+                   [unattended: true] ++ scope_opts
+                 )
                end) do
           :ok
         else

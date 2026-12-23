@@ -356,7 +356,7 @@ defmodule Arbor.Agent.Manager do
          {:ok, held} <- delegated_capabilities(principal_id, resources),
          held_uris =
            held
-           |> Enum.filter(&Arbor.Security.capability_authorizes?(&1, &1.resource_uri))
+           |> Enum.filter(&holds_unattended?(&1, &1.resource_uri))
            |> MapSet.new(& &1.resource_uri),
          missing = Enum.reject(resources, &MapSet.member?(held_uris, &1)),
          {:ok, granted} <- grant_delegations(principal_id, missing, actor_authority) do
@@ -389,18 +389,23 @@ defmodule Arbor.Agent.Manager do
     _, _ -> {:error, :capability_mutation_unauthorized}
   end
 
-  # Delegation may not exceed what the human holds over the agent.
+  # Delegation may not exceed what the human holds over the agent. The system
+  # principal is not asked when it starts the agent, so a capability that needs
+  # approval is not enough to pass on.
   defp require_actor_holds(actor_id, resources) do
     with {:ok, capabilities} <- Arbor.Security.list_capabilities(actor_id),
          true <-
            Enum.all?(resources, fn resource ->
-             Enum.any?(capabilities, &Arbor.Security.capability_authorizes?(&1, resource))
+             Enum.any?(capabilities, &holds_unattended?(&1, resource))
            end) do
       :ok
     else
       _ -> {:error, :capability_mutation_unauthorized}
     end
   end
+
+  defp holds_unattended?(capability, resource),
+    do: Arbor.Security.capability_authorizes?(capability, resource, unattended: true)
 
   defp delegated_capabilities(principal_id, resources) do
     case Arbor.Security.list_capabilities(principal_id) do
