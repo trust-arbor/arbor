@@ -495,6 +495,23 @@ defmodule Arbor.Contracts.Security.CapabilityEnvelopeTest do
              )
     end
 
+    test "security regression: a key that only storage turns into a name cannot be added" do
+      # No enforcer reads these keys, but the capability store writes every
+      # constraint key back as a string: each is an `egress` grant after a
+      # restart.
+      for key <- [~c"egress", ["egr", "ess"], URI.parse("egress")] do
+        assert to_string(key) == "egress"
+        hidden = %{key => %{max_tier: :external_provider}}
+
+        refute Capability.constraints_subset?(hidden, %{})
+        refute Capability.constraints_subset?(Map.put(hidden, :rate_limit, 1), %{rate_limit: 1})
+      end
+
+      # A parent that already has such a key may hand it on unchanged.
+      parent = %{~c"note" => "kept"}
+      assert Capability.constraints_subset?(parent, parent)
+    end
+
     test "security regression: a child cannot loosen the taint policy its parent has by default" do
       # taint_policy/1 reads an absent constraint as :permissive, which blocks
       # untrusted control parameters. :audit_only only logs them.

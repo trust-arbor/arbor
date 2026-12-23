@@ -254,6 +254,10 @@ defmodule Arbor.Contracts.Security.Capability do
     - And except a `taint_policy` looser than having none. `taint_policy/1`
       reads an absent one as `:permissive`, so a child may add `:strict` or
       `:permissive` but not `:audit_only`, which blocks nothing.
+    - And except a key that is neither an atom nor a string. No enforcer reads
+      one, but `signing_payload/1` and the capability store turn every key into
+      a string, so `~c"egress"` would come back as an `egress` grant once the
+      store has reloaded it.
     - An atom key and a string key with the same name are one constraint
       (`:exclude` and `"exclude"`). When the parent limits it under one
       spelling only, a child entry under the other spelling must be at least
@@ -408,10 +412,11 @@ defmodule Arbor.Contracts.Security.Capability do
 
   # The parent sets no limit under this exact key: the key is absent there, or
   # its value is one the enforcers ignore. An entry that grants authority can
-  # never be added. A limit can, but when the parent limits the same constraint
+  # never be added, nor can a key without a name, which storage could turn into
+  # one that grants. A limit can, but when the parent limits the same constraint
   # under the other spelling of the key, this entry must respect that limit too.
   defp unlimited_constraint_admissible?(_key, name, _child_value, _twin_limits)
-       when name in @authority_granting_constraints,
+       when is_nil(name) or name in @authority_granting_constraints,
        do: false
 
   defp unlimited_constraint_admissible?(key, name, child_value, twin_limits) do
@@ -441,7 +446,8 @@ defmodule Arbor.Contracts.Security.Capability do
   end
 
   # The atom and the string spelling of a key name one constraint. A key of
-  # any other type has no name and is compared as it is.
+  # any other type has no name: a child may carry it on from its parent, never
+  # add it.
   defp constraint_name(key) when is_atom(key), do: Atom.to_string(key)
   defp constraint_name(key) when is_binary(key), do: key
   defp constraint_name(_key), do: nil

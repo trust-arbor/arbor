@@ -18,8 +18,8 @@ defmodule Arbor.Security.ConstraintSheddingSecurityRegressionTest do
 
   The same rule also has to refuse two ways of gaining authority without
   omitting anything: adding `constraints.egress`, which grants egress standing
-  instead of limiting, and shadowing a string-keyed FileGuard limit with an
-  atom-keyed twin.
+  instead of limiting, also under a key that only becomes `"egress"` in
+  storage, and shadowing a string-keyed FileGuard limit with an atom-keyed twin.
 
   Inbox items: `kernel-capability-envelope-subset-ignores-omitted-parent-constraints`
   (2026-10-27) and `capability-delegation-empty-child-constraints-may-shed-parent-limit`
@@ -39,6 +39,7 @@ defmodule Arbor.Security.ConstraintSheddingSecurityRegressionTest do
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.Issuers
   alias Arbor.Security.SystemAuthority
+  alias Arbor.Security.TestBootstrap
   alias Arbor.Security.TestCapabilityMutation
 
   describe "delegation admission by the system authority" do
@@ -212,6 +213,38 @@ defmodule Arbor.Security.ConstraintSheddingSecurityRegressionTest do
                Security.authorize_egress(ctx.worker.agent_id, :external_provider,
                  egress_taint: :trusted
                )
+    end
+
+    test "security regression: delegation cannot hide an egress grant behind a key a restart rewrites",
+         ctx do
+      previous = Application.get_env(:arbor_capabilities, :egress_gate_enforcing)
+      Application.put_env(:arbor_capabilities, :egress_gate_enforcing, true)
+      on_exit(fn -> restore_env(:egress_gate_enforcing, previous) end)
+
+      {:ok, parent} = grant_parent(ctx.holder, %{})
+      hidden = %{~c"egress" => %{max_tier: :external_provider}}
+
+      delegated =
+        Security.delegate(parent.id, ctx.worker.agent_id,
+          actor_authority: ctx.authority,
+          constraints: hidden
+        )
+
+      # The gate reads no charlist key, but the store writes every constraint
+      # key back as a string, so the delegatee gained the grant right here.
+      restart_capability_store!()
+
+      assert {:requires_approval, :egress} =
+               Security.authorize_egress(ctx.worker.agent_id, :external_provider,
+                 egress_taint: :trusted
+               )
+
+      assert {:error, :widens_envelope} = delegated
+
+      forged = hand_built_child(parent, ctx.holder, ctx.worker, hidden)
+
+      assert {:error, :capability_mutation_unauthorized} =
+               SystemAuthority.authorize_capability_mutation(ctx.authority, :delegate, forged)
     end
 
     test "security regression: delegation cannot strip a FileGuard exclude with a second key spelling",
@@ -425,6 +458,17 @@ defmodule Arbor.Security.ConstraintSheddingSecurityRegressionTest do
     {:ok, parent} = SystemAuthority.sign_capability_for_test(restored)
     {:ok, :stored} = CapabilityStore.put_fixture(parent)
     parent
+  end
+
+  # Restarts the store process alone, as after a crash: the authority store
+  # below it keeps the serialized records.
+  defp restart_capability_store! do
+    on_exit(&TestBootstrap.restore_supervised_tree!/0)
+    supervisor = Process.whereis(Arbor.Security.Supervisor)
+
+    :ok = Supervisor.terminate_child(supervisor, CapabilityStore)
+    {:ok, _pid} = Supervisor.restart_child(supervisor, CapabilityStore)
+    :ok = CapabilityStore.complete_startup(supervisor)
   end
 
   defp open_authority(identity) do
