@@ -26,19 +26,20 @@ defmodule Arbor.Gateway.MCP.ResourceBridge do
   since they come from outside the Arbor security boundary.
   """
 
-  alias Arbor.Gateway.MCP.CapabilityName
+  alias Arbor.Gateway.MCP.{CapabilityName, ExternalText}
 
   @doc """
   Convert an MCP resource definition to an Arbor-compatible resource map.
 
-  `:capability_uri` is `nil` for a name that no capability can cover.
+  `:capability_uri` is `nil` for a name that no capability can cover. The
+  description becomes one bounded line; the name and URI stay as they came.
   """
   @spec to_arbor_resource(String.t(), map()) :: map()
   def to_arbor_resource(server_name, %{"uri" => uri, "name" => name} = resource) do
     %{
       uri: uri,
       name: name,
-      description: Map.get(resource, "description", ""),
+      description: ExternalText.line(Map.get(resource, "description")),
       mime_type: Map.get(resource, "mimeType", ""),
       source: :mcp,
       server_name: server_name,

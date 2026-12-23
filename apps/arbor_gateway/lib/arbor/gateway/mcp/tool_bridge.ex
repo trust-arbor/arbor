@@ -26,20 +26,22 @@ defmodule Arbor.Gateway.MCP.ToolBridge do
   since they come from outside the Arbor security boundary.
   """
 
-  alias Arbor.Gateway.MCP.CapabilityName
+  alias Arbor.Gateway.MCP.{CapabilityName, ExternalText}
 
   @doc """
   Convert an MCP tool definition to an Arbor-compatible tool map.
 
   The returned map follows the same shape as Arbor action tool definitions,
   making MCP tools interchangeable with native actions from the agent's perspective.
-  `:capability_uri` is `nil` for a name that no capability can cover.
+  `:capability_uri` is `nil` for a name that no capability can cover. The
+  description becomes one bounded line. The name stays as the server chose it,
+  because a call needs it.
   """
   @spec to_arbor_tool(String.t(), map()) :: map()
   def to_arbor_tool(server_name, %{"name" => name} = tool) do
     %{
       name: "mcp.#{server_name}.#{name}",
-      description: Map.get(tool, "description", "MCP tool: #{name}"),
+      description: ExternalText.line(Map.get(tool, "description", "MCP tool: #{name}")),
       input_schema: normalize_schema(Map.get(tool, "inputSchema", %{})),
       source: :mcp,
       server_name: server_name,
