@@ -146,6 +146,19 @@ defmodule Arbor.Trust.Store do
     GenServer.call(__MODULE__, {:update_profile, agent_id, update_fn})
   end
 
+  @doc """
+  Store that the agent reads something from outside, see
+  `Arbor.Trust.Authority.note_outside_content/2`.
+
+  This is something that happened to the agent and no change of its policy. So
+  `updated_at` stays, a suggestion that a person is looking at stays valid, and no
+  grant is checked again.
+  """
+  @spec note_outside_content(String.t()) :: :ok | {:error, term()}
+  def note_outside_content(agent_id) do
+    GenServer.call(__MODULE__, {:note_outside_content, agent_id})
+  end
+
   @impl true
   def format_status(status) when is_map(status),
     do: status |> Map.put(:state, :redacted) |> Map.put(:message, :redacted)
@@ -313,6 +326,25 @@ defmodule Arbor.Trust.Store do
 
       {:error, :not_found} = error ->
         {:reply, error, state}
+    end
+  end
+
+  @impl true
+  def handle_call({:note_outside_content, agent_id}, _from, state) do
+    with {:error, :not_found} <- get_profile_from_cache(agent_id, state),
+         {:error, :not_found} = error <- load_profile_from_db(agent_id, state) do
+      {:reply, error, state}
+    else
+      {:ok, profile} ->
+        noted = Authority.note_outside_content(profile, DateTime.utc_now())
+
+        with :ok <- persist_profile(noted, state) do
+          :ok = put_profile_in_cache(noted, state)
+          emit_distributed_signal(:profile_updated, agent_id)
+          {:reply, :ok, state}
+        else
+          {:error, _reason} = error -> {:reply, error, state}
+        end
     end
   end
 

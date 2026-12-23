@@ -6,8 +6,9 @@ defmodule Arbor.Trust.ApprovalContext do
   human sees should answer two questions the bare resource URI cannot:
 
     * **Why is it asking?** Which trust rule matched, what the baseline and
-      security ceiling were, what the effective mode resolved to, and whether
-      the agent's trust is frozen.
+      security ceiling were, what the effective mode resolved to, whether the
+      agent's trust is frozen, and when it read the outside content that makes
+      it ask.
     * **What is at stake?** The capability profile's reversibility, blast
       radius, and effect class, plus whether earned autonomy could ever make
       this automatic (`graduation_threshold`).
@@ -30,15 +31,23 @@ defmodule Arbor.Trust.ApprovalContext do
 
   @type t :: %{optional(atom()) => term()}
 
-  @explain_opt_keys [:model_class, :egress_tier, :egress_mode, :security_ceilings]
+  @explain_opt_keys [
+    :model_class,
+    :egress_tier,
+    :egress_mode,
+    :security_ceilings,
+    :autonomous,
+    :effect_class
+  ]
   @modes [:block, :ask, :allow, :auto]
 
   @doc """
   Build the trust context for `principal_id` using `resource_uri`.
 
   Returns a compacted map with `:effective_mode`, `:user_mode`, `:baseline`,
-  `:matched_rule`, `:security_ceiling`, `:ceiling_match`, `:frozen_reason`, and
-  `:profile` (each present only when resolvable). Never raises.
+  `:matched_rule`, `:security_ceiling`, `:ceiling_match`, `:frozen_reason`,
+  `:outside_content_at`, and `:profile` (each present only when resolvable). Never
+  raises.
   """
   @spec build(String.t(), String.t(), keyword() | map()) :: t()
   def build(principal_id, resource_uri, opts \\ []) do
@@ -89,6 +98,7 @@ defmodule Arbor.Trust.ApprovalContext do
     |> Map.put(:matched_rule, match(Map.get(explanation, :user_match)))
     |> Map.put(:ceiling_match, match(Map.get(explanation, :ceiling_match)))
     |> Map.put(:frozen_reason, frozen_reason(Map.get(explanation, :frozen_reason)))
+    |> Map.put(:outside_content_at, time(Map.get(explanation, :outside_content_at)))
     |> Map.put(:explain_error, explain_error(Map.get(explanation, :error)))
   end
 
@@ -108,6 +118,10 @@ defmodule Arbor.Trust.ApprovalContext do
   # A string after the profile was persisted.
   defp frozen_reason(reason) when is_atom(reason) or is_binary(reason), do: reason
   defp frozen_reason(_reason), do: nil
+
+  defp time(%DateTime{} = time), do: DateTime.to_iso8601(time)
+  defp time(nil), do: nil
+  defp time(_unreadable), do: "unknown"
 
   defp explain_error(nil), do: nil
   defp explain_error(reason) when is_atom(reason), do: reason

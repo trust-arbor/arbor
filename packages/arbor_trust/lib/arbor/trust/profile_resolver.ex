@@ -10,6 +10,8 @@ defmodule Arbor.Trust.ProfileResolver do
   3. **Model constraint** — optional per-model-class ceiling
   4. **Taint** — hostile or untrusted inputs of the operation (`Arbor.Trust.TaintConjunct`)
   5. **Freeze** — a frozen agent has to ask (`Arbor.Trust.Authority.frozen_mode/3`)
+  6. **Outside content** — an agent that has read some has to ask before risky effects
+     when it acts alone (`Arbor.Trust.Authority.outside_content_mode/3`)
 
   The effective mode is the most restrictive of all layers.
   Prefix rules are segment-boundary-aware: a rule matches only when the
@@ -81,7 +83,15 @@ defmodule Arbor.Trust.ProfileResolver do
       profile,
       Map.take(
         profile_map,
-        [:agent_id, :baseline, :rules, :model_constraints, :frozen, :frozen_reason]
+        [
+          :agent_id,
+          :baseline,
+          :rules,
+          :model_constraints,
+          :frozen,
+          :frozen_reason,
+          :outside_content_at
+        ]
       )
     )
   end
@@ -153,8 +163,8 @@ defmodule Arbor.Trust.ProfileResolver do
   Explain the resolution chain for debugging.
 
   Returns a map showing how the effective mode was determined:
-  user preference, security ceiling, model constraint, taint, freeze, and final
-  result.
+  user preference, security ceiling, model constraint, taint, freeze, outside
+  content, and final result.
   """
   @spec explain(map(), String.t(), keyword()) :: map()
   def explain(profile, resource_uri, opts \\ []) do
@@ -179,6 +189,8 @@ defmodule Arbor.Trust.ProfileResolver do
       effect_class: resolution.effect_class,
       frozen_mode: resolution.frozen_mode,
       frozen_reason: resolution.frozen_reason,
+      outside_content_mode: resolution.outside_content_mode,
+      outside_content_at: resolution.outside_content_at,
       effective_mode: resolution.effective_mode
     }
   end

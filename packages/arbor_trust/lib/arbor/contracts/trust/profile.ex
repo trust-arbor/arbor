@@ -16,6 +16,12 @@ defmodule Arbor.Contracts.Trust.Profile do
   an agent altogether, set its rules and baseline to `:block` or delete the
   profile.
 
+  ## Outside content
+
+  `outside_content_at` is when the agent last read something from outside, such as a
+  web page. What it does alone after that may need an approval
+  (`Arbor.Trust.Authority.outside_content_mode/3`).
+
   ## Authorization
 
   Authorization reads `baseline` + `rules` (URI-prefix trust rules). There is no
@@ -32,6 +38,7 @@ defmodule Arbor.Contracts.Trust.Profile do
              :frozen,
              :frozen_reason,
              :frozen_at,
+             :outside_content_at,
              :baseline,
              :rules,
              :model_constraints,
@@ -50,6 +57,7 @@ defmodule Arbor.Contracts.Trust.Profile do
     field(:frozen, boolean(), default: false)
     field(:frozen_reason, atom(), enforce: false)
     field(:frozen_at, DateTime.t(), enforce: false)
+    field(:outside_content_at, DateTime.t(), enforce: false)
 
     # URI-prefix trust rules (Trust Profiles Redesign)
     # baseline: default mode when no rule matches (:block | :ask | :allow | :auto)

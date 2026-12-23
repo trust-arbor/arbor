@@ -72,6 +72,17 @@ RFC 2119.
   *(Regression: 2026-04-07 — `shell.execute` auto-ran because ceilings matched only one
   namespace shape.)*
 
+## Outside content
+
+- **TRUST-16** (MUST): Before an agent gets content that somebody outside wrote (a web
+  page, a web search, an incoming message), the time MUST be recorded in its profile. If
+  that fails, the agent MUST NOT get the content. For 24 hours from then, an `:allow` or
+  `:auto` MUST count as `:ask` (`:outside_content`) for an operation that a model chose
+  while nobody watched, if its effect class is network egress, process spawn, financial
+  or identity-mutating. Exempt are actions that only fetch, and network effects that stay
+  on the host or its premises. *(Decided 2026-12-23. The taint of the inputs does not
+  show this: an agent that acts alone works from its memory.)*
+
 ## Planned
 
 - **TRUST-14** (MUST, planned): Graduated state MUST survive process restart (durable

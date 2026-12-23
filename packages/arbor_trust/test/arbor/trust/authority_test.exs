@@ -145,6 +145,108 @@ defmodule Arbor.Trust.AuthorityTest do
     end
   end
 
+  # With the real store and security kernel: outside_content_security_regression_test.exs.
+  describe "effective_mode/3 — after outside content" do
+    @now ~U[2026-12-23 12:00:00Z]
+    @alone [autonomous: true, now: @now]
+
+    setup do
+      profile =
+        "agent_reader"
+        |> Authority.new_profile()
+        |> Map.merge(%{baseline: :ask, rules: %{"arbor://test" => :auto}})
+        |> Authority.note_outside_content(DateTime.add(@now, -3600, :second))
+
+      %{profile: profile}
+    end
+
+    test "what the agent chooses alone asks if the effect is a risky one", %{profile: profile} do
+      for {effect_class, mode} <- [
+            network_egress: :ask,
+            process_spawn: :ask,
+            financial: :ask,
+            identity_mutating: :ask,
+            read: :auto,
+            local_write: :auto
+          ] do
+        opts = [effect_class: effect_class] ++ @alone
+        assert {effect_class, mode_of(profile, opts)} == {effect_class, mode}
+        assert Authority.explain(profile, "arbor://test/op", opts).effective_mode == mode
+      end
+    end
+
+    test "the address says what an undeclared effect is", %{profile: profile} do
+      profile = Authority.set_rule(profile, "arbor://agent", :auto)
+      opts = [security_ceilings: %{}] ++ @alone
+
+      assert Authority.effective_mode(profile, "arbor://agent/create", opts) == :ask
+      assert Authority.effective_mode(profile, "arbor://agent/task/read", opts) == :auto
+    end
+
+    test "nothing gets looser", %{profile: profile} do
+      profile = %{profile | rules: %{"arbor://test" => :block}}
+      assert mode_of(profile, [effect_class: :network_egress] ++ @alone) == :block
+    end
+
+    test "it ends after 24 hours, and never applied to an agent that read nothing",
+         %{profile: profile} do
+      for {age_seconds, mode} <- [{0, :ask}, {86_399, :ask}, {86_400, :auto}, {-60, :ask}] do
+        noted = Authority.note_outside_content(profile, DateTime.add(@now, -age_seconds, :second))
+
+        assert {age_seconds, mode_of(noted, [effect_class: :financial] ++ @alone)} ==
+                 {age_seconds, mode}
+      end
+
+      never = %{profile | outside_content_at: nil}
+      assert mode_of(never, [effect_class: :financial] ++ @alone) == :auto
+    end
+
+    test "it is only about what the agent chooses alone", %{profile: profile} do
+      for autonomous <- [[], [autonomous: false], [autonomous: nil]] do
+        opts = [effect_class: :financial, now: @now] ++ autonomous
+        assert {autonomous, mode_of(profile, opts)} == {autonomous, :auto}
+      end
+    end
+
+    test "what stays at home is not asked about", %{profile: profile} do
+      for {tier, mode} <- [
+            on_host: :auto,
+            on_premises: :auto,
+            external_provider: :ask,
+            external_peer: :ask,
+            none: :ask,
+            nonsense: :ask
+          ] do
+        opts = [effect_class: :network_egress, egress_tier: tier] ++ @alone
+        assert {tier, mode_of(profile, opts)} == {tier, mode}
+      end
+
+      # That is about the network. A process at home is as risky as elsewhere.
+      assert mode_of(profile, [effect_class: :process_spawn, egress_tier: :on_host] ++ @alone) ==
+               :ask
+    end
+
+    test "the time survives the round trip through a store", %{profile: profile} do
+      {:ok, loaded} =
+        profile
+        |> Authority.for_persistence()
+        |> Jason.encode!()
+        |> Jason.decode!()
+        |> Authority.from_persistence()
+
+      assert loaded.outside_content_at == profile.outside_content_at
+    end
+
+    test "a time that cannot be read counts as now", %{profile: profile} do
+      for unreadable <- ["yesterday", 5, true] do
+        opts = [effect_class: :financial] ++ @alone
+        assert mode_of(%{profile | outside_content_at: unreadable}, opts) == :ask
+      end
+    end
+
+    defp mode_of(profile, opts), do: Authority.effective_mode(profile, "arbor://test/op", opts)
+  end
+
   describe "effective_mode/3 — trailing-glob canonicalization in trust rules" do
     test "regression: a '/**' allow rule under a :block baseline actually fires (was fail-closed)" do
       profile =

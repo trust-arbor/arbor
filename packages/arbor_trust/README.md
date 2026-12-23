@@ -262,6 +262,21 @@ restart lifts a freeze, and the CircuitBreaker does not either. `:block` stays `
 Nothing in this package freezes an agent by itself unless the host sends the
 CircuitBreaker its events. No Arbor host does that today.
 
+## After outside content
+
+A web page or a message can contain instructions. Before an agent gets one, call
+`note_outside_content/1`. If that fails, the agent must not get the content. For 24
+hours, `:allow` and `:auto` are `:ask` for an operation that is authorized with
+`autonomous: true`, if its `:effect_class` is network egress, process spawn, financial
+or identity-mutating. The person sees the reason `:outside_content` and the time.
+
+- `autonomous: true` says that a model chose the operation while nobody watches: in a
+  heartbeat, in a stored plan or in a tool loop of a pipeline. The caller has to say so.
+- A network effect with an `:egress_tier` of `:on_host` or `:on_premises` is not asked
+  about. For an action that only fetches, leave `autonomous` out: an agent that
+  researches would have to ask about its second page.
+- An approval that was given in advance still counts.
+
 `observation: nil` omits optional diagnostics. Configured observations cannot
 change authority decisions or persistence acknowledgement. Policy-enforcer and
 approval-guard flags are owned solely by `:arbor_trust`, with their previous

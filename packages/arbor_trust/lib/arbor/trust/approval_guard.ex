@@ -69,7 +69,7 @@ defmodule Arbor.Trust.ApprovalGuard do
            not ApprovalReceipts.running_approved?(principal_id, resource_uri),
          do: emit_gated(principal_id, resource_uri)
 
-      reason = policy_reason(principal_id, resource_uri)
+      reason = policy_reason(principal_id, resource_uri, opts)
       {:ok, escalation_opts(opts, :trust_policy, reason, principal_id, resource_uri)}
     end
   end
@@ -184,7 +184,7 @@ defmodule Arbor.Trust.ApprovalGuard do
         :unattended
 
       true ->
-        {:ask, :trust_policy, policy_reason(principal_id, resource_uri)}
+        {:ask, :trust_policy, policy_reason(principal_id, resource_uri, opts)}
     end
   end
 
@@ -194,8 +194,17 @@ defmodule Arbor.Trust.ApprovalGuard do
       not policy_frozen?(principal_id, resource_uri)
   end
 
-  defp policy_reason(principal_id, resource_uri),
-    do: if(policy_frozen?(principal_id, resource_uri), do: :trust_frozen, else: :policy_gated)
+  defp policy_reason(principal_id, resource_uri, opts) do
+    cond do
+      policy_frozen?(principal_id, resource_uri) -> :trust_frozen
+      after_outside_content?(principal_id, resource_uri, opts) -> :outside_content
+      true -> :policy_gated
+    end
+  end
+
+  # This only words the question. That there is one was decided before.
+  defp after_outside_content?(principal_id, resource_uri, opts),
+    do: Map.has_key?(ApprovalContext.build(principal_id, resource_uri, opts), :outside_content_at)
 
   # A policy module of the host need not know about freezes.
   defp policy_frozen?(principal_id, resource_uri) do

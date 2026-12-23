@@ -369,6 +369,34 @@ defmodule Arbor.Trust do
   @impl true
   defdelegate unfreeze_trust(agent_id), to: Manager
 
+  @doc """
+  Tell trust that the agent is about to read something from outside, such as a web page.
+
+  Outside content can carry instructions. For 24 hours after it, the agent has to ask
+  before risky effects wherever `authorize/4` is called with `autonomous: true`
+  (`Arbor.Trust.Authority.outside_content_mode/3`).
+
+  An error means that this could not be stored. The agent must not get the content
+  then. There is nothing to store for an agent without a profile, whose baseline is
+  `:ask`, or while the approval guard is off: that is `:ok`.
+  """
+  @spec note_outside_content(String.t()) :: :ok | {:error, term()}
+  def note_outside_content(agent_id) when is_binary(agent_id) do
+    if ApprovalGuard.enabled?() do
+      case Store.note_outside_content(agent_id) do
+        {:error, :not_found} ->
+          if Store.profile_absent?(agent_id), do: :ok, else: {:error, :trust_profile_unavailable}
+
+        result ->
+          result
+      end
+    else
+      :ok
+    end
+  catch
+    :exit, reason -> {:error, {:trust_store_exit, reason}}
+  end
+
   # ===========================================================================
   # Administration
   # ===========================================================================
@@ -582,6 +610,10 @@ defmodule Arbor.Trust do
   as for any other use that trust policy wants approved. A mark that trust did not
   set, and an egress policy that asks, still come back as
   `{:error, {:pending_approval, id}}`.
+
+  Pass `autonomous: true` if a model chose the operation while nobody was watching, and
+  with it `:effect_class` and `:egress_tier` if they are known. See
+  `note_outside_content/1`.
 
   Call `Arbor.Security.authorize/4` directly when the caller wants a pure
   capability check with no trust-policy minting.

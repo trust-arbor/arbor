@@ -8,7 +8,8 @@ defmodule Arbor.Trust.Authority do
   ## CRC Pattern
 
   - **Construct**: `new_profile/1` — create a trust profile with preset rules
-  - **Reduce**: `freeze/2`, `unfreeze/1`, `set_rule/3` — pure state transitions
+  - **Reduce**: `freeze/2`, `unfreeze/1`, `note_outside_content/2`, `set_rule/3` — pure
+    state transitions
   - **Convert**: `effective_mode/3`, `explain/3` — decision output
 
   All functions are pure — no ETS, no GenServer calls, no side effects.
@@ -17,6 +18,10 @@ defmodule Arbor.Trust.Authority do
   alias Arbor.Contracts.Security.CapabilityUri
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Trust.{Config, Presets, TaintConjunct}
+
+  # How long an agent asks after it has read outside content. A judgement: longer
+  # means questions nobody understands any more, shorter is easier to wait out.
+  @outside_content_seconds 24 * 60 * 60
 
   # ===========================================================================
   # Construct
@@ -57,6 +62,11 @@ defmodule Arbor.Trust.Authority do
   def unfreeze(%Profile{} = profile) do
     %{profile | frozen: false, frozen_reason: nil, frozen_at: nil}
   end
+
+  @doc "Remember that the agent reads something from outside, see `outside_content_mode/3`."
+  @spec note_outside_content(Profile.t(), DateTime.t()) :: Profile.t()
+  def note_outside_content(%Profile{} = profile, %DateTime{} = now),
+    do: %{profile | outside_content_at: now}
 
   @doc """
   Apply a named preset's baseline and rules to a profile, replacing the
@@ -122,6 +132,7 @@ defmodule Arbor.Trust.Authority do
   3. Model constraint (optional per-model-class ceiling)
   4. Taint of the operation's inputs (`Arbor.Trust.TaintConjunct`)
   5. A freeze of the profile (`frozen_mode/3`)
+  6. Outside content that the agent has read (`outside_content_mode/3`)
   """
   @spec effective_mode(Profile.t(), String.t(), keyword()) :: :block | :ask | :allow | :auto
   def effective_mode(%Profile{} = profile, resource_uri, opts \\ []) do
@@ -160,7 +171,8 @@ defmodule Arbor.Trust.Authority do
       ceiling_mode,
       model_mode,
       taint_mode,
-      frozen_mode(profile, resource_uri, opts)
+      frozen_mode(profile, resource_uri, opts),
+      outside_content_mode(profile, resource_uri, opts)
     ])
   end
 
@@ -204,6 +216,44 @@ defmodule Arbor.Trust.Authority do
     end
   end
 
+  @doc """
+  What outside content that the agent has read leaves of its autonomy for
+  `resource_uri`: `:ask`, or `:auto` where this rule does not apply.
+
+  A web page or a message can contain instructions. For 24 hours after an agent has
+  read one, it has to ask before the effects that `Arbor.Trust.TaintConjunct` guards,
+  if it chose the operation with nobody watching.
+
+  ## Options
+
+  - `:autonomous` — nobody is watching. The caller says so
+  - `:egress_tier` — a network effect that stays on this machine or on the premises is
+    not asked about
+  - `:now` — the time to compare with (default: the current time)
+  """
+  @spec outside_content_mode(Profile.t(), String.t(), keyword()) :: :ask | :auto
+  def outside_content_mode(%Profile{} = profile, resource_uri, opts) do
+    # Every rule lookup comes through here. Finding the effect class is the expensive part.
+    if Keyword.get(opts, :autonomous) == true and
+         recent?(profile.outside_content_at, Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)) and
+         TaintConjunct.guarded_effect?(resource_uri, opts) and
+         not stays_at_home?(resource_uri, opts),
+       do: :ask,
+       else: :auto
+  end
+
+  defp recent?(nil, _now), do: false
+
+  defp recent?(%DateTime{} = at, now),
+    do: DateTime.diff(now, at, :second) < @outside_content_seconds
+
+  defp recent?(_unreadable, _now), do: true
+
+  defp stays_at_home?(resource_uri, opts) do
+    TaintConjunct.effect_class(resource_uri, opts) == :network_egress and
+      Keyword.get(opts, :egress_tier) in [:on_host, :on_premises]
+  end
+
   @doc "Explain the mode resolution chain for debugging."
   @spec explain(Profile.t(), String.t(), keyword()) :: map()
   def explain(%Profile{} = profile, resource_uri, opts \\ []) do
@@ -233,11 +283,19 @@ defmodule Arbor.Trust.Authority do
 
     taint = TaintConjunct.explain(resource_uri, opts)
     frozen_mode = frozen_mode(profile, resource_uri, opts)
+    outside_content_mode = outside_content_mode(profile, resource_uri, opts)
 
     %{
       resource_uri: resource_uri,
       effective_mode:
-        most_restrictive([user_mode, ceiling_mode, model_mode, taint.taint_mode, frozen_mode]),
+        most_restrictive([
+          user_mode,
+          ceiling_mode,
+          model_mode,
+          taint.taint_mode,
+          frozen_mode,
+          outside_content_mode
+        ]),
       user_mode: user_mode,
       ceiling_mode: ceiling_mode,
       ceiling_match: ceiling_match,
@@ -248,6 +306,8 @@ defmodule Arbor.Trust.Authority do
       effect_class: taint.effect_class,
       frozen_mode: frozen_mode,
       frozen_reason: if(frozen_mode == :ask, do: profile.frozen_reason),
+      outside_content_mode: outside_content_mode,
+      outside_content_at: if(outside_content_mode == :ask, do: profile.outside_content_at),
       baseline: profile.baseline,
       matching_rule: matching_rule
     }
@@ -292,6 +352,7 @@ defmodule Arbor.Trust.Authority do
     |> Map.update(:updated_at, nil, &maybe_to_iso8601/1)
     |> Map.update(:last_activity_at, nil, &maybe_to_iso8601/1)
     |> Map.update(:frozen_at, nil, &maybe_to_iso8601/1)
+    |> Map.update(:outside_content_at, nil, &maybe_to_iso8601/1)
   end
 
   @doc """
@@ -326,7 +387,10 @@ defmodule Arbor.Trust.Authority do
         | created_at: maybe_parse_datetime(profile.created_at),
           updated_at: maybe_parse_datetime(profile.updated_at),
           last_activity_at: maybe_parse_datetime(profile.last_activity_at),
-          frozen_at: maybe_parse_datetime(profile.frozen_at)
+          frozen_at: maybe_parse_datetime(profile.frozen_at),
+          # Without its time, this must not look as if it had never happened.
+          outside_content_at:
+            maybe_parse_datetime(profile.outside_content_at) || profile.outside_content_at
       }
 
       # Ensure rules keys are strings and modes are valid atoms

@@ -86,6 +86,14 @@ defmodule Arbor.Trust.TaintConjunct do
     }
   end
 
+  @doc """
+  Whether the operation has one of the effects that this rule guards: network egress,
+  process spawning, financial or identity-mutating.
+  """
+  @spec guarded_effect?(String.t(), keyword()) :: boolean()
+  def guarded_effect?(resource_uri, opts) when is_list(opts),
+    do: effect_class(resource_uri, opts) in @degraded_effect_classes
+
   @doc "Resolve an operation's effect class from opts, then profile metadata by URI."
   @spec effect_class(String.t(), keyword()) :: atom() | nil
   def effect_class(resource_uri, opts) when is_binary(resource_uri) and is_list(opts) do

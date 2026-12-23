@@ -93,6 +93,9 @@ defmodule Arbor.Trust.Policy do
   ## Options
 
   - `:model_class` — atom identifying the model class (e.g., `:frontier_cloud`)
+  - `:autonomous` — `true` if nobody watches the agent while it chooses this
+    operation. After it has read outside content it has to ask then, see
+    `Arbor.Trust.Authority.outside_content_mode/3`
   - `:security_ceilings` — map of URI prefix to mode that can only tighten the
     host's own ceilings. A prefix covers its subtree, with or without a trailing
     `/*` or `/**`. A prefix that could never match (one that does not parse, or
@@ -537,6 +540,7 @@ defmodule Arbor.Trust.Policy do
     |> Keyword.delete(:infrastructure_auto_prefixes)
     |> Keyword.put(:infrastructure_auto_prefixes, snapshot.infrastructure_auto_prefixes)
     |> Keyword.put(:allow_permissive_baseline, permissive_flag(opts, snapshot))
+    |> Keyword.put(:now, DateTime.utc_now())
   end
 
   defp permissive_flag(opts, snapshot) do
@@ -571,6 +575,7 @@ defmodule Arbor.Trust.Policy do
     if Keyword.keyword?(opts) do
       with :ok <- admit_optional_ceiling_map(Keyword.fetch(opts, :security_ceilings)),
            :ok <- admit_optional_boolean(Keyword.fetch(opts, :allow_permissive_baseline)),
+           :ok <- admit_optional_boolean(Keyword.fetch(opts, :autonomous)),
            :ok <- admit_optional_mode(Keyword.fetch(opts, :egress_mode)),
            :ok <- admit_optional_egress_tier(Keyword.fetch(opts, :egress_tier)) do
         :ok
