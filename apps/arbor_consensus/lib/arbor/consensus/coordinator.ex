@@ -817,14 +817,20 @@ defmodule Arbor.Consensus.Coordinator do
   end
 
   defp check_duplicate(state, proposal) do
-    fingerprint = compute_fingerprint(proposal)
-
-    if Map.has_key?(state.pending_fingerprints, fingerprint) do
+    with {:ok, id} <- Map.fetch(state.pending_fingerprints, compute_fingerprint(proposal)),
+         false <- answered_question?(Map.get(state.proposals, id)) do
       {:error, :duplicate_proposal}
     else
-      :ok
+      _none_or_answered -> :ok
     end
   end
+
+  # What a person has answered may be asked again. What a council has decided may not:
+  # the same proposal once more would cost another round of model calls.
+  defp answered_question?(%Proposal{status: status} = proposal),
+    do: terminal_status?(status) and authorization_request_topic?(proposal)
+
+  defp answered_question?(_proposal), do: false
 
   defp check_invariants(proposal) do
     case Proposal.violates_invariants?(proposal) do
@@ -1275,10 +1281,18 @@ defmodule Arbor.Consensus.Coordinator do
         proposal.topic,
         Map.get(proposal.context, :target_module),
         proposal.description,
-        Map.get(proposal.context, :code_diff)
+        Map.get(proposal.context, :code_diff),
+        asked(proposal)
       })
 
     :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+  end
+
+  # The description of a question for a person names only the address and the target.
+  # It is the same question if the same agent asks for the same call.
+  defp asked(proposal) do
+    if authorization_request_topic?(proposal),
+      do: {proposal.proposer, Map.take(proposal.context, [:params, :payload_preview])}
   end
 
   # M7: advisory mode used to skip both duplicate detection and per-agent

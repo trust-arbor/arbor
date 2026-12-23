@@ -65,6 +65,21 @@ defmodule Arbor.Consensus.CoordinatorTest do
       assert result == {:error, :duplicate_proposal}
     end
 
+    test "still counts a proposal as a duplicate once the council has decided" do
+      {_pid, coord} =
+        TestHelpers.start_test_coordinator(evaluator_backend: TestHelpers.AlwaysApproveBackend)
+
+      proposal = %{
+        proposer: unique_id("agent_decided"),
+        topic: :code_modification,
+        description: "the same change"
+      }
+
+      {:ok, id} = Coordinator.submit(proposal, server: coord)
+      {:ok, _status} = TestHelpers.wait_for_decision(coord, id)
+      assert {:error, :duplicate_proposal} = Coordinator.submit(proposal, server: coord)
+    end
+
     test "respects capacity limits" do
       {_pid, coord} =
         TestHelpers.start_test_coordinator(
@@ -362,6 +377,33 @@ defmodule Arbor.Consensus.CoordinatorTest do
 
       assert :ok = Coordinator.answer_authorization_request(id, :deny, actor_id, [], coord)
       assert {:ok, :rejected} = Coordinator.get_status(id, coord)
+    end
+
+    test "asks again once a person has answered, and only then" do
+      {_pid, coord} = TestHelpers.start_test_coordinator()
+
+      for decision <- [:approve, :deny, :rework] do
+        agent_id = unique_id("agent_asks_again")
+        actor_id = unique_id("human_asked_again")
+        grant_capability(actor_id, "arbor://approval/answer/#{agent_id}")
+
+        assert {:ok, id} = ask(coord, agent_id, %{message: "report"})
+        assert {:error, :duplicate_proposal} = ask(coord, agent_id, %{message: "report"})
+
+        assert :ok = Coordinator.answer_authorization_request(id, decision, actor_id, [], coord)
+        assert {:ok, other_id} = ask(coord, agent_id, %{message: "report"})
+        assert other_id != id
+        assert {:error, :duplicate_proposal} = ask(coord, agent_id, %{message: "report"})
+      end
+    end
+
+    test "tells questions apart by who asks and for which call" do
+      {_pid, coord} = TestHelpers.start_test_coordinator()
+      agent_id = unique_id("agent_asks")
+
+      assert {:ok, _id} = ask(coord, agent_id, %{message: "report 1"})
+      assert {:ok, _id} = ask(coord, agent_id, %{message: "report 2"})
+      assert {:ok, _id} = ask(coord, unique_id("agent_asks_too"), %{message: "report 1"})
     end
 
     test "refuses to answer non-authorization proposals" do
@@ -1364,6 +1406,20 @@ defmodule Arbor.Consensus.CoordinatorTest do
 
   defp unique_id(prefix) do
     "#{prefix}_#{System.unique_integer([:positive])}"
+  end
+
+  defp ask(coord, agent_id, params) do
+    Coordinator.submit(
+      %{
+        proposer: agent_id,
+        topic: :authorization_request,
+        description: "Authorization request for arbor://comms/send -> somebody@example.com",
+        context: %{params: params},
+        metadata: %{principal_id: agent_id, resource_uri: "arbor://comms/send"}
+      },
+      server: coord,
+      human_approval: true
+    )
   end
 
   defp grant_capability(principal_id, resource_uri) do
