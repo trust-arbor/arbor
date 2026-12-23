@@ -11,6 +11,13 @@ defmodule Arbor.AI.AcpSession.Handler do
   compat with sessions that don't specify a working directory). When a
   `workspace_root` is set, all file paths must resolve within it.
 
+  A permission request for a file tool (`Arbor.AI.AcpSession.ToolClass`) is also
+  checked for the paths it names. In `workspace_root` the grant for the tool is
+  enough, unless a rule in the trust profile blocks the path. Elsewhere an edit is
+  refused, and a read needs the agent's own right to the file. Without a
+  `workspace_root` both need that right. A request that names no path is decided by
+  the tool alone, except for an edit by Codex, which is refused.
+
   Trust policy integration uses a runtime bridge since `arbor_ai` does not
   depend on `arbor_trust`.
   """
@@ -26,11 +33,13 @@ defmodule Arbor.AI.AcpSession.Handler do
   @max_tool_name_bytes 128
   @tool_name_pattern ~r/\A[A-Za-z0-9][A-Za-z0-9._~-]*\z/
   @kiro_tool_call_id_pattern ~r/\Atooluse_[A-Za-z0-9_-]{1,128}\z/
+  @codex_adapters [ExMCP.ACP.Adapters.Codex, Arbor.AI.AcpSession.CodexAdapter]
 
   defstruct [
     :session_pid,
     :agent_id,
     :provider,
+    :adapter,
     :workspace_root,
     permission_timeout_ms: @default_permission_timeout_ms,
     roots: []
@@ -55,6 +64,7 @@ defmodule Arbor.AI.AcpSession.Handler do
         session_pid: Keyword.get(opts, :session_pid),
         agent_id: Keyword.get(opts, :agent_id),
         provider: Keyword.get(opts, :provider),
+        adapter: Keyword.get(opts, :adapter),
         workspace_root: cwd,
         permission_timeout_ms: permission_timeout_ms,
         roots: roots
@@ -90,7 +100,9 @@ defmodule Arbor.AI.AcpSession.Handler do
               provider_call_id: Map.get(tool_call, "toolCallId")
             },
             fn ->
-              with :authorized <- authorize_action(state.agent_id, resource_uri, :execute, state) do
+              # The paths come first: nobody is asked about a file that is refused.
+              with :authorized <- authorize_file_tool(tool_name, tool_call, state),
+                   :authorized <- authorize_action(state.agent_id, resource_uri, :execute, state) do
                 authorize_shell_tool(tool_name, tool_call, state)
               end
             end
@@ -351,6 +363,60 @@ defmodule Arbor.AI.AcpSession.Handler do
     _ -> {:denied, "shell authorization unavailable"}
   catch
     _, _ -> {:denied, "shell authorization unavailable"}
+  end
+
+  # The grant for a file tool says which tool may be used, not on which file.
+  defp authorize_file_tool(tool_name, tool_call, state) do
+    with operation when not is_nil(operation) <- ToolClass.file_operation(tool_name, tool_call),
+         {:ok, paths} <- ToolClass.file_paths(tool_call),
+         :ok <- check_unnamed_file(paths, operation, state.adapter),
+         :ok <- each_ok(paths, &authorize_named_path(&1, operation, state)) do
+      :authorized
+    else
+      nil -> :authorized
+      {:error, reason} -> {:denied, "file access denied: #{bounded_reason(reason)}"}
+    end
+  rescue
+    _ -> {:denied, "file authorization unavailable"}
+  catch
+    _, _ -> {:denied, "file authorization unavailable"}
+  end
+
+  # Codex edits files in the session's directory without a question. It asks about an
+  # edit that its sandbox does not allow, and does not say which file that is.
+  defp check_unnamed_file([], :write, adapter) when adapter in @codex_adapters,
+    do: {:error, :unverifiable_acp_file_path}
+
+  defp check_unnamed_file(_paths, _operation, _adapter), do: :ok
+
+  defp authorize_named_path(path, operation, %{workspace_root: nil} = state),
+    do: authorize_elsewhere(path, operation, state)
+
+  defp authorize_named_path(path, operation, %{workspace_root: root} = state) do
+    case SafePath.resolve_within(path, root) do
+      {:ok, resolved} -> check_path_rules(state.agent_id, resolved, operation)
+      {:error, _outside} = error when operation == :write -> error
+      {:error, _outside} -> authorize_elsewhere(Path.absname(path, root), operation, state)
+    end
+  end
+
+  # Without a directory nobody can say which file a relative path means.
+  defp authorize_elsewhere(path, operation, state) do
+    with true <- SafePath.absolute?(path),
+         {:ok, resolved} <- SafePath.resolve_real_allow_missing(path) do
+      authorize_file(state.agent_id, resolved, operation)
+    else
+      _ -> {:error, :unverifiable_acp_file_path}
+    end
+  end
+
+  defp each_ok(items, fun) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case fun.(item) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 
   # Path validation: when workspace_root is set, enforce SafePath bounds.

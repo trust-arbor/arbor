@@ -53,6 +53,18 @@ defmodule Arbor.AI.AcpSession.Config do
   supports SDK interrupt cancellation, runtime model/mode/effort
   config, partial tool-call lifecycle events, plan updates, and the
   stdio permission prompt control channel used by the HITL bridge.
+
+  ## Codex adapter
+
+  Codex runs in the adapter's mode `read-only`, in which it asks Arbor for what its
+  sandbox does not allow. (Despite the name, the sandbox lets it change files in the
+  session's directory.) In the modes `agent` and `agent-full-access` it answers its own
+  requests or does not ask. A session with such a mode does not start, unless the host
+  allows it:
+
+      config :arbor_ai, :codex_allow_builtin_approval_reviewer, true
+
+  See `enforce_codex_approval/1`.
   """
 
   require Logger
@@ -71,6 +83,9 @@ defmodule Arbor.AI.AcpSession.Config do
   # Grok's agent profile is bound by RuntimeHome after this trusted static
   # command is resolved. `--deny Bash(*)` remains defense-in-depth for aliases.
   @grok_launch_model "grok-4.6"
+
+  # The adapter's name for the mode in which Codex asks its client.
+  @codex_asks_arbor "read-only"
 
   @grok_strict_command [
     "grok",
@@ -138,9 +153,10 @@ defmodule Arbor.AI.AcpSession.Config do
     #     disallowed_tools: [...]    -> hard-block these tools.
     #
     #   Layer 2 — Arbor's capability handler (`acp_session/handler.ex`): when the CLI ASKS
-    #     (:default mode), Arbor authorizes `arbor://acp/tool/<ToolName>` against the session's
-    #     agent_id capabilities. No cap → DENIED. So for :default you must ALSO grant the agent
-    #     `arbor://acp/tool/<Tool>` caps, or the ask is rejected. Shell-class tools
+    #     (:default mode), Arbor authorizes `arbor://acp/tool/<name>` against the session's
+    #     agent_id capabilities. No cap → DENIED. <name> is the tool name the provider sends or,
+    #     for Claude, the kind of the tool (`edit`, not `Edit`); `Arbor.AI.acp_tool_uris/1` has
+    #     both for the file tools. Shell-class tools
     #     must additionally pass Arbor.Shell.authorize/3, including its configured
     #     Trust-aware authorizer and always-locked floor. Shell pre-allow rules
     #     are removed after adapter options are merged so they cannot skip it.
@@ -166,7 +182,7 @@ defmodule Arbor.AI.AcpSession.Config do
     codex: %{
       transport_mod: ExMCP.ACP.AdapterTransport,
       adapter: ExMCP.ACP.Adapters.Codex,
-      adapter_opts: [model: "gpt-6-astra"]
+      adapter_opts: [model: "gpt-6-astra", mode_id: @codex_asks_arbor]
     },
     pi: %{
       transport_mod: ExMCP.ACP.AdapterTransport,
@@ -334,6 +350,43 @@ defmodule Arbor.AI.AcpSession.Config do
 
   defp maybe_put_top_model(opts, nil), do: opts
   defp maybe_put_top_model(opts, model), do: Keyword.put(opts, :model, model)
+
+  @doc """
+  Holds a Codex client to the mode in which Codex asks Arbor for approval
+  (`Arbor.AI.AcpSession.CodexAdapter`).
+
+  Any other mode is refused, unless the host sets
+  `config :arbor_ai, :codex_allow_builtin_approval_reviewer, true`. No option of a
+  session and no provider entry can set that. The check looks at the adapter, not at the
+  name of the provider, and `Arbor.AI.AcpSession` makes it on the finished options of
+  every client that it starts.
+  """
+  @spec enforce_codex_approval(keyword()) ::
+          {:ok, keyword()}
+          | {:error, {:codex_builtin_approval_reviewer_refused, mode :: term()}}
+  def enforce_codex_approval(client_opts) do
+    if Keyword.get(client_opts, :adapter) == ExMCP.ACP.Adapters.Codex do
+      adapter_opts = Keyword.get(client_opts, :adapter_opts, [])
+      mode = Keyword.get(adapter_opts, :mode_id) || @codex_asks_arbor
+
+      cond do
+        mode == @codex_asks_arbor ->
+          {:ok,
+           Keyword.merge(client_opts,
+             adapter: Arbor.AI.AcpSession.CodexAdapter,
+             adapter_opts: Keyword.put(adapter_opts, :mode_id, mode)
+           )}
+
+        Application.get_env(:arbor_ai, :codex_allow_builtin_approval_reviewer) == true ->
+          {:ok, client_opts}
+
+        true ->
+          {:error, {:codex_builtin_approval_reviewer_refused, mode}}
+      end
+    else
+      {:ok, client_opts}
+    end
+  end
 
   @doc """
   List all known providers and whether they are native ACP or adapted.

@@ -6,6 +6,7 @@ defmodule Arbor.Agent.TemplateStoreTest do
   alias Arbor.Agent.{Character, TemplateStore}
   alias Arbor.Agent.Template.File, as: TemplateFile
   alias Arbor.Contracts.Coding.{Plan, WorkPacket}
+  alias Arbor.Contracts.Security.CapabilityUri
 
   @test_dir Path.join(
               System.tmp_dir!(),
@@ -331,6 +332,49 @@ defmodule Arbor.Agent.TemplateStoreTest do
     end
   end
 
+  # A template can only spell addresses out, so it is compared with the code.
+  describe "ACP tools of the templates" do
+    test "security regression: no template opens a tool that it does not name" do
+      for name <- TemplateStore.builtin_names() do
+        assert {:ok, data} = TemplateStore.resolve(name)
+
+        for %{"resource" => resource} <- data["required_capabilities"] || [] do
+          refute CapabilityUri.capability_match?(resource, "arbor://acp/tool/not_named"),
+                 "#{name} opens every ACP tool with #{resource}"
+        end
+      end
+    end
+
+    test "security regression: a coding agent holds the file tools by name" do
+      {grants, rules} = acp_authority("coding_agent")
+
+      # The bare address belongs to the actions that start and use a session.
+      assert grants == Enum.sort(["arbor://acp/tool" | file_tools()])
+      assert rules |> Map.take(grants) |> Map.values() |> Enum.uniq() == ["auto"]
+
+      # That rule also covers what lies below it, so the remaining tool kinds of
+      # the ACP specification have a rule of their own. Commands have the shell gate.
+      others = Enum.map(~w(delete fetch move other switch_mode think), &"arbor://acp/tool/#{&1}")
+      assert Map.drop(rules, grants) == Map.new(others, &{&1, "ask"})
+    end
+
+    test "security regression: a chat agent may only be handed the file tools without a question" do
+      assert acp_authority("conversationalist") == {[], Map.new(file_tools(), &{&1, "allow"})}
+    end
+
+    defp file_tools, do: Arbor.AI.acp_tool_uris(:read) ++ Arbor.AI.acp_tool_uris(:edit)
+
+    defp acp_authority(name) do
+      {:ok, data} = TemplateStore.resolve(name)
+      acp? = &CapabilityUri.prefix_match?("arbor://acp", &1)
+
+      grants = data["required_capabilities"] |> Enum.map(& &1["resource"]) |> Enum.filter(acp?)
+
+      {Enum.sort(grants),
+       Map.filter(data["trust_preset"]["rules"], fn {uri, _} -> acp?.(uri) end)}
+    end
+  end
+
   describe "coding_agent template" do
     test "delegates implementation to Codex via ACP and keeps human review gates" do
       assert {:ok, data} = TemplateStore.resolve("coding_agent")
@@ -354,7 +398,6 @@ defmodule Arbor.Agent.TemplateStoreTest do
       assert "arbor://action/coding/reviewed_validation" in resources
       assert "arbor://action/coding/worker_terminal/parse" in resources
       refute "arbor://approval/answer" in resources
-      assert "arbor://acp/tool/**" in resources
       assert "arbor://action/git/**" in resources
       assert "arbor://action/mix/**" in resources
       assert "arbor://action/council/review" in resources

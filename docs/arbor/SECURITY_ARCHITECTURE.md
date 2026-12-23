@@ -483,11 +483,22 @@ complete than their current implementation.
 The ACP permission callback can route a tool request through trust policy and capability
 authorization when the session is launched in the callback-enabled mode. It is not safe
 to infer that from every ACP session: `permission_mode: bypass` intentionally skips the
-callback and is prohibited for the reviewed coding-agent path. Current callback
-authorization is still generally tool-level; mapping arguments such as a Bash command
-or an Edit path to a fully argument-scoped resource URI remains incomplete. Worktree
-isolation, tool allowlists, and the Grok no-shell profile therefore remain necessary
-defense in depth.
+callback and is prohibited for the reviewed coding-agent path. Callback authorization
+is by tool name, and grants for coding agents name the tools exactly
+(`Arbor.AI.acp_tool_uris/1`). Two kinds of request are also checked for their arguments:
+a command has to pass the shell gate, and a file tool may not change a file outside the
+session's directory, or read one there without the agent's own right to it. Both rely on
+what the provider puts into the request; a file request that names no path is decided by
+the tool alone, and a provider asks only about the uses its own rules send to Arbor.
+Worktree isolation, tool allowlists, and the Grok no-shell profile therefore remain
+necessary defense in depth.
+
+Codex asks only about what its own sandbox does not allow; the sandbox limits writes and
+the network, not reads. Arbor holds Codex to the mode in which these requests come to
+Arbor. The modes in which Codex answers them itself are refused, unless the host sets
+`config :arbor_ai, :codex_allow_builtin_approval_reviewer, true`. An edit that Codex asks
+about is refused, because the request names no file. Wider permissions for its sandbox
+are refused too, because they open as much as a command and the request names none.
 
 ### Egress and URI work
 

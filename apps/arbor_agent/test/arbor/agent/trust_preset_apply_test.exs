@@ -245,7 +245,12 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
         "arbor://action/coding/reviewed_validation",
         "arbor://action/coding/candidate_materialization",
         "arbor://action/coding/worker_terminal/parse",
-        "arbor://acp/tool/execute",
+        # Starting and using an ACP session, and the file tools of its worker.
+        "arbor://acp/tool",
+        "arbor://acp/tool/read",
+        "arbor://acp/tool/search",
+        "arbor://acp/tool/edit",
+        "arbor://acp/tool/search_replace",
         "arbor://action/git/pr",
         "arbor://action/council/review",
         "arbor://action/consensus/decide_review"
@@ -255,6 +260,12 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
         assert {:ok, :authorized} =
                  Arbor.Trust.authorize(agent_id, resource_uri, :execute),
                "expected coding agent to authorize #{resource_uri}"
+      end
+
+      for tool <- ~w(execute fetch other think delete permissions Bash WebSearch task) do
+        assert {:error, _reason} =
+                 Arbor.Trust.authorize(agent_id, "arbor://acp/tool/#{tool}", :execute),
+               "a coding worker may use #{tool} without a grant of its own"
       end
 
       for resource_uri <- [
