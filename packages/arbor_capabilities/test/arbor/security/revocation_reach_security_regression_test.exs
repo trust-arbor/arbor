@@ -359,11 +359,14 @@ defmodule Arbor.Security.RevocationReachSecurityRegressionTest do
     do: :sys.replace_state(CapabilityStore, &%{&1 | signal_sync: fun.(&1.signal_sync)})
 
   # A walk that does not end by itself takes down the store, not the machine.
+  # The VM keeps freed heaps for a while, so it holds several times the limit.
   defp limit_store_heap! do
     {:total_heap_size, words} =
       Process.info(Process.whereis(CapabilityStore), :total_heap_size)
 
-    previous = store_heap_limit!(%{size: words + 50_000_000, kill: true, error_logger: false})
+    # A collection needs room for the old and the new heap at once.
+    limit = 4 * words + 2_000_000
+    previous = store_heap_limit!(%{size: limit, kill: true, error_logger: false})
 
     on_exit(fn ->
       TestBootstrap.restore_supervised_tree!()
