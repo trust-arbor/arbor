@@ -270,7 +270,7 @@ defmodule Arbor.Gateway.FeatureTest do
   test "fixed Application HTTP builder and Router source pins force drift review" do
     assert_source_pin(
       "../../../lib/arbor/gateway/application.ex",
-      "b79f62f242f9e23045be4eb86e63dd9e2eb471fa2819b050a70813bed04333c0"
+      "317205538be7085b208fffb3541d17373aede12cae364afc67079fa8e9f0fff7"
     )
 
     assert_source_pin(

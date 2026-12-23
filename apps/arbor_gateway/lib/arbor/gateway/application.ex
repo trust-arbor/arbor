@@ -12,6 +12,19 @@ defmodule Arbor.Gateway.Application do
 
   @impl true
   def start(_type, _args) do
+    # The API key committed in config/dev.exs is public: refuse to start with it
+    # anywhere but on a development node bound to loopback.
+    case Arbor.Gateway.CommittedDevKey.admit() do
+      :ok ->
+        start_supervisor()
+
+      {:error, message} ->
+        Logger.error("Arbor Gateway refused to start: #{message}")
+        {:error, {:committed_dev_key_refused, message}}
+    end
+  end
+
+  defp start_supervisor do
     # MCP client supervisor (always started — manages external MCP connections)
     mcp_children =
       if Application.get_env(:arbor_gateway, :mcp_client_enabled, true) do

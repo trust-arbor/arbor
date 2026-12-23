@@ -50,7 +50,7 @@ defmodule ArborGateway.MixProject do
           sources: %{
             application: %{
               path: "apps/arbor_gateway/lib/arbor/gateway/application.ex",
-              sha256: "b79f62f242f9e23045be4eb86e63dd9e2eb471fa2819b050a70813bed04333c0"
+              sha256: "317205538be7085b208fffb3541d17373aede12cae364afc67079fa8e9f0fff7"
             },
             http_options: %{
               path: "apps/arbor_gateway/lib/arbor/gateway/http_server_options.ex",
