@@ -164,8 +164,11 @@ Kiro permission requests may identify a native tool only with a bounded opaque
 `tooluse_*` ID and a descriptive title. Arbor never treats that title as an
 authorization identity. It binds the opaque namespace to the code-owned `kiro`
 provider and authorizes the coarse child `arbor://acp/tool/kiro`; malformed IDs
-and the same IDs from another provider fail closed. A worker therefore needs
-that exact capability or the reviewed `arbor://acp/tool/**` subtree grant.
+and the same IDs from another provider fail closed. Such a request can stand for
+anything, a command included, so it also has to pass the shell gate. That gate
+refuses a request that does not state its command in a structured field: an
+opaque Kiro request is refused even if the agent holds the capability. Never
+grant the subtree `arbor://acp/tool/**` instead.
 
 The managed canary used model `claude-sonnet-4.6`, edited two files in a leased
 worktree, ran focused tests, surfaced and received a task-scoped compile
@@ -329,7 +332,31 @@ manifest = File.read!("<task_dir>/coding-compile-manifest.json") |> Jason.decode
 
 Grant them with `Arbor.Security.grant(principal: principal_id, resource: uri)`.
 
-### 3. Automatic exact-task control lease (observation + control)
+### 3. Native tools of the worker
+
+The bare `arbor://acp/tool` in that set is the address of the actions that start,
+use and close a worker session. It opens no tool. What a worker asks about are
+exact children, `arbor://acp/tool/<name>`, and the **executing** agent has to hold
+them. The built-in coding agent holds the tools that read, list, search and change
+files, under every name a provider uses for them; `Arbor.AI.acp_tool_uris/1` is
+the list. In the worktree they work without a question. An edit that names a file
+elsewhere is refused. A read elsewhere needs the agent's own right
+`arbor://fs/read/<path>`, which the built-in agent has for the checkout the server
+runs in.
+
+Everything else is refused: commands, web access, subagents, MCP tools, deleting
+and moving files. A worker does not need them, because validation and commit are
+nodes of the pipeline. If a task does need commands from the worker itself, give
+the executing agent `arbor://acp/tool/execute` (for Claude Code also
+`arbor://acp/tool/Bash`, or it is not offered the tool) and
+`arbor://shell/exec/<command>` for each command. A person is then asked about every
+use. Grok workers have no command tool at all.
+
+An agent that was created from an older template keeps the grant
+`arbor://acp/tool/**` until someone revokes it: a start adds missing grants from
+the template but takes none away.
+
+### 4. Automatic exact-task control lease (observation + control)
 
 Successful public `arbor_dispatch_task` / `Orchestration.dispatch/3` uses a
 **collision-safe, server-owned** sequence:

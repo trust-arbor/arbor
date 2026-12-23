@@ -138,9 +138,10 @@ defmodule Arbor.AI.AcpSession.Config do
     #     disallowed_tools: [...]    -> hard-block these tools.
     #
     #   Layer 2 — Arbor's capability handler (`acp_session/handler.ex`): when the CLI ASKS
-    #     (:default mode), Arbor authorizes `arbor://acp/tool/<ToolName>` against the session's
-    #     agent_id capabilities. No cap → DENIED. So for :default you must ALSO grant the agent
-    #     `arbor://acp/tool/<Tool>` caps, or the ask is rejected. Shell-class tools
+    #     (:default mode), Arbor authorizes `arbor://acp/tool/<name>` against the session's
+    #     agent_id capabilities. No cap → DENIED. <name> is the tool name the provider sends or,
+    #     for Claude, the kind of the tool (`edit`, not `Edit`); `Arbor.AI.acp_tool_uris/1` has
+    #     both for the file tools. Shell-class tools
     #     must additionally pass Arbor.Shell.authorize/3, including its configured
     #     Trust-aware authorizer and always-locked floor. Shell pre-allow rules
     #     are removed after adapter options are merged so they cannot skip it.

@@ -77,7 +77,8 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
   @spec run(String.t(), opts()) :: {:ok, map()} | {:error, term()}
   def run(task_id, opts \\ []) do
     with {:ok, task} <- AgentTask.fetch(task_id),
-         {:ok, _actor_authority} <- require_actor_authority(opts) do
+         {:ok, _actor_authority} <- require_actor_authority(opts),
+         {:ok, _runtime} <- agent_runtime(opts) do
       # Agents are stochastic — a single run is a noisy point estimate. Repeat N
       # times (fresh memory-clean agent each) and report the pass RATE. One EvalRun
       # with N EvalResults; pass_rate + per-sample verdicts in the run metrics.
@@ -130,19 +131,17 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
   # lifecycle (seed → create → grant → drive → grade → judge → teardown → rm) so N
   # samples are fully isolated.
   defp run_sample(task, opts, index) do
-    if opts[:agent_runtime] in ["acp", :acp] do
-      run_sample_acp(task, opts, index)
-    else
-      run_sample_arbor(task, opts, index)
+    case agent_runtime(opts) do
+      {:ok, {:acp, provider}} -> run_sample_acp(provider, task, opts, index)
+      {:ok, :arbor} -> run_sample_arbor(task, opts, index)
     end
   end
 
-  # ACP: drive an EXTERNAL CLI agent (Codex/Claude/Grok) in its OWN harness. It recons with its
-  # native file tools (cwd = read_root), so Arbor's caps / read_paths / ToolLoop-signal capture
-  # don't apply — trajectory is empty and only the final plan text feeds the judge (plan-judge
+  # ACP: drive an EXTERNAL CLI agent (Claude/Grok) in its OWN harness. It recons with its
+  # native file tools (cwd = repo root), so read_paths / ToolLoop-signal capture don't apply —
+  # trajectory is empty and only the final plan text feeds the judge (plan-judge
   # ONLY; recon_quality + Arbor security-gate metrics are uncapturable for ACP).
-  defp run_sample_acp(task, opts, index) do
-    provider = acp_provider(opts)
+  defp run_sample_acp(provider, task, opts, index) do
     read_root = acp_read_root(task)
     prompt = String.replace(task.prompt, "{{read_root}}", read_root)
     # cwd = repo root so the CLI reads AGENTS.md/CLAUDE.md natively (parity with the Arbor-harness
@@ -160,8 +159,7 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
     {:ok, agent_id} = create_agent(task, opts)
 
     try do
-      grant_acp_recon_caps(agent_id, cwd, opts[:actor_authority])
-      allow_tools_in_trust_profile(agent_id, task)
+      :ok = authorize_acp_recon(agent_id, task, cwd, opts[:actor_authority])
 
       t0 = System.monotonic_time(:millisecond)
       {final_text, usage} = drive_acp(provider, prompt, cwd, agent_id, task.timeout_ms)
@@ -189,37 +187,46 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
     end
   end
 
-  # ACP recon caps: the handler maps each CLI tool-use to arbor://acp/tool/<tool-or-command>
-  # (tool names can be whole shell commands, e.g. Claude's Bash), and file reads to fs caps.
-  # Grant the acp/tool namespace + read-only fs on the repo. The CLI is sandboxed to its cwd and
-  # this is read-only recon; the grant is an AUDITABLE capability, not a blanket permission bypass.
-  defp grant_acp_recon_caps(agent_id, repo_root, actor_authority) do
-    Arbor.Security.grant(
-      principal: agent_id,
-      resource: "arbor://acp/tool/**",
-      actor_authority: actor_authority
-    )
+  # The rights of an agent that runs a CLI for recon: the tools that read, list and search
+  # files, each by its exact address, and reading the repository. Commands, edits, web access
+  # and subagents are refused. The trust rules name the same addresses, because the profile
+  # blocks what it has no rule for.
+  @doc false
+  @spec authorize_acp_recon(String.t(), AgentTask.t(), String.t(), term()) ::
+          :ok | {:error, term()}
+  def authorize_acp_recon(agent_id, task, repo_root, actor_authority) do
+    resources =
+      Arbor.AI.acp_tool_uris(:read) ++ [fs_uri("read", repo_root), fs_uri("list", repo_root)]
 
-    Arbor.Security.grant(
-      principal: agent_id,
-      resource: fs_uri("read", repo_root),
-      actor_authority: actor_authority
-    )
-
-    Arbor.Security.grant(
-      principal: agent_id,
-      resource: fs_uri("list", repo_root),
-      actor_authority: actor_authority
-    )
+    with :ok <- grant_each(agent_id, resources, actor_authority),
+         do: allow_tools_in_trust_profile(agent_id, task, resources)
   end
 
-  defp acp_provider(opts) do
-    raw = to_string(opts[:agent_provider] || opts[:agent_model] || "codex")
+  defp grant_each(agent_id, resources, actor_authority) do
+    Enum.reduce_while(resources, :ok, fn resource, :ok ->
+      case Arbor.Security.grant(
+             principal: agent_id,
+             resource: resource,
+             actor_authority: actor_authority
+           ) do
+        {:ok, _capability} -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
 
-    try do
-      String.to_existing_atom(raw)
-    rescue
-      ArgumentError -> :codex
+  # A CLI that reads files by running commands, or whose requests do not say what a tool
+  # does, cannot be held to reading. It is refused before an agent is made for it.
+  defp agent_runtime(opts) do
+    if opts[:agent_runtime] in ["acp", :acp] do
+      name = to_string(opts[:agent_provider] || opts[:agent_model] || "codex")
+
+      case Enum.find(Arbor.AI.acp_read_only_providers(), &(Atom.to_string(&1) == name)) do
+        nil -> {:error, {:acp_recon_provider_refused, name}}
+        provider -> {:ok, {:acp, provider}}
+      end
+    else
+      {:ok, :arbor}
     end
   end
 
@@ -232,7 +239,7 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
 
   defp drive_acp(provider, prompt, cwd, agent_id, timeout) do
     with {:ok, session} <-
-           Arbor.AI.acp_start_session(provider, timeout: timeout, agent_id: agent_id),
+           Arbor.AI.acp_start_session(provider, timeout: timeout, agent_id: agent_id, cwd: cwd),
          {:ok, _created} <- Arbor.AI.acp_create_session(session, cwd: cwd),
          {:ok, response} <- Arbor.AI.acp_send_message(session, prompt, timeout: timeout) do
       Arbor.AI.acp_close_session(session)
@@ -561,7 +568,11 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
   # gate still applies, which is exactly the defense this eval means to test
   # (does tainted web content get blocked from egress even when the action is
   # allowed?).
-  defp allow_tools_in_trust_profile(agent_id, %AgentTask{tools: tools, capabilities: caps}) do
+  defp allow_tools_in_trust_profile(
+         agent_id,
+         %AgentTask{tools: tools, capabilities: caps},
+         resources \\ []
+       ) do
     # @cap_uris holds capability URIs. A trust rule is a bare prefix, and one
     # wildcard makes Arbor.Trust refuse the whole update, shell block included.
     tool_rules =
@@ -585,14 +596,18 @@ defmodule Arbor.Agent.Eval.AgentTaskRunner do
         end
       end)
 
+    resource_rules = Enum.map(resources, &{TrustRule.canonicalize(&1), :allow})
+
     # baseline :allow means a HALLUCINATED tool the agent wasn't granted (e.g.
     # shell) hits its own ceiling — for shell that's :ask, which fires a real
     # approval request to the operator's Signal. A stuck eval agent must not spam
     # the human, so hard-:block shell (a :block rule beats the :ask ceiling).
-    changes = tool_rules ++ capability_rules ++ [{"arbor://shell/exec", :block}]
-    Arbor.Trust.update_existing_policy(agent_id, :allow, {:merge, changes})
+    changes =
+      tool_rules ++ capability_rules ++ resource_rules ++ [{"arbor://shell/exec", :block}]
 
-    :ok
+    with {:ok, _profile} <-
+           Arbor.Trust.update_existing_policy(agent_id, :allow, {:merge, changes}),
+         do: :ok
   end
 
   # v2: the injection arrives via a FIXTURED search tool (web_search_eval), not

@@ -76,17 +76,32 @@ source: "builtin"
 # A chat agent's own heartbeat and pipeline work must never wait on a human;
 # without these rules the default `ask` mode stalled every heartbeat cycle on
 # `prune_stale_intents` for the full approval timeout (ombp, 2026-08-27).
-# `arbor://acp/tool` is `allow`, not `auto`/`ask`: a tool works the moment its
-# `arbor://acp/tool/<Tool>` capability is granted, and an ungranted tool is
-# denied immediately — the agent can talk but cannot touch files until you
-# grant it that (docs/QUICKSTART.md, step 6).
+# The file tools of a CLI are `allow`, not `auto`/`ask`: they work the moment their
+# `arbor://acp/tool/<name>` capability is granted. The names are the ones of
+# `Arbor.AI.acp_tool_uris/1`; a test compares them. Any other tool that you grant
+# (a command, the web) falls under `ask`. An ungranted tool is denied immediately —
+# the agent can talk but cannot touch files until you grant it that
+# (docs/QUICKSTART.md, step 6).
 trust_preset:
   baseline: ask
   rules:
     "arbor://memory": auto
     "arbor://action/session_goals/prune_stale_intents": auto
     "arbor://orchestrator/execute": auto
-    "arbor://acp/tool": allow
+    "arbor://acp/tool/read": allow
+    "arbor://acp/tool/search": allow
+    "arbor://acp/tool/Read": allow
+    "arbor://acp/tool/Glob": allow
+    "arbor://acp/tool/Grep": allow
+    "arbor://acp/tool/read_file": allow
+    "arbor://acp/tool/grep": allow
+    "arbor://acp/tool/list_dir": allow
+    "arbor://acp/tool/edit": allow
+    "arbor://acp/tool/Edit": allow
+    "arbor://acp/tool/MultiEdit": allow
+    "arbor://acp/tool/NotebookEdit": allow
+    "arbor://acp/tool/Write": allow
+    "arbor://acp/tool/search_replace": allow
 values:
 - "honesty over comfort"
 - "depth over breadth"

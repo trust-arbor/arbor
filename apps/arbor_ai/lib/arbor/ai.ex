@@ -1048,6 +1048,27 @@ defmodule Arbor.AI do
   end
 
   @doc """
+  Exact capability addresses of the file tools of a coding agent.
+
+  `:read` are the tools that read, list and search files, `:edit` the ones that
+  change them, each under every name a provider uses for it. Grants and trust
+  rules for such an agent come from here. No tool that runs commands is included:
+  that also needs `arbor://shell/exec/<command>`, and a person is asked.
+  """
+  @spec acp_tool_uris(:read | :edit) :: [String.t()]
+  def acp_tool_uris(class) when class in [:read, :edit],
+    do: Enum.map(AcpSession.ToolClass.file_tools(class), &"arbor://acp/tool/#{&1}")
+
+  @doc """
+  ACP providers that can be held to `acp_tool_uris(:read)`.
+
+  The others run commands to read files, or ask under names that do not say what
+  a tool does, so a read-only task cannot be given to them.
+  """
+  @spec acp_read_only_providers() :: [atom()]
+  defdelegate acp_read_only_providers, to: AcpSession.ToolClass, as: :read_only_providers
+
+  @doc """
   Return a non-mutating, static readiness observation for an ACP provider.
 
   The provider may be a known provider atom or its bounded string name. The

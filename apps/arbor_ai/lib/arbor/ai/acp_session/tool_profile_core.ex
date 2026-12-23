@@ -15,9 +15,10 @@ defmodule Arbor.AI.AcpSession.ToolProfileCore do
   No security or trust module is touched here.
 
   Tool identity follows the handler: a tool named `Read` is
-  `arbor://acp/tool/Read`. A capability on `arbor://acp/tool` or
-  `arbor://acp/tool/**` (or a longer exact prefix) is a wildcard: the CLI
-  may offer every tool, and per-call authorization decides.
+  `arbor://acp/tool/Read`. A capability on `arbor://acp/tool/**` or
+  `arbor://acp/tool/*` is a wildcard: the CLI may offer every tool, and
+  per-call authorization decides. The bare `arbor://acp/tool` belongs to the
+  actions that start and use a session; it opens no tool.
   """
 
   alias Arbor.AI.AcpSession.ToolClass
@@ -43,10 +44,13 @@ defmodule Arbor.AI.AcpSession.ToolProfileCore do
     `:auto`/`:gated` is treated as deny (fail closed).
 
   Returns exact tool names sorted and de-duplicated. `allowed_tools` are the
-  tools the CLI may run without asking; `gated_tools` are held tools that
-  still need a human; `wildcard?` means a prefix capability covers the whole
-  tool namespace (no CLI-level restriction possible); `deny_unlisted?` is
-  `true` unless a wildcard is held.
+  tools the CLI may run without asking; `gated_tools` are held tools for which
+  it asks: those that need a human, and those whose request the handler can
+  answer because the agent also holds the kind the CLI asks under. `wildcard?`
+  means a wildcard capability covers the whole tool namespace (no CLI-level
+  restriction possible); `deny_unlisted?` is `true` unless a wildcard is held.
+  Names that a launch list cannot contain (`edit`, `search_replace`) are left
+  out.
   """
   @spec derive([String.t()], mode_fun()) :: profile()
   def derive(capability_uris, mode_fun)
@@ -60,13 +64,15 @@ defmodule Arbor.AI.AcpSession.ToolProfileCore do
         end
       end)
 
-    names = names |> Enum.uniq() |> Enum.sort()
+    held = names |> Enum.uniq() |> Enum.sort()
 
     {allowed, gated} =
-      Enum.reduce(names, {[], []}, fn name, {allowed, gated} ->
+      held
+      |> Enum.filter(&ToolClass.launch_name?/1)
+      |> Enum.reduce({[], []}, fn name, {allowed, gated} ->
         case safe_mode(mode_fun, "#{@tool_prefix}/#{name}") do
           :auto ->
-            if ToolClass.shell?(name),
+            if ToolClass.shell?(name) or ToolClass.callback_kind(name) in held,
               do: {allowed, [name | gated]},
               else: {[name | allowed], gated}
 
@@ -118,28 +124,13 @@ defmodule Arbor.AI.AcpSession.ToolProfileCore do
 
   # -- private ------------------------------------------------------------------
 
-  defp classify(uri) when is_binary(uri) do
+  defp classify(@tool_prefix <> "/" <> rest) do
+    name = String.replace_suffix(rest, "/**", "")
+
     cond do
-      uri == @tool_prefix or uri == @tool_prefix <> "/" or uri == @tool_prefix <> "/**" ->
-        :wildcard
-
-      String.starts_with?(uri, @tool_prefix <> "/") ->
-        rest =
-          binary_part(
-            uri,
-            byte_size(@tool_prefix) + 1,
-            byte_size(uri) - byte_size(@tool_prefix) - 1
-          )
-
-        cond do
-          rest == "" -> :wildcard
-          String.contains?(rest, ["*", "/"]) -> :wildcard
-          Regex.match?(@tool_name_pattern, rest) and byte_size(rest) <= 128 -> {:tool, rest}
-          true -> :other
-        end
-
-      true ->
-        :other
+      rest in ["**", "*"] -> :wildcard
+      Regex.match?(@tool_name_pattern, name) and byte_size(name) <= 128 -> {:tool, name}
+      true -> :other
     end
   end
 

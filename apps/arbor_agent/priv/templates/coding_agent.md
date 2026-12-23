@@ -87,8 +87,38 @@ required_capabilities:
   resource: "arbor://action/coding/review_tree/search"
 - description: "Submit a strict binding code-review report from a council reviewer"
   resource: "arbor://action/coding/review/submit"
-- description: "Authorize canonical native ACP tool callbacks for delegated coding workers"
-  resource: "arbor://acp/tool/**"
+# The tools of a delegated coding worker, each by its exact name. The list is the one
+# of `Arbor.AI.acp_tool_uris/1`; a test compares them. The bare address opens no tool.
+- description: "Start, use and close the ACP session of a delegated coding worker"
+  resource: "arbor://acp/tool"
+- description: "Read files (Claude Code and other providers ask under the kind)"
+  resource: "arbor://acp/tool/read"
+- description: "Search and list files (Claude Code and other providers ask under the kind)"
+  resource: "arbor://acp/tool/search"
+- description: "Offer Claude Code its Read tool"
+  resource: "arbor://acp/tool/Read"
+- description: "Offer Claude Code its Glob tool"
+  resource: "arbor://acp/tool/Glob"
+- description: "Offer Claude Code its Grep tool"
+  resource: "arbor://acp/tool/Grep"
+- description: "Read files with Grok's tool"
+  resource: "arbor://acp/tool/read_file"
+- description: "Search files with Grok's tool"
+  resource: "arbor://acp/tool/grep"
+- description: "List directories with Grok's tool"
+  resource: "arbor://acp/tool/list_dir"
+- description: "Change files in the worktree (Claude Code and other providers ask under the kind)"
+  resource: "arbor://acp/tool/edit"
+- description: "Offer Claude Code its Edit tool"
+  resource: "arbor://acp/tool/Edit"
+- description: "Offer Claude Code its MultiEdit tool"
+  resource: "arbor://acp/tool/MultiEdit"
+- description: "Offer Claude Code its NotebookEdit tool"
+  resource: "arbor://acp/tool/NotebookEdit"
+- description: "Offer Claude Code its Write tool"
+  resource: "arbor://acp/tool/Write"
+- description: "Change files in the worktree with Grok's tool"
+  resource: "arbor://acp/tool/search_replace"
 - description: "Read repository files"
   resource: "arbor://fs/read"
 - description: "List repository directories"
@@ -128,8 +158,30 @@ trust_preset:
     "arbor://action/coding/review_tree/read": auto
     "arbor://action/coding/review_tree/search": auto
     "arbor://action/coding/review/submit": auto
+    # For the session actions. A rule also covers what lies below it, so every other
+    # tool kind has a rule of its own: such a tool needs a grant and then a person.
+    # Commands are not listed, because the shell gate asks for each of them.
     "arbor://acp/tool": auto
-
+    "arbor://acp/tool/read": auto
+    "arbor://acp/tool/search": auto
+    "arbor://acp/tool/Read": auto
+    "arbor://acp/tool/Glob": auto
+    "arbor://acp/tool/Grep": auto
+    "arbor://acp/tool/read_file": auto
+    "arbor://acp/tool/grep": auto
+    "arbor://acp/tool/list_dir": auto
+    "arbor://acp/tool/edit": auto
+    "arbor://acp/tool/Edit": auto
+    "arbor://acp/tool/MultiEdit": auto
+    "arbor://acp/tool/NotebookEdit": auto
+    "arbor://acp/tool/Write": auto
+    "arbor://acp/tool/search_replace": auto
+    "arbor://acp/tool/delete": ask
+    "arbor://acp/tool/fetch": ask
+    "arbor://acp/tool/move": ask
+    "arbor://acp/tool/other": ask
+    "arbor://acp/tool/switch_mode": ask
+    "arbor://acp/tool/think": ask
     "arbor://fs/read": auto
     "arbor://fs/list": auto
     "arbor://fs/write": auto

@@ -25,6 +25,7 @@ defmodule Arbor.Agent.Prototypes.XaiVoiceOrchestrator do
 
   require Logger
 
+  alias Arbor.Contracts.Security.TrustRule
   alias Arbor.LLM.OAuth
 
   @host "api.x.ai"
@@ -348,7 +349,8 @@ defmodule Arbor.Agent.Prototypes.XaiVoiceOrchestrator do
     with {:ok, session} <-
            Arbor.AI.acp_start_session(acp_provider(provider),
              timeout: @acp_timeout,
-             agent_id: delegate_id
+             agent_id: delegate_id,
+             cwd: cwd
            ),
          {:ok, _created} <- Arbor.AI.acp_create_session(session, cwd: cwd),
          {:ok, response} <- Arbor.AI.acp_send_message(session, task, timeout: @acp_timeout) do
@@ -404,19 +406,24 @@ defmodule Arbor.Agent.Prototypes.XaiVoiceOrchestrator do
   defp mint_delegate_agent(_actor_authority),
     do: {:error, :capability_mutation_unauthorized}
 
-  defp grant_acp_caps(agent_id, actor_authority) do
-    cwd = File.cwd!()
+  # The delegate may read and change files with the CLI's own tools, each by its exact
+  # address. Commands, web access and subagents are not granted. The trust rules name the
+  # same addresses, because the profile blocks what it has no rule for.
+  @doc false
+  @spec grant_acp_caps(String.t(), term()) :: :ok | {:error, term()}
+  def grant_acp_caps(agent_id, actor_authority) do
+    cwd = String.trim_leading(File.cwd!(), "/")
 
-    resources = [
-      "arbor://acp/tool/**",
-      "arbor://fs/read/#{String.trim_leading(cwd, "/")}/**",
-      "arbor://fs/list/#{String.trim_leading(cwd, "/")}/**",
-      "arbor://fs/write/#{String.trim_leading(cwd, "/")}/**"
-    ]
+    resources =
+      Arbor.AI.acp_tool_uris(:read) ++
+        Arbor.AI.acp_tool_uris(:edit) ++
+        Enum.map(~w(read list write), &"arbor://fs/#{&1}/#{cwd}/**")
+
+    granted_rules = Map.new(resources, &{TrustRule.canonicalize(&1), :allow})
 
     with :ok <- grant_each_capability(agent_id, resources, actor_authority),
          {:ok, profile} <- Arbor.Trust.ensure_trust_profile(agent_id),
-         rules = Map.put(profile.rules || %{}, "arbor://acp/tool", :allow),
+         rules = Map.merge(profile.rules || %{}, granted_rules),
          {:ok, _profile} <-
            Arbor.Trust.ensure_trust_profile(agent_id, baseline: :allow, rules: rules) do
       :ok
