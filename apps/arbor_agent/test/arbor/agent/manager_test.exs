@@ -921,6 +921,19 @@ defmodule Arbor.Agent.ManagerTest do
       end
     end
 
+    test "an environment variable that runs other code changes nothing", context do
+      refused = %{
+        "name" => "github",
+        "command" => ["github-mcp-server", "stdio"],
+        "env" => %{"TOKEN" => "t", "NODE_OPTIONS" => "--require /tmp/x.js"}
+      }
+
+      message = refused_without_change(context, refused, :forbidden_mcp_env)
+      assert message =~ ~s("github")
+      assert message =~ "NODE_OPTIONS"
+      refute message =~ "/tmp/x.js"
+    end
+
     # The refused server comes second, so the first one could have been granted.
     defp refused_without_change(%{agent_id: agent_id, authority: authority}, refused, kind) do
       fs = %{name: "fs", transport: :stdio, command: ["npx", "fs-server@1.2.3", "/tmp"]}

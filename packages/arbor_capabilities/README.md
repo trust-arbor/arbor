@@ -248,7 +248,9 @@ The former root methods are removed. The facade delegates to the same pure
 core, preserving the URI bytes. It does not grant or authorize a connection.
 
 A host calls `admit/1` before it grants the URI. It refuses a command that
-fetches an npm or PyPI package without an exact version, and archived servers.
+fetches an npm or PyPI package without an exact version, archived servers, and
+environment variables that make the command run other code. The code that starts
+the server repeats the last check with `admit_env/1`.
 
 ## Capability issuer API migration
 

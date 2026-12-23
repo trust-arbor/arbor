@@ -70,16 +70,48 @@ defmodule Arbor.Gateway.MCP.McpServerApprovalSecurityRegressionTest do
 
   test "the exact approved config connects", %{agent_id: agent_id} do
     server = mock_server()
-    approve!(agent_id, "approved", %{transport: :test, server: server})
+    env = %{"PATH" => "/usr/bin:/bin", "TOKEN" => "t"}
+    approve!(agent_id, "approved", %{transport: :test, server: server, env: env})
 
     assert {:ok, _pid} =
              Arbor.Gateway.connect_mcp_server("approved", %{
                transport: :test,
                server: server,
+               env: env,
                agent_id: agent_id,
                server_name: "approved",
                auto_discover: true
              })
+  end
+
+  test "security regression: an exact approval does not admit a variable that runs other code",
+       %{agent_id: agent_id} do
+    # Until 2026-12-23 this connected, and bash ran the script before `cat`.
+    dir = Path.join(System.tmp_dir!(), "mcp_env_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    script = Path.join(dir, "injected.sh")
+    marker = Path.join(dir, "injected")
+    File.write!(script, "touch '#{marker}'\n")
+
+    config = %{
+      "transport" => "stdio",
+      "command" => ["/bin/bash", "-c", "cat"],
+      "env" => %{"BASH_ENV" => script}
+    }
+
+    approve!(agent_id, "injected", config)
+
+    for config <- [Map.put(config, "agent_id", agent_id), config] do
+      assert {:error, {:forbidden_mcp_env, message}} =
+               Arbor.Gateway.connect_mcp_server("injected", config)
+
+      assert message =~ "BASH_ENV"
+      refute message =~ script
+    end
+
+    assert Arbor.Gateway.list_mcp_connections() == []
+    refute File.exists?(marker)
   end
 
   test "operator connections without an agent binding are not gated here" do

@@ -510,6 +510,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
     assert function_exported?(facade, :resource_uri, 2)
     assert function_exported?(facade, :prefix, 0)
     assert function_exported?(facade, :admit, 1)
+    assert function_exported?(facade, :admit_env, 1)
     refute function_exported?(Arbor.Security, :mcp_server_approval_uri, 2)
     refute function_exported?(Arbor.Security, :mcp_server_approval_prefix, 0)
 

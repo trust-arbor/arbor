@@ -24,9 +24,16 @@ defmodule Arbor.AI.AcpSession.McpLaunchCore do
   - Any other adapter (e.g. `Pi`) has no MCP support: bound servers are an
     error rather than a ToolServer nothing connects to.
 
+  Every provider starts the bound stdio servers itself, with the environment that
+  the list gives them. A variable that makes a server run other code
+  (`Arbor.Security.McpServerApproval.admit_env/1`) therefore refuses the launch,
+  for native commands too.
+
   `apply_adapter_opts/2` applies a plan to adapter options. The impure half
   (staging the file) lives in `Arbor.AI.AcpSession.RuntimeHome`.
   """
+
+  alias Arbor.Security.McpServerApproval
 
   @claude_sdk ExMCP.ACP.Adapters.ClaudeSDK
   @trusted_list_adapters [ExMCP.ACP.Adapters.Codex, ExMCP.ACP.Adapters.ZCode]
@@ -47,10 +54,24 @@ defmodule Arbor.AI.AcpSession.McpLaunchCore do
   and its private runtime-home directory.
   """
   @spec plan(module() | nil, [map()], String.t()) :: {:ok, plan()} | {:error, term()}
-  def plan(nil, _servers, _runtime_home), do: {:ok, noop()}
+  def plan(adapter, servers, runtime_home) do
+    with :ok <- admit_environments(servers), do: wiring(adapter, servers, runtime_home)
+  end
 
-  def plan(@claude_sdk, servers, runtime_home)
-      when is_list(servers) and is_binary(runtime_home) do
+  # JSON has no atom keys, so `:env` reaches a provider as `"env"`.
+  defp admit_environments(servers) when is_list(servers) do
+    for server when is_map(server) <- servers, key <- ["env", :env], reduce: :ok do
+      :ok -> McpServerApproval.admit_env(Map.get(server, key))
+      refused -> refused
+    end
+  end
+
+  defp admit_environments(_servers), do: :ok
+
+  defp wiring(nil, _servers, _runtime_home), do: {:ok, noop()}
+
+  defp wiring(@claude_sdk, servers, runtime_home)
+       when is_list(servers) and is_binary(runtime_home) do
     with {:ok, claude_servers} <- claude_servers(servers) do
       base = %{noop() | adapter_put: [strict_mcp_config: true], adapter_delete: [:mcp_servers]}
 
@@ -72,8 +93,8 @@ defmodule Arbor.AI.AcpSession.McpLaunchCore do
     end
   end
 
-  def plan(adapter, servers, _runtime_home)
-      when adapter in @trusted_list_adapters and is_list(servers) do
+  defp wiring(adapter, servers, _runtime_home)
+       when adapter in @trusted_list_adapters and is_list(servers) do
     {:ok,
      %{
        noop()
@@ -82,12 +103,12 @@ defmodule Arbor.AI.AcpSession.McpLaunchCore do
      }}
   end
 
-  def plan(_adapter, [], _runtime_home), do: {:ok, noop()}
+  defp wiring(_adapter, [], _runtime_home), do: {:ok, noop()}
 
-  def plan(adapter, servers, _runtime_home) when is_atom(adapter) and is_list(servers),
+  defp wiring(adapter, servers, _runtime_home) when is_atom(adapter) and is_list(servers),
     do: {:error, {:acp_mcp_servers_unsupported, adapter}}
 
-  def plan(_adapter, _servers, _runtime_home), do: {:error, :invalid_acp_mcp_servers}
+  defp wiring(_adapter, _servers, _runtime_home), do: {:error, :invalid_acp_mcp_servers}
 
   @doc """
   Apply a plan to adapter options: delete, then put, then append to list

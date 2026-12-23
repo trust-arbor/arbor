@@ -106,7 +106,9 @@ defmodule Arbor.Gateway do
   - `:transport` — `:stdio`, `:http`, `:sse`, or `:beam` (required)
   - `:command` — command for stdio transport
   - `:url` — URL for HTTP/SSE transport
-  - `:env` — environment variables for stdio transport
+  - `:env` — environment variables for stdio transport. A variable that makes the
+    command run other code, such as `NODE_OPTIONS`, is refused with
+    `{:error, {:forbidden_mcp_env, message}}`, for the operator too
   - `:agent_id` — owning agent ID. An agent-bound connection requires that
     agent to hold the exact approval capability for this config
     (`Arbor.Security.McpServerApproval.resource_uri/2`, granted by

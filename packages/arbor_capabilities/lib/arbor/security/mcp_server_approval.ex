@@ -30,7 +30,8 @@ defmodule Arbor.Security.McpServerApproval do
   `yarn dlx`, `bunx`, `uvx`, `pipx run`) must name an exact version of every
   package: `server@1.2.3`, or `server==1.2.3` for PyPI. Without one, each start
   runs whatever the registry serves then. Archived `@modelcontextprotocol`
-  servers are refused at any version. The message says what to write instead.
+  servers are refused at any version. The environment must pass `admit_env/1`.
+  The message says what to write instead.
 
   This is a guard against copied examples, not against a hostile operator. It
   admits `sh -c "npx ..."`, a wrapper script and a container image without a
@@ -40,6 +41,22 @@ defmodule Arbor.Security.McpServerApproval do
           :ok
           | {:error,
              :invalid_mcp_server
-             | {:unpinned_mcp_package | :archived_mcp_package, String.t()}}
+             | {:unpinned_mcp_package | :archived_mcp_package | :forbidden_mcp_env, String.t()}}
   defdelegate admit(config), to: McpServerAdmissionCore
+
+  @doc """
+  Checks the names in a server's environment. Call it before each start of a server.
+
+  Refuses variables that make the command run other code: `LD_*`, `DYLD_*`,
+  `NODE_OPTIONS`, `PYTHONPATH`, `BASH_ENV`, `GIT_SSH_COMMAND`, `npm_config_package`
+  and similar ones, in upper or lower case. `PATH` is admitted, because a server
+  may need it to find its interpreter. `env` is a map or the list of an ACP
+  `mcpServers` entry. The message names the variable and never its value.
+
+  `admit/1` includes this check. An approval can be older than the check, so the
+  code that starts the server repeats it.
+  """
+  @spec admit_env(map() | [map() | {String.t(), String.t()}] | nil) ::
+          :ok | {:error, {:forbidden_mcp_env, String.t()}}
+  defdelegate admit_env(env), to: McpServerAdmissionCore
 end

@@ -21,6 +21,16 @@ defmodule Arbor.Security.McpServerAdmissionCore do
   next word, and then a later word is the package. The archived reference servers,
   such as `@modelcontextprotocol/server-github`, are refused at any version.
 
+  ## Environment
+
+  A variable can make the command run other code: `NODE_OPTIONS=--require x.js`,
+  `LD_PRELOAD`, `BASH_ENV`. With `npm_config_package=other`, `npx server@1.2.3`
+  runs `other`. Such names are refused for every server, in upper or lower case.
+
+  `PATH` is admitted. The stdio transport looks the command up in it, and `npx`
+  finds `node` with it when the daemon's own `PATH` is short. The approval covers
+  its value.
+
   ## Limits
 
   This is a guard against copied examples, not against a hostile operator. It
@@ -29,10 +39,12 @@ defmodule Arbor.Security.McpServerAdmissionCore do
   - a shell or wrapper that starts a runner: `sh -c "npx ..."`, `env npx ...`
   - any other command, even one that fetches code: a container image without a
     version tag, `uv run https://...`, `deno run npm:...`, `npm init ...`
-  - a registry or another package that the environment or the runner's own
-    configuration selects: `npm_config_package`, `UV_INDEX_URL`, `.npmrc`
+  - a registry or another package that the runner's own configuration selects, in
+    a file or in a variable that is not refused: `.npmrc`, `UV_INDEX_URL`
   - the dependencies of a pinned package or a local project, which the runner
     resolves itself
+  - any other variable that a program obeys, and one that the command itself sets:
+    `env NAME=value ...`, `docker run -e NAME=value ...`
   """
 
   # What an option in front of the package does, in the runner versions of 2026-12:
@@ -98,12 +110,83 @@ defmodule Arbor.Security.McpServerAdmissionCore do
     pypi: %{"mcp-server-sentry" => nil, "mcp-server-sqlite" => nil}
   }
 
+  # Variables that make an interpreter, git or a package runner run other code. So
+  # does every `LD_` and `DYLD_` variable, for the dynamic loader. npm reads its
+  # option `--x-y` from `npm_config_x_y` and from `npm_config_x-y`.
+  @code_variables ~w(
+    NODE_OPTIONS PYTHONPATH PYTHONSTARTUP PYTHONHOME BASH_ENV ENV PERL5OPT PERL5LIB
+    RUBYOPT RUBYLIB JAVA_TOOL_OPTIONS _JAVA_OPTIONS GIT_SSH_COMMAND GIT_EXTERNAL_DIFF
+    BUN_OPTIONS UV_OVERRIDE NPM_CONFIG_PACKAGE NPM_CONFIG_CALL NPM_CONFIG_NODE_OPTIONS
+    NPM_CONFIG_SCRIPT_SHELL
+  )
+
   @type reason ::
-          :invalid_mcp_server | {:unpinned_mcp_package | :archived_mcp_package, String.t()}
+          :invalid_mcp_server
+          | {:unpinned_mcp_package | :archived_mcp_package | :forbidden_mcp_env, String.t()}
 
   @spec admit(term()) :: :ok | {:error, reason()}
-  def admit(config) when is_map(config), do: config |> fetch(:command) |> admit_command()
+  def admit(config) when is_map(config) do
+    with :ok <- config |> fetch(:command) |> admit_command(),
+         do: config |> fetch(:env) |> admit_env()
+  end
+
   def admit(_config), do: {:error, :invalid_mcp_server}
+
+  @spec admit_env(term()) :: :ok | {:error, {:forbidden_mcp_env, String.t()}}
+  def admit_env(env) when env in [nil, []], do: :ok
+
+  def admit_env(env) when is_map(env) and not is_struct(env),
+    do: env |> Map.to_list() |> admit_env()
+
+  def admit_env([variable | env]) do
+    with :ok <- variable |> variable_name() |> admit_variable(), do: admit_env(env)
+  end
+
+  def admit_env(_env), do: unreadable_env()
+
+  # The entry of a map, or of the list in an ACP `mcpServers` entry.
+  defp variable_name({name, _value}) when is_atom(name), do: Atom.to_string(name)
+  defp variable_name({name, _value}), do: name
+
+  defp variable_name(%{} = entry) do
+    case entry |> Map.take(["name", :name]) |> Map.values() do
+      [name] -> name
+      _none_or_two -> nil
+    end
+  end
+
+  defp variable_name(_entry), do: nil
+
+  defp admit_variable(name) when is_binary(name) and name != "" do
+    canonical = name |> String.upcase(:ascii) |> String.replace("-", "_")
+
+    cond do
+      # A program passes a variable on as the text `name=value`.
+      String.contains?(name, ["=", <<0>>]) -> unreadable_env()
+      String.starts_with?(canonical, ["LD_", "DYLD_"]) -> code_variable(name)
+      canonical in @code_variables -> code_variable(name)
+      true -> :ok
+    end
+  end
+
+  defp admit_variable(_name), do: unreadable_env()
+
+  defp unreadable_env do
+    refuse(
+      :forbidden_mcp_env,
+      "the environment must map names to values, as in " <>
+        ~s(%{"NAME" => "value"}, and a name must not contain "=")
+    )
+  end
+
+  defp code_variable(name) do
+    refuse(
+      :forbidden_mcp_env,
+      "the environment variable #{inspect(name)} can make the command run other code. " <>
+        "Remove it. If the server needs it, use a script of your own as the command, " <>
+        "which sets the variable and starts the server"
+    )
+  end
 
   # The same precedence as in `McpServerApprovalCore`: what is checked is what
   # the approval covers.

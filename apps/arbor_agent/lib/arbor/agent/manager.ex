@@ -486,9 +486,12 @@ defmodule Arbor.Agent.Manager do
     without the exact version of its package, as in `server@1.2.3`
   - `{:error, {:archived_mcp_package, message}}`: a server that its authors no
     longer maintain
+  - `{:error, {:forbidden_mcp_env, message}}`: a variable in `:env` that makes the
+    command run other code, such as `NODE_OPTIONS` or `LD_PRELOAD`
 
   A server that was approved with an unpinned package before 2026-12-23 keeps
-  connecting. It is refused when the list is set again.
+  connecting. It is refused when the list is set again. The environment is also
+  checked at each connect, so an older approval does not admit such a variable.
 
   ## Server Config
 
@@ -497,7 +500,8 @@ defmodule Arbor.Agent.Manager do
   - `:transport` — `:stdio`, `:http`, `:sse`, or `:beam` (default: `:stdio`)
   - `:command` — command for stdio transport
   - `:url` — URL for HTTP/SSE transport
-  - `:env` — environment variables map
+  - `:env` — environment variables map. `PATH` is allowed; the command is looked
+    up in it
   - `:auto_discover` — discover tools/resources on connect (default: true)
 
   ## Example
