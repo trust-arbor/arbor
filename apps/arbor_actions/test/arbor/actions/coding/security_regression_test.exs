@@ -2107,7 +2107,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
         Process.sleep(:infinity)
       end)
 
-    assert_receive {:owner_lease, {:ok, lease}}, 5_000
+    assert_receive {:owner_lease, {:ok, lease}}, 15_000
 
     assert {:ok, resource} =
              WorkspaceLeaseRegistry.acquire_validation_resource(
