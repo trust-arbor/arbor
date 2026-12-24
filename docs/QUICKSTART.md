@@ -121,6 +121,10 @@ that cookie is in place. All other daemon state, including the security
 store (`~/.arbor/security/master.key` and the revocation ledger), lives
 directly under `~/.arbor`.
 
+Keep a backup of `~/.arbor/security/master.key`, apart from the backup of the
+database. The stored signing keys and security events open with this file only,
+and nothing can replace it.
+
 That key is your **agent** identity — `agent_<hex>` — used by
 `mix arbor.signer` for signed MCP, by the software factory, and by the
 checkpoint HMAC that makes `mix arbor.pipeline.resume` work. It is not an

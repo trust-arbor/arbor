@@ -458,6 +458,44 @@ Authoritative code: [`CapabilityStore`](../../apps/arbor_security/lib/arbor/secu
 [`Arbor.Signals`](../../apps/arbor_kernel_runtime/lib/arbor/signals.ex), and
 [`Signals.Bus`](../../apps/arbor_kernel_runtime/lib/arbor/signals/bus.ex).
 
+### Stored security events
+
+Arbor stores what its security checks decided: every permitted and refused access,
+grants and revocations, registered identities, changed trust profiles, questions to a
+person and the approvals that were used. The database holds each event sealed with
+AES-256-GCM. Outside the seal stand only the month, whether the event is a change or a
+check, a random ID and the time. The type, the principal and the content are inside. A
+record that was copied to another place does not open.
+
+The key is derived from the master key, `~/.arbor/security/master.key`. Without that
+file the events stay closed for good, like the stored signing keys. Keep a backup of it,
+apart from the backup of the database: whoever has both can read everything.
+
+An event counts as stored when it survives a restart. Two steps are refused without
+that: applying a trust profile, and running a call that a person approved. Everything
+else goes on. The log then has a line `security event not stored` with the time and the
+type, and a `security_events_missed` record follows as soon as the store works again.
+
+`mix arbor.security.events` shows the events through the running node. An agent needs
+`arbor://historian/query/security` to read them.
+
+The limits:
+
+- Arbor deletes no old events, and nothing shows that somebody deleted some in the
+  database.
+- Code that runs inside Arbor's BEAM can read the events, and so can anybody who can
+  read the key file.
+- Two other records have writers of their own and are not sealed: the
+  [journal of capability changes](./DURABLE_CAPABILITY_MUTATION_AUDIT.md) in
+  `security:authority_mutation:` and the record of authorized invocations in
+  `security:invocation:`. They name principals and resources in plain text.
+- Until December 2026 the events were written to the stream `security:events` in plain
+  text. That stream takes no new events, and Arbor does not delete it.
+
+Authoritative code: [`SecurityEvents`](../../packages/arbor_historian/lib/arbor/historian/security_events.ex),
+[`AuditSeal`](../../packages/arbor_capabilities/lib/arbor/security/audit_seal.ex) and
+[`Signals.durable_emit/4`](../../packages/arbor_signals/lib/arbor/signals.ex).
+
 ## Partial, Planned, or Unsupported Controls
 
 The following boundaries are important because their names can otherwise sound more

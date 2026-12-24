@@ -62,19 +62,29 @@ another one. It doubles as user documentation — anyone standing up agents need
   `Identity.Registry`, or `NonceCache` through their normal public Security flows;
   do not synthesize them from an agent, action, or observability process.
 
-## 1B. Restricted realtime signals are not durable audit acknowledgements (2026-10-15)
+## 1B. A restricted event is stored sealed, or not at all (2026-10-15, changed 2026-12-23)
 
-- **What:** `Signals.durable_emit/4` refuses restricted categories with
-  `:restricted_durable_encryption_unavailable` until restart-safe encryption
-  exists, even when realtime delivery succeeds. A signal in `Signals.recent/1`
-  proves only realtime retention.
-- **Symptom:** an authority mutation succeeds although its purported durable
-  security record was refused; a ring-buffer assertion still passes.
-- **Action:** check the audit acknowledgement before changing authority, record
-  a requested change as an intent rather than a completed change, and propagate
-  refusals. Regression tests must assert unchanged authority on refusal. Do not
-  remove restricted-topic protection to make an audit write succeed. Found while
-  reviewing ApplyProfile's ignored emission result on 2026-10-15.
+- **What:** `Signals.durable_emit/4` hands an event of a restricted category
+  (`:security`, `:identity`) to the host's restricted sink before it emits the signal.
+  In the product that is `Arbor.Historian.Host.RestrictedSink`: it seals the event with
+  a key derived from the master key and appends it to
+  `security:sealed:{changes,checks}:<month>`. `:ok` means that the event can be read
+  after a restart. A signal in `Signals.recent/1` proves only live delivery.
+- **Answers:** `:restricted_durable_encryption_unavailable` means that the host has no
+  such sink, as in most tests. `:persist_failed` means that it has one and the event is
+  not stored.
+- **Symptom:** `trust_apply_profile` changes nothing because its audit entry could not
+  be stored. A call that a person approved is "approved but not run". Applying a profile
+  and using an approval are the only two steps that need their record.
+- **Action:** look for `security event not stored` in the log. The reason stands behind
+  it: `audit_key_unavailable` (no `~/.arbor/security/master.key`), `durable_unavailable`
+  or `append_failed` (the database). Read events with `mix arbor.security.events`; the
+  database shows only the sealed form, and `security:events` takes no new events.
+- **When you write such a step:** store the requested change before you change authority,
+  pass `required: true`, and pass a refusal on. The regression test asserts that the
+  authority is unchanged after a refusal. Do not remove the protection of restricted
+  topics to make a write succeed, and do not write the content into the log:
+  `CapabilityUri.outline/1` names the kind of access without its object.
 
 ## 2. `arbor://shell/exec` is structurally `:ask` (always-locked ceiling)
 

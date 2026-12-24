@@ -60,6 +60,10 @@ defmodule ArborCommands.MixProject do
       {:arbor_trust, "~> 0.1.0",
        path: "../../packages/arbor_trust", runtime: false, env: Mix.env()},
       {:arbor_trust_host, in_umbrella: true},
+      # L2 Historian facade: arbor.security.events reads the stored security events
+      # through the running node, which starts Historian itself.
+      {:arbor_historian, "~> 0.1.0",
+       path: "../../packages/arbor_historian", runtime: false, env: Mix.env()},
       # L1 signals facade — coding-benchmark approval accounting queries
       # interaction audit events by task correlation_id.
       {:jason, "~> 1.4"},
