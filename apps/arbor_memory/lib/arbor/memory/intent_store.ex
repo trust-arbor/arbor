@@ -2820,12 +2820,14 @@ defmodule Arbor.Memory.IntentStore do
   defp resolve_new_item_taint({:ok, taint}), do: Taint.canonicalize(taint)
   defp resolve_new_item_taint(:error), do: {:error, :live_provenance_missing}
 
-  defp decode_verified_aggregate(persisted, outer_taint, buffer_size)
+  defp decode_verified_aggregate(persisted, outer_taint, buffer_size, complete? \\ true)
+
+  defp decode_verified_aggregate(persisted, outer_taint, buffer_size, complete?)
        when is_integer(buffer_size) and buffer_size > 0 do
     with {:ok, decoded} <- decode_versioned_inner_aggregate(persisted),
          labels <- Enum.map(decoded.items ++ decoded.status_items, & &1.taint),
          {:ok, expected_taint} <- aggregate_taint(labels),
-         true <- expected_taint == outer_taint do
+         true <- label_fits?(expected_taint, outer_taint, complete?) do
       {:ok, truncate_decoded_aggregate(decoded, buffer_size)}
     else
       _ -> {:error, :invalid_aggregate}
@@ -2836,8 +2838,12 @@ defmodule Arbor.Memory.IntentStore do
     _, _ -> {:error, :invalid_aggregate}
   end
 
-  defp decode_verified_aggregate(_persisted, _outer_taint, _buffer_size),
+  defp decode_verified_aggregate(_persisted, _outer_taint, _buffer_size, _complete?),
     do: {:error, :invalid_aggregate}
+
+  # An entry that was left out can have had the strictest label of all.
+  defp label_fits?(label, outer, true), do: label == outer
+  defp label_fits?(label, outer, false), do: Taint.join(label, outer) == {:ok, outer}
 
   defp aggregate_taint([]), do: {:ok, TaintEnvelope.missing_fallback()}
   defp aggregate_taint(labels), do: Taint.join_many(labels)
@@ -3056,15 +3062,20 @@ defmodule Arbor.Memory.IntentStore do
   defp decode_durable_aggregate(agent_id, persisted, outer_taint, outer_status, buffer_size) do
     persisted =
       if outer_status == :legacy_unlabeled and legacy_aggregate?(persisted),
-        do: persisted |> drop_unreadable(agent_id) |> fit_legacy(),
+        do: persisted |> drop_unreadable_legacy(agent_id) |> fit_legacy(),
         else: persisted
 
     with :ok <- bounded_json(persisted, @max_aggregate_bytes) do
       case outer_status do
         :verified ->
-          case decode_verified_aggregate(persisted, outer_taint, buffer_size) do
+          with {:error, _reason} <-
+                 decode_verified_aggregate(persisted, outer_taint, buffer_size),
+               kept = drop_unreadable(persisted, agent_id),
+               {:error, _reason} <-
+                 decode_verified_aggregate(kept, outer_taint, buffer_size, kept == persisted) do
+            recover_corrupt_aggregate(kept, buffer_size)
+          else
             {:ok, decoded} -> {:ok, decoded, :verified}
-            {:error, _reason} -> recover_corrupt_aggregate(persisted, buffer_size)
           end
 
         :legacy_unlabeled ->
@@ -3108,37 +3119,71 @@ defmodule Arbor.Memory.IntentStore do
 
   # Nothing checked these entries when they were stored. One that cannot be read today
   # is left out, so that it does not make all the others unreadable.
-  defp drop_unreadable(%{"statuses" => statuses} = persisted, agent_id) when is_map(statuses) do
+  defp drop_unreadable_legacy(%{"statuses" => statuses} = persisted, agent_id)
+       when is_map(statuses) do
     statuses = Map.new(statuses, fn {id, status} -> {id, shorten_failure_reason(status)} end)
+    {intents, lost} = Enum.split_with(persisted["intents"], &readable_legacy?(&1, statuses))
+    {percepts, lost_percepts} = split_readable(:percept, persisted["percepts"], :legacy)
+    warn_of_loss(agent_id, Enum.map(lost ++ lost_percepts, & &1["id"]))
 
-    intents =
-      persisted["intents"] |> Enum.uniq_by(& &1["id"]) |> Enum.filter(&readable?(&1, statuses))
+    # An entry can stand there twice, the newest one first.
+    [intents, percepts] =
+      Enum.map([intents, percepts], fn all -> Enum.uniq_by(all, & &1["id"]) end)
 
-    percepts = persisted["percepts"] |> Enum.uniq_by(& &1["id"]) |> Enum.filter(&readable?/1)
-    kept = %{persisted | "intents" => intents, "percepts" => percepts, "statuses" => statuses}
+    %{persisted | "intents" => intents, "percepts" => percepts, "statuses" => statuses}
+  end
 
-    case entry_count(persisted) - entry_count(kept) do
-      0 ->
-        :ok
+  defp drop_unreadable_legacy(persisted, _agent_id), do: persisted
 
-      left_out ->
-        Logger.warning("IntentStore: #{left_out} old entries of #{agent_id} are unreadable")
+  # Until 2026-12-24 the store took some values that it could not read back, for example a
+  # target that is not a text. Only that is left out here: an entry with other fields than
+  # today's is not damaged, a newer version has stored it.
+  defp drop_unreadable(%{"intents" => intents, "percepts" => percepts} = persisted, agent_id)
+       when is_list(intents) and is_list(percepts) do
+    {intents, lost_intents} = split_readable(:intent, intents, :versioned)
+    {percepts, lost_percepts} = split_readable(:percept, percepts, :versioned)
+    lost = lost_intents ++ lost_percepts
+
+    if lost != [] and current_versioned_shape?(persisted) and Enum.all?(lost, &todays_fields?/1) do
+      ids = Enum.map(lost, & &1["payload"]["id"])
+      warn_of_loss(agent_id, ids)
+      statuses = Map.drop(persisted["statuses"], ids)
+      %{persisted | "intents" => intents, "percepts" => percepts, "statuses" => statuses}
+    else
+      persisted
     end
-
-    kept
   end
 
   defp drop_unreadable(persisted, _agent_id), do: persisted
 
-  defp entry_count(persisted), do: length(persisted["intents"]) + length(persisted["percepts"])
+  defp todays_fields?(%{"payload" => payload}) do
+    Enum.any?(
+      [@intent_payload_fields, @percept_payload_fields],
+      &(exact_keys(payload, &1) == :ok)
+    )
+  end
+
+  defp todays_fields?(_entry), do: false
+
+  defp warn_of_loss(_agent_id, []), do: :ok
+
+  defp warn_of_loss(agent_id, ids) do
+    Logger.warning(
+      "IntentStore: #{length(ids)} entries of #{agent_id} cannot be read, and its next " <>
+        "change deletes them: #{inspect(ids, limit: 20, printable_limit: 1_000)}"
+    )
+  end
 
   defp shorten_failure_reason(%{"last_failure_reason" => reason} = status) when is_binary(reason),
     do: %{status | "last_failure_reason" => bounded_reason(reason)}
 
   defp shorten_failure_reason(status), do: status
 
+  defp split_readable(domain, entries, mode),
+    do: Enum.split_with(entries, &match?({:ok, _}, decode_structural_items(domain, [&1], mode)))
+
   # Without its status an intent would count as pending and run again.
-  defp readable?(intent, statuses) do
+  defp readable_legacy?(intent, statuses) do
     with {:ok, [decoded]} <- decode_structural_items(:intent, [intent], :legacy),
          status = Map.take(statuses, [decoded.id]),
          {:ok, _status} <- decode_structural_statuses(status, [decoded], :legacy) do
@@ -3147,9 +3192,6 @@ defmodule Arbor.Memory.IntentStore do
       _ -> false
     end
   end
-
-  defp readable?(percept),
-    do: match?({:ok, [_]}, decode_structural_items(:percept, [percept], :legacy))
 
   # Aggregates stored before 2026-08-04 hold up to 100 intents and percepts, newest
   # first, and the status of every intent they ever dropped. Keep the newest that fit

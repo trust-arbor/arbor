@@ -134,7 +134,8 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
                  IntentStore.recent_intents(agent_id)
       end)
 
-    assert log =~ "6 old entries of #{agent_id} are unreadable"
+    assert log =~ "5 entries of #{agent_id} cannot be read, and its next change deletes them"
+    assert log =~ ~s(["too_long", "not_text", "odd_status", "prc_too_long", "prc_long_list"])
     assert [%{intent_id: "good"}] = IntentStore.recent_percepts(agent_id)
 
     # Its status says that it must not run again, so the reason is shortened instead.

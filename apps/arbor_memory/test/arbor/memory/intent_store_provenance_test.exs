@@ -1,6 +1,8 @@
 defmodule Arbor.Memory.IntentStoreProvenanceTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
@@ -1294,6 +1296,94 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
     end)
   end
 
+  describe "a stored entry that cannot be read back" do
+    setup %{agent_id: agent_id} do
+      trusted = taint(:trusted, :internal, 0xFF, :verified, "good")
+      hostile = taint(:hostile, :restricted, 0, :unverified, "odd")
+
+      [good, odd] =
+        for {label, text} <- [{trusted, "good"}, {hostile, "odd"}] do
+          intent = Intent.think(text)
+          percept = Percept.new(:action_result, :success, intent_id: intent.id)
+          assert {:ok, _} = IntentStore.record_intent_tainted(agent_id, intent, label)
+          assert {:ok, _} = IntentStore.record_percept_tainted(agent_id, percept, label)
+          assert {:ok, 1} = IntentStore.fail_intent_tainted(agent_id, intent.id, "failed", label)
+          %{intent: intent.id, percept: percept.id, label: label}
+        end
+
+      %{good: good, odd: odd, record: durable_record(agent_id)}
+    end
+
+    # Until 2026-12-24 the store took such values, and labeled them correctly.
+    test "security regression: does not hide the others", %{agent_id: agent_id} = context do
+      %{good: %{intent: good_id, label: label} = good, odd: odd, record: record} = context
+
+      data =
+        record.data
+        |> rewrite_entry("intents", odd.intent, %{"target" => %{"path" => "/x"}})
+        |> rewrite_entry("percepts", odd.percept, %{"duration_ms" => 1.5})
+
+      put_durable(agent_id, data, outer_metadata(data, verified_outer_taint(record)))
+      log = capture_log(fn -> assert :ok = IntentStore.reload_for_agent(agent_id) end)
+      assert log =~ "2 entries of #{agent_id} cannot be read"
+      assert log =~ odd.intent and log =~ odd.percept
+
+      assert_tainted_inventory(agent_id, :intent, [{good_id, label}])
+      assert_tainted_inventory(agent_id, :percept, [{good.percept, label}])
+      assert {:error, :not_found} = IntentStore.get_intent(agent_id, odd.intent)
+
+      assert {:ok, _intent, %{retry_count: 1, last_failure_reason: "failed"}} =
+               IntentStore.get_intent(agent_id, good_id)
+
+      assert {:ok, %{id: new_id}} = IntentStore.record_intent(agent_id, Intent.think("new"))
+      stored = durable_record(agent_id).data
+      assert [^new_id, ^good_id] = Enum.map(stored["intents"], & &1["payload"]["id"])
+      assert [^good_id] = Map.keys(stored["statuses"])
+    end
+
+    test "security regression: does not keep an agent from starting anew", context do
+      %{agent_id: agent_id, good: good, odd: odd, record: record} = context
+      change = %{"goal_id" => 5}
+
+      data =
+        record.data
+        |> rewrite_entry("intents", good.intent, change)
+        |> rewrite_entry("intents", odd.intent, change)
+        |> Map.put("percepts", [])
+
+      put_durable(agent_id, data, outer_metadata(data, verified_outer_taint(record)))
+      assert :ok = IntentStore.reload_for_agent(agent_id)
+      assert [] = IntentStore.recent_intents(agent_id)
+      assert {:ok, %{id: id}} = IntentStore.record_intent(agent_id, Intent.think("new"))
+      assert [%{id: ^id}] = IntentStore.recent_intents(agent_id)
+    end
+
+    test "does not lend the others a label that is too low", context do
+      %{agent_id: agent_id, good: good, odd: odd, record: record} = context
+      data = rewrite_entry(record.data, "intents", odd.intent, %{"target" => 1})
+      forged = taint(:trusted, :public, 0xFF, :verified, "good")
+
+      put_durable(agent_id, data, outer_metadata(data, forged))
+      assert :ok = IntentStore.reload_for_agent(agent_id)
+
+      assert {:ok, [{value, :invalid_durable_provenance}]} =
+               IntentStore.recent_intents_tainted(agent_id)
+
+      assert value.value.id == good.intent
+      assert value.taint == TaintEnvelope.invalid_fallback()
+    end
+
+    test "stays if a newer version of Arbor has stored it", context do
+      %{agent_id: agent_id, odd: odd, record: record} = context
+      data = rewrite_entry(record.data, "intents", odd.intent, %{"new_field" => 1})
+      put_durable(agent_id, data, outer_metadata(data, verified_outer_taint(record)))
+
+      assert {:error, :store_unavailable} = IntentStore.recent_intents_tainted(agent_id)
+      assert {:error, :store_unavailable} = IntentStore.record_intent(agent_id, Intent.think("x"))
+      assert durable_record(agent_id).data == data
+    end
+  end
+
   test "an unlabeled outer aggregate never inherits trusted nested provenance", %{
     agent_id: agent_id
   } do
@@ -1877,6 +1967,13 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
       ["intents", Access.at(0), "payload", "reasoning"],
       "durable payload changed"
     )
+  end
+
+  # The label of the entry stays, bound to its new content.
+  defp rewrite_entry(data, kind, id, fields) do
+    update_in(data, [kind, Access.filter(&(&1["payload"]["id"] == id))], fn entry ->
+      nested_entry_with_taint(Map.merge(entry["payload"], fields), verified_nested_taint(entry))
+    end)
   end
 
   defp outer_metadata(data, taint) do
