@@ -60,6 +60,7 @@ defmodule Arbor.Orchestrator.PrivateStreamSignalSecurityRegressionTest do
 
   test "security regression: real private Branch streaming and completion expose only metadata to unprivileged agent-signal observers" do
     Process.flag(:sensitive, true)
+    release_trust!()
     fixture = Fixture.open!(OfflineStreamProvider)
     observer = self()
     tag = make_ref()
@@ -172,5 +173,13 @@ defmodule Arbor.Orchestrator.PrivateStreamSignalSecurityRegressionTest do
       assert is_binary(text)
       text
     end)
+  end
+
+  # The test helper starts the trust runtime. This fixture brings its own store and
+  # manager, on the database of the test.
+  defp release_trust! do
+    for {name, pid, _type, _modules} <- Supervisor.which_children(Arbor.Trust.Supervisor),
+        name in [Arbor.Trust.Manager, Arbor.Trust.Store] and is_pid(pid),
+        do: :ok = Supervisor.terminate_child(Arbor.Trust.Supervisor, name)
   end
 end
