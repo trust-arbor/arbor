@@ -90,6 +90,13 @@ move to `Arbor.Security.Audit`; `Events` is an internal event recorder and is
 not a production Boundary export. The event-history queries are distinct from
 the capability mutation audit journal and its delivery controls.
 
+A host that stores security events seals them with
+`Arbor.Security.seal_audit_record/2` and opens them with `open_audit_record/2`. The
+key is derived from the master key and never leaves the package. The second argument
+names the place of the record, for example its stream, its ID and its time: the record
+opens there only. Without a master key both return `{:error, :audit_key_unavailable}`,
+and no new key is made.
+
 ## Operator key-file API migration
 
 Use `Arbor.Security.OperatorKeyFile.parse/1` for caller-supplied `.arbor.key`

@@ -18,6 +18,9 @@ defmodule Arbor.Security.SigningKeyStore do
     authority_record: "arbor-authority-store-record-authentication-v1",
     capability_revocation_ledger: "arbor-capability-revocation-ledger-authentication-v1"
   }
+  # Not among the purposes above: only the two functions for audit records use them.
+  @audit_key_info "arbor-security-audit-encryption-v1"
+  @audit_key_id_info "arbor-security-audit-key-id-v1"
   # Records written with this marker carry the id they are stored under as
   # associated data, so a record copied under another id fails to decrypt.
   # Unmarked records predate the binding and are read unbound.
@@ -957,6 +960,48 @@ defmodule Arbor.Security.SigningKeyStore do
   end
 
   def decrypt_with_master(_, _, _, _), do: {:error, :invalid_master_key_operation}
+
+  # Any process can cause a security event, so there is no owner to check here. The
+  # key stays in this module. A missing master key is an error and not replaced: with
+  # a new one nobody would notice that the older records are lost.
+  @doc false
+  @spec encrypt_audit_record(binary(), binary()) ::
+          {:ok, %{key_id: String.t(), ciphertext: binary(), iv: binary(), tag: binary()}}
+          | {:error, :audit_key_unavailable}
+  def encrypt_audit_record(content, aad) when is_binary(content) and is_binary(aad) do
+    with {:ok, key, key_id} <- audit_key() do
+      {ciphertext, iv, tag} = Crypto.encrypt(content, key, aad)
+      {:ok, %{key_id: key_id, ciphertext: ciphertext, iv: iv, tag: tag}}
+    end
+  end
+
+  @doc false
+  @spec decrypt_audit_record(String.t(), binary(), binary(), binary(), binary()) ::
+          {:ok, binary()}
+          | {:error, :audit_key_unavailable | :unknown_audit_key | :decryption_failed}
+  def decrypt_audit_record(key_id, ciphertext, iv, tag, aad) do
+    case audit_key() do
+      {:ok, key, ^key_id} -> Crypto.decrypt(ciphertext, key, iv, tag, aad)
+      {:ok, _key, _other} -> {:error, :unknown_audit_key}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  # The ID says which key a record needs. It is derived like a key of its own, so it
+  # tells nothing about the other one.
+  defp audit_key do
+    case master_key_for_mode(:read) do
+      {:ok, master_key} ->
+        <<key_id::binary-size(8), _rest::binary>> =
+          Crypto.derive_key(master_key, @audit_key_id_info, 32)
+
+        key = Crypto.derive_key(master_key, @audit_key_info, 32)
+        {:ok, key, Base.encode16(key_id, case: :lower)}
+
+      {:error, _reason} ->
+        {:error, :audit_key_unavailable}
+    end
+  end
 
   @doc false
   @spec authenticate_with_master(atom(), binary()) :: {:ok, binary()} | {:error, term()}

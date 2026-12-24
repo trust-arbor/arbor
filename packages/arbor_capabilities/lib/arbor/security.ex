@@ -183,6 +183,7 @@ defmodule Arbor.Security do
   alias Arbor.Security.Crypto
   alias Arbor.Security.Constraint.RateLimiter
   alias Arbor.Security.AuditJournalOwner
+  alias Arbor.Security.AuditSeal
   alias Arbor.Security.AuthDecision
   alias Arbor.Security.ApprovalReceiptBroker
   alias Arbor.Security.ApprovedInvocation
@@ -1955,6 +1956,26 @@ defmodule Arbor.Security do
   defp memory_read_resource(_agent_id), do: nil
 
   @doc """
+  Seal the content of a security event for storage.
+
+  The key is derived from the master key, so `open_audit_record/2` opens the record
+  after a restart too. `context` names the place of the record, such as its stream,
+  its ID and its time, and the record opens for the same context only. Without a
+  master key nothing is sealed, and no new key is made.
+  """
+  @spec seal_audit_record(binary(), [String.t(), ...]) :: {:ok, map()} | {:error, atom()}
+  defdelegate seal_audit_record(content, context), to: AuditSeal, as: :seal
+
+  @doc """
+  Open a record of `seal_audit_record/2`.
+
+  Asks nobody for permission: whoever passes the content on checks the reader's
+  rights. `:unknown_audit_key` means that another master key sealed the record.
+  """
+  @spec open_audit_record(map(), [String.t(), ...]) :: {:ok, binary()} | {:error, atom()}
+  defdelegate open_audit_record(record, context), to: AuditSeal, as: :open
+
+  @doc """
   Record a durable security event for an answered approval request.
 
   External approval surfaces should use this facade instead of writing directly
@@ -2256,9 +2277,9 @@ defmodule Arbor.Security do
       disclosure_requested: not is_nil(Keyword.get(opts, :disclosure_capability_id))
     }
 
-    # Prefer durable bridging so observe-before-enable data persists to the
-    # EventLog (security:events stream), matching the action path when the
-    # signals telemetry bridge is attached.
+    # Prefer durable bridging, so the data of observe-before-enable is stored with the
+    # other security events, matching the action path when the signals telemetry bridge
+    # is attached.
     Telemetry.emit(:egress_observed, data,
       signal_durable: true,
       stream_id: "security:events"

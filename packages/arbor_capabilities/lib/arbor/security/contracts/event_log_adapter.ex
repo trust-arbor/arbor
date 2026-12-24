@@ -17,7 +17,9 @@ defmodule Arbor.Security.Contracts.EventLogAdapter do
     as best-effort and must not fail the security operation.
   - `read_security_events/1` — `{:ok, events}` on a successful read, or
     `{:error, :event_log_unavailable}` when no log is ready. Other
-    `{:error, term()}` reasons are adapter-specific.
+    `{:error, term()}` reasons are adapter-specific. The options are those of
+    `Arbor.Security.Audit.get_history/1`. An adapter that ignores `:type` or
+    `:principal_id` returns more than was asked for; Security filters again.
   """
 
   @type event_type :: atom()

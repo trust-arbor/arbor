@@ -290,8 +290,9 @@ defmodule Arbor.Security.Events do
 
   ## Options
 
-  - `:limit` - Maximum events to return
-  - `:from` - Start from this event number
+  - `:limit` - How many of the newest events to return, 100 unless given
+  - `:type` and `:principal_id` - Only events of this type, or about this agent or person
+  - `:from` and `:to` - Only events between these two `DateTime`s
   - `:direction` - `:forward` (oldest first) or `:backward` (newest first)
   """
   @spec get_history(keyword()) :: {:ok, list()} | {:error, term()}
@@ -313,7 +314,7 @@ defmodule Arbor.Security.Events do
   def get_by_type(event_type, opts \\ []) do
     type_string = to_string(event_type)
 
-    case get_history(opts) do
+    case get_history(Keyword.put(opts, :type, event_type)) do
       {:ok, events} ->
         filtered =
           Enum.filter(events, fn event ->
@@ -332,7 +333,7 @@ defmodule Arbor.Security.Events do
   """
   @spec get_for_principal(String.t(), keyword()) :: {:ok, list()} | {:error, term()}
   def get_for_principal(principal_id, opts \\ []) do
-    case get_history(opts) do
+    case get_history(Keyword.put(opts, :principal_id, principal_id)) do
       {:ok, events} ->
         filtered =
           Enum.filter(events, fn event ->

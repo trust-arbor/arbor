@@ -12,7 +12,12 @@ defmodule Arbor.Security.Audit do
 
   alias Arbor.Security.Events
 
-  @doc "Read security event history with optional `:limit`, `:from` and `:direction`."
+  @doc """
+  Read the newest events, 100 unless `:limit` says otherwise.
+
+  `:type`, `:principal_id`, `:from` and `:to` (as `DateTime`) narrow the choice.
+  `:direction` is `:forward`, oldest first, or `:backward`.
+  """
   @spec get_history(keyword()) :: {:ok, list()} | {:error, term()}
   def get_history(opts \\ []), do: Events.get_history(opts)
 
