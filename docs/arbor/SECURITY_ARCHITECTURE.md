@@ -462,11 +462,14 @@ Authoritative code: [`CapabilityStore`](../../apps/arbor_security/lib/arbor/secu
 
 Arbor stores what its security checks decided: every permitted and refused access,
 grants and revocations, registered identities, changed trust profiles, questions to a
-person and the answers. An answer names the person if it came from their signed-in
-session. If no answer follows a question, it was withdrawn or nobody answered in time.
+person and the answers. A question and its answer have the same ID (`proposal_id` and
+`request_id`), and an answer names the person if it came from their signed-in session.
+If no answer follows a question, it was withdrawn or nobody answered in time. An access
+counts as permitted only when the trust rules have agreed, not when the capability
+allows it and a person still has to be asked.
 
 The database holds each event sealed with AES-256-GCM. Outside the seal stand only the
-month, whether the event is a change or a check, a random ID and the time. The type, the
+day, whether the event is a change or a check, a random ID and the time. The type, the
 principal and the content are inside. A record that was copied to another place does not
 open.
 
@@ -475,17 +478,24 @@ file the events stay closed for good, like the stored signing keys. Keep a backu
 apart from the backup of the database: whoever has both can read everything.
 
 An event counts as stored when it survives a restart. Two steps are refused without
-that: applying a trust profile, and running a call that a person approved. Everything
-else goes on. The log then has a line `security event not stored` with the time and the
-type, and a `security_events_missed` record follows as soon as the store works again.
+that: applying a trust profile, and doing what a person approved, be it a call of an
+agent, a tool of a coding agent such as Claude Code or Codex, or the adoption of a
+commit. Everything else goes on. The log then has a line `security event not stored`
+with the time and the type, and a `security_events_missed` record follows as soon as the
+store works again.
 
 `mix arbor.security.events` shows the events through the running node. An agent needs
-`arbor://historian/query/security` to read them.
+`arbor://historian/query/security` to read them. A search that meets records which do not
+open says so instead of leaving them out in silence.
 
 The limits:
 
 - Arbor deletes no old events, and nothing shows that somebody deleted some in the
   database.
+- What a person decides inside a pipeline (`wait.human`) or about a design checkpoint is
+  not among the events.
+- Propagated and audited taint is only sent to those who listen at that moment. So taint
+  cannot be traced back through the stored events.
 - Code that runs inside Arbor's BEAM can read the events, and so can anybody who can
   read the key file.
 - Two other records have writers of their own and are not sealed: the

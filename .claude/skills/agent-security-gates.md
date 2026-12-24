@@ -68,14 +68,15 @@ another one. It doubles as user documentation — anyone standing up agents need
   (`:security`, `:identity`) to the host's restricted sink before it emits the signal.
   In the product that is `Arbor.Historian.Host.RestrictedSink`: it seals the event with
   a key derived from the master key and appends it to
-  `security:sealed:{changes,checks}:<month>`. `:ok` means that the event can be read
+  `security:sealed:{changes,checks}:<day>`. `:ok` means that the event can be read
   after a restart. A signal in `Signals.recent/1` proves only live delivery.
 - **Answers:** `:restricted_durable_encryption_unavailable` means that the host has no
   such sink, as in most tests. `:persist_failed` means that it has one and the event is
   not stored.
 - **Symptom:** `trust_apply_profile` changes nothing because its audit entry could not
-  be stored. A call that a person approved is "approved but not run". Applying a profile
-  and using an approval are the only two steps that need their record.
+  be stored. A call that a person approved is "approved but not run", and a coding agent
+  reads "the approval could not be confirmed". Applying a profile and using an approval
+  are the only two steps that need their record.
 - **Action:** look for `security event not stored` in the log. The reason stands behind
   it: `audit_key_unavailable` (no `~/.arbor/security/master.key`), `durable_unavailable`
   or `append_failed` (the database). Read events with `mix arbor.security.events`; the
