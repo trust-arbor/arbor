@@ -464,8 +464,8 @@ Arbor stores what its security checks decided: permitted and refused access, gra
 revocations, registered identities, changed trust profiles, questions to a person and the
 answers. A question and its answer have the same ID (`proposal_id` and `request_id`), and
 an answer names the person if it came from their signed-in session. If no answer follows a
-question, it was withdrawn, nobody answered in time, or an approval came to nothing because
-the workspace had changed.
+question, it was withdrawn, nobody answered in time, whoever asked could not wait, or an
+approval came to nothing because the workspace had changed.
 
 An access counts as permitted only when the trust rules have agreed, not when the
 capability allows it and a person still has to be asked. A refusal is stored if
@@ -473,15 +473,25 @@ capability allows it and a person still has to be asked. A refusal is stored if
 - no grant covers the address,
 - a trust rule blocks it, or trust is frozen,
 - the data may not leave for the model or service that was chosen (`arbor://egress/<tier>`),
-- a person would have to be asked where nobody can be, as during a model call, or
+- a model call or a prompt for a coding agent holds something that is too sensitive for
+  where it would go (`arbor://ai/sensitivity`),
+- a person would have to be asked where nobody can be, as during a model call,
+- somebody answers a question, or overrides the vote of a council, without the right to or
+  without proof of who it is, or
 - the security kernel refuses for another reason, for example because a limit is used up.
 
 For a coding agent this covers its tools and the files that it reads and writes through
 Arbor.
 
+A refusal names whoever was claimed, so if the proof was missing or wrong it does not show
+that this person tried. A model call that Arbor makes for no agent stands under `system`,
+and an answer over Signal from a number that may not answer under `signal:<number>`.
+
 Some calls may be made with a grant for the one task or agent, or with a general one. Arbor
 then asks only for the addresses that a grant covers, so what the general grant permits
-does not look refused. If there is no grant at all, the refusal names the exact address.
+does not look refused. It does if there is a grant for the exact address that does not
+permit the call, for example because its rate limit is reached or because it belongs to
+another task. If there is no grant at all, the refusal names the exact address.
 
 The database holds each event sealed with AES-256-GCM. Outside the seal stand only the
 day, whether the event is a change or a check, a random ID and the time. The type, the
@@ -515,6 +525,17 @@ The limits:
   log. The same is true of a notice that an agent may not add to a conversation, and of a
   model whose runtime cannot keep a private turn from changing the memory. A search does
   not tell which files it left out.
+- Somebody who tries to grant, revoke or delegate a capability without the right to gets
+  an answer, but the attempt is not stored. Nor is a refused look at the memory of an
+  agent or at suggested trust rules on the dashboard, which asks again by itself.
+- An answer that Arbor turns away before it checks the right to it is not stored: one from
+  the terminal chat, where nobody can approve, one in a chat to a question of another
+  conversation, one over MCP without a signed request, and a message over Signal that names
+  no open question.
+- Text that is too sensitive for the model that would compute its embedding is not stored
+  as refused, because each entry of a memory and each search would leave an event. Nor is a
+  call of the parts that use the model library directly: advisers who answer without tools,
+  as for `mix arbor.consult`, the sorting of a memory search, and some evaluations.
 - A request that Arbor cannot check is not an access, for example an action that does not
   exist or a command line with several commands.
 - Propagated and audited taint is only sent to those who listen at that moment. So taint
