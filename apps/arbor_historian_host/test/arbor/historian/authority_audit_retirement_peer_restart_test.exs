@@ -128,13 +128,22 @@ defmodule Arbor.Historian.AuthorityAuditRetirementPeerRestartTest do
         _ = Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
         :ok = Security.TestBootstrap.start!(audit_consumer: false)
 
-        for child <- [
-              {Arbor.Persistence.EventLog.ETS,
-               name: Arbor.Historian.EventLog.ETS, mode: :projection},
-              HistorianApplication.audit_puller_test_spec(poll_interval_ms: 60_000)
-            ] do
-          {:ok, _} = Supervisor.start_child(Arbor.Historian.Supervisor, child)
-        end
+        {:ok, _} =
+          Supervisor.start_child(
+            Arbor.Historian.Supervisor,
+            {Arbor.Persistence.EventLog.ETS,
+             name: Arbor.Historian.EventLog.ETS, mode: :projection}
+          )
+
+        {:ok, puller} =
+          Supervisor.start_child(
+            Arbor.Historian.Supervisor,
+            HistorianApplication.audit_puller_test_spec(poll_interval_ms: 60_000)
+          )
+
+        # This peer's explicit flushes account for every delivered operation.
+        %{timer: timer} = :sys.get_state(puller)
+        true = is_integer(Process.cancel_timer(timer))
 
         :ok =
           :telemetry.attach(
