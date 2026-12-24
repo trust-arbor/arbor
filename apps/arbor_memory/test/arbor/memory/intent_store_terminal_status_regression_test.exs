@@ -13,7 +13,7 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
 
   import ExUnit.CaptureLog
 
-  alias Arbor.Contracts.Memory.Intent
+  alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Memory
   alias Arbor.Memory.IntentStore
   alias Arbor.Persistence.BufferedStore
@@ -48,6 +48,50 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
 
       assert {:error, :intent_terminal} = IntentStore.fail_intent(agent_id, intent.id, "late")
       assert status_of(agent_id, intent.id) == :blocked
+    end
+  end
+
+  describe "what cannot be read back" do
+    # It was stored, and from then on all intents and percepts of the agent were unreadable.
+    test "security regression: is not stored", %{agent_id: agent_id} do
+      %{id: good} = record!(agent_id)
+
+      for odd <- [
+            [target: %{"path" => "/x"}],
+            [reasoning: ["a", 1]],
+            [goal_id: 5],
+            [urgency: 0.9],
+            [confidence: "high"]
+          ] do
+        intent = struct!(Intent.action(:file_read, %{}), odd)
+
+        assert {odd, {:error, :invalid_payload}} ==
+                 {odd, IntentStore.record_intent(agent_id, intent)}
+      end
+
+      percept = Percept.new(:action_result, :success, duration_ms: 1.5)
+      assert {:error, :invalid_payload} = IntentStore.record_percept(agent_id, percept)
+      assert [%{id: ^good}] = IntentStore.recent_intents(agent_id)
+    end
+
+    test "security regression: an odd or large result does not hide how a command ended",
+         %{agent_id: agent_id} do
+      large = %{content: "the beginning" <> String.duplicate("x", 300_000)}
+
+      for {data, excerpt} <- [
+            {large, "the beginning"},
+            {["a", "list"], ~s(["a", "list"])},
+            {%{pair: {:a, 1}}, "{:a, 1}"}
+          ] do
+        percept = Percept.new(:action_result, :success, intent_id: "int_1", data: data)
+        assert {:ok, _} = IntentStore.record_percept(agent_id, percept)
+
+        assert [%{outcome: :success, intent_id: "int_1", data: %{"excerpt" => stored}} | _] =
+                 IntentStore.recent_percepts(agent_id)
+
+        assert stored =~ excerpt
+        assert byte_size(stored) <= 4_000
+      end
     end
   end
 

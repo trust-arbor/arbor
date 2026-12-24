@@ -135,6 +135,9 @@ defmodule Arbor.Memory.IntentStore do
   The percept is added to the ring buffer. If it has an `intent_id`,
   it's also indexed for fast intent-to-percept lookup.
 
+  Of `data` that is too large, or that is not a map of JSON values, only the beginning
+  is kept as text: without the percept the mind would not hear how the command ended.
+
   ## Examples
 
       percept = Percept.success("int_abc", %{exit_code: 0})
@@ -145,7 +148,12 @@ defmodule Arbor.Memory.IntentStore do
           | {:error,
              :invalid_request | :invalid_payload | :store_unavailable | :commit_outcome_unknown}
   def record_percept(agent_id, %Percept{} = percept) do
-    record_with_fallback(:percept, agent_id, percept)
+    with {:error, :invalid_payload} <- record_with_fallback(:percept, agent_id, percept) do
+      beginning =
+        percept.data |> inspect(limit: 50, printable_limit: 2_000) |> String.slice(0, 4_000)
+
+      record_with_fallback(:percept, agent_id, %{percept | data: %{"excerpt" => beginning}})
+    end
   end
 
   def record_percept(_agent_id, _percept), do: {:error, :invalid_request}
@@ -1444,7 +1452,7 @@ defmodule Arbor.Memory.IntentStore do
 
       {:error, :invalid_aggregate} ->
         _ = clear_live_agent(agent_id, current)
-        Logger.warning("IntentStore rejected corrupt durable aggregate")
+        Logger.warning("IntentStore rejected the corrupt durable aggregate of #{agent_id}")
         {:ok, :ack}
 
       {:error, _reason} ->
@@ -1486,7 +1494,7 @@ defmodule Arbor.Memory.IntentStore do
   defp load_durable_aggregate(agent_id, buffer_size) do
     case MemoryStore.load_tainted_authoritative_with_status("intents", agent_id) do
       {:ok, %TaintedValue{value: persisted, taint: outer_taint}, outer_status, record, location} ->
-        case decode_durable_aggregate(persisted, outer_taint, outer_status, buffer_size) do
+        case decode_durable_aggregate(agent_id, persisted, outer_taint, outer_status, buffer_size) do
           {:ok, decoded, status} ->
             {:ok, Map.merge(decoded, %{expected_record: record, location: location}), status}
 
@@ -1543,7 +1551,9 @@ defmodule Arbor.Memory.IntentStore do
     with :ok <- validate_identifier(agent_id),
          :ok <- validate_identifier(item.id),
          {:ok, taint} <- Taint.canonicalize(taint),
-         {:ok, encoded} <- encode_item(domain, item, taint) do
+         {:ok, encoded} <- encode_item(domain, item, taint),
+         # One item that cannot be read back makes all of them unreadable.
+         {:ok, _item} <- deserialize_item(domain, encoded.payload) do
       {:ok, Map.put(encoded, :value, item)}
     else
       {:error, :invalid_identifier} -> {:error, :invalid_request}
@@ -3033,10 +3043,10 @@ defmodule Arbor.Memory.IntentStore do
 
   defp maybe_put_failure_reason(info, _value), do: info
 
-  defp decode_durable_aggregate(persisted, outer_taint, outer_status, buffer_size) do
+  defp decode_durable_aggregate(agent_id, persisted, outer_taint, outer_status, buffer_size) do
     persisted =
       if outer_status == :legacy_unlabeled and legacy_aggregate?(persisted),
-        do: fit_legacy(persisted),
+        do: persisted |> drop_unreadable(agent_id) |> fit_legacy(),
         else: persisted
 
     with :ok <- bounded_json(persisted, @max_aggregate_bytes) do
@@ -3085,6 +3095,51 @@ defmodule Arbor.Memory.IntentStore do
         recover_corrupt_aggregate(persisted, buffer_size)
     end
   end
+
+  # Nothing checked these entries when they were stored. One that cannot be read today
+  # is left out, so that it does not make all the others unreadable.
+  defp drop_unreadable(%{"statuses" => statuses} = persisted, agent_id) when is_map(statuses) do
+    statuses = Map.new(statuses, fn {id, status} -> {id, shorten_failure_reason(status)} end)
+
+    intents =
+      persisted["intents"] |> Enum.uniq_by(& &1["id"]) |> Enum.filter(&readable?(&1, statuses))
+
+    percepts = persisted["percepts"] |> Enum.uniq_by(& &1["id"]) |> Enum.filter(&readable?/1)
+    kept = %{persisted | "intents" => intents, "percepts" => percepts, "statuses" => statuses}
+
+    case entry_count(persisted) - entry_count(kept) do
+      0 ->
+        :ok
+
+      left_out ->
+        Logger.warning("IntentStore: #{left_out} old entries of #{agent_id} are unreadable")
+    end
+
+    kept
+  end
+
+  defp drop_unreadable(persisted, _agent_id), do: persisted
+
+  defp entry_count(persisted), do: length(persisted["intents"]) + length(persisted["percepts"])
+
+  defp shorten_failure_reason(%{"last_failure_reason" => reason} = status) when is_binary(reason),
+    do: %{status | "last_failure_reason" => bounded_reason(reason)}
+
+  defp shorten_failure_reason(status), do: status
+
+  # Without its status an intent would count as pending and run again.
+  defp readable?(intent, statuses) do
+    with {:ok, [decoded]} <- decode_structural_items(:intent, [intent], :legacy),
+         status = Map.take(statuses, [decoded.id]),
+         {:ok, _status} <- decode_structural_statuses(status, [decoded], :legacy) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  defp readable?(percept),
+    do: match?({:ok, [_]}, decode_structural_items(:percept, [percept], :legacy))
 
   # Aggregates stored before 2026-08-04 hold up to 100 intents and percepts, newest
   # first, and the status of every intent they ever dropped. Keep the newest that fit
@@ -3588,7 +3643,7 @@ defmodule Arbor.Memory.IntentStore do
        ) do
     with :ok <- validate_identifier(agent_id),
          {:ok, decoded, _status} <-
-           decode_durable_aggregate(persisted, outer_taint, outer_status, buffer_size) do
+           decode_durable_aggregate(agent_id, persisted, outer_taint, outer_status, buffer_size) do
       case OwnerRoots.admit_new(OwnerRoots.new(), agent_id) do
         {:ok, lease} ->
           case restore_decoded_agent(agent_id, empty_agent_data(), decoded) do

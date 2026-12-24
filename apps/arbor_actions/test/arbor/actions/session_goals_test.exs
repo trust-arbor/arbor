@@ -1,6 +1,8 @@
 defmodule Arbor.Actions.SessionGoalsTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+
   alias Arbor.Actions.SessionGoals
   alias Arbor.Contracts.Memory.Intent
   alias Arbor.Memory
@@ -254,6 +256,29 @@ defmodule Arbor.Actions.SessionGoalsTest do
                  %{agent_id: "test", decompositions: decomps},
                  %{}
                )
+    end
+
+    test "security regression: an odd answer of the model does not block all later commands" do
+      agent_id = "agent_odd_answer_#{System.unique_integer([:positive])}"
+      on_exit(fn -> Memory.IntentStore.clear(agent_id) end)
+
+      odd = %{"action" => "file_read", "target" => %{"path" => "/x"}, "reasoning" => ["a", 1]}
+      too_long = %{"action" => "file_write", "reasoning" => String.duplicate("x", 70_000)}
+      later = %{"action" => "file_list", "target" => "/x"}
+
+      log =
+        capture_log(fn ->
+          for intention <- [odd, too_long, later] do
+            decomps = [%{"goal_id" => "g1", "intentions" => [intention]}]
+            params = %{agent_id: agent_id, decompositions: decomps}
+            assert {:ok, _} = SessionGoals.StoreDecompositions.run(params, %{})
+          end
+        end)
+
+      assert [%{target: "/x"}, %{target: ~s(%{"path" => "/x"}), reasoning: ~s(["a", 1])}] =
+               Memory.pending_intents_for_goal(agent_id, "g1")
+
+      assert log =~ ~s(cannot store the command "file_write" for #{agent_id}: :invalid_payload)
     end
 
     test "handles empty decompositions" do

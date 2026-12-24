@@ -248,9 +248,9 @@ defmodule Arbor.Actions.SessionGoals do
         description = intent_data["description"] || intent_data[:description] || action
 
         opts = [
-          goal_id: goal_id,
-          reasoning: reasoning || description,
-          target: target,
+          goal_id: text(goal_id),
+          reasoning: text(reasoning || description),
+          target: text(target),
           metadata: %{"source" => "heartbeat"}
         ]
 
@@ -262,14 +262,31 @@ defmodule Arbor.Actions.SessionGoals do
             nil
           )
 
-        if intent do
-          Arbor.Actions.SessionMemory.bridge(
-            Arbor.Memory,
-            :record_intent,
-            [agent_id, intent],
-            :ok
+        if intent, do: record_intent(agent_id, intent)
+      end
+    end
+
+    # The model does not always answer with a text, and the store takes nothing else here.
+    defp text(value) when is_nil(value) or is_binary(value), do: value
+    defp text(value) when is_atom(value), do: Atom.to_string(value)
+    defp text(value), do: inspect(value)
+
+    # The heartbeat goes on without the command, so this is the only trace of its loss.
+    defp record_intent(agent_id, intent) do
+      case Arbor.Actions.SessionMemory.bridge(
+             Arbor.Memory,
+             :record_intent,
+             [agent_id, intent],
+             nil
+           ) do
+        {:error, reason} ->
+          Logger.warning(
+            "[SessionGoals] cannot store the command #{inspect(intent.action)} " <>
+              "for #{agent_id}: #{inspect(reason)}"
           )
-        end
+
+        _stored_or_no_memory ->
+          :ok
       end
     end
   end

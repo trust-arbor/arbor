@@ -97,6 +97,56 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
     assert {:ok, %Intent{}} = IntentStore.record_intent(agent_id, Intent.think("new"))
   end
 
+  test "security regression: one old entry that is unreadable does not hide the others" do
+    agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
+    long = String.duplicate("x", 70_000)
+    failed = %{"status" => "blocked", "retry_count" => 5}
+
+    start_store!([
+      intents(
+        agent_id,
+        [
+          intent("too_long", %{"reasoning" => long}),
+          intent("not_text", %{"target" => %{"path" => "/x"}}),
+          intent("odd_status", %{}),
+          intent("failed", %{}),
+          intent("twice", %{"reasoning" => "the newest"}),
+          intent("twice", %{}),
+          intent("good", %{})
+        ],
+        %{
+          "percepts" => [
+            percept("too_long") |> Map.put("data", %{"content" => long}),
+            percept("long_list") |> Map.put("data", %{"rows" => Enum.to_list(1..300)}),
+            percept("good")
+          ],
+          "statuses" => %{
+            "odd_status" => %{"status" => "completed", "completed_at" => "yesterday"},
+            "failed" => Map.put(failed, "last_failure_reason", String.duplicate("é", 3_000))
+          }
+        }
+      )
+    ])
+
+    log =
+      capture_log(fn ->
+        assert [%{id: "failed"}, %{id: "twice", reasoning: "the newest"}, %{id: "good"}] =
+                 IntentStore.recent_intents(agent_id)
+      end)
+
+    assert log =~ "6 old entries of #{agent_id} are unreadable"
+    assert [%{intent_id: "good"}] = IntentStore.recent_percepts(agent_id)
+
+    # Its status says that it must not run again, so the reason is shortened instead.
+    assert {:ok, _intent, %{status: :blocked, last_failure_reason: reason}} =
+             IntentStore.get_intent(agent_id, "failed")
+
+    assert byte_size(reason) in 4_000..4_096 and String.valid?(reason)
+
+    assert {:ok, _} = IntentStore.record_intent(agent_id, Intent.action(:file_read, %{}))
+    assert [_new, _failed, _twice, _good] = IntentStore.recent_intents(agent_id)
+  end
+
   test "security regression: work left behind by a stopped run is pruned" do
     agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
     old = "2026-03-01T00:00:00Z"
