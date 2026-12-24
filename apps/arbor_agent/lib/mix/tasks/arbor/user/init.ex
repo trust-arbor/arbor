@@ -480,6 +480,8 @@ defmodule Mix.Tasks.Arbor.User.Init do
     Mix.shell().info("")
     Mix.shell().info("To be asked when an agent needs approval, add this to .env and restart:")
     Mix.shell().info("    ARBOR_USER_ID=#{agent_id}")
+    Mix.shell().info("Then allow Arbor to hand out the permissions you approve:")
+    Mix.shell().info("    mix arbor.trust.grant_owner provision --key-file #{key_path}")
   end
 
   # -- Helpers ---------------------------------------------------------------
