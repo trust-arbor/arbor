@@ -213,7 +213,8 @@ defmodule Arbor.Gateway.Memory.Router do
               working_memory: Memory.serialize_working_memory(wm)
             })
 
-          {:error, :not_found} ->
+          # No agent can have an ID that the store refuses.
+          {:error, none} when none in [:not_found, {:working_memory_store, :invalid_agent_id}] ->
             json_response(conn, 404, %{status: "error", reason: "No working memory found"})
 
           # Not a 404: the caller would store a new one over it.

@@ -91,6 +91,12 @@ defmodule Arbor.Gateway.FailedWriteSecurityRegressionTest do
       assert body(conn) == %{"status" => "error", "reason" => "store_unavailable"}
     end
 
+    test "an ID that no agent can have is absent", ctx do
+      target = unique(String.duplicate("a", 256))
+      grant(ctx.caller, "arbor://memory/read/#{target}")
+      assert memory(ctx.caller, :get, "/working/#{target}").status == 404
+    end
+
     test "security regression: a refusal does not describe the authorization", ctx do
       for conn <- [
             memory(ctx.caller, :get, "/working/agent_other"),

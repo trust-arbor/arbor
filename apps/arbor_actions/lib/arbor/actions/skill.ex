@@ -300,44 +300,33 @@ defmodule Arbor.Actions.Skill do
 
       Actions.emit_started(__MODULE__, %{agent_id: agent_id})
 
-      wm_mod = WorkingMemory
+      case active_skills(agent_id) do
+        {:ok, skills} ->
+          summaries =
+            Enum.map(skills, fn skill ->
+              %{
+                name: skill.name,
+                description: skill.description,
+                activated_at: DateTime.to_iso8601(skill.activated_at)
+              }
+              |> Map.merge(SkillLibrary.approval_status(skill.name, agent_id, skill))
+            end)
 
-      skills =
-        case get_working_memory(agent_id) do
-          {:ok, wm} -> wm_mod.list_active_skills(wm)
-          _ -> []
-        end
+          Actions.emit_completed(__MODULE__, %{count: length(summaries), agent_id: agent_id})
+          {:ok, %{skills: summaries, count: length(summaries)}}
 
-      summaries =
-        Enum.map(skills, fn skill ->
-          %{
-            name: skill.name,
-            description: skill.description,
-            activated_at: DateTime.to_iso8601(skill.activated_at)
-          }
-          |> Map.merge(SkillLibrary.approval_status(skill.name, agent_id, skill))
-        end)
-
-      Actions.emit_completed(__MODULE__, %{count: length(summaries), agent_id: agent_id})
-      {:ok, %{skills: summaries, count: length(summaries)}}
+        {:error, reason} ->
+          Actions.emit_failed(__MODULE__, reason)
+          {:error, "Cannot read the active skills: #{inspect(reason)}"}
+      end
     end
 
-    defp get_working_memory(agent_id) do
-      mem_mod = Arbor.Memory
-
-      if Code.ensure_loaded?(mem_mod) and function_exported?(mem_mod, :get_working_memory, 1) do
-        # credo:disable-for-next-line Credo.Check.Refactor.Apply
-        case apply(mem_mod, :get_working_memory, [agent_id]) do
-          nil -> {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
-          wm -> {:ok, wm}
-        end
-      else
-        {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
+    defp active_skills(agent_id) do
+      case Arbor.Memory.fetch_working_memory(agent_id) do
+        {:ok, wm} -> {:ok, WorkingMemory.list_active_skills(wm)}
+        {:error, :not_found} -> {:ok, []}
+        {:error, _reason} = error -> error
       end
-    rescue
-      _ -> {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
-    catch
-      :exit, _ -> {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
     end
   end
 

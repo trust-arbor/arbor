@@ -20,6 +20,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
     WorkingMemory
   }
 
+  alias Arbor.Memory.ReflectionProcessor.Integrations
   alias Arbor.Memory.Test.StoredMemoryBackend, as: Backend
   alias Arbor.Persistence.BufferedStore
 
@@ -149,6 +150,19 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       Backend.set_down(false)
       assert Backend.record(record.key) == record
       assert %WorkingMemory{concerns: ["stored"]} = Memory.load_working_memory(agent_id)
+    end
+
+    test "a reflection that cannot be stored is in the log", %{agent_id: agent_id} do
+      start_store!([], down?: true)
+      add = fn -> Integrations.add_thought_to_working_memory(agent_id, "[Insight] x") end
+      warning = "A reflection of #{agent_id} is not in its working memory"
+
+      assert capture_log(fn -> assert :ok = add.() end) =~ warning
+
+      Backend.set_down(false)
+      # An agent without a working memory gets none by reflecting.
+      refute capture_log(fn -> assert :ok = add.() end) =~ warning
+      assert {:error, :not_found} = Memory.fetch_working_memory(agent_id)
     end
 
     test "starts empty for an agent that has none", %{agent_id: agent_id} do

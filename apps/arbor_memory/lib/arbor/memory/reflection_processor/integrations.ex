@@ -48,13 +48,19 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
 
   @doc false
   def add_thought_to_working_memory(agent_id, text) do
-    case Arbor.Memory.get_working_memory(agent_id) do
-      nil ->
+    with {:ok, wm} <- Arbor.Memory.fetch_working_memory(agent_id),
+         :ok <- Arbor.Memory.save_working_memory(agent_id, WorkingMemory.add_thought(wm, text)) do
+      :ok
+    else
+      {:error, :not_found} ->
         :ok
 
-      wm ->
-        updated_wm = WorkingMemory.add_thought(wm, text)
-        Arbor.Memory.save_working_memory(agent_id, updated_wm)
+      {:error, reason} ->
+        Logger.warning(
+          "A reflection of #{agent_id} is not in its working memory: #{inspect(reason)}"
+        )
+
+        :ok
     end
   end
 

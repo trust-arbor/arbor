@@ -232,6 +232,14 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
     refute_received {:replaced, ^owner}
   end
 
+  test "security regression: skills that cannot be read are not reported as none" do
+    owner = owner!()
+    assert {:ok, %{skills: [], count: 0}} = Skill.ListActive.run(%{}, %{agent_id: owner})
+
+    {:ok, _fence} = Memory.MutationAdmission.drain(owner)
+    assert {:error, _reason} = Skill.ListActive.run(%{}, %{agent_id: owner})
+  end
+
   test "a skill is deactivated in the stored working memory", %{name: name} do
     owner = owner!()
     configure!(:arbor_common, :skill_security_module, Arbor.Security)
