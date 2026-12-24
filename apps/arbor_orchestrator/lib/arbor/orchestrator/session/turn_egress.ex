@@ -663,7 +663,7 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
           )
 
         :error ->
-          {:error, {:egress_blocked, :external_provider, :invalid_taint}}
+          refuse(agent_id, :invalid_taint)
       end
     end
   end
@@ -707,11 +707,11 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
        ) do
     cond do
       not fence_active?(fence) ->
-        {:error, {:egress_blocked, :external_provider, :fence_inactive}}
+        refuse(agent_id, :fence_inactive)
 
       not MapSet.member?(@admitted_frozen_tiers, frozen_tier) ->
         # Unknown/nil/on_premises/external_peer/etc. never dark-gate open.
-        {:error, {:egress_blocked, :external_provider, :invalid_frozen_tier}}
+        refuse(agent_id, :invalid_frozen_tier)
 
       true ->
         case canonicalize_route(route) do
@@ -728,17 +728,17 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
                 disclosure_id
               )
             else
-              {:error, {:egress_blocked, :external_provider, :route_mismatch}}
+              refuse(agent_id, :route_mismatch)
             end
 
           {:error, _} ->
-            {:error, {:egress_blocked, :external_provider, :invalid_route}}
+            refuse(agent_id, :invalid_route)
         end
     end
   rescue
-    _ -> {:error, {:egress_blocked, :external_provider, :authorizer_fault}}
+    _ -> refuse(agent_id, :authorizer_fault)
   catch
-    _, _ -> {:error, {:egress_blocked, :external_provider, :authorizer_fault}}
+    _, _ -> refuse(agent_id, :authorizer_fault)
   end
 
   # Uses the prepare-time frozen tier only — never reclassifies via
@@ -755,7 +755,7 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
        ) do
     if frozen_tier == :external_provider and not valid_disclosure_id?(disclosure_id) do
       # Session-owned external deny even when EgressGate is dark.
-      {:error, {:egress_blocked, :external_provider, :disclosure_required}}
+      refuse(agent_id, :disclosure_required)
     else
       opts =
         [
@@ -789,13 +789,13 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
           err
 
         _ ->
-          {:error, {:egress_blocked, frozen_tier, :unknown}}
+          Arbor.Security.refuse_egress(agent_id, frozen_tier, :unknown)
       end
     end
   rescue
-    _ -> {:error, {:egress_blocked, :external_provider, :trust_unavailable}}
+    _ -> refuse(agent_id, :trust_unavailable)
   catch
-    _, _ -> {:error, {:egress_blocked, :external_provider, :trust_unavailable}}
+    _, _ -> refuse(agent_id, :trust_unavailable)
   end
 
   # After ordinary Trust :allow, external routes still require exact public
@@ -810,7 +810,7 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
          route
        ) do
     if not valid_disclosure_id?(disclosure_id) do
-      {:error, {:egress_blocked, :external_provider, :disclosure_required}}
+      refuse(agent_id, :disclosure_required)
     else
       validate_opts =
         [
@@ -832,16 +832,16 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
           :allow
 
         {:error, _} ->
-          {:error, {:egress_blocked, :external_provider, :disclosure_rejected}}
+          refuse(agent_id, :disclosure_rejected)
 
         _ ->
-          {:error, {:egress_blocked, :external_provider, :disclosure_rejected}}
+          refuse(agent_id, :disclosure_rejected)
       end
     end
   rescue
-    _ -> {:error, {:egress_blocked, :external_provider, :disclosure_unavailable}}
+    _ -> refuse(agent_id, :disclosure_unavailable)
   catch
-    _, _ -> {:error, {:egress_blocked, :external_provider, :disclosure_unavailable}}
+    _, _ -> refuse(agent_id, :disclosure_unavailable)
   end
 
   # Local host routes use ordinary Trust semantics only — no disclosure.
@@ -849,8 +849,12 @@ defmodule Arbor.Orchestrator.Session.TurnEgress do
     do: :allow
 
   # Any other tier must never open under a dark EgressGate.
-  defp finalize_external_allow(_other, _agent, _cap, _session, _turn, _human, _route),
-    do: {:error, {:egress_blocked, :external_provider, :invalid_frozen_tier}}
+  defp finalize_external_allow(_other, agent_id, _cap, _session, _turn, _human, _route),
+    do: refuse(agent_id, :invalid_frozen_tier)
+
+  # Trust and the security kernel record what they refuse, this records the rest.
+  defp refuse(agent_id, reason),
+    do: Arbor.Security.refuse_egress(agent_id, :external_provider, reason)
 
   defp valid_disclosure_id?(id) when is_binary(id) do
     Regex.match?(~r/^cap_[0-9a-f]{32}$/, id)

@@ -2161,6 +2161,9 @@ defmodule Arbor.Security do
   signal runtime bridges this telemetry back to signals when `arbor_signals` is
   running.
 
+  A refusal is recorded like that of `authorize/4`, for the resource
+  `arbor://egress/<tier>`. Nobody is asked on this path, so `:requires_approval` is one too.
+
   ## Parameters
   - `egress_tier` — resolved `Arbor.Contracts.Security.Classification.egress_tier`
   - `opts` — `:egress_taint` (level/Taint), `:egress_destination` (host/provider),
@@ -2186,8 +2189,30 @@ defmodule Arbor.Security do
     if Keyword.keyword?(opts) do
       do_authorize_egress(principal_id, egress_tier, opts)
     else
-      {:error, {:egress_blocked, egress_tier, :invalid_options}}
+      refuse_egress(principal_id, egress_tier, :invalid_options)
     end
+  end
+
+  @doc """
+  Refuse egress to `egress_tier` and record that.
+
+  For a caller of `authorize_egress/3` that refuses by itself, for example because the
+  person did not agree to the route. The answer is that of `authorize_egress/3`.
+  """
+  @spec refuse_egress(String.t(), atom(), atom()) :: {:error, {:egress_blocked, atom(), atom()}}
+  def refuse_egress(principal_id, egress_tier, reason) do
+    refusal = {:egress_blocked, egress_tier, reason}
+    record_refused_egress(principal_id, egress_tier, refusal)
+    {:error, refusal}
+  end
+
+  defp record_refused_egress(principal_id, egress_tier, reason) do
+    resource_uri =
+      if egress_tier in Classification.egress_tiers(),
+        do: "arbor://egress/#{egress_tier}",
+        else: "arbor://egress"
+
+    record_authorization(principal_id, resource_uri, {:denied, reason})
   end
 
   @doc """
@@ -2222,9 +2247,15 @@ defmodule Arbor.Security do
     disclosure_cap = resolve_disclosure_candidate(principal_id, opts)
 
     case EgressGate.decide(principal_id, egress_tier, opts, ordinary_caps, disclosure_cap) do
-      :allow -> :allow
-      :ask -> {:requires_approval, :egress}
-      {:block, reason} -> {:error, {:egress_blocked, egress_tier, reason}}
+      :allow ->
+        :allow
+
+      :ask ->
+        record_refused_egress(principal_id, egress_tier, {:requires_approval, :egress})
+        {:requires_approval, :egress}
+
+      {:block, reason} ->
+        refuse_egress(principal_id, egress_tier, reason)
     end
   end
 

@@ -2,8 +2,9 @@ defmodule Arbor.Security.RefusalRecordSecurityRegressionTest do
   @moduledoc """
   Security regression: the log of security events says what was refused, and only that.
 
-  A call that a grant for a more general address permits left a refusal, for the exact
-  address that was tried first.
+  A model call whose data may not leave was refused without a trace. A call that a grant
+  for a more general address permits left a refusal, for the exact address that was tried
+  first.
   """
   use ExUnit.Case, async: false
 
@@ -23,6 +24,51 @@ defmodule Arbor.Security.RefusalRecordSecurityRegressionTest do
     me = "agent_refusal_#{System.unique_integer([:positive])}"
     on_exit(fn -> Security.CapabilityStore.revoke_all_fixture(me) end)
     {:ok, me: me, mine: "#{@parent}/agent:#{me}"}
+  end
+
+  describe "egress" do
+    setup do
+      put_env(:egress_gate_enforcing, true)
+    end
+
+    test "security regression: data that may not leave is recorded as refused", %{me: me} do
+      for {opts, answer, reason} <- [
+            {[egress_taint: :hostile], blocked(:hostile),
+             {:egress_blocked, :external_provider, :hostile}},
+            {[egress_taint: :trusted, egress_mode: :block], blocked(:policy),
+             {:egress_blocked, :external_provider, :policy}},
+            # Nobody is asked on this path.
+            {[egress_taint: :trusted, egress_mode: :ask], {:requires_approval, :egress},
+             {:requires_approval, :egress}}
+          ] do
+        assert Security.authorize_egress(me, :external_provider, opts) == answer
+
+        assert recorded(me) == [
+                 {:authorization_denied, "arbor://egress/external_provider", inspect(reason)}
+               ]
+      end
+
+      opts = [egress_taint: :trusted, egress_mode: :allow]
+      assert Security.authorize_egress(me, :external_provider, opts) == :allow
+      assert recorded(me) == []
+    end
+
+    test "a caller that refuses by itself gets the same answer and the same record", %{me: me} do
+      assert Security.refuse_egress(me, :external_provider, :disclosure_required) ==
+               blocked(:disclosure_required)
+
+      assert [{:authorization_denied, "arbor://egress/external_provider", reason}] = recorded(me)
+      assert reason == "{:egress_blocked, :external_provider, :disclosure_required}"
+
+      # Nobody knows where the data would have gone.
+      assert {:error, _refused} = Security.refuse_egress(me, :unknown, :policy_unavailable)
+      assert [{:authorization_denied, "arbor://egress", _reason}] = recorded(me)
+
+      assert {:error, {:egress_blocked, :on_host, :invalid_options}} =
+               Security.authorize_egress(me, :on_host, [:no_keyword])
+
+      assert [{:authorization_denied, "arbor://egress/on_host", _reason}] = recorded(me)
+    end
   end
 
   describe "an exact address and a more general one" do
@@ -78,6 +124,8 @@ defmodule Arbor.Security.RefusalRecordSecurityRegressionTest do
     assert {:ok, _capability} = Security.grant_fixture(grant)
     Log.reset()
   end
+
+  defp blocked(reason), do: {:error, {:egress_blocked, :external_provider, reason}}
 
   # What was decided for the principal since the last call.
   defp recorded(principal) do

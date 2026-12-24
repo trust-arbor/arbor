@@ -16,6 +16,19 @@ defmodule Arbor.Trust.PolicyTest do
 
   @moduletag :fast
 
+  defmodule Log do
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    @impl true
+    def persist_security_event(type, data) do
+      send(self(), {:stored, type, data})
+      :ok
+    end
+
+    @impl true
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   # ===========================================================================
   # Unit tests — pure functions, no infrastructure needed
   # ===========================================================================
@@ -256,6 +269,29 @@ defmodule Arbor.Trust.PolicyTest do
       # kernel reads a missing taint as :untrusted (Imp review D3).
       assert Arbor.Trust.authorize_egress(agent_id, :external_provider, egress_taint: :trusted) ==
                :allow
+    end
+
+    test "security regression: refused egress is recorded once, whoever refuses it",
+         %{agent_id: agent_id} do
+      create_profile_with_preset(agent_id, :balanced)
+      put_security_env(:egress_gate_enforcing, true)
+      put_security_env(:event_log_adapter, Log)
+
+      # The kernel refuses the first one: the profile wants a question, and nobody can be
+      # asked. The options of the second one never get to the kernel.
+      for {opts, refusal} <- [
+            {[egress_taint: :trusted], {:requires_approval, :egress}},
+            {[:no_option], {:egress_blocked, :external_provider, :malformed_policy_opts}}
+          ] do
+        answer = Arbor.Trust.authorize_egress(agent_id, :external_provider, opts)
+        assert answer in [refusal, {:error, refusal}]
+
+        assert_received {:stored, :authorization_denied, data}
+        assert data.principal_id == agent_id
+        assert data.resource_uri == "arbor://egress/external_provider"
+        assert data.reason == inspect(refusal)
+        refute_received {:stored, :authorization_denied, _data}
+      end
     end
 
     test "Trust.authorize passes profile egress standing into operation authorization",

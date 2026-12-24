@@ -860,10 +860,14 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
 
   defp egress_unavailable(context, base_updates) do
     Logger.warning("[LlmHandler] egress policy unavailable; refusing model dispatch")
+    agent_id = Context.get(context, "session.agent_id", "system")
+
+    # Nobody has decided, so nobody has recorded it.
+    Arbor.Security.refuse_egress(agent_id, :unknown, :policy_unavailable)
 
     egress_refusal(
       base_updates,
-      Context.get(context, "session.agent_id", "system"),
+      agent_id,
       :unknown,
       :untrusted,
       :policy_unavailable,
@@ -2097,19 +2101,19 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
         :allow -> :allow
         {:requires_approval, _} = approval -> approval
         {:error, {:egress_blocked, _, _}} = refusal -> refusal
-        _ -> unavailable_route_egress()
+        _ -> unavailable_route_egress(agent_id)
       end
     else
-      unavailable_route_egress()
+      unavailable_route_egress(agent_id)
     end
   rescue
-    _ -> unavailable_route_egress()
+    _ -> unavailable_route_egress(agent_id)
   catch
-    _, _ -> unavailable_route_egress()
+    _, _ -> unavailable_route_egress(agent_id)
   end
 
-  defp unavailable_route_egress,
-    do: {:error, {:egress_blocked, :external_provider, :policy_unavailable}}
+  defp unavailable_route_egress(agent_id),
+    do: Arbor.Security.refuse_egress(agent_id, :external_provider, :policy_unavailable)
 
   defp denying_route_authorizer do
     fn _route -> {:error, {:egress_blocked, :external_provider, :invalid_principal}} end

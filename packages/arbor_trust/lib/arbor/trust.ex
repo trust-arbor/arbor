@@ -563,7 +563,7 @@ defmodule Arbor.Trust do
         Arbor.Security.authorize_egress(agent_id, tier, tightened)
 
       {:error, :malformed_policy_opts} ->
-        {:error, {:egress_blocked, tier, :malformed_policy_opts}}
+        Arbor.Security.refuse_egress(agent_id, tier, :malformed_policy_opts)
     end
   end
 
