@@ -147,7 +147,9 @@ them, `read_security_events/1` and `query(category: :security)` read them. The h
 `:audit_cipher` under `:arbor_historian` to a provider of
 `Arbor.Historian.Contracts.AuditCipher`, which seals and opens the content. Without it,
 or without a log that survives a restart, writing returns `{:error, :persist_failed}` and
-leaves a line in the log. The streams `security:sealed:...` belong to this writer:
+leaves a line in the log. Records that do not open make the answer of a reader an error,
+unless it asks for the rest with `skip_closed: true`. The streams `security:sealed:...`
+hold one day each and belong to this writer:
 `persist_durable_event/4` and `delete_stream_content/1,2` refuse them.
 
 The actual OTP callback still supervises the projection, StreamRegistry and

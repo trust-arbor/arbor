@@ -8,6 +8,11 @@ defmodule Arbor.Historian.Taint do
 
   Each function accepts the underlying query options unchanged. `:event_log`
   selects a test EventLog target; a host supplies the production EventLog.
+
+  A host that stores its security events sealed gets
+  `{:error, :taint_history_unavailable}` from each function. There,
+  `Arbor.Historian.query/1` with `category: :security` and `type: :taint_blocked` or
+  `:taint_reduced` finds what is stored.
   """
 
   alias Arbor.Historian.TaintQuery

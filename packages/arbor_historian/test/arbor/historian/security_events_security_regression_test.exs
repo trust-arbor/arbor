@@ -10,7 +10,7 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
   import ExUnit.CaptureLog
 
   alias Arbor.Historian
-  alias Arbor.Historian.{AppendQueue, SecurityEventGaps, StreamIds}
+  alias Arbor.Historian.{AppendQueue, SecurityEventGaps, SecurityEvents, StreamIds}
   alias Arbor.Persistence.{Event, EventLog}
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.ETS
@@ -83,7 +83,11 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
     end
 
     @impl true
-    def open(sealed, context) do
+    def open(sealed, context), do: if(key(), do: decrypt(sealed, context), else: no_key())
+
+    defp no_key, do: {:error, :audit_key_unavailable}
+
+    defp decrypt(sealed, context) do
       [iv, tag, ct] = Enum.map(["iv", "tag", "ct"], &Base.decode64!(sealed[&1]))
       aad = Jason.encode!(context)
 
@@ -167,6 +171,16 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
 
       assert {:ok, events} = Historian.read_security_events(type: :capability_granted)
       assert events |> Enum.map(& &1.data["number"]) |> Enum.sort() == Enum.to_list(3..60//3)
+    end
+
+    test "security regression: a time at which nobody would look for it is a failure to store" do
+      log =
+        capture_log(fn ->
+          assert {:error, :persist_failed} = store_at(~U[2026-11-30 23:59:59Z], 1)
+        end)
+
+      assert log =~ "security event not stored: security.capability_granted at 2026-11-30"
+      assert log =~ "clock_too_early"
     end
 
     test "an event is stored whatever its data holds" do
@@ -275,8 +289,8 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
     test "security regression: nobody else can write or delete them" do
       for stream <- [
             "security:events",
-            "security:sealed:changes:2026-12",
-            "security:sealed:checks:2026-12"
+            "security:sealed:changes:2026-12-24",
+            "security:sealed:checks:2026-12-24"
           ] do
         capture_log(fn ->
           assert {:error, :reserved_stream} =
@@ -364,7 +378,51 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       assert {:ok, []} = Historian.read_security_events(type: :authorization_denied, max_scan: 20)
     end
 
-    test "security regression: planted, copied and unreadable records are left out and counted" do
+    test "security regression: however much came later, an earlier day can be read" do
+      for n <- 1..5, do: :ok = store_at(~U[2026-12-21 10:00:00.000000Z], n)
+      for n <- 6..30, do: :ok = store_at(~U[2026-12-22 10:00:00.000000Z], n)
+
+      assert {:ok, events} =
+               Historian.read_security_events(to: ~U[2026-12-21 23:00:00Z], max_scan: 10)
+
+      assert Enum.map(events, & &1.data["n"]) == [5, 4, 3, 2, 1]
+    end
+
+    test "security regression: an event is found although the clock was wrong" do
+      # Set back in the middle of a day, and right again a little later.
+      times = [
+        ~U[2026-12-22 10:00:00.000000Z],
+        ~U[2026-12-22 03:00:00.000000Z],
+        ~U[2026-12-22 10:05:00.000000Z]
+      ]
+
+      for {time, n} <- Enum.with_index(times, 1), do: :ok = store_at(time, n)
+
+      assert {:ok, events} =
+               Historian.read_security_events(
+                 from: ~U[2026-12-22 09:00:00Z],
+                 to: ~U[2026-12-22 11:00:00Z]
+               )
+
+      assert Enum.map(events, & &1.data["n"]) == [3, 1]
+
+      # A few hours fast, as after a start with the local time instead of UTC.
+      now = DateTime.utc_now()
+      :ok = store_at(DateTime.add(now, 5, :hour), 4)
+      assert {:ok, [%{data: %{"n" => 4}}]} = Historian.read_security_events(limit: 1)
+
+      # Fast by a month, which somebody has to ask for.
+      :ok = store_at(DateTime.add(now, 30, :day), 5)
+      later = DateTime.add(now, 40, :day)
+      assert {:ok, [%{data: %{"n" => 5}}]} = Historian.read_security_events(to: later, limit: 1)
+    end
+
+    test "nobody can make it search through thousands of empty years" do
+      assert {:error, {:invalid_query_options, :to}} =
+               Historian.read_security_events(to: ~U[9999-01-01 00:00:00Z])
+    end
+
+    test "security regression: records that do not open make the answer an error" do
       :ok = Historian.persist_security_event(:security, :identity_revoked, %{n: 1})
       [sealed] = stored(:changes)
       stream = sealed.stream_id
@@ -376,13 +434,54 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
 
       log =
         capture_log(fn ->
-          assert {:ok, events} = Historian.read_security_events([])
+          assert {:error, {:records_closed, closed}} = Historian.read_security_events([])
+
+          assert closed == %{
+                   count: 2,
+                   reasons: %{invalid_audit_record: 1, decryption_failed: 1},
+                   first: planted.timestamp,
+                   last: copied.timestamp
+                 }
+
+          assert {:error, {:records_closed, ^closed}} = Historian.query(category: :security)
+
+          # Whoever knows about them gets the rest.
+          assert {:ok, events} = Historian.read_security_events(skip_closed: true)
           assert Enum.map(events, & &1.data["n"]) == [3, 1]
         end)
 
       assert log =~ "records that do not open"
-      assert log =~ "1 invalid_audit_record"
-      assert log =~ "1 decryption_failed"
+      assert log =~ "invalid_audit_record: 1"
+
+      # They make no difference to an answer that is full with newer events, nor to one
+      # that is about another time.
+      assert {:ok, [%{data: %{"n" => 3}}]} = Historian.read_security_events(limit: 1)
+      after_them = DateTime.add(closed_until(), 1, :microsecond)
+      assert {:ok, [%{data: %{"n" => 3}}]} = Historian.read_security_events(from: after_them)
+    end
+
+    test "security regression: without the key it is an error, whatever was asked for" do
+      assert {:ok, []} = Historian.read_security_events([])
+      :ok = Historian.persist_security_event(:security, :identity_revoked, %{n: 1})
+      :persistent_term.put(Cipher, nil)
+
+      for opts <- [[], [skip_closed: true], [limit: 1]],
+          do: assert({:error, :audit_key_unavailable} = Historian.read_security_events(opts))
+    end
+
+    test "security regression: the taint queries do not say that there was no taint" do
+      :ok = Historian.persist_security_event(:security, :taint_blocked, %{agent_id: "agent_a"})
+
+      for answer <- [
+            Historian.Taint.events(agent_id: "agent_a"),
+            Historian.Taint.summary("agent_a"),
+            Historian.Taint.trace("sig_1"),
+            Historian.Taint.flow("sig_1")
+          ],
+          do: assert(answer == {:error, :taint_history_unavailable})
+
+      assert {:ok, [%{type: :taint_blocked, data: %{"agent_id" => "agent_a"}}]} =
+               Historian.query(category: :security, type: :taint_blocked)
     end
 
     test "a store that cannot be read is an error, not an empty answer" do
@@ -425,7 +524,7 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
     end
 
     test "security regression: the raw stream gives only the sealed form" do
-      stream = StreamIds.for_security_events(:changes, DateTime.utc_now())
+      stream = StreamIds.for_security_events(:changes, Date.utc_today())
       :persistent_term.put(Authorizer, "arbor://historian/query/" <> stream)
 
       assert {:ok, [entry]} = Historian.authorize_query("agent_reader", stream: stream)
@@ -439,10 +538,18 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       EventLogClient.read_stream(
         @log,
         ETS,
-        StreamIds.for_security_events(class, DateTime.utc_now())
+        StreamIds.for_security_events(class, Date.utc_today())
       )
 
     events
+  end
+
+  defp store_at(time, n),
+    do: SecurityEvents.persist(:security, :capability_granted, %{n: n}, [], time)
+
+  defp closed_until do
+    {:error, {:records_closed, closed}} = Historian.read_security_events([])
+    closed.last
   end
 
   defp invocation do

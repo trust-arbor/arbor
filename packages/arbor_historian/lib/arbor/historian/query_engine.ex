@@ -648,6 +648,7 @@ defmodule Arbor.Historian.QueryEngine do
   defp bounded_details(_details), do: "non_binary_identifier"
 
   defp bounded_reason({:scan_limit_exceeded, _metadata}), do: "scan_limit_exceeded"
+  defp bounded_reason({:records_closed, _metadata}), do: "records_closed"
   defp bounded_reason({:authoritative_target_unavailable, reason}), do: Atom.to_string(reason)
   defp bounded_reason({:authoritative_target_rejected, reason}), do: Atom.to_string(reason)
   defp bounded_reason({:authoritative_read_failed, reason}), do: Atom.to_string(reason)

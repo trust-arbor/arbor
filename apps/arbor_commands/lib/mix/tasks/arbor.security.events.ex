@@ -20,6 +20,10 @@ defmodule Mix.Tasks.Arbor.Security.Events do
   UTC, and a day means its beginning. `--json` prints one event per line with everything
   that is known about it.
 
+  If some records do not open, for example because they were sealed with another key, a
+  line on stderr says how many and from when. If the clock was fast when an event was
+  stored, `--to` with a later day finds it.
+
   Older events, from before this store existed, were not sealed. They are not shown.
   """
 
@@ -36,14 +40,18 @@ defmodule Mix.Tasks.Arbor.Security.Events do
   @impl true
   def run(args) do
     case execute(args, &call_server/1) do
-      {:ok, lines} -> Enum.each(lines, &Mix.shell().info(&1))
-      {:error, message} -> Mix.raise(message)
+      {:ok, lines, notes} ->
+        Enum.each(lines, &Mix.shell().info(&1))
+        Enum.each(notes, &Mix.shell().error(&1))
+
+      {:error, message} ->
+        Mix.raise(message)
     end
   end
 
   @doc false
   @spec execute([String.t()], (keyword() -> {:ok, [struct()]} | {:error, term()})) ::
-          {:ok, [String.t()]} | {:error, String.t()}
+          {:ok, [String.t()], [String.t()]} | {:error, String.t()}
   def execute(args, read) do
     switches = [
       type: :string,
@@ -57,17 +65,37 @@ defmodule Mix.Tasks.Arbor.Security.Events do
     with {opts, [], []} <- OptionParser.parse(args, strict: switches),
          {:ok, query} <- query(opts) do
       case read.(query) do
-        {:ok, []} -> {:ok, ["No events."]}
-        {:ok, events} -> {:ok, Enum.map(events, &line(&1, opts[:json]))}
-        {:error, reason} -> {:error, failed(reason)}
+        # What somebody looks for could be among these, so they have to know about them.
+        {:error, {:records_closed, closed}} ->
+          show(read.([{:skip_closed, true} | query]), opts, [closed(closed)])
+
+        answer ->
+          show(answer, opts, [])
       end
     else
       _ -> {:error, @usage}
     end
   end
 
+  defp show({:ok, []}, _opts, []), do: {:ok, [], ["No events."]}
+
+  defp show({:ok, events}, opts, notes),
+    do: {:ok, Enum.map(events, &line(&1, opts[:json])), notes}
+
+  defp show({:error, reason}, _opts, _notes), do: {:error, failed(reason)}
+
+  defp closed(%{count: count, reasons: reasons, first: first, last: last}) do
+    reasons = Enum.map_join(reasons, ", ", fn {reason, number} -> "#{number} #{reason}" end)
+
+    "Records that do not open and are not shown: #{count}, from #{time_text(first)} to " <>
+      "#{time_text(last)} (#{reasons})."
+  end
+
   defp failed({:scan_limit_exceeded, _}),
     do: "There are too many events to search. Narrow it down with --from and --to, or --type."
+
+  defp failed(:audit_key_unavailable),
+    do: "The node cannot read its master key, so no event can be opened."
 
   defp failed(reason), do: "The events cannot be read: #{inspect(reason)}"
 
@@ -109,10 +137,10 @@ defmodule Mix.Tasks.Arbor.Security.Events do
     |> Jason.encode!()
   end
 
-  defp line(event, _json) do
-    time = event.timestamp |> DateTime.truncate(:second) |> DateTime.to_iso8601()
-    "#{time}  #{event.type}  #{Jason.encode!(event.data)}"
-  end
+  defp line(event, _json),
+    do: "#{time_text(event.timestamp)}  #{event.type}  #{Jason.encode!(event.data)}"
+
+  defp time_text(time), do: time |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 
   defp call_server(query) do
     ArborServer.require_server!()

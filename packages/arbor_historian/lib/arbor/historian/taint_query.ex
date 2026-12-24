@@ -6,6 +6,12 @@ defmodule Arbor.Historian.TaintQuery do
   carries denormalized source context, so chain reconstruction is a
   filter + link operation on security events alone.
 
+  A host that stores its security events sealed has no such stream. There every
+  function here returns `{:error, :taint_history_unavailable}`, because an empty answer
+  would say that there was no taint. `Arbor.Historian.query/1` with `category: :security`
+  and `type: :taint_blocked` or `:taint_reduced` finds what is stored there. The other two
+  types are only delivered live, so no chain can be put together from the store.
+
   ## Event Types
 
   This module queries four types of taint events:
@@ -31,6 +37,7 @@ defmodule Arbor.Historian.TaintQuery do
 
   alias Arbor.Common.SafeAtom
   alias Arbor.Historian.HistoryEntry
+  alias Arbor.Historian.Ports.AuditCipher
   alias Arbor.Historian.QueryEngine
   alias Arbor.Historian.StreamIds
 
@@ -171,9 +178,13 @@ defmodule Arbor.Historian.TaintQuery do
   @default_max_scan 10_000
 
   defp read_security_stream(opts) do
-    stream_id = StreamIds.for_category(:security)
-    opts = Keyword.put_new(opts, :max_scan, max_scan())
-    QueryEngine.read_stream(stream_id, opts)
+    if AuditCipher.configured?() and not Keyword.has_key?(opts, :event_log) do
+      {:error, :taint_history_unavailable}
+    else
+      stream_id = StreamIds.for_category(:security)
+      opts = Keyword.put_new(opts, :max_scan, max_scan())
+      QueryEngine.read_stream(stream_id, opts)
+    end
   end
 
   defp max_scan do

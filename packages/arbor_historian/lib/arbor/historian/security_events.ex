@@ -6,10 +6,11 @@ defmodule Arbor.Historian.SecurityEvents do
   # stand only a stream, a random ID and the time, which the log needs. All three are
   # bound into the seal: a record that was copied to another place does not open.
   #
-  # There is one stream per month and class. `changes` holds what is rare and matters
-  # for long, such as grants, identities, profiles and approvals. `checks` holds what
-  # happens at every step. Without the split a change could not be found again among
-  # the checks, and nothing could be deleted by age.
+  # There is one stream per day and class. `changes` holds what is rare and matters for
+  # long, such as grants, identities, profiles and approvals. `checks` holds what happens
+  # at every step. Without the split a change could not be found again among the checks.
+  # The day comes from the event's own time, so an event is found where its time says,
+  # even if the clock was wrong. It is also what makes it possible to delete by age.
 
   require Logger
 
@@ -42,8 +43,9 @@ defmodule Arbor.Historian.SecurityEvents do
   # The log takes 1 MiB per event, and the seal adds a third.
   @max_content_bytes 512 * 1024
 
-  # No sealed event is older than the store itself.
-  @first_month {2026, 12}
+  # No sealed event is older than the store itself, so nobody would look for one there.
+  @first_day ~D[2026-12-20]
+  @max_days_ahead 366
   @page_size 500
   @default_limit 100
   @max_limit 1_000
@@ -53,10 +55,8 @@ defmodule Arbor.Historian.SecurityEvents do
   # ── Writing ──
 
   @doc "Store one event. `:ok` means that it can be read after a restart."
-  @spec persist(atom(), atom(), map(), keyword()) :: :ok | {:error, :persist_failed}
-  def persist(category, type, data, opts) do
-    now = DateTime.utc_now()
-
+  @spec persist(atom(), atom(), map(), keyword(), DateTime.t()) :: :ok | {:error, :persist_failed}
+  def persist(category, type, data, opts, now \\ DateTime.utc_now()) do
     with {:error, reason} <- store(category, type, data, opts, now) do
       # The log says that something is missing and when, not what it was about.
       Logger.error(
@@ -73,9 +73,11 @@ defmodule Arbor.Historian.SecurityEvents do
   def persist_gap(gap), do: store(:security, :security_events_missed, gap, [], DateTime.utc_now())
 
   defp store(category, type, data, opts, now) do
-    stream = StreamIds.for_security_events(class(type), now)
+    day = DateTime.to_date(now)
+    stream = StreamIds.for_security_events(class(type), day)
 
-    with {:ok, target} <- target(),
+    with :ok <- if(Date.before?(day, @first_day), do: {:error, :clock_too_early}, else: :ok),
+         {:ok, target} <- target(),
          event = Event.new(stream, @outer_type, %{}, timestamp: now),
          {:ok, sealed} <- AuditCipher.seal(content(category, type, data, opts), context(event)) do
       timeout = if opts[:required], do: @required_timeout_ms, else: @timeout_ms
@@ -174,19 +176,22 @@ defmodule Arbor.Historian.SecurityEvents do
   The newest events that match, newest first.
 
   Options: `:type`, `:principal_id`, `:correlation_id`, `:from`, `:to`, `:limit` (100,
-  at most 1,000), `:max_scan` (10,000 records of each class) and `:direction`, which
-  with `:forward` turns the same events round. A search that reaches `:max_scan` before
-  it has `:limit` matches fails instead of looking complete.
+  at most 1,000), `:max_scan` (10,000 records of each class), `:direction`, which with
+  `:forward` turns the same events round, and `:skip_closed`.
 
-  Records that do not open are left out, counted and logged.
+  An answer that might lack something is an error. A search fails when it reaches
+  `:max_scan` before it has `:limit` matches. It also fails when it meets records that do
+  not open, because nobody can tell whether they match. `:skip_closed` leaves them out.
   """
   @spec read(keyword()) :: {:ok, [Event.t()]} | {:error, term()}
   def read(opts \\ []) do
     limit = min(positive(opts[:limit], @default_limit), @max_limit)
 
-    with {:ok, target} <- target(),
-         {:ok, found} <- read_classes(target, classes(opts[:type]), limit, opts) do
-      newest = found |> Enum.sort_by(& &1.timestamp, {:desc, DateTime}) |> Enum.take(limit)
+    with {:ok, days} <- days(opts[:from], opts[:to]),
+         {:ok, target} <- target(),
+         {:ok, found, closed} <- read_classes(target, days, limit, opts),
+         newest = found |> Enum.sort_by(& &1.timestamp, {:desc, DateTime}) |> Enum.take(limit),
+         :ok <- check_closed(closed, newest, limit, opts[:skip_closed]) do
       {:ok, if(opts[:direction] == :forward, do: Enum.reverse(newest), else: newest)}
     end
   rescue
@@ -214,59 +219,56 @@ defmodule Arbor.Historian.SecurityEvents do
   defp classes(nil), do: [:changes, :checks]
   defp classes(type), do: [class(type)]
 
-  defp read_classes(target, classes, limit, opts) do
-    Enum.reduce_while(classes, {:ok, []}, fn class, {:ok, found} ->
-      case read_class(target, class, limit, opts) do
-        {:ok, more} -> {:cont, {:ok, more ++ found}}
+  defp read_classes(target, days, limit, opts) do
+    Enum.reduce_while(classes(opts[:type]), {:ok, [], []}, fn class, {:ok, found, closed} ->
+      case read_class(target, class, days, limit, opts) do
+        {:ok, state} -> {:cont, {:ok, Enum.reverse(state.found, found), state.closed ++ closed}}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp read_class(target, class, limit, opts) do
+  defp read_class(target, class, days, limit, opts) do
     max_scan = positive(opts[:max_scan], @default_max_scan)
-    streams = Enum.map(months(opts), &StreamIds.for_security_events(class, &1))
-    state = %{found: [], count: 0, limit: limit, left: max_scan, sealed: %{}, opts: opts}
 
-    case read_streams(target, streams, state) do
-      {:ok, state} ->
-        log_sealed(class, state.sealed)
-        {:ok, state.found}
+    state = %{
+      found: [],
+      count: 0,
+      limit: limit,
+      closed: [],
+      left: max_scan,
+      max_scan: max_scan,
+      opts: opts
+    }
 
-      :scan_limit ->
-        {:error, {:scan_limit_exceeded, %{max_scan: max_scan}}}
+    Enum.reduce_while(days, {:ok, state}, fn day, {:ok, state} ->
+      stream = StreamIds.for_security_events(class, day)
 
-      {:error, _reason} = error ->
-        error
-    end
+      case read_stream(target, stream, @last_position, state) do
+        {:ok, %{count: ^limit}} = full -> {:halt, full}
+        {:ok, _state} = more -> {:cont, more}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 
-  defp read_streams(_target, [], state), do: {:ok, state}
-
-  defp read_streams(target, [stream | older], state) do
-    case read_stream(target, stream, @last_position, state) do
-      {:next, state} -> read_streams(target, older, state)
-      other -> other
-    end
-  end
+  defp read_stream(_target, _stream, 0, state), do: {:ok, state}
+  defp read_stream(_target, _stream, _to, %{count: n, limit: n} = state), do: {:ok, state}
 
   defp read_stream(target, stream, to, state) do
     page = [from: 1, to: to, limit: @page_size, direction: :backward]
+    opts = Keyword.merge(target.opts, page)
 
-    case EventLogClient.read_stream_range(
-           target.name,
-           target.backend,
-           stream,
-           Keyword.merge(target.opts, page)
-         ) do
+    case EventLogClient.read_stream_range(target.name, target.backend, stream, opts) do
       {:ok, []} ->
-        {:next, state}
+        {:ok, state}
 
       {:ok, events} ->
-        case Enum.reduce_while(events, state, &take/2) do
-          {:done, state} -> {:ok, state}
-          :scan_limit -> :scan_limit
-          state -> read_older(target, stream, List.last(events).event_number - 1, state)
+        with {:ok, state} <- take(events, state) do
+          # One event that is too old ends nothing: times go back when the clock is set.
+          if Enum.all?(events, &before?(&1, state.opts[:from])),
+            do: {:ok, state},
+            else: read_stream(target, stream, List.last(events).event_number - 1, state)
         end
 
       _ ->
@@ -274,44 +276,64 @@ defmodule Arbor.Historian.SecurityEvents do
     end
   end
 
-  defp read_older(_target, _stream, 0, state), do: {:next, state}
-  defp read_older(target, stream, to, state), do: read_stream(target, stream, to, state)
+  defp take([], state), do: {:ok, state}
+  defp take(_events, %{count: n, limit: n} = state), do: {:ok, state}
 
-  defp take(_event, %{left: 0}), do: {:halt, :scan_limit}
+  defp take(_events, %{left: 0} = state),
+    do: {:error, {:scan_limit_exceeded, %{max_scan: state.max_scan}}}
 
-  defp take(event, state) do
+  defp take([event | older], state) do
     state = %{state | left: state.left - 1}
 
-    cond do
-      before?(event, state.opts[:from]) -> {:halt, {:done, state}}
-      after?(event, state.opts[:to]) -> {:cont, state}
-      true -> take_opened(event, state)
+    if before?(event, state.opts[:from]) or after?(event, state.opts[:to]) do
+      take(older, state)
+    else
+      with {:ok, state} <- take_opened(event, state), do: take(older, state)
     end
   end
 
   defp take_opened(event, state) do
     case open(event) do
       {:ok, opened} ->
-        cond do
-          not matches?(opened, state.opts) -> {:cont, state}
-          state.count + 1 == state.limit -> {:halt, {:done, add(state, opened)}}
-          true -> {:cont, add(state, opened)}
-        end
+        if matches?(opened, state.opts),
+          do: {:ok, %{state | found: [opened | state.found], count: state.count + 1}},
+          else: {:ok, state}
+
+      # Without the key no record opens, and that says nothing about this one.
+      {:error, reason} when reason in [:audit_key_unavailable, :audit_cipher_unavailable] ->
+        {:error, reason}
 
       {:error, reason} ->
-        {:cont, %{state | sealed: Map.update(state.sealed, reason, 1, &(&1 + 1))}}
+        {:ok, %{state | closed: [{event.timestamp, reason} | state.closed]}}
     end
   end
 
-  defp add(state, event), do: %{state | found: [event | state.found], count: state.count + 1}
+  # A full answer has no room for anything older than its last event.
+  defp check_closed(closed, newest, limit, skip?) do
+    closed =
+      if length(newest) == limit,
+        do: Enum.reject(closed, &DateTime.before?(elem(&1, 0), List.last(newest).timestamp)),
+        else: closed
 
-  # Two events that were stored at the same moment can stand in the other order, so
-  # the search goes on a little past the limit.
-  @slack_ms 60_000
+    if closed == [] do
+      :ok
+    else
+      {times, reasons} = Enum.unzip(closed)
+
+      closed = %{
+        count: length(closed),
+        reasons: Enum.frequencies(reasons),
+        first: Enum.min(times, DateTime),
+        last: Enum.max(times, DateTime)
+      }
+
+      Logger.warning("[Historian] security records that do not open: #{inspect(closed)}")
+      if skip?, do: :ok, else: {:error, {:records_closed, closed}}
+    end
+  end
+
   defp before?(_event, nil), do: false
-
-  defp before?(event, %DateTime{} = from),
-    do: DateTime.diff(from, event.timestamp, :millisecond) > @slack_ms
+  defp before?(event, %DateTime{} = from), do: DateTime.before?(event.timestamp, from)
 
   defp after?(_event, nil), do: false
   defp after?(event, %DateTime{} = to), do: DateTime.after?(event.timestamp, to)
@@ -319,8 +341,7 @@ defmodule Arbor.Historian.SecurityEvents do
   defp matches?(event, opts) do
     (is_nil(opts[:type]) or event.type == to_string(opts[:type])) and
       (is_nil(opts[:principal_id]) or opts[:principal_id] in principals(event)) and
-      (is_nil(opts[:correlation_id]) or event.correlation_id == opts[:correlation_id]) and
-      (is_nil(opts[:from]) or not DateTime.before?(event.timestamp, opts[:from]))
+      (is_nil(opts[:correlation_id]) or event.correlation_id == opts[:correlation_id])
   end
 
   defp principals(event),
@@ -349,31 +370,20 @@ defmodule Arbor.Historian.SecurityEvents do
   # Anything else in the stream was not written here.
   defp open(_event), do: {:error, :invalid_audit_record}
 
-  defp log_sealed(_class, sealed) when sealed == %{}, do: :ok
+  # From the day of `:to` back to the day of `:from`. Without `:to` the search begins with
+  # tomorrow, because a clock can be a few hours fast.
+  defp days(from, to) do
+    today = Date.utc_today()
+    newest = if to, do: utc_day(to), else: Date.add(today, 1)
+    oldest = if from, do: Enum.max([utc_day(from), @first_day], Date), else: @first_day
 
-  defp log_sealed(class, sealed) do
-    Logger.warning(
-      "[Historian] #{class}: security records that do not open: " <>
-        Enum.map_join(sealed, ", ", fn {reason, count} -> "#{count} #{reason}" end)
-    )
+    if Date.diff(newest, today) > @max_days_ahead,
+      do: {:error, {:invalid_query_options, :to}},
+      else: {:ok, Date.range(newest, oldest, -1)}
   end
 
-  # From the month of `:to` back to the month of `:from`.
-  defp months(opts) do
-    newest = month(opts[:to] || DateTime.utc_now())
-    oldest = max(month(opts[:from] || nil), @first_month)
-
-    newest
-    |> Stream.iterate(fn
-      {year, 1} -> {year - 1, 12}
-      {year, month} -> {year, month - 1}
-    end)
-    |> Enum.take_while(&(&1 >= oldest))
-    |> Enum.map(fn {year, month} -> DateTime.new!(Date.new!(year, month, 1), ~T[00:00:00]) end)
-  end
-
-  defp month(nil), do: @first_month
-  defp month(%DateTime{} = time), do: {time.year, time.month}
+  defp utc_day(%DateTime{} = time),
+    do: time |> DateTime.shift_zone!("Etc/UTC") |> DateTime.to_date()
 
   defp positive(value, _default) when is_integer(value) and value > 0, do: value
   defp positive(_value, default), do: default

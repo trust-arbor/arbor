@@ -102,8 +102,22 @@ defmodule Arbor.Historian.SealedSecurityEventsDatabaseSecurityRegressionTest do
     # Somebody who has the backup, but not the key, has nothing.
     File.write!(ctx.key, :crypto.strong_rand_bytes(32))
 
-    log = capture_log(fn -> assert {:ok, []} = Historian.read_security_events([]) end)
+    log =
+      capture_log(fn ->
+        assert {:error, {:records_closed, closed}} = Historian.read_security_events([])
+        assert closed.count == 2
+        assert closed.reasons == %{unknown_audit_key: 2}
+        assert {closed.first, closed.last} == {denied.timestamp, approved.timestamp}
+        # `Audit` says so, too. Whoever knows about them can leave them out.
+        assert {:error, {:records_closed, %{count: 1}}} = Audit.get_by_type(:authorization_denied)
+        assert {:ok, []} = Historian.read_security_events(skip_closed: true)
+      end)
+
     assert log =~ "unknown_audit_key"
+
+    # Without any key it is not about the records.
+    File.rm!(ctx.key)
+    assert {:error, :audit_key_unavailable} = Historian.read_security_events(skip_closed: true)
   end
 
   test "security regression: with the database gone, what needs its record is refused" do

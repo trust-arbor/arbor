@@ -542,9 +542,17 @@ defmodule Arbor.Historian do
 
   Asks nobody for permission; agents go through `authorize_query/3` with
   `category: :security`. Options: `:type`, `:principal_id`, `:correlation_id`, `:from`
-  and `:to` as `DateTime`, `:limit` (100, at most 1,000) and `:max_scan` (10,000). A
-  search that ends at `:max_scan` is an error. Records that do not open are left out,
-  and the log says how many there were.
+  and `:to` as `DateTime`, `:limit` (100, at most 1,000), `:max_scan` (10,000) and
+  `:skip_closed`.
+
+  An answer that might lack something is an error:
+
+  - `{:scan_limit_exceeded, _}` - the search ended at `:max_scan`
+  - `{:records_closed, %{count: _, reasons: _, first: _, last: _}}` - the store has records
+    that do not open, for example because they were sealed with another master key. What
+    is outside `first` and `last` can be read with `:from` and `:to`, and with
+    `skip_closed: true` everything that opens.
+  - `:audit_key_unavailable` - nothing opens at the moment
   """
   @spec read_security_events(keyword()) ::
           {:ok, [Arbor.Persistence.Event.t()]} | {:error, term()}

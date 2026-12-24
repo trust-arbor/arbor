@@ -21,10 +21,10 @@ defmodule Arbor.Historian.StreamIds do
   @spec for_correlation(String.t()) :: String.t()
   def for_correlation(correlation_id), do: "correlation:#{correlation_id}"
 
-  @doc "Build the stream ID for the sealed security events of one class and month."
-  @spec for_security_events(:changes | :checks, DateTime.t()) :: String.t()
-  def for_security_events(class, %DateTime{} = time) when class in [:changes, :checks],
-    do: "security:sealed:#{class}:#{Calendar.strftime(time, "%Y-%m")}"
+  @doc "Build the stream ID for the sealed security events of one class and day (UTC)."
+  @spec for_security_events(:changes | :checks, Date.t()) :: String.t()
+  def for_security_events(class, %Date{} = day) when class in [:changes, :checks],
+    do: "security:sealed:#{class}:#{Date.to_iso8601(day)}"
 
   @doc """
   Whether a stream belongs to one of the reserved security audit families.

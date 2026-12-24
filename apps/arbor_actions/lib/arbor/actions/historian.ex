@@ -665,6 +665,13 @@ defmodule Arbor.Actions.Historian do
 
     defp format_error({:missing_param, key}), do: "Missing required parameter: #{key}"
     defp format_error({:unauthorized, reason}), do: "Unauthorized: #{inspect(reason)}"
+
+    defp format_error(:taint_history_unavailable) do
+      "Taint cannot be traced here, which does not mean that there was none. " <>
+        "historian_query_events finds blocked and reduced taint with category security " <>
+        "and type taint_blocked or taint_reduced."
+    end
+
     defp format_error(reason), do: "Taint trace failed: #{inspect(reason)}"
   end
 end

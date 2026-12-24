@@ -80,7 +80,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     assert %DateTime{} = event.timestamp
     assert event.metadata["node"] == to_string(node())
 
-    stream = StreamIds.for_security_events(:checks, event.timestamp)
+    stream = StreamIds.for_security_events(:checks, DateTime.to_date(event.timestamp))
     assert {:ok, [stored]} = EventLogClient.read_stream(ctx.durable, ETS, stream)
     assert stored.id == event.id
     refute inspect(stored, limit: :infinity) =~ "agent_001"
@@ -147,7 +147,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
     end)
 
     for class <- [:changes, :checks] do
-      stream = StreamIds.for_security_events(class, DateTime.utc_now())
+      stream = StreamIds.for_security_events(class, Date.utc_today())
       assert {:ok, []} = EventLogClient.read_stream(writable_hot, ETS, stream)
     end
   end
@@ -173,7 +173,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLogTest do
                opts: [repo: :caller_nested_repo]
              )
 
-    assert_receive {:read, "security:sealed:checks:" <> _month, read_opts}
+    assert_receive {:read, "security:sealed:checks:" <> _day, read_opts}
     assert read_opts[:name] == ctx.durable
     assert read_opts[:repo] == repo
     refute Keyword.has_key?(read_opts, :backend)

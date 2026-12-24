@@ -13,7 +13,7 @@ defmodule Arbor.Security.AuditSealSecurityRegressionTest do
   @moduletag :fast
 
   @content ~s({"type":"approval_granted","resource":"arbor://fs/read/secret/plan"})
-  @context ["security:sealed:changes:2026-12", "evt_1", "2026-12-23T12:00:00.000000Z"]
+  @context ["security:sealed:changes:2026-12-23", "evt_1", "2026-12-23T12:00:00.000000Z"]
 
   setup do
     dir = Path.join(System.tmp_dir!(), "audit_seal_#{System.unique_integer([:positive])}")
@@ -62,7 +62,7 @@ defmodule Arbor.Security.AuditSealSecurityRegressionTest do
     [stream, id, time] = @context
 
     for other <- [
-          ["security:sealed:checks:2026-12", id, time],
+          ["security:sealed:checks:2026-12-23", id, time],
           [stream, "evt_2", time],
           [stream, id, "2026-12-23T12:00:00.000001Z"],
           [stream, id],

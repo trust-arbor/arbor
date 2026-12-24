@@ -14,6 +14,9 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
 
   @behaviour Arbor.Security.Contracts.EventLogAdapter
 
+  # The store works, but its answer would lack something. The caller can ask for less.
+  @incomplete [:scan_limit_exceeded, :records_closed]
+
   @impl true
   def persist_security_event(event_type, data)
       when is_atom(event_type) and is_map(data),
@@ -25,7 +28,7 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
   def read_security_events(opts) when is_list(opts) do
     case Arbor.Historian.read_security_events(Keyword.put_new(opts, :direction, :forward)) do
       {:ok, _events} = found -> found
-      {:error, {:scan_limit_exceeded, _bound}} = error -> error
+      {:error, {reason, _details}} = error when reason in @incomplete -> error
       {:error, _reason} -> {:error, :event_log_unavailable}
     end
   end

@@ -11,7 +11,7 @@ defmodule Mix.Tasks.Arbor.Security.EventsTest do
       ~w(--type trust_profile_changed --principal agent_a --from 2026-12-24) ++
         ~w(--to 2026-12-25T08:00:00+02:00 --limit 7)
 
-    assert {:ok, ["No events."]} = Events.execute(args, answer({:ok, []}))
+    assert {:ok, [], ["No events."]} = Events.execute(args, answer({:ok, []}))
     assert_received {:asked, query}
 
     assert query[:type] == "trust_profile_changed"
@@ -26,17 +26,17 @@ defmodule Mix.Tasks.Arbor.Security.EventsTest do
 
   test "shows an event on one line, or everything about it as JSON" do
     event = %{
-      Event.new("security:sealed:changes:2026-12", "trust_profile_changed", %{"by" => "a\nb"},
+      Event.new("security:sealed:changes:2026-12-24", "trust_profile_changed", %{"by" => "a\nb"},
         timestamp: ~U[2026-12-24 08:30:00.123456Z]
       )
       | agent_id: "agent_a",
         metadata: %{"node" => "arbor@here"}
     }
 
-    assert {:ok, [line]} = Events.execute([], answer({:ok, [event]}))
+    assert {:ok, [line], []} = Events.execute([], answer({:ok, [event]}))
     assert line == ~S(2026-12-24T08:30:00Z  trust_profile_changed  {"by":"a\nb"})
 
-    assert {:ok, [json]} = Events.execute(["--json"], answer({:ok, [event]}))
+    assert {:ok, [json], []} = Events.execute(["--json"], answer({:ok, [event]}))
 
     assert %{
              "id" => _,
@@ -69,6 +69,38 @@ defmodule Mix.Tasks.Arbor.Security.EventsTest do
 
     assert {:error, "The events cannot be read: :durable_unavailable"} =
              Events.execute([], answer({:error, :durable_unavailable}))
+
+    assert {:error, "The node cannot read its master key" <> _} =
+             Events.execute([], answer({:error, :audit_key_unavailable}))
+  end
+
+  test "security regression: records that do not open are not passed over in silence" do
+    closed = %{
+      count: 3,
+      reasons: %{unknown_audit_key: 2, decryption_failed: 1},
+      first: ~U[2026-12-24 08:00:00.5Z],
+      last: ~U[2026-12-24 09:00:00.5Z]
+    }
+
+    note =
+      "Records that do not open and are not shown: 3, from 2026-12-24T08:00:00Z to " <>
+        "2026-12-24T09:00:00Z (1 decryption_failed, 2 unknown_audit_key)."
+
+    event =
+      Event.new("security:sealed:changes:2026-12-24", "capability_granted", %{},
+        timestamp: ~U[2026-12-24 10:00:00Z]
+      )
+
+    for {readable, lines} <- [
+          {[], []},
+          {[event], ["2026-12-24T10:00:00Z  capability_granted  {}"]}
+        ] do
+      read = fn query ->
+        if query[:skip_closed], do: {:ok, readable}, else: {:error, {:records_closed, closed}}
+      end
+
+      assert {:ok, ^lines, [^note]} = Events.execute([], read)
+    end
   end
 
   test "calls a function that exists" do
