@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 819,
+  "entry_count": 820,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 358,
+  "post_migration_entry_count": 359,
   "entries": [
     {
       "source_ordinal": 1,
@@ -16912,6 +16912,28 @@
       "last_confirmed": "2026-12-23",
       "confirmed_by": "memory-readers-2026-12-23",
       "content_sha256": "cc5e1c91d8eb3a53f6593b8077391962b435e1636844327e3e85a085df57796d",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 825,
+      "source_kind": "post-migration",
+      "slug": "a-check-on-every-request-must-not-queue-at-the-file-server",
+      "title": "A check on every request must not queue at the file server.",
+      "topic": "filesystem-git",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-filesystem-git.md",
+      "anchor": "applied-learning-a-check-on-every-request-must-not-queue-at-the-file-server",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-24 while measuring permission checks on a full server: Reflex.check_all/1 made about 370 lookups through file_server_2",
+      "scope": [
+        "Arbor.Common.SafePath.resolve_all_allow_missing/1",
+        "Arbor.Security.Reflex.check_all/1"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "e586006c7e57f967d948d51efb7457709bccbdb07d943565c8541406dd0874c0",
       "always_loaded": false
     }
   ]

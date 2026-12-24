@@ -486,3 +486,12 @@ file, its bytes or the resolved path. Put a rule about files where all readers p
 caller; a search or a listing from the folder above reads the same file (found 2026-12-23:
 `comms_send` checked an attachment and sent whatever the path pointed to later, and a "block"
 rule held only for the exact spelling of a path).
+
+<!-- applied-learning: a-check-on-every-request-must-not-queue-at-the-file-server -->
+<a id="applied-learning-a-check-on-every-request-must-not-queue-at-the-file-server"></a>
+**A check on every request must not queue at the file server.** `File.stat/1`,
+`File.lstat/1`, `File.read_link/1` and `File.cwd!/0` all go through one process of the node, so a
+check that uses them makes all agents wait for each other. Use the `:raw` option of `:file` there,
+and look up directories that several paths share only once. Measure with 30 callers at once: alone
+the check looks fast enough, and tests stay green (found 2026-12-24: after a security fix each file
+check followed 35 protected paths from the root. That took 11 ms alone, and 300 checks took 4.4 s).
