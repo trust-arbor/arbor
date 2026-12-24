@@ -706,6 +706,9 @@ defmodule Arbor.Security do
 
   Otherwise it is exactly `authorize/4` on `scoped_uri`. Trust policy on the
   child (rules, ceilings) is the action layer's job and is not evaluated here.
+
+  The parent is asked for alone if the principal has no grant for the child, see
+  `resources_to_ask/2`.
   """
   @spec authorize_self_scoped(String.t(), String.t(), String.t(), String.t(), atom(), keyword()) ::
           {:ok, :authorized} | {:ok, :pending_approval, String.t()} | {:error, term()}
@@ -717,21 +720,40 @@ defmodule Arbor.Security do
     self? = principal_id == subject_id and principal_id != ""
     descendant? = scoped_uri != parent_uri and CapabilityUri.prefix_match?(parent_uri, scoped_uri)
 
-    case authorize(principal_id, scoped_uri, action, opts) do
-      {:error, _} = denied when self? and descendant? ->
-        case authorize(principal_id, parent_uri, action, opts) do
-          {:ok, _} = ok -> ok
-          {:ok, _, _} = ok -> ok
-          _ -> denied
-        end
+    if self? and descendant? do
+      [first | others] = resources_to_ask(principal_id, [scoped_uri, parent_uri])
 
-      other ->
-        other
+      with {:error, _} = denied <- authorize(principal_id, first, action, opts) do
+        Enum.find_value(others, denied, fn resource_uri ->
+          with {:error, _} <- authorize(principal_id, resource_uri, action, opts), do: nil
+        end)
+      end
+    else
+      authorize(principal_id, scoped_uri, action, opts)
     end
   end
 
   def authorize_self_scoped(principal_id, scoped_uri, _subject_id, _parent_uri, action, opts),
     do: authorize(principal_id, scoped_uri, action, opts)
+
+  @doc """
+  Which of several addresses are worth a question to `authorize/4`.
+
+  Some resources can be reached by their exact address or by a more general one, for
+  example `arbor://agent/dispatch/<agent>` and `arbor://agent/dispatch`. `authorize/4`
+  records a refusal for each address without a grant, also when the next one permits the
+  call. This leaves out the addresses that no grant of the principal covers. If no address
+  is left it returns the first one, so that the refusal says what was asked for.
+
+  It decides nothing. What it returns still has to go through `authorize/4`.
+  """
+  @spec resources_to_ask(String.t(), [String.t(), ...]) :: [String.t(), ...]
+  def resources_to_ask(principal_id, [first | _] = resource_uris) do
+    case Enum.reject(resource_uris, &AuthDecision.no_grant?(principal_id, &1)) do
+      [] -> [first]
+      granted -> granted
+    end
+  end
 
   @exact_scope_keys MapSet.new([:session_id, :task_id, :principal_scope, :expected_egress])
   @exact_egress_keys MapSet.new([:max_tier, :destination])

@@ -2,6 +2,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReconciliationTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Orchestrator.CodingPlan.Reconciliation
+  alias Arbor.Orchestrator.TestSupport.RecordedRefusals
 
   @moduletag :fast
   @observed_at "2026-07-22T17:00:00Z"
@@ -148,19 +149,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReconciliationTest do
   end
 
   test "task-scoped capability is attempted before the broad capability", %{root: _root} do
-    Process.put(
-      {Observer, :observations},
-      observations()
-      |> put_in(["task_inventory", "filters", "task_id"], "task-1")
-      |> put_in(["resource_inventory", "filters", "task_id"], "task-1")
-      |> put_in(["resource_inventory", "filters", "principal_id"], "principal-1")
-      |> put_in(["acp_sessions", "filters", "task_id"], "task-1")
-      |> put_in(["acp_sessions", "filters", "principal_id"], "principal-1")
-      |> put_in(["pending_approvals", "filters", "task_id"], "task-1")
-      |> put_in(["pending_approvals", "filters", "principal_id"], "principal-1")
-      |> put_in(["apple_container_units", "filter"], "scoped")
-    )
-
+    Process.put({Observer, :observations}, observations_of_one_task())
     Process.put({Clock, :values}, [@observed_at, @persisted_at])
 
     assert {:ok, _result} =
@@ -172,6 +161,25 @@ defmodule Arbor.Orchestrator.CodingPlan.ReconciliationTest do
 
     assert_receive {:authorized, "operator-1", "arbor://coding/reconciliation/read/task-1", :read,
                     verify_identity: false}
+  end
+
+  test "security regression: a grant for all tasks leaves no refusal for the one task" do
+    Application.put_env(:arbor_orchestrator, :security_module, Arbor.Security)
+    RecordedRefusals.install!()
+    Process.put({Observer, :observations}, observations_of_one_task())
+
+    caller = "agent_reconciler_#{System.unique_integer([:positive])}"
+    opts = [caller_id: caller, task_id: "task-1", principal_id: "principal-1"]
+    all_tasks = "arbor://coding/reconciliation/read"
+
+    assert {:error, {:unauthorized, _reason}} = Reconciliation.dry_run(opts)
+    assert [{^caller, refused, _reason}] = RecordedRefusals.take()
+    assert refused == all_tasks <> "/task-1"
+
+    {:ok, _grant} = Arbor.Security.grant_fixture(principal: caller, resource: all_tasks)
+    on_exit(fn -> Arbor.Security.TestCapabilityMutation.revoke_all(caller) end)
+    assert {:ok, _report} = Reconciliation.dry_run(opts)
+    assert RecordedRefusals.take() == []
   end
 
   test "authorization denial prevents collection and persistence" do
@@ -499,6 +507,18 @@ defmodule Arbor.Orchestrator.CodingPlan.ReconciliationTest do
 
     assert {:error, :invalid_or_incomplete_pending_approval_inventory} =
              Reconciliation.dry_run(caller_id: "operator-1")
+  end
+
+  defp observations_of_one_task do
+    observations()
+    |> put_in(["task_inventory", "filters", "task_id"], "task-1")
+    |> put_in(["resource_inventory", "filters", "task_id"], "task-1")
+    |> put_in(["resource_inventory", "filters", "principal_id"], "principal-1")
+    |> put_in(["acp_sessions", "filters", "task_id"], "task-1")
+    |> put_in(["acp_sessions", "filters", "principal_id"], "principal-1")
+    |> put_in(["pending_approvals", "filters", "task_id"], "task-1")
+    |> put_in(["pending_approvals", "filters", "principal_id"], "principal-1")
+    |> put_in(["apple_container_units", "filter"], "scoped")
   end
 
   defp observations do

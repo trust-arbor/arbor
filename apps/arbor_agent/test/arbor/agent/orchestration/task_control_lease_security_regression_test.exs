@@ -44,6 +44,23 @@ defmodule Arbor.Agent.Orchestration.TaskControlLeaseSecurityRegressionTest do
     def list_pending_proposals, do: []
   end
 
+  # The lease owner asks in a process of its own.
+  defmodule RefusalLog do
+    @moduledoc false
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    @impl true
+    def persist_security_event(:authorization_denied, data) do
+      send(:persistent_term.get(__MODULE__), {:refused, data.principal_id, data.resource_uri})
+      :ok
+    end
+
+    def persist_security_event(_type, _data), do: :ok
+
+    @impl true
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   setup_all do
     {:ok, _} = Application.ensure_all_started(:arbor_capabilities)
     {:ok, _} = Application.ensure_all_started(:arbor_agent)
@@ -426,6 +443,80 @@ defmodule Arbor.Agent.Orchestration.TaskControlLeaseSecurityRegressionTest do
       Arbor.Agent.Orchestration.TaskControlLease.uri(:task_cancel, task_a)
 
     assert_denied_eventually(caller, cancel_uri, 100)
+  end
+
+  test "security regression: what a general grant permits does not look refused", ctx do
+    record_refusals()
+    unique = System.unique_integer([:positive])
+    {caller, agent} = {"agent_general_#{unique}", "agent_worker_#{unique}"}
+    opts = [caller_id: caller, task_store: TaskStore, runner: HangRunner, name: ctx.store]
+    dispatch = fn -> Orchestration.dispatch(agent, "work", opts) end
+
+    assert {:error, {:unauthorized, :agent_dispatch_required}} = dispatch.()
+    assert refused(caller) == ["arbor://agent/dispatch/#{agent}"]
+
+    grant!(caller, "arbor://agent/dispatch")
+    assert {:ok, task_id} = dispatch.()
+    assert refused(caller) == []
+
+    # The caller got a grant for each address of the task. This one did not.
+    other = "agent_other_#{unique}"
+    opts = [caller_id: other, name: ctx.store]
+    approvals = [interaction_router: FakeInteractionRouter, consensus_module: FakeConsensus]
+
+    question =
+      interaction_request("irq_#{unique}", agent, caller, "arbor://shell/exec",
+        metadata: %{principal_id: agent, task_id: task_id}
+      )
+
+    Process.put({FakeInteractionRouter, :pending}, [question])
+
+    for {general, exact, call} <- [
+          {"arbor://agent/task/read", "/#{task_id}",
+           fn -> Orchestration.task_status(task_id, opts) end},
+          {"arbor://approval/read", "/task/#{task_id}",
+           fn ->
+             Orchestration.list_pending_approvals(approvals ++ [task_id: task_id] ++ opts)
+           end},
+          {"arbor://approval/answer", "/task/#{task_id}",
+           fn -> Orchestration.answer_approval("irq_#{unique}", :approve, approvals ++ opts) end},
+          {"arbor://agent/task/cancel", "/#{task_id}",
+           fn -> Orchestration.cancel_task(task_id, opts) end}
+        ] do
+      assert {:error, {:unauthorized, _reason}} = call.()
+      assert refused(other) == [general <> exact]
+
+      grant!(other, general)
+      result = call.()
+      assert result == :ok or match?({:ok, _}, result), "#{general}: #{inspect(result)}"
+      assert refused(other) == []
+    end
+  end
+
+  defp grant!(principal, resource) do
+    assert {:ok, _grant} = Security.grant_fixture(principal: principal, resource: resource)
+    on_exit(fn -> Security.TestCapabilityMutation.revoke_all(principal) end)
+  end
+
+  defp record_refusals do
+    previous = Application.fetch_env(:arbor_capabilities, :event_log_adapter)
+    :persistent_term.put(RefusalLog, self())
+    Application.put_env(:arbor_capabilities, :event_log_adapter, RefusalLog)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, adapter} -> Application.put_env(:arbor_capabilities, :event_log_adapter, adapter)
+        :error -> Application.delete_env(:arbor_capabilities, :event_log_adapter)
+      end
+    end)
+  end
+
+  defp refused(principal) do
+    receive do
+      {:refused, ^principal, resource} -> [resource | refused(principal)]
+    after
+      0 -> []
+    end
   end
 
   defp assert_denied_eventually(_principal, _resource, 0),

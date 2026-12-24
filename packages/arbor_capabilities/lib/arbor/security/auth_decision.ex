@@ -116,6 +116,20 @@ defmodule Arbor.Security.AuthDecision do
     end
   end
 
+  @doc """
+  Whether the store says that no grant of the principal covers the resource.
+
+  False if the store does not answer, because then nobody knows.
+  """
+  @spec no_grant?(String.t(), String.t()) :: boolean()
+  def no_grant?(principal_id, resource_uri) do
+    capability_store_module().find_authorizing(principal_id, resource_uri) == {:error, :not_found}
+  rescue
+    _ -> false
+  catch
+    :exit, _ -> false
+  end
+
   defp populate_store_capabilities(%AuthContext{capabilities: []} = ctx) do
     store = capability_store_module()
 

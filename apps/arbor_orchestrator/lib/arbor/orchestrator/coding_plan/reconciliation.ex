@@ -171,6 +171,11 @@ defmodule Arbor.Orchestrator.CodingPlan.Reconciliation do
     uris = if task_id, do: [@read_uri <> "/" <> task_id, @read_uri], else: [@read_uri]
 
     if is_atom(security) and function_exported?(security, :authorize, 4) do
+      uris =
+        if function_exported?(security, :resources_to_ask, 2),
+          do: security.resources_to_ask(caller_id, uris),
+          else: uris
+
       case Enum.find_value(uris, fn uri -> authorized?(security, caller_id, uri) end) do
         :ok -> :ok
         nil -> {:error, {:unauthorized, :coding_reconciliation_read_required}}

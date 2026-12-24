@@ -733,17 +733,10 @@ defmodule Arbor.Agent.Orchestration do
           {:error, {:unauthorized, :invalid_session_token}}
 
         {:ok, _auth_opts} ->
-          [scoped_dispatch_uri(agent_id), @dispatch_uri]
-          |> Enum.find_value(fn resource_uri ->
-            case authorize_caller(opts, caller_id, resource_uri, :execute) do
-              :ok -> :ok
-              _ -> nil
-            end
-          end)
-          |> case do
-            :ok -> :ok
-            nil -> {:error, {:unauthorized, :agent_dispatch_required}}
-          end
+          rungs = [{scoped_dispatch_uri(agent_id), nil}, {@dispatch_uri, nil}]
+
+          with {:error, _} <- authorize_ladder(opts, caller_id, rungs, :execute),
+               do: {:error, {:unauthorized, :agent_dispatch_required}}
       end
     end
   end
@@ -825,19 +818,40 @@ defmodule Arbor.Agent.Orchestration do
       :ok
     else
       trusted_task_id = Map.get(status, :task_id) || Map.get(status, "task_id")
+      rungs = Enum.map(uris_fun.(status), &{&1, trusted_task_id})
 
-      status
-      |> uris_fun.()
-      |> Enum.find_value(fn resource_uri ->
-        case authorize_caller(opts, caller_id, resource_uri, action, trusted_task_id) do
-          :ok -> :ok
-          _ -> nil
+      with {:error, _} <- authorize_ladder(opts, caller_id, rungs, action),
+           do: {:error, {:unauthorized, unauthorized_reason}}
+    end
+  end
+
+  # From the exact address to the general one, until one permits the call. The answer of a
+  # refused call is that of the last question.
+  #
+  # The kernel records a refusal for each address without a grant. So it is not asked for
+  # those, or a permitted call would look refused in the log of security events.
+  defp authorize_ladder(opts, caller_id, rungs, action) do
+    Enum.reduce_while(
+      granted_rungs(opts, caller_id, rungs),
+      {:error, {:unauthorized, :no_resource}},
+      fn {resource_uri, task_id}, _refused ->
+        case authorize_caller(opts, caller_id, resource_uri, action, task_id) do
+          :ok -> {:halt, :ok}
+          {:error, _} = refused -> {:cont, refused}
         end
-      end)
-      |> case do
-        :ok -> :ok
-        nil -> {:error, {:unauthorized, unauthorized_reason}}
       end
+    )
+  end
+
+  defp granted_rungs(opts, caller_id, rungs) do
+    rungs = Enum.reject(rungs, fn {resource_uri, _task_id} -> is_nil(resource_uri) end)
+    resource_uris = Enum.map(rungs, &elem(&1, 0))
+
+    case opts
+         |> security_module()
+         |> apply_if_exported(:resources_to_ask, [caller_id, resource_uris]) do
+      granted when is_list(granted) -> Enum.filter(rungs, &(elem(&1, 0) in granted))
+      :module_unavailable -> rungs
     end
   end
 
@@ -1979,13 +1993,8 @@ defmodule Arbor.Agent.Orchestration do
     else
       with {:ok, actor} <- caller_id(opts),
            {:ok, resource} <- TaskControlLease.uri(:approval_read, task_id) do
-        case authorize_caller(opts, actor, resource, :read, task_id) do
-          :ok ->
-            :ok
-
-          _ ->
-            authorize(opts, @approval_read_uri, :read)
-        end
+        rungs = [{resource, task_id}, {@approval_read_uri, nil}]
+        authorize_ladder(opts, actor, rungs, :read)
       end
     end
   end
@@ -2057,18 +2066,10 @@ defmodule Arbor.Agent.Orchestration do
     if opt(opts, :authorize?, true) == false do
       :ok
     else
-      approval
-      |> answer_authorization_ladder()
-      |> Enum.find_value(fn {resource_uri, scope_task_id} ->
-        case authorize_caller(opts, caller_id, resource_uri, :execute, scope_task_id) do
-          :ok -> :ok
-          _ -> nil
-        end
-      end)
-      |> case do
-        :ok -> :ok
-        nil -> {:error, {:unauthorized, :approval_answer_required}}
-      end
+      rungs = answer_authorization_ladder(approval)
+
+      with {:error, _} <- authorize_ladder(opts, caller_id, rungs, :execute),
+           do: {:error, {:unauthorized, :approval_answer_required}}
     end
   end
 

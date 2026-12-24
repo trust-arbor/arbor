@@ -275,7 +275,7 @@ defmodule Arbor.Agent.Orchestration.LeaseGrantOwner do
       "arbor://agent/dispatch"
     ]
 
-    if Enum.any?(resources, fn resource ->
+    if Enum.any?(Security.resources_to_ask(principal, resources), fn resource ->
          Security.authorize(principal, resource, :execute, auth_opts) ==
            {:ok, :authorized}
        end),
