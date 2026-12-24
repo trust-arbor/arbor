@@ -2,12 +2,15 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
   @moduledoc """
   Goals and intents stored before 2026-08-04 have no label, and their fields were
   not validated. One field that is invalid today made all goals or all intents of
-  the agent unreadable, and then it could not store new ones either.
+  the agent unreadable, and then it could not store new ones either. An old working
+  memory that did not fit was replaced by an empty one when it was read.
   """
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Arbor.Contracts.Memory.Intent
-  alias Arbor.Memory.{GoalStore, IntentStore}
+  alias Arbor.Memory.{GoalStore, IntentStore, WorkingMemory, WorkingMemoryStore}
   alias Arbor.Memory.Test.StoredMemoryBackend, as: Backend
   alias Arbor.Persistence.BufferedStore
 
@@ -49,9 +52,7 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
       start_store!([goal(agent_id, "a", damaged)])
 
       assert {:error, :invalid_provenance} = GoalStore.get_all_goals_tainted(agent_id)
-
-      :ok = stop_supervised(BufferedStore)
-      :ok = stop_supervised(Backend)
+      stop_store!()
     end
   end
 
@@ -111,7 +112,106 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
     assert Enum.sort(remaining) == ["completed", "new", "running"]
   end
 
+  test "security regression: an old working memory over the limits keeps its newest entries" do
+    agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
+    names = fn count -> for n <- count..1//-1, do: "entry #{n}" end
+
+    # Newest first, like the entries that are stored today.
+    stored =
+      working_memory(agent_id, %{
+        "name" => "Stored",
+        "relationship_context" => "stored context",
+        "recent_thoughts" => Enum.map(names.(70), &%{"content" => &1, "cached_tokens" => 2}),
+        "active_goals" => Enum.map(names.(30), &%{"description" => &1}),
+        "active_skills" => Enum.map(names.(9), &%{"name" => &1, "body" => "body"}),
+        "concerns" => names.(20),
+        "curiosity" => names.(40),
+        "max_tokens" => 5000
+      })
+
+    start_store!([stored])
+
+    {wm, log} = with_log(fn -> WorkingMemoryStore.load_working_memory(agent_id) end)
+
+    assert log =~ "left out 25 entries of the working memory of #{agent_id}"
+    assert %{name: "Stored", relationship_context: "stored context"} = wm
+    assert Enum.map(wm.recent_thoughts, & &1.content) == Enum.take(names.(70), 64)
+    assert Enum.map(wm.active_goals, & &1.description) == Enum.take(names.(30), 24)
+    assert Enum.map(wm.active_skills, & &1.name) == Enum.take(names.(9), 8)
+    assert wm.concerns == Enum.take(names.(20), 16)
+    assert wm.curiosity == Enum.take(names.(40), 32)
+    assert Backend.record(stored.key).data["payload"] == WorkingMemory.serialize(wm)
+
+    # A memory at the limit still takes new entries.
+    assert :ok =
+             WorkingMemoryStore.save_working_memory(
+               agent_id,
+               WorkingMemory.add_thought(wm, "new")
+             )
+
+    assert [%{content: "new"}, %{content: "entry 70"} | _] =
+             WorkingMemoryStore.get_working_memory(agent_id).recent_thoughts
+  end
+
+  test "security regression: an old working memory that is too large keeps what fits" do
+    long = String.duplicate("x", 5_000)
+    too_long = String.duplicate("x", 70_000)
+
+    damaged = %{"no_content" => true}
+
+    for {thoughts, kept} <- [
+          {for(n <- 60..1//-1, do: "#{n} #{long}"), 32},
+          {["newest", too_long, damaged, "oldest"], 2}
+        ] do
+      agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
+
+      start_store!([
+        working_memory(agent_id, %{"recent_thoughts" => thoughts, "concerns" => ["c"]})
+      ])
+
+      {wm, log} = with_log(fn -> WorkingMemoryStore.load_working_memory(agent_id) end)
+
+      assert log =~ "left out #{length(thoughts) - kept} entries"
+
+      assert Enum.map(wm.recent_thoughts, & &1.content) ==
+               Enum.take(thoughts -- [too_long, damaged], kept)
+
+      assert wm.concerns == ["c"]
+      stop_store!()
+    end
+  end
+
+  test "security regression: an old working memory that cannot be read is not replaced" do
+    for {reason, data} <- [
+          owner: %{"agent_id" => "agent_other", "concerns" => ["stored"]},
+          size: %{
+            "relationship_context" => String.duplicate("x", 70_000),
+            "concerns" => ["stored"]
+          },
+          shape: %{"unknown_format" => ["stored"]},
+          entries: %{"recent_thoughts" => "stored"}
+        ] do
+      agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
+      stored = working_memory(agent_id, data)
+      start_store!([stored])
+
+      assert {^reason, {:error, {:working_memory_store, :invalid_record}}} =
+               {reason, WorkingMemoryStore.load_working_memory_tainted(agent_id)}
+
+      assert capture_log(fn -> refute WorkingMemoryStore.get_working_memory(agent_id) end) =~
+               "cannot read the working memory of #{agent_id}"
+
+      assert {:error, _reason} =
+               WorkingMemoryStore.save_working_memory(agent_id, WorkingMemory.new(agent_id))
+
+      assert Backend.record(stored.key) == stored
+      stop_store!()
+    end
+  end
+
   defp values(items), do: Enum.map(items, fn {value, _status} -> value.value end)
+
+  defp working_memory(agent_id, data), do: migrated("working_memory:#{agent_id}", data)
 
   defp intents(agent_id, intents, rest) do
     data = Map.merge(%{"intents" => intents, "percepts" => [], "statuses" => %{}}, rest)
@@ -176,5 +276,10 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
     start_supervised!(
       {BufferedStore, name: :arbor_memory_durable, backend: Backend, write_mode: :sync}
     )
+  end
+
+  defp stop_store! do
+    :ok = stop_supervised(BufferedStore)
+    :ok = stop_supervised(Backend)
   end
 end

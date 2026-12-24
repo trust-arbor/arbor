@@ -1156,8 +1156,9 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     assert {:error, {:working_memory_store, :durable_unavailable}} =
              WorkingMemoryStore.save_working_memory(agent_id, candidate)
 
-    transient = WorkingMemoryStore.load_working_memory(agent_id, rebuild_from_signals: false)
-    assert transient.agent_id == agent_id
+    assert {:error, {:working_memory_store, :durable_unavailable}} =
+             WorkingMemoryStore.load_working_memory(agent_id, rebuild_from_signals: false)
+
     assert WorkingMemoryStore.get_working_memory(agent_id) == nil
 
     assert_missing(
@@ -1174,7 +1175,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
         :working_memory_aggregate,
         agent_id,
         "aggregate",
-        WorkingMemory.serialize(transient)
+        WorkingMemory.serialize(candidate)
       )
     )
   end
@@ -1199,8 +1200,9 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     assert {:error, {:working_memory_store, :insufficient_durability}} =
              WorkingMemoryStore.save_working_memory(agent_id, candidate)
 
-    transient = WorkingMemoryStore.load_working_memory(agent_id, rebuild_from_signals: false)
-    assert transient.agent_id == agent_id
+    assert {:error, {:working_memory_store, :insufficient_durability}} =
+             WorkingMemoryStore.load_working_memory(agent_id, rebuild_from_signals: false)
+
     assert WorkingMemoryStore.get_working_memory(agent_id) == nil
 
     assert {:error, :not_found} =

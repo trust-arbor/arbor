@@ -11,6 +11,8 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope, TaintedValue}
   alias Arbor.Memory.{MemoryStore, MutationAdmission, Provenance, Signals, WorkingMemory}
 
+  require Logger
+
   @working_memory_ets :arbor_working_memory
   @namespace "working_memory"
   @wrapper_version 2
@@ -37,6 +39,11 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   ]
   @itemized_payload_keys Enum.map(@collection_specs, &elem(&1, 1)) ++
                            ["concern_ids", "curiosity_ids"]
+  @content_fields %WorkingMemory{}
+                  |> Map.from_struct()
+                  |> Map.delete(:version)
+                  |> Map.keys()
+                  |> Enum.flat_map(&[&1, Atom.to_string(&1)])
   @working_memory_domains [@base_domain, @aggregate_domain] ++
                             Enum.map(@collection_specs, &elem(&1, 2))
 
@@ -86,12 +93,26 @@ defmodule Arbor.Memory.WorkingMemoryStore do
           }
         }
 
-  @doc "Returns the current raw working memory or nil when absent."
+  @doc """
+  Returns the current raw working memory, or nil if it is absent or cannot be read.
+
+  To change it, start from `load_working_memory/2`, which tells the two apart.
+  """
   @spec get_working_memory(String.t()) :: WorkingMemory.t() | nil
   def get_working_memory(agent_id) do
     case get_working_memory_tainted(agent_id) do
-      {:ok, %{value: %TaintedValue{value: %WorkingMemory{} = wm}}} -> wm
-      {:error, _reason} -> nil
+      {:ok, %{value: %TaintedValue{value: %WorkingMemory{} = wm}}} ->
+        wm
+
+      {:error, {:working_memory_store, reason}} when reason in [:not_found, :invalid_agent_id] ->
+        nil
+
+      {:error, reason} ->
+        Logger.warning(
+          "WorkingMemoryStore: cannot read the working memory of #{agent_id}: #{inspect(reason)}"
+        )
+
+        nil
     end
   end
 
@@ -155,7 +176,9 @@ defmodule Arbor.Memory.WorkingMemoryStore do
 
   A successful authoritative read repairs ETS and sidecars from the durable
   wrapper. Legacy raw records are migrated once with stable IDs and conservative
-  labels. Invalid durable records never restore permissive labels.
+  labels; of a record over today's limits, the newest entries stay. Invalid durable
+  records never restore permissive labels. A record that cannot be read is an error
+  and stays as it is.
   """
   @spec load_working_memory_tainted(String.t(), keyword()) ::
           {:ok, tainted_read()} | {:error, term()}
@@ -175,16 +198,16 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   end
 
   @doc """
-  Load raw working memory, preserving the compatibility return shape.
+  Load raw working memory. An agent that has none gets a new one.
+
+  Returns an error if the stored one cannot be read. Starting from an empty memory
+  then would replace it with the next save.
   """
-  @spec load_working_memory(String.t(), keyword()) :: WorkingMemory.t()
+  @spec load_working_memory(String.t(), keyword()) :: WorkingMemory.t() | {:error, term()}
   def load_working_memory(agent_id, opts \\ []) do
     case load_working_memory_tainted(agent_id, opts) do
-      {:ok, %{value: %TaintedValue{value: %WorkingMemory{} = wm}}} ->
-        wm
-
-      {:error, _reason} ->
-        fresh_working_memory(agent_id, opts)
+      {:ok, %{value: %TaintedValue{value: %WorkingMemory{} = wm}}} -> wm
+      {:error, _reason} = error -> error
     end
   end
 
@@ -808,7 +831,7 @@ defmodule Arbor.Memory.WorkingMemoryStore do
         {:ok, snapshot, source, reference}
 
       {:error, _reason} ->
-        {:ok, fallback_from_data(agent_id, data, :invalid), :invalid, reference}
+        decode_fallback(agent_id, data, :invalid, reference)
     end
   end
 
@@ -819,19 +842,15 @@ defmodule Arbor.Memory.WorkingMemoryStore do
           {:ok, conservative_inner_snapshot(snapshot), :legacy_inner, reference}
 
         {:error, _reason} ->
-          {:ok, fallback_from_data(agent_id, data, :invalid), :invalid, reference}
+          decode_fallback(agent_id, data, :invalid, reference)
       end
     else
-      {:ok, fallback_from_data(agent_id, data, :legacy), :legacy_payload, reference}
+      decode_fallback(agent_id, data, :legacy_payload, reference)
     end
   end
 
-  defp decode_durable_value(agent_id, data, _outer_taint, :invalid_durable_provenance, reference) do
-    {:ok, fallback_from_data(agent_id, data, :invalid), :invalid, reference}
-  end
-
   defp decode_durable_value(agent_id, data, _outer_taint, _status, reference) do
-    {:ok, fallback_from_data(agent_id, data, :invalid), :invalid, reference}
+    decode_fallback(agent_id, data, :invalid, reference)
   end
 
   # -- Durable wrapper ---------------------------------------------------------
@@ -1042,39 +1061,91 @@ defmodule Arbor.Memory.WorkingMemoryStore do
 
   defp wrapper_shaped?(_data), do: false
 
-  defp fallback_from_data(agent_id, data, kind) do
-    prepared = fallback_prepared(agent_id, data)
-
+  # The labels of this record are missing or invalid, and a record without labels never
+  # had to fit the limits. What cannot be read is an error: an empty memory in its place
+  # would be saved over it.
+  defp decode_fallback(agent_id, data, source, reference) do
     taint =
-      case kind do
-        :legacy -> TaintEnvelope.missing_fallback()
+      case source do
+        :legacy_payload -> TaintEnvelope.missing_fallback()
         :invalid -> TaintEnvelope.invalid_fallback()
       end
 
-    fallback_snapshot(prepared, taint)
+    with {:ok, payload, stored_count} <- fallback_payload(data),
+         wm = WorkingMemory.deserialize(payload),
+         true <- wm.agent_id in [nil, agent_id],
+         {:ok, snapshot} <- fit_snapshot(agent_id, %{wm | agent_id: agent_id}, taint) do
+      warn_left_out(agent_id, stored_count - entry_count(snapshot))
+      {:ok, snapshot, source, reference}
+    else
+      _ -> error(:invalid_record)
+    end
   end
 
-  defp fallback_prepared(agent_id, data) do
-    candidate =
-      case data do
-        %{"payload" => payload} when is_map(payload) -> payload
-        payload when is_map(payload) -> payload
-        _ -> %{}
+  defp fallback_payload(%{"payload" => payload}) when is_map(payload),
+    do: fallback_payload(payload)
+
+  defp fallback_payload(payload) when is_map(payload) and not is_map_key(payload, "payload") do
+    collections =
+      for {field, key, _domain, _max, _id_field} <- @collection_specs,
+          do: Map.get(payload, key, Map.get(payload, field)) || []
+
+    known? = payload == %{} or Enum.any?(@content_fields, &is_map_key(payload, &1))
+
+    if known? and Enum.all?(collections, &is_list/1),
+      do: {:ok, payload, collections |> Enum.map(&length/1) |> Enum.sum()},
+      else: error(:invalid_record)
+  end
+
+  defp fallback_payload(_data), do: error(:invalid_record)
+
+  # Newest entries come first. The labels need space too, so try with ever fewer entries.
+  defp fit_snapshot(agent_id, wm, taint) do
+    wm = drop_oversized_entries(wm)
+
+    Enum.find_value([1, 2, 4, 8, 16, 32, 64], error(:invalid_record), fn divisor ->
+      with {:ok, prepared} <- prepare_working_memory(agent_id, keep_newest(wm, divisor)),
+           snapshot = fallback_snapshot(prepared, taint),
+           {:ok, _wrapper} <- build_wrapper(snapshot) do
+        {:ok, snapshot}
+      else
+        _ -> nil
       end
+    end)
+  end
 
-    wm = WorkingMemory.deserialize(candidate)
+  defp keep_newest(wm, divisor) do
+    update_collections(wm, fn _payloads, max -> &Enum.take(&1, div(max, divisor)) end)
+  end
 
-    wm =
-      cond do
-        is_nil(wm.agent_id) -> %{wm | agent_id: agent_id}
-        wm.agent_id == agent_id -> wm
-        true -> WorkingMemory.deserialize(%{"agent_id" => agent_id})
-      end
+  # Such an entry never fits, however few others there are.
+  defp drop_oversized_entries(wm) do
+    update_collections(wm, fn payloads, _max ->
+      fits = Enum.map(payloads, &match?({:ok, _digest}, TaintEnvelope.payload_sha256(&1)))
+      fn list -> for {entry, true} <- Enum.zip(list, fits), do: entry end
+    end)
+  end
 
-    case prepare_working_memory(agent_id, wm) do
-      {:ok, prepared} -> prepared
-      {:error, _reason} -> blank_prepared(agent_id)
-    end
+  defp update_collections(wm, updater) do
+    payload = WorkingMemory.serialize(wm)
+
+    Enum.reduce(@collection_specs, wm, fn {field, key, _domain, max, id_field}, wm ->
+      update = updater.(payload[key], max)
+      wm = Map.update!(wm, field, update)
+      if id_field, do: Map.update!(wm, id_field, update), else: wm
+    end)
+  end
+
+  defp entry_count(snapshot),
+    do: snapshot.items |> Map.values() |> Enum.map(&length/1) |> Enum.sum()
+
+  defp warn_left_out(_agent_id, 0), do: :ok
+
+  defp warn_left_out(agent_id, count) do
+    Logger.warning(
+      "WorkingMemoryStore: left out #{count} entries of the working memory of #{agent_id} " <>
+        "that are damaged or over the limits; the newest that fit were kept"
+    )
   end
 
   defp fallback_snapshot(prepared, taint) do
@@ -1703,15 +1774,6 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   defp map_memory_store_error({:error, :not_found}), do: error(:not_found)
   defp map_memory_store_error({:error, _reason}), do: error(:durable_load_failed)
   defp map_memory_store_error(_other), do: error(:durable_load_failed)
-
-  defp blank_prepared(agent_id) do
-    {:ok, prepared} =
-      agent_id
-      |> then(&WorkingMemory.deserialize(%{"agent_id" => &1}))
-      |> then(&prepare_working_memory(agent_id, &1))
-
-    prepared
-  end
 
   defp fresh_working_memory(agent_id, opts) do
     if is_binary(agent_id) and is_list(opts) and Keyword.keyword?(opts) do

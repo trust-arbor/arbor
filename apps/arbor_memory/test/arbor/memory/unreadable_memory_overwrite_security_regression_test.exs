@@ -1,12 +1,14 @@
 defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
   @moduledoc """
-  Self-knowledge and preferences are read, changed and written back. A failed
-  read must refuse the change: starting from an empty value would replace what
-  the agent has stored.
+  Self-knowledge, preferences and working memory are read, changed and written
+  back. A failed read must refuse the change: starting from an empty value would
+  replace what the agent has stored.
   """
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+
+  alias Arbor.Memory
 
   alias Arbor.Memory.{
     CodeStore,
@@ -14,7 +16,8 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
     IdentityOps,
     Preferences,
     PreferencesStore,
-    SelfKnowledge
+    SelfKnowledge,
+    WorkingMemory
   }
 
   alias Arbor.Memory.Test.StoredMemoryBackend, as: Backend
@@ -125,6 +128,30 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
 
       assert PreferencesStore.get_preferences(agent_id) == nil
       assert %Preferences{pinned_memories: []} = PreferencesStore.get_or_create(agent_id)
+    end
+  end
+
+  describe "working memory" do
+    test "security regression: is an error while it cannot be read", %{agent_id: agent_id} do
+      stored = agent_id |> WorkingMemory.new() |> WorkingMemory.add_concern("stored")
+      record = migrated("working_memory:" <> agent_id, json(WorkingMemory.serialize(stored)))
+      start_store!([record], down?: true)
+
+      assert {:error, {:working_memory_store, _reason}} = Memory.load_working_memory(agent_id)
+
+      assert capture_log(fn -> assert Memory.get_working_memory(agent_id) == nil end) =~
+               "cannot read the working memory of #{agent_id}"
+
+      Backend.set_down(false)
+      assert Backend.record(record.key) == record
+      assert %WorkingMemory{concerns: ["stored"]} = Memory.load_working_memory(agent_id)
+    end
+
+    test "starts empty for an agent that has none", %{agent_id: agent_id} do
+      start_store!([])
+
+      assert capture_log(fn -> refute Memory.get_working_memory(agent_id) end) == ""
+      assert %WorkingMemory{recent_thoughts: []} = Memory.load_working_memory(agent_id)
     end
   end
 

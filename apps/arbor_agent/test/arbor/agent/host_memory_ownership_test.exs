@@ -3,10 +3,13 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   Host-boundary regressions for redundant Session memory work and explicit
   unavailable direct-host conversation writes. Real host processes and public
   query/stream APIs run against deterministic provider/runtime/Session fixtures.
-  These tests do not qualify private prompt context or host working-memory ownership.
+  The host adds to the stored working memory and owns no copy of it. These tests do
+  not qualify private prompt context.
   """
 
   use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
 
   alias Arbor.Agent.{APIAgent, AgentSeed, Claude, SessionManager}
   alias Arbor.Contracts.Session.UserMessage
@@ -15,6 +18,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
   alias Arbor.Memory.KnowledgeOps
+  alias Arbor.Memory.MemoryStore
   alias Arbor.Memory.Thinking
   alias Arbor.Memory.WorkingMemory
 
@@ -186,6 +190,44 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
 
     refute Enum.any?(calls, &match?({Memory, :index, _}, &1))
     assert {:ok, %{entry_count: 0}} = Memory.index_stats(ctx.agent_id)
+  end
+
+  test "security regression: an answer is added to the stored working memory", ctx do
+    # The host's copy is empty after a read that failed, and old after a change by others.
+    state = local_state(ctx.agent_id)
+    store_concern(ctx.agent_id, "stored")
+
+    finalized = AgentSeed.finalize_query("question", "answer", state)
+
+    assert %{concerns: ["stored"], recent_thoughts: [_answer]} =
+             Memory.get_working_memory(ctx.agent_id)
+
+    assert finalized.working_memory.concerns == ["stored"]
+
+    store_concern(ctx.agent_id, "stored later")
+    assert :ok = AgentSeed.seed_terminate(:normal, finalized)
+
+    assert %{concerns: ["stored later", "stored"], recent_thoughts: [_answer]} =
+             Memory.get_working_memory(ctx.agent_id)
+  end
+
+  test "security regression: a working memory that cannot be read is not replaced", ctx do
+    unreadable = %{"agent_id" => "agent_other", "concerns" => ["stored"]}
+    :ok = MemoryStore.persist("working_memory", ctx.agent_id, unreadable)
+
+    log =
+      capture_log(fn ->
+        state = AgentSeed.init_seed(%{}, id: ctx.agent_id, skip_executor: true)
+        assert state.memory_initialized
+        assert state.working_memory == nil
+
+        finalized = AgentSeed.finalize_query("question", "answer", state)
+        assert finalized.working_memory == nil
+        assert :ok = AgentSeed.seed_terminate(:normal, finalized)
+      end)
+
+    assert log =~ "Cannot read the working memory of #{ctx.agent_id}"
+    assert {:ok, ^unreadable} = MemoryStore.load("working_memory", ctx.agent_id)
   end
 
   test "security regression: Seed recall false gates the read itself while retaining user timing",
@@ -375,6 +417,11 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
       assert after_query.last_assistant_output_at == before.last_assistant_output_at
       assert calls == []
     end
+  end
+
+  defp store_concern(agent_id, concern) do
+    wm = agent_id |> Memory.load_working_memory() |> WorkingMemory.add_concern(concern)
+    assert :ok = Memory.save_working_memory(agent_id, wm)
   end
 
   defp local_state(agent_id, count \\ 0) do

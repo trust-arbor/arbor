@@ -141,6 +141,8 @@ defmodule Arbor.Memory.WorkingMemory do
   ]
 
   @default_max_thoughts 20
+  # The store takes no more, whatever the token budget allows.
+  @max_stored_thoughts 64
   @default_max_goals 10
   @default_max_concerns 5
   @default_max_curiosity 10
@@ -1110,7 +1112,9 @@ defmodule Arbor.Memory.WorkingMemory do
       end
 
     {kept, _tokens} =
-      Enum.reduce_while(thoughts, {[], 0}, fn thought, {acc, total} ->
+      thoughts
+      |> Enum.take(@max_stored_thoughts)
+      |> Enum.reduce_while({[], 0}, fn thought, {acc, total} ->
         tokens = thought[:cached_tokens] || TokenBudget.estimate_tokens(thought_content(thought))
         new_total = total + tokens
 

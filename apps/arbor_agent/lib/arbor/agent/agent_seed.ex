@@ -26,7 +26,7 @@ defmodule Arbor.Agent.AgentSeed do
   - `id` — Agent identifier
   - `memory_enabled` — Whether memory system is active
   - `memory_initialized` — Whether memory init succeeded
-  - `working_memory` — Current working memory struct
+  - `working_memory` — The working memory as last read or saved, nil if it cannot be read
   - `recalled_memories` — Memories recalled for last query
   - `query_count` — Total queries processed
   - `heartbeat_count` — Total heartbeat cycles run
@@ -196,7 +196,7 @@ defmodule Arbor.Agent.AgentSeed do
   @doc """
   Clean up seed resources on terminate.
 
-  Saves working memory, stops executor. Call from your agent's `terminate/2`.
+  Saves the context window, stops executor. Call from your agent's `terminate/2`.
   """
   @spec seed_terminate(term(), map()) :: :ok
   def seed_terminate(reason, state) do
@@ -206,11 +206,6 @@ defmodule Arbor.Agent.AgentSeed do
     # Save context window
     if state[:context_window] do
       ContextManager.save_context(state.id, state.context_window)
-    end
-
-    # Save working memory
-    if state.memory_initialized and state.working_memory do
-      save_working_memory(state.id, state.working_memory)
     end
 
     # Stop Executor
@@ -517,9 +512,15 @@ defmodule Arbor.Agent.AgentSeed do
   end
 
   defp load_working_memory(agent_id) do
-    wm = Arbor.Memory.load_working_memory(agent_id)
-    Logger.debug("Loaded working memory", agent_id: agent_id)
-    wm
+    case Arbor.Memory.load_working_memory(agent_id) do
+      {:error, reason} ->
+        Logger.warning("Cannot read the working memory of #{agent_id}: #{inspect(reason)}")
+        nil
+
+      wm ->
+        Logger.debug("Loaded working memory", agent_id: agent_id)
+        wm
+    end
   rescue
     e ->
       Logger.warning("Error loading working memory: #{Exception.message(e)}")
@@ -527,9 +528,10 @@ defmodule Arbor.Agent.AgentSeed do
   end
 
   defp save_working_memory(agent_id, working_memory) do
-    Arbor.Memory.save_working_memory(agent_id, working_memory)
-    Logger.debug("Saved working memory", agent_id: agent_id)
-    :ok
+    with {:error, reason} <- Arbor.Memory.save_working_memory(agent_id, working_memory) do
+      Logger.warning("Cannot save the working memory of #{agent_id}: #{inspect(reason)}")
+      :error
+    end
   rescue
     e ->
       Logger.warning("Error saving working memory: #{Exception.message(e)}")
@@ -564,23 +566,20 @@ defmodule Arbor.Agent.AgentSeed do
       []
   end
 
+  # Skills, notes and concerns are stored by others in the meantime. So add to the stored
+  # working memory; saving the copy of the host would undo their changes.
   defp update_working_memory(state, prompt, response) do
-    if state.memory_initialized and state.working_memory do
-      thought =
-        "User asked: #{String.slice(prompt, 0..100)}... " <>
-          "I responded: #{String.slice(response, 0..200)}..."
+    thought =
+      "User asked: #{String.slice(prompt, 0..100)}... " <>
+        "I responded: #{String.slice(response, 0..200)}..."
 
-      working_memory =
-        WorkingMemory.add_thought(
-          state.working_memory,
-          thought,
-          priority: :medium
-        )
-
-      save_working_memory(state.id, working_memory)
+    with true <- state.memory_initialized,
+         %WorkingMemory{} = stored <- load_working_memory(state.id),
+         working_memory = WorkingMemory.add_thought(stored, thought, priority: :medium),
+         :ok <- save_working_memory(state.id, working_memory) do
       %{state | working_memory: working_memory}
     else
-      state
+      _ -> state
     end
   rescue
     e ->

@@ -84,9 +84,21 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
              Skill.Compile.run(%{skill_name: name}, %{agent_id: "agent_unapproved"})
   end
 
+  defmodule UnreadableMemory do
+    # The store is back when the action saves.
+    def load_working_memory(_), do: {:error, :storage_unavailable}
+
+    def activate_working_memory_skill(wm, skill),
+      do: Memory.activate_working_memory_skill(wm, skill)
+
+    def save_working_memory(id, _) do
+      send(self(), {:replaced, id})
+      :ok
+    end
+  end
+
   defmodule FailingMemory do
-    def get_working_memory(_), do: nil
-    def new_working_memory(id), do: Memory.new_working_memory(id)
+    def load_working_memory(id), do: Memory.new_working_memory(id)
 
     def activate_working_memory_skill(wm, skill),
       do: Memory.activate_working_memory_skill(wm, skill)
@@ -200,6 +212,39 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
 
     assert {:error, :storage_unavailable} =
              Skill.Activate.run(%{skill_name: name}, %{agent_id: owner})
+
+    assert {:error, :storage_unavailable} =
+             Skill.Deactivate.run(%{skill_name: name}, %{agent_id: owner})
+  end
+
+  test "security regression: a working memory that cannot be read is not replaced", %{name: name} do
+    owner = owner!()
+    configure!(:arbor_common, :skill_security_module, Arbor.Security)
+    configure!(:arbor_actions, :memory_module, UnreadableMemory)
+    {:ok, version} = SkillLibrary.prepare_approval(name)
+    grant!(owner, version.resource_uri)
+
+    for action <- [Skill.Activate, Skill.Deactivate] do
+      assert {:error, :storage_unavailable} =
+               action.run(%{skill_name: name}, %{agent_id: owner})
+    end
+
+    refute_received {:replaced, ^owner}
+  end
+
+  test "a skill is deactivated in the stored working memory", %{name: name} do
+    owner = owner!()
+    configure!(:arbor_common, :skill_security_module, Arbor.Security)
+    {:ok, version} = SkillLibrary.prepare_approval(name)
+    grant!(owner, version.resource_uri)
+
+    assert {:ok, %{activated: true}} =
+             Skill.Activate.run(%{skill_name: name}, %{agent_id: owner})
+
+    assert {:ok, %{deactivated: true}} =
+             Skill.Deactivate.run(%{skill_name: name}, %{agent_id: owner})
+
+    assert %{active_skills: []} = Memory.get_working_memory(owner)
   end
 
   test "approval does not grant declared tools and a missing approval service refuses", %{

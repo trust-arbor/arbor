@@ -149,7 +149,12 @@ defmodule Arbor.Actions.Skill do
 
     defp activate(version, agent_id) do
       memory = Config.memory_module()
-      wm = memory.get_working_memory(agent_id) || memory.new_working_memory(agent_id)
+
+      with %{} = wm <- memory.load_working_memory(agent_id),
+           do: activate(version, agent_id, memory, wm)
+    end
+
+    defp activate(version, agent_id, memory, wm) do
       existing = Enum.find(Map.get(wm, :active_skills, []), &(Map.get(&1, :name) == version.name))
 
       if existing do
@@ -240,6 +245,7 @@ defmodule Arbor.Actions.Skill do
       ]
 
     alias Arbor.Actions
+    alias Arbor.Actions.Config
     alias Arbor.Memory.WorkingMemory
 
     def taint_roles, do: %{skill_name: :control}
@@ -248,49 +254,20 @@ defmodule Arbor.Actions.Skill do
     def run(params, context) do
       skill_name = params[:skill_name]
       agent_id = context[:agent_id] || "unknown"
+      memory = Config.memory_module()
 
       Actions.emit_started(__MODULE__, %{skill_name: skill_name, agent_id: agent_id})
 
-      wm_mod = WorkingMemory
-
-      with {:ok, wm} <- get_working_memory(agent_id) do
-        updated_wm = wm_mod.deactivate_skill(wm, skill_name)
-        save_working_memory(agent_id, updated_wm)
-
+      with %{} = wm <- memory.load_working_memory(agent_id),
+           updated = WorkingMemory.deactivate_skill(wm, skill_name),
+           :ok <- memory.save_working_memory(agent_id, updated) do
         Actions.emit_completed(__MODULE__, %{skill_name: skill_name, agent_id: agent_id})
         {:ok, %{deactivated: true, name: skill_name}}
-      end
-    end
-
-    defp get_working_memory(agent_id) do
-      mem_mod = Arbor.Memory
-
-      if Code.ensure_loaded?(mem_mod) and function_exported?(mem_mod, :get_working_memory, 1) do
-        # credo:disable-for-next-line Credo.Check.Refactor.Apply
-        case apply(mem_mod, :get_working_memory, [agent_id]) do
-          nil -> {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
-          wm -> {:ok, wm}
-        end
       else
-        {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
+        {:error, reason} = error ->
+          Actions.emit_failed(__MODULE__, reason)
+          error
       end
-    rescue
-      _ -> {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
-    catch
-      :exit, _ -> {:ok, WorkingMemory.new(agent_id, rebuild_from_signals: false)}
-    end
-
-    defp save_working_memory(agent_id, wm) do
-      mem_mod = Arbor.Memory
-
-      if Code.ensure_loaded?(mem_mod) and function_exported?(mem_mod, :save_working_memory, 2) do
-        # credo:disable-for-next-line Credo.Check.Refactor.Apply
-        apply(mem_mod, :save_working_memory, [agent_id, wm])
-      end
-    rescue
-      _ -> :ok
-    catch
-      :exit, _ -> :ok
     end
   end
 
