@@ -29,7 +29,8 @@ defmodule Arbor.Comms.InteractionRouterTest do
   alias Arbor.Comms.InteractionRegistry
   alias Arbor.Comms.InteractionRouter
   alias Arbor.Comms.PresenceTracker
-  alias Arbor.Contracts.Comms.Interaction
+  alias Arbor.Comms.Router
+  alias Arbor.Contracts.Comms.{Interaction, Message}
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: ApprovalFixture
   alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
@@ -202,16 +203,7 @@ defmodule Arbor.Comms.InteractionRouterTest do
 
   test "security regression: an answer without the right to is stored as refused, once" do
     ctx = ApprovalFixture.setup!()
-    previous = Application.fetch_env(:arbor_capabilities, :event_log_adapter)
-    :persistent_term.put(RefusalLog, self())
-    Application.put_env(:arbor_capabilities, :event_log_adapter, RefusalLog)
-
-    on_exit(fn ->
-      case previous do
-        {:ok, adapter} -> Application.put_env(:arbor_capabilities, :event_log_adapter, adapter)
-        :error -> Application.delete_env(:arbor_capabilities, :event_log_adapter)
-      end
-    end)
+    log_refusals!()
 
     question = %{
       kind: :approval,
@@ -241,6 +233,36 @@ defmodule Arbor.Comms.InteractionRouterTest do
     ApprovalFixture.grant!(human, "arbor://approval/answer")
     assert :ok = answer.()
     refute_received {:refused, _, _}
+  end
+
+  test "security regression: an answer over Signal from a stranger is stored as refused" do
+    log_refusals!()
+    put_env!(:arbor_comms, :signal, interaction_recipient: "+15550199")
+    put_env!(:arbor_comms, :handler, [])
+
+    question = %{
+      kind: :approval,
+      agent_id: "test_agent",
+      user_id: "human_owner",
+      resource_uri: "arbor://code/write/exact.ex",
+      description: "Review exact write"
+    }
+
+    assert {:ok, id} = Arbor.Comms.request_interaction(question, adapter_map: %{})
+
+    write = fn words ->
+      :ok =
+        Router.handle_inbound(Message.new(channel: :signal, from: "+15550100", content: words))
+    end
+
+    # These do not name the question, or do not answer it.
+    Enum.each(["APPROVE", "yes", "APPROVE irq_0123456789abcdef", "What is #{id}?"], write)
+    refute_received {:refused, _, _}
+
+    write.("APPROVE #{id}")
+    assert_received {:refused, "signal:+15550100", "arbor://approval/answer/test_agent"}
+    refute_received {:refused, _, _}
+    assert {:ok, %{request_id: ^id}} = InteractionRegistry.get(id)
   end
 
   test "security regression: later valid proof cannot classify an already answered legacy request" do
@@ -837,6 +859,23 @@ defmodule Arbor.Comms.InteractionRouterTest do
         do_assert_eventually(fun, deadline)
       end
     end
+  end
+
+  defp log_refusals! do
+    :persistent_term.put(RefusalLog, self())
+    put_env!(:arbor_capabilities, :event_log_adapter, RefusalLog)
+  end
+
+  defp put_env!(app, key, value) do
+    previous = Application.fetch_env(app, key)
+    Application.put_env(app, key, value)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, old} -> Application.put_env(app, key, old)
+        :error -> Application.delete_env(app, key)
+      end
+    end)
   end
 
   defp ensure_signals! do

@@ -80,6 +80,7 @@ defmodule Arbor.Comms.Router do
           )
 
           safe_emit_unauthorized_interaction_reply(from)
+          record_unauthorized_answer(parsed, from)
           :not_interaction
         end
     end
@@ -124,6 +125,14 @@ defmodule Arbor.Comms.Router do
   catch
     _, _ -> :ok
   end
+
+  # Anybody may write "yes". Only a message that names an open question tries to answer it.
+  defp record_unauthorized_answer({:interaction_response, request_id, _response, _meta}, from)
+       when is_binary(from),
+       do:
+         InteractionRegistry.record_refused_answer(request_id, "signal:" <> from, :unknown_sender)
+
+  defp record_unauthorized_answer(_names_no_question, _from), do: :ok
 
   defp route_explicit_response(request_id, response, metadata, from) do
     metadata = Map.merge(metadata, %{from: from})

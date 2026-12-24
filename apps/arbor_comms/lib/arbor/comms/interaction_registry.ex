@@ -155,6 +155,22 @@ defmodule Arbor.Comms.InteractionRegistry do
   end
 
   @doc """
+  Record that a channel turned away an answer before it reached the question.
+
+  Records nothing if the ID names no open approval: then nobody tried to answer one.
+  """
+  @spec record_refused_answer(String.t(), String.t(), term()) :: :ok
+  def record_refused_answer(request_id, principal_id, reason) do
+    with {:ok, %Interaction{kind: :approval} = interaction} <- get(request_id),
+         {:ok, identity} <- PendingApprovalIdentity.from_interaction(interaction) do
+      uri = Authority.answer_uri(identity)
+      Arbor.Security.record_authorization(principal_id, uri, {:denied, reason})
+    else
+      _no_open_approval -> :ok
+    end
+  end
+
+  @doc """
   Route a response to the interaction's trusted authority node.
 
   The authority serializes the terminal transition and returns the original

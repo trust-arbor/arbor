@@ -2865,29 +2865,36 @@ defmodule Arbor.Comms.InteractionRegistry.Authority do
   end
 
   defp authorize_human_answer(identity, actor_id, token) do
-    task = identity["task_id"]
-
-    task_scope =
-      if task, do: [{"arbor://approval/answer/task/#{task}", [task_id: task]}], else: []
-
-    scopes =
-      task_scope ++
-        Enum.map(
-          [identity["agent_id"], identity["principal_id"]],
-          &{"arbor://approval/answer/#{&1}", []}
-        ) ++ [{"arbor://approval/answer", []}]
-
-    if Enum.any?(Enum.uniq(scopes), fn {uri, opts} ->
+    if Enum.any?(answer_scopes(identity), fn {uri, opts} ->
          Arbor.Security.authorize_approval_answer(actor_id, uri, token, opts) == :ok
        end) do
       :ok
     else
       # The checks record nothing, because one of them is enough.
-      [{uri, _opts} | _] = scopes
       denied = {:denied, :approval_answer_required}
-      Arbor.Security.record_authorization(actor_id, uri, denied)
+      Arbor.Security.record_authorization(actor_id, answer_uri(identity), denied)
       {:error, :approval_answer_required}
     end
+  end
+
+  @doc "The address of the narrowest grant that lets somebody answer the question."
+  @spec answer_uri(map()) :: String.t()
+  def answer_uri(identity) do
+    [{uri, _opts} | _wider] = answer_scopes(identity)
+    uri
+  end
+
+  defp answer_scopes(identity) do
+    task = identity["task_id"]
+
+    task_scope =
+      if task, do: [{"arbor://approval/answer/task/#{task}", [task_id: task]}], else: []
+
+    agents = Enum.uniq([identity["agent_id"], identity["principal_id"]])
+
+    task_scope ++
+      Enum.map(agents, &{"arbor://approval/answer/#{&1}", []}) ++
+      [{"arbor://approval/answer", []}]
   end
 
   defp approval_evidence(request_id, interaction, decision) do
