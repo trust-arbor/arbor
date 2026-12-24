@@ -521,6 +521,8 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
          approval_timeout_ms,
          profile_id
        ) do
+    resource = Actions.canonical_uri_for(module, nested_params)
+
     with {:ok, request_id} <- ApprovalAnswer.validate_request_id(request_id),
          {:ok, decision} <- await_decision(agent_id, request_id, approval_timeout_ms) do
       case decision do
@@ -536,10 +538,12 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
           )
 
         {:deny, note} ->
+          record_refusal(agent_id, resource, request_id, :deny)
           {:ok, control_payload("denied", request_id, note)}
 
         {:rework, note} ->
           # Zero nested validator calls — carry id/note only.
+          record_refusal(agent_id, resource, request_id, :rework)
           {:ok, control_payload("rework", request_id, note)}
       end
     else
@@ -663,18 +667,37 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
     Arbor.Trust.issue_approval_receipt(
       approval_source(request_id),
       request_id,
-      %{
-        agent_id: agent_id,
-        principal_id: agent_id,
-        resource_uri: resource,
-        decision: :approve
-      },
+      answer_scope(agent_id, resource, :approve),
       params
     )
   end
 
   defp maybe_issue_approval_receipt(_agent_id, _resource, _request_id, _params),
     do: {:ok, nil}
+
+  # A refusal stands without its record.
+  defp record_refusal(agent_id, resource, request_id, decision) do
+    Arbor.Trust.record_approval_answer(
+      approval_source(request_id),
+      request_id,
+      answer_scope(agent_id, resource, decision)
+    )
+
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp answer_scope(agent_id, resource, decision) do
+    %{
+      agent_id: agent_id,
+      principal_id: agent_id,
+      resource_uri: resource,
+      decision: decision
+    }
+  end
 
   defp approval_source(request_id) do
     if interaction_request?(request_id), do: :interaction, else: :consensus

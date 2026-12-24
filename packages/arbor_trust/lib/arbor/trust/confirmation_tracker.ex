@@ -90,16 +90,31 @@ defmodule Arbor.Trust.ConfirmationTracker do
 
   @doc false
   def record_approval_answer(source, request_id, expected) do
-    with {:ok, disposition, record} <-
-           GenServer.call(__MODULE__, {:record_approval_answer, source, request_id, expected}) do
-      # A yes is reported with its receipt, which is when it takes effect.
-      if disposition == :recorded and record.decision != :approve do
-        data = record |> answer_data() |> Map.put(:decision, record.decision)
-        Observation.emit(:security, :approval_refused, data)
-      end
+    case GenServer.call(__MODULE__, {:record_approval_answer, source, request_id, expected}) do
+      {:ok, :recorded, record} ->
+        report_refusal(record)
+        {:ok, :recorded}
 
-      {:ok, disposition}
+      {:ok, :duplicate, _record} ->
+        {:ok, :duplicate}
+
+      # Without room to remember the answer, a refusal can be reported twice. That is
+      # better than not at all.
+      {:error, :confirmation_capacity, record} ->
+        report_refusal(record)
+        {:error, :confirmation_capacity}
+
+      {:error, reason} ->
+        {:error, reason}
     end
+  end
+
+  # A yes is stored when it takes effect, see `store_approval/1`.
+  defp report_refusal(%{decision: :approve}), do: :ok
+
+  defp report_refusal(record) do
+    data = record |> answer_data() |> Map.put(:decision, record.decision)
+    Observation.emit(:security, :approval_refused, data)
   end
 
   @doc false
@@ -110,11 +125,29 @@ defmodule Arbor.Trust.ConfirmationTracker do
            GenServer.call(
              __MODULE__,
              {:issue_approval_receipt, source, request_id, expected, arguments}
-           ) do
-      case Observation.record(:security, :approval_receipt_issued, answer_data(record)) do
-        :ok -> {:ok, receipt}
-        {:error, _reason} -> {:error, :approval_not_recorded}
-      end
+           ),
+         :ok <- store_approval(record),
+         do: {:ok, receipt}
+  end
+
+  @doc false
+  def confirm_approval(source, request_id, expected) do
+    with {:ok, record} <- approved_answer(source, request_id, expected),
+         do: store_approval(record)
+  end
+
+  defp store_approval(record) do
+    case Observation.record(:security, :approval_granted, answer_data(record)) do
+      :ok -> :ok
+      {:error, _reason} -> {:error, :approval_not_recorded}
+    end
+  end
+
+  defp approved_answer(source, request_id, expected) do
+    with {:ok, expected} <- ApprovalEvidenceCore.validate_expected(source, request_id, expected),
+         {:ok, record} <- read_answered_approval(source, request_id),
+         :ok <- ApprovalEvidenceCore.validate_record(expected, record) do
+      if record.decision == :approve, do: {:ok, record}, else: {:error, :approval_not_granted}
     end
   end
 
@@ -295,10 +328,18 @@ defmodule Arbor.Trust.ConfirmationTracker do
   def handle_call({:record_approval_answer, source, request_id, expected}, _from, state) do
     with {:ok, expected} <- ApprovalEvidenceCore.validate_expected(source, request_id, expected),
          {:ok, record} <- read_answered_approval(source, request_id),
-         :ok <- ApprovalEvidenceCore.validate_record(expected, record),
-         {:ok, disposition, answers} <- ApprovalEvidenceCore.admit(state.answers, record) do
-      if disposition == :recorded, do: record_answer_evidence(record)
-      {:reply, {:ok, disposition, record}, %{state | answers: answers}}
+         :ok <- ApprovalEvidenceCore.validate_record(expected, record) do
+      case ApprovalEvidenceCore.admit(state.answers, record) do
+        {:ok, disposition, answers} ->
+          if disposition == :recorded, do: record_answer_evidence(record)
+          {:reply, {:ok, disposition, record}, %{state | answers: answers}}
+
+        {:error, :confirmation_capacity} ->
+          {:reply, {:error, :confirmation_capacity, record}, state}
+
+        {:error, reason} ->
+          {:reply, {:error, reason}, state}
+      end
     else
       {:error, reason} -> {:reply, {:error, reason}, state}
     end
@@ -309,15 +350,10 @@ defmodule Arbor.Trust.ConfirmationTracker do
         _from,
         state
       ) do
-    with {:ok, expected} <- ApprovalEvidenceCore.validate_expected(source, request_id, expected),
-         {:ok, record} <- read_answered_approval(source, request_id),
-         :ok <- ApprovalEvidenceCore.validate_record(expected, record),
-         true <- record.decision == :approve,
-         {:ok, receipt, state} <-
-           issue_receipt(state, expected, request_id, arguments) do
+    with {:ok, record} <- approved_answer(source, request_id, expected),
+         {:ok, receipt, state} <- issue_receipt(state, record, request_id, arguments) do
       {:reply, {:ok, receipt, record}, state}
     else
-      false -> {:reply, {:error, :approval_not_granted}, state}
       {:error, reason} -> {:reply, {:error, reason}, state}
     end
   end

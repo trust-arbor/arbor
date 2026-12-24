@@ -647,6 +647,7 @@ defmodule Arbor.AI.AcpSession.Handler do
 
     case apply(Arbor.Comms.InteractionRouter, :request, [attrs, []]) do
       {:ok, request_id} ->
+        Arbor.Security.record_approval_requested(agent_id, request_id, resource_uri)
         await_human_approval(agent_id, request_id, resource_uri, state)
 
       {:error, reason} ->
@@ -806,11 +807,11 @@ defmodule Arbor.AI.AcpSession.Handler do
       # so the Task can complete its `:timeout` return before we kill it.
       case Task.yield(task, timeout_ms + 1_000) || Task.shutdown(task, :brutal_kill) do
         {:ok, {:response, :approved}} ->
-          Logger.info("[AcpSession.Handler] human approved #{resource_uri}")
-          :authorized
+          confirm_approval(agent_id, request_id, resource_uri)
 
         {:ok, {:response, :rejected}} ->
           Logger.info("[AcpSession.Handler] human rejected #{resource_uri}")
+          record_refusal(agent_id, request_id)
           {:denied, "denied by human operator"}
 
         {:ok, {:response, other}} ->
@@ -850,6 +851,57 @@ defmodule Arbor.AI.AcpSession.Handler do
       {:denied, "HITL routing unavailable"}
     end
   end
+
+  # The yes takes effect here, because the provider then runs the tool by itself. Like
+  # every other approval it has to be stored before that.
+  defp confirm_approval(agent_id, request_id, resource_uri) do
+    with {:ok, answer} <- committed_answer(agent_id, request_id),
+         :ok <- trust_module().confirm_approval(:interaction, request_id, answer) do
+      Logger.info("[AcpSession.Handler] human approved #{resource_uri}")
+      :authorized
+    else
+      {:error, reason} -> unconfirmed(resource_uri, reason)
+    end
+  rescue
+    exception -> unconfirmed(resource_uri, exception.__struct__)
+  catch
+    kind, _reason -> unconfirmed(resource_uri, kind)
+  end
+
+  defp unconfirmed(resource_uri, reason) do
+    Logger.warning(
+      "[AcpSession.Handler] approval of #{resource_uri} not confirmed: #{bounded_reason(reason)}"
+    )
+
+    {:denied, "the approval could not be confirmed"}
+  end
+
+  # A refusal stands without its record.
+  defp record_refusal(agent_id, request_id) do
+    with {:ok, answer} <- committed_answer(agent_id, request_id),
+         do: trust_module().record_approval_answer(:interaction, request_id, answer)
+
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    _, _ -> :ok
+  end
+
+  # The message that ends the wait is only a wake-up call. What was asked and answered is
+  # what the owner of the question has stored.
+  defp committed_answer(agent_id, request_id) do
+    case Arbor.Comms.get_answered_approval(request_id) do
+      {:ok, %{agent_id: ^agent_id} = answer} ->
+        {:ok, Map.take(answer, [:agent_id, :principal_id, :resource_uri, :decision])}
+
+      _ ->
+        {:error, :approval_evidence_unavailable}
+    end
+  end
+
+  # A runtime bridge like `trust_policy_module/0`: arbor_ai does not depend on arbor_trust.
+  defp trust_module, do: Application.get_env(:arbor_ai, :trust_module, Arbor.Trust)
 
   defp pubsub_available?(name) do
     Code.ensure_loaded?(Phoenix.PubSub) and Process.whereis(name) != nil

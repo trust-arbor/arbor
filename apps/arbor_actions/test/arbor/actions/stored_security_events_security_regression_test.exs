@@ -14,6 +14,7 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
   alias Arbor.Actions.ConfirmationTrackerFixture
   alias Arbor.Actions.Support.MockChannelSender
   alias Arbor.Actions.Trust.ApplyProfile
+  alias Arbor.AI.AcpSession.Handler
   alias Arbor.Comms.InteractionRouter
   alias Arbor.Contracts.Trust.Profile
   alias Arbor.Historian
@@ -27,6 +28,8 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
     type: "comms_send_message",
     params: %{channel: :mock, to: "somebody@example.com", message: "the report"}
   }
+
+  @tool "arbor://acp/tool/web_search"
 
   defmodule Repo do
     @moduledoc false
@@ -43,6 +46,10 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
   defmodule Consensus do
     def submit(_proposal, _opts \\ []), do: {:ok, "proposal_test"}
     def healthy?, do: true
+  end
+
+  defmodule Presence do
+    def active_channels(_user_id), do: [:dashboard]
   end
 
   setup do
@@ -66,6 +73,8 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
 
     for {app, key, value} <- [
           {:arbor_actions, :channel_senders, %{mock: MockChannelSender}},
+          {:arbor_ai, :presence_module, Presence},
+          {:arbor_ai, :trust_policy_module, Trust.Policy},
           {:arbor_capabilities, :reflex_checking_enabled, false},
           {:arbor_capabilities, :capability_signing_required, false},
           {:arbor_capabilities, :strict_identity_mode, false},
@@ -99,7 +108,10 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
     agent_id = "agent_" <> Base.encode16(:crypto.strong_rand_bytes(32), case: :lower)
     {:ok, profile} = Profile.new(agent_id)
     :ok = Trust.Store.store_profile(%{profile | baseline: :ask, rules: %{}})
-    {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://comms/send")
+
+    for resource <- ["arbor://comms/send", @tool],
+        do: {:ok, _} = Security.grant_fixture(principal: agent_id, resource: resource)
+
     on_exit(fn -> Security.TestCapabilityMutation.revoke_all(agent_id) end)
 
     {:ok, agent_id: agent_id, database: database}
@@ -131,7 +143,7 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
              stored(ctx, :authorization_pending)
 
     assert [%{data: %{"request_id" => ^request_id, "resource_uri" => "arbor://comms/send"}}] =
-             stored(ctx, :approval_receipt_issued)
+             stored(ctx, :approval_granted)
 
     assert [_used] = stored(ctx, :authorization_granted)
   end
@@ -140,6 +152,29 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
     request_id = pending_request(ctx)
     assert [] = stored(ctx, :authorization_granted)
     assert [%{data: %{"proposal_id" => ^request_id}}] = stored(ctx, :authorization_pending)
+  end
+
+  test "security regression: the answers to a coding agent's questions are stored", ctx do
+    assert "allow_once" = ask_as_coding_agent(ctx, :approved)
+    assert "reject_once" = ask_as_coding_agent(ctx, :rejected)
+
+    # Newest first.
+    assert [refused, approved] = stored(ctx, :authorization_pending)
+    assert %{"proposal_id" => refused_id} = refused.data
+    assert %{"proposal_id" => approved_id, "resource_uri" => @tool} = approved.data
+
+    assert [%{data: %{"request_id" => ^approved_id, "resource_uri" => @tool}}] =
+             stored(ctx, :approval_granted)
+
+    assert [%{data: %{"request_id" => ^refused_id, "decision" => "deny"}}] =
+             stored(ctx, :approval_refused)
+  end
+
+  test "security regression: a coding agent may not use an approval without its record", ctx do
+    stop_supervised!(Repo)
+
+    log = capture_log(fn -> assert "reject_once" = ask_as_coding_agent(ctx, :approved) end)
+    assert log =~ "security event not stored: security.approval_granted"
   end
 
   test "security regression: without the store neither takes effect", ctx do
@@ -158,7 +193,7 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
       end)
 
     assert log =~ "security event not stored: security.trust_profile_change_requested"
-    assert log =~ "security event not stored: security.approval_receipt_issued"
+    assert log =~ "security event not stored: security.approval_granted"
     refute log =~ ctx.agent_id
   end
 
@@ -180,6 +215,37 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
              Actions.execute_batch([@message], agent_id: ctx.agent_id, context: %{})
 
     request_id
+  end
+
+  # The path of a request that Claude Code or Codex sends before it uses a tool.
+  defp ask_as_coding_agent(ctx, answer) do
+    {:ok, state} =
+      Handler.init(
+        session_pid: self(),
+        agent_id: ctx.agent_id,
+        provider: :claude,
+        permission_timeout_ms: 5_000
+      )
+
+    options = for kind <- ~w(allow_once reject_once), do: %{"optionId" => kind, "kind" => kind}
+    spawn_link(fn -> answer_question(ctx.agent_id, answer) end)
+
+    {:ok, %{"outcome" => %{"optionId" => option}}, _state} =
+      Handler.handle_permission_request("s1", %{"tool_name" => "web_search"}, options, state)
+
+    option
+  end
+
+  defp answer_question(agent_id, answer) do
+    topic = Arbor.Contracts.Comms.Interaction.response_topic_for_agent(agent_id)
+    question = Enum.find(InteractionRouter.pending(), &(&1.agent_id == agent_id))
+
+    if question && Registry.lookup(Arbor.Comms.PubSub, topic) != [] do
+      :ok = InteractionRouter.respond(question.request_id, answer)
+    else
+      Process.sleep(5)
+      answer_question(agent_id, answer)
+    end
   end
 
   defp execute_approved(ctx, request_id),

@@ -2603,21 +2603,72 @@ defmodule Arbor.AI.AcpSessionTest do
 
   describe "Handler.await_human_approval/4 — HITL bridge" do
     alias Arbor.AI.AcpSession.Handler
+    alias Arbor.Comms.InteractionRegistry
+    alias Arbor.Comms.InteractionRouter
     alias Arbor.Contracts.Comms.Interaction
 
     @pubsub Arbor.Comms.PubSub
 
-    # Ensure Arbor.Comms.PubSub is up so the helper can subscribe. arbor_ai
-    # doesn't depend on arbor_comms, so we start the PubSub here if it's
-    # not already running.
-    setup do
-      case Process.whereis(@pubsub) do
-        nil ->
-          start_supervised!({Phoenix.PubSub, name: @pubsub})
-          :ok
+    # What the handler needs from Arbor.Trust. The test decides how it answers.
+    defmodule ApprovalRecord do
+      def confirm_approval(:interaction, id, answer), do: report(:confirmed, id, answer)
+      def record_approval_answer(:interaction, id, answer), do: report(:refused, id, answer)
 
-        _pid ->
-          :ok
+      defp report(kind, id, answer) do
+        send(self(), {kind, id, answer})
+        Process.get(:approval_record, fn -> :ok end).()
+      end
+    end
+
+    setup do
+      for {name, child} <- [
+            {@pubsub, {Phoenix.PubSub, name: @pubsub}},
+            {InteractionRegistry, InteractionRegistry}
+          ],
+          Process.whereis(name) == nil,
+          do: start_supervised!(child)
+
+      previous = Application.fetch_env(:arbor_ai, :trust_module)
+      Application.put_env(:arbor_ai, :trust_module, ApprovalRecord)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, module} -> Application.put_env(:arbor_ai, :trust_module, module)
+          :error -> Application.delete_env(:arbor_ai, :trust_module)
+        end
+      end)
+    end
+
+    # Asks a real question and answers it as soon as the handler waits for the answer.
+    defp ask(agent_id, resource_uri, response, metadata \\ %{}) do
+      {:ok, request_id} =
+        InteractionRouter.request(
+          %{
+            kind: :approval,
+            agent_id: agent_id,
+            user_id: "operator_test",
+            description: "May it?",
+            resource_uri: resource_uri
+          },
+          adapter_map: %{}
+        )
+
+      spawn_link(fn ->
+        await_subscriber(Interaction.response_topic_for_agent(agent_id))
+        :ok = InteractionRouter.respond(request_id, response, metadata)
+      end)
+
+      # The shell path names the class of the command, the question the exact address.
+      asked_as = "arbor://shell/exec"
+
+      {request_id,
+       Handler.await_human_approval(agent_id, request_id, asked_as, test_state(5_000))}
+    end
+
+    defp await_subscriber(topic) do
+      if Registry.lookup(@pubsub, topic) == [] do
+        Process.sleep(5)
+        await_subscriber(topic)
       end
     end
 
@@ -2641,46 +2692,68 @@ defmodule Arbor.AI.AcpSessionTest do
       Phoenix.PubSub.broadcast(@pubsub, topic, payload)
     end
 
-    test "returns :authorized when operator approves" do
+    test "security regression: an approval is stored before it counts" do
       agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
-      request_id = "req_#{:erlang.unique_integer([:positive])}"
+      uri = "arbor://shell/exec/git"
 
-      task =
-        Task.async(fn ->
-          Handler.await_human_approval(
-            agent_id,
-            request_id,
-            "arbor://acp/tool/web_search",
-            test_state(2_000)
-          )
-        end)
+      assert {request_id, :authorized} = ask(agent_id, uri, :approved)
 
-      # Give the inner subscribe a moment to land before broadcasting.
-      Process.sleep(50)
-      broadcast_response(agent_id, request_id, :approved)
+      assert_received {:confirmed, ^request_id, answer}
 
-      assert :authorized = Task.await(task, 3_000)
+      assert answer == %{
+               agent_id: agent_id,
+               principal_id: agent_id,
+               resource_uri: uri,
+               decision: :approve
+             }
     end
 
-    test "returns {:denied, _} when operator rejects" do
+    test "security regression: without its record an approval is a refusal" do
+      for failure <- [
+            fn -> {:error, :approval_not_recorded} end,
+            fn -> raise "store" end,
+            fn -> exit(:store) end
+          ] do
+        Process.put(:approval_record, failure)
+        agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
+
+        assert {_request_id, {:denied, reason}} =
+                 ask(agent_id, "arbor://shell/exec/git", :approved)
+
+        assert reason =~ "could not be confirmed"
+      end
+    end
+
+    test "security regression: a message alone approves nothing" do
       agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
       request_id = "req_#{:erlang.unique_integer([:positive])}"
+      topic = Interaction.response_topic_for_agent(agent_id)
 
-      task =
-        Task.async(fn ->
-          Handler.await_human_approval(
-            agent_id,
-            request_id,
-            "arbor://acp/tool/write",
-            test_state(2_000)
-          )
-        end)
+      spawn_link(fn ->
+        await_subscriber(topic)
+        broadcast_response(agent_id, request_id, :approved)
+      end)
 
-      Process.sleep(50)
-      broadcast_response(agent_id, request_id, :rejected)
+      uri = "arbor://acp/tool/web_search"
 
-      assert {:denied, reason} = Task.await(task, 3_000)
-      assert reason =~ "human operator"
+      assert {:denied, reason} =
+               Handler.await_human_approval(agent_id, request_id, uri, test_state(5_000))
+
+      assert reason =~ "could not be confirmed"
+      refute_received {:confirmed, _id, _answer}
+    end
+
+    test "security regression: a refusal is reported and stands without its record" do
+      for {metadata, decision} <- [{%{}, :deny}, {%{decision: :rework}, :rework}] do
+        Process.put(:approval_record, fn -> raise "store" end)
+        agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
+
+        assert {request_id, {:denied, reason}} =
+                 ask(agent_id, "arbor://shell/exec/git", :rejected, metadata)
+
+        assert reason =~ "human operator"
+        assert_received {:refused, ^request_id, %{decision: ^decision, agent_id: ^agent_id}}
+      end
     end
 
     test "returns {:denied, _} on timeout when no response arrives" do

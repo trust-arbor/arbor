@@ -7,6 +7,7 @@ defmodule Arbor.Actions.Coding.ReviewedCommitTest do
   alias Arbor.Actions.Coding.Workspace
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
   alias Arbor.Actions.Mix, as: MixAction
+  alias Arbor.Actions.Support.ApprovalObservation
   alias Arbor.Contracts.Security.AuthContext
 
   defmodule AskGitCommitPolicy do
@@ -408,6 +409,41 @@ defmodule Arbor.Actions.Coding.ReviewedCommitTest do
     assert payload["interaction_outcome"] == "rework"
     assert payload["note"] == "fix api"
     assert {:ok, ^head} = git_head(repo)
+  end
+
+  test "security regression: a refusal of the commit leaves a record" do
+    ApprovalObservation.install!()
+    {repo, head} = init_dirty_repo!()
+
+    for decision <- [:deny, :rework] do
+      agent_id = unique_agent("refused-#{decision}")
+      grant_git_commit!(agent_id)
+
+      assert {request_id, {:ok, _payload}} =
+               run_and_answer(dirty_params(repo, head), agent_id, :rejected, decision)
+
+      assert_received {:observed, :approval_refused,
+                       %{request_id: ^request_id, principal_id: ^agent_id, decision: ^decision}}
+    end
+  end
+
+  test "security regression: a commit is not adopted without the record of the approval" do
+    {repo, head} = init_clean_repo!()
+    params = %{dirty_params(repo, head) | workspace_dirty: false}
+    agent_id = unique_agent("adopt-record")
+    grant_git_commit!(agent_id)
+
+    ApprovalObservation.install!()
+
+    assert {request_id, {:ok, %{"adopted" => true}}} =
+             run_and_answer(params, agent_id, :approved, :approve)
+
+    assert_received {:observed, :approval_granted, %{request_id: ^request_id}}
+
+    ApprovalObservation.install!({:error, :persist_failed})
+
+    assert {_request_id, {:error, :approval_not_recorded}} =
+             run_and_answer(params, agent_id, :approved, :approve)
   end
 
   test "security regression: clean self-commit adoption binds expected HEAD" do
@@ -1073,6 +1109,15 @@ defmodule Arbor.Actions.Coding.ReviewedCommitTest do
   end
 
   # -- helpers ---------------------------------------------------------------
+
+  defp run_and_answer(params, agent_id, response, decision) do
+    context = build_context(agent_id, build_signer(agent_id))
+    task = Task.async(fn -> ReviewedCommit.run(params, context) end)
+    request = await_pending_request(agent_id)
+    answer = %{decision: decision, rework: decision == :rework}
+    :ok = Arbor.Comms.respond_to_interaction(request.request_id, response, answer)
+    {request.request_id, Task.await(task, 20_000)}
+  end
 
   defp dirty_params(repo, head) do
     bindings = content_bindings!(repo)

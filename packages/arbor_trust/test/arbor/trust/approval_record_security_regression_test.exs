@@ -75,7 +75,7 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
   test "security regression: the receipt is handed out after its record is stored", ctx do
     assert {:ok, _receipt} = issue(ctx.expected)
 
-    assert_received {:recorded, :security, :approval_receipt_issued, data}
+    assert_received {:recorded, :security, :approval_granted, data}
 
     assert data == %{
              source: :interaction,
@@ -114,7 +114,41 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
   test "nobody is named when the answer came without a verified session", ctx do
     :persistent_term.put(Source, Map.delete(ctx.answer, :verified_human_id))
     assert {:ok, _receipt} = issue(ctx.expected)
-    assert_received {:recorded, :security, :approval_receipt_issued, %{answered_by: nil}}
+    assert_received {:recorded, :security, :approval_granted, %{answered_by: nil}}
+  end
+
+  test "security regression: a yes that needs no receipt is stored all the same", ctx do
+    assert :ok = confirm(ctx.expected)
+    assert_received {:recorded, :security, :approval_granted, %{request_id: "irq_record"}}
+
+    :persistent_term.put(Host, {:error, :persist_failed})
+    capture_log(fn -> assert {:error, :approval_not_recorded} = confirm(ctx.expected) end)
+  end
+
+  test "what nobody approved is not confirmed", ctx do
+    assert {:error, _reason} = confirm(%{ctx.expected | resource_uri: @resource <> "/other"})
+    assert {:error, _reason} = confirm(Map.delete(ctx.expected, :decision))
+
+    refused = %{ctx.expected | decision: :deny}
+    :persistent_term.put(Source, %{ctx.answer | decision: :deny})
+    assert {:error, :approval_evidence_mismatch} = confirm(ctx.expected)
+    assert {:error, :approval_not_granted} = confirm(refused)
+    refute_received {:recorded, _, _, _}
+  end
+
+  test "security regression: a refusal is stored when there is no room to remember it", ctx do
+    # What thousands of answers leave behind.
+    :sys.replace_state(ConfirmationTracker, fn state ->
+      %{state | answers: Map.new(1..10_000, &{{:interaction, "irq_#{&1}"}, %{}})}
+    end)
+
+    :persistent_term.put(Source, %{ctx.answer | decision: :deny})
+    expected = %{ctx.expected | decision: :deny}
+
+    assert {:error, :confirmation_capacity} =
+             Trust.record_approval_answer(:interaction, "irq_record", expected)
+
+    assert_received {:reported, :security, :approval_refused, %{request_id: "irq_record"}}
   end
 
   test "a yes is not reported before it takes effect", ctx do
@@ -153,6 +187,8 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
     assert {:error, _reason} = issue(%{ctx.expected | resource_uri: @resource <> "/other"})
     refute_received {:recorded, _, _, _}
   end
+
+  defp confirm(expected), do: Trust.confirm_approval(:interaction, "irq_record", expected)
 
   defp issue(expected),
     do: Trust.issue_approval_receipt(:interaction, "irq_record", expected, %{"path" => "a"})

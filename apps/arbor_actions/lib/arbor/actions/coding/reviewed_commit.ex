@@ -309,6 +309,8 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
          bindings,
          approval_timeout_ms
        ) do
+    resource = Actions.canonical_uri_for(Git.Commit, git_params)
+
     with {:ok, request_id} <- ApprovalAnswer.validate_request_id(request_id),
          {:ok, decision} <- await_decision(agent_id, request_id, approval_timeout_ms),
          :ok <- verify_workspace_binding(path, workspace_id, context),
@@ -338,9 +340,11 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
           )
 
         {:deny, note} ->
+          record_refusal(agent_id, resource, request_id, :deny)
           {:ok, control_payload("denied", request_id, note)}
 
         {:rework, note} ->
+          record_refusal(agent_id, resource, request_id, :rework)
           {:ok, control_payload("rework", request_id, note)}
       end
     else
@@ -440,7 +444,10 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
           bindings
         )
       else
-        adopt_head(path, bindings, request_id, note)
+        resource = Actions.canonical_uri_for(Git.Commit, git_params)
+
+        with :ok <- maybe_confirm_approval(agent_id, resource, request_id),
+             do: adopt_head(path, bindings, request_id, note)
       end
     end
   end
@@ -522,18 +529,49 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
     Arbor.Trust.issue_approval_receipt(
       approval_source(request_id),
       request_id,
-      %{
-        agent_id: agent_id,
-        principal_id: agent_id,
-        resource_uri: resource,
-        decision: :approve
-      },
+      answer_scope(agent_id, resource, :approve),
       params
     )
   end
 
   defp maybe_issue_approval_receipt(_agent_id, _resource, _request_id, _params),
     do: {:ok, nil}
+
+  # Nothing authorizes an adopted commit again, so there is no receipt that would store
+  # the approval.
+  defp maybe_confirm_approval(agent_id, resource, request_id) when is_binary(request_id) do
+    Arbor.Trust.confirm_approval(
+      approval_source(request_id),
+      request_id,
+      answer_scope(agent_id, resource, :approve)
+    )
+  end
+
+  defp maybe_confirm_approval(_agent_id, _resource, nil), do: :ok
+
+  # A refusal stands without its record.
+  defp record_refusal(agent_id, resource, request_id, decision) do
+    Arbor.Trust.record_approval_answer(
+      approval_source(request_id),
+      request_id,
+      answer_scope(agent_id, resource, decision)
+    )
+
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp answer_scope(agent_id, resource, decision) do
+    %{
+      agent_id: agent_id,
+      principal_id: agent_id,
+      resource_uri: resource,
+      decision: decision
+    }
+  end
 
   defp approval_source(request_id) do
     if interaction_request?(request_id), do: :interaction, else: :consensus

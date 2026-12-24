@@ -5,6 +5,7 @@ defmodule Arbor.Actions.Coding.ReviewedValidationTest do
 
   alias Arbor.Actions.Coding.ReviewedValidation
   alias Arbor.Actions.Mix, as: MixAction
+  alias Arbor.Actions.Support.ApprovalObservation
 
   defmodule AskNestedValidationPolicy do
     @moduledoc false
@@ -466,6 +467,29 @@ defmodule Arbor.Actions.Coding.ReviewedValidationTest do
     refute_receive {:nested_attempt, _}, 200
     assert :counters.get(nested_attempts, 1) == 0
     assert :counters.get(signer_calls, 1) == 1
+  end
+
+  test "security regression: a refusal of the validation leaves a record" do
+    ApprovalObservation.install!()
+
+    for decision <- [:deny, :rework] do
+      agent_id = unique_agent("refused-#{decision}")
+      grant_mix_compile!(agent_id)
+      context = build_context(agent_id, build_counter_signer(:counters.new(1, []), agent_id))
+      task = Task.async(fn -> public_run(agent_id, default_pin_params(), context) end)
+      request = await_pending_request(agent_id)
+
+      assert :ok =
+               Arbor.Comms.respond_to_interaction(request.request_id, :rejected, %{
+                 decision: decision,
+                 rework: decision == :rework
+               })
+
+      assert {:ok, _payload} = Task.await(task, 5_000)
+
+      assert_received {:observed, :approval_refused,
+                       %{principal_id: ^agent_id, decision: ^decision}}
+    end
   end
 
   test "public boundary: unknown decision fails closed with zero nested execution" do

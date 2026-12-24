@@ -709,6 +709,19 @@ defmodule Arbor.Trust do
   defdelegate issue_approval_receipt(source, request_id, expected, arguments),
     to: Arbor.Trust.ConfirmationTracker
 
+  @doc """
+  Store that a person approved a request, right before the approval takes effect.
+
+  This is for a caller whose approved step is not authorized again, so that it has no use
+  for a receipt. `expected` is the same as for `record_approval_answer/3`. Without `:ok`
+  the step must not run: `:approval_not_recorded` means that the host keeps such records
+  and could not store this one.
+  """
+  @spec confirm_approval(:interaction | :consensus, String.t(), map()) ::
+          :ok | {:error, atom()}
+  defdelegate confirm_approval(source, request_id, expected),
+    to: Arbor.Trust.ConfirmationTracker
+
   @doc "Read advisory confirmation counters for an exact tracking prefix."
   @spec confirmation_status(String.t(), String.t()) :: map()
   defdelegate confirmation_status(agent_id, uri_prefix),

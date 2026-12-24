@@ -1978,6 +1978,17 @@ defmodule Arbor.Security do
   defp memory_read_resource(_agent_id), do: nil
 
   @doc """
+  Record that a person is asked about a use that this kernel was not asked about.
+
+  The kernel records its own questions. This is for a caller that knows by itself that a
+  person has to approve, so that the answer does not stand in the log without a question.
+  """
+  @spec record_approval_requested(String.t(), String.t(), String.t(), keyword()) :: :ok
+  def record_approval_requested(principal_id, request_id, resource_uri, opts \\ []) do
+    Events.record_authorization_pending(principal_id, resource_uri, request_id, opts)
+  end
+
+  @doc """
   Seal the content of a security event for storage.
 
   The key is derived from the master key, so `open_audit_record/2` opens the record
