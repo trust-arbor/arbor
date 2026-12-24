@@ -235,17 +235,21 @@ defmodule Arbor.Actions.SessionGoals do
     end
 
     # The model does not always follow the form that the prompt asks for.
-    defp store_intent(intent_data, _goal_id, agent_id, _existing_actions)
-         when not is_map(intent_data),
-         do: skip(intent_data, agent_id)
-
     defp store_intent(intent_data, goal_id, agent_id, existing_actions) do
-      action = intent_data["action"] || intent_data[:action] || "unknown"
+      action = if is_map(intent_data), do: intent_data["action"] || intent_data[:action]
 
-      if is_binary(action) or is_atom(action),
-        do: store_intent(intent_data, action, goal_id, agent_id, existing_actions),
-        else: skip(action, agent_id)
+      if name?(action) do
+        store_intent(intent_data, action, goal_id, agent_id, existing_actions)
+      else
+        # Only what the step consists of: its parameters can hold a message and an address.
+        parts = if is_map(intent_data), do: Map.keys(intent_data), else: :no_map
+        parts = inspect(parts, limit: 10, printable_limit: 200)
+        Logger.warning("[SessionGoals] a planned step of #{agent_id} names no action: #{parts}")
+      end
     end
+
+    defp name?(value) when is_binary(value), do: String.trim(value) != ""
+    defp name?(value), do: is_atom(value) and not is_nil(value) and not is_boolean(value)
 
     defp store_intent(intent_data, action, goal_id, agent_id, existing_actions) do
       if MapSet.member?(existing_actions, to_string(action)) do
@@ -274,11 +278,6 @@ defmodule Arbor.Actions.SessionGoals do
 
         if intent, do: record_intent(agent_id, intent)
       end
-    end
-
-    defp skip(odd, agent_id) do
-      odd = inspect(odd, limit: 5, printable_limit: 200)
-      Logger.warning("[SessionGoals] a planned step of #{agent_id} names no action: #{odd}")
     end
 
     # The model does not always answer with a text, and the store takes nothing else here.

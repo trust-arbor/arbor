@@ -298,7 +298,29 @@ defmodule Arbor.Actions.SessionGoalsTest do
 
       assert [%{action: action, goal_id: "7"}] = Memory.recent_intents(agent_id)
       assert to_string(action) == "file_list"
-      assert log =~ ~s(a planned step of #{agent_id} names no action: "read the file")
+      assert log =~ ~s(a planned step of #{agent_id} names no action: :no_map)
+    end
+
+    test "regression: a step that names no action does not become a command" do
+      agent_id = "agent_no_action_#{System.unique_integer([:positive])}"
+      on_exit(fn -> Memory.IntentStore.clear(agent_id) end)
+
+      steps =
+        [%{"type" => "comms_send_message", "params" => %{"to" => "+15550100"}}] ++
+          for(action <- [nil, "", " ", true, false], do: %{"action" => action})
+
+      params = %{
+        agent_id: agent_id,
+        decompositions: [%{"goal_id" => "g1", "intentions" => steps}]
+      }
+
+      log =
+        capture_log(fn -> assert {:ok, _} = SessionGoals.StoreDecompositions.run(params, %{}) end)
+
+      assert [] = Memory.recent_intents(agent_id)
+      assert log =~ ~s(of #{agent_id} names no action: ["params", "type"])
+      refute log =~ "+15550100"
+      assert length(String.split(log, "names no action")) == length(steps) + 1
     end
 
     test "handles empty decompositions" do
