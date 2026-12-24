@@ -6,6 +6,7 @@ defmodule Arbor.Security.TrustGraduationAuthoritySecurityRegressionTest do
 
   alias Arbor.Security
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Fixture
+  alias Arbor.Security.TestSupport.RecordingEventLogAdapter, as: Log
 
   setup do
     Fixture.setup!()
@@ -56,6 +57,23 @@ defmodule Arbor.Security.TrustGraduationAuthoritySecurityRegressionTest do
     end
   end
 
+  test "security regression: a refused decision is recorded, a refused look is not", ctx do
+    uri = "arbor://trust/auto_promote/#{ctx.agent_id}"
+
+    for operation <- [:accept, :decline] do
+      refuse!(ctx, operation)
+      assert refusals(ctx.human_id) == [{uri, ":unauthorized"}]
+    end
+
+    # The dashboard looks again whenever something changes.
+    refuse!(ctx, :read)
+    assert refusals(ctx.human_id) == []
+
+    Fixture.grant!(ctx.human_id, uri, constraints: %{requires_approval: true})
+    refuse!(ctx, :accept)
+    assert refusals(ctx.human_id) == [{uri, ":requires_approval"}]
+  end
+
   test "target syntax and operation cannot choose a different authority resource", ctx do
     Fixture.grant!(ctx.human_id, "arbor://trust/auto_promote")
 
@@ -66,5 +84,18 @@ defmodule Arbor.Security.TrustGraduationAuthoritySecurityRegressionTest do
 
     assert {:error, :graduation_authority_required} =
              Security.authorize_trust_graduation(ctx.human_id, ctx.agent_id, ctx.token, :write)
+  end
+
+  defp refuse!(ctx, operation) do
+    Log.reset()
+
+    assert {:error, :graduation_authority_required} =
+             Security.authorize_trust_graduation(ctx.human_id, ctx.agent_id, ctx.token, operation)
+  end
+
+  defp refusals(principal) do
+    for {:persist_security_event, :authorization_denied, %{principal_id: ^principal} = data} <-
+          Log.invocations(),
+        do: {data.resource_uri, data.reason}
   end
 end

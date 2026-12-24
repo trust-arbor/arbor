@@ -36,6 +36,19 @@ defmodule Arbor.Actions.CommsAttachmentBytesSecurityRegressionTest do
     defp hook(name), do: Process.get({__MODULE__, name}, fn -> :ok end).()
   end
 
+  defmodule Log do
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    @impl true
+    def persist_security_event(type, data) do
+      send(self(), {:stored, type, data})
+      :ok
+    end
+
+    @impl true
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   # Something changes between the question about the rules and the read.
   defmodule LateSecurity do
     def read_authorized_file(agent_id, path, opts) do
@@ -158,6 +171,19 @@ defmodule Arbor.Actions.CommsAttachmentBytesSecurityRegressionTest do
     assert copies() == []
   end
 
+  test "security regression: a file that would need an approval is recorded as refused", ctx do
+    put_env(:arbor_capabilities, :event_log_adapter, Log)
+    rule(ctx, "arbor://fs/read#{ctx.ws}/a", :ask)
+
+    assert {:error, {:attachment_needs_approval, _path}} =
+             send_files(ctx, ["plain.txt", "a/report.txt"])
+
+    assert refused() == [{ctx.agent_id, "arbor://fs/read#{ctx.ws}/a/report.txt"}]
+
+    assert {:ok, %{status: :sent}} = send_files(ctx, ["plain.txt"])
+    assert refused() == []
+  end
+
   test "whoever approves a message approves its attachments, but no blocked file", ctx do
     rule(ctx, "arbor://comms/send", :ask)
     rule(ctx, "arbor://fs/read#{ctx.ws}/a", :ask)
@@ -270,6 +296,18 @@ defmodule Arbor.Actions.CommsAttachmentBytesSecurityRegressionTest do
   defp point(link, target) do
     File.rm!(link)
     File.ln_s!(target, link)
+  end
+
+  defp refused do
+    receive do
+      {:stored, :authorization_denied, data} ->
+        [{data.principal_id, data.resource_uri} | refused()]
+
+      {:stored, _type, _data} ->
+        refused()
+    after
+      0 -> []
+    end
   end
 
   # The permissions of everything in the temp folder.

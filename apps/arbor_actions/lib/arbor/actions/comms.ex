@@ -104,7 +104,7 @@ defmodule Arbor.Actions.Comms do
       ]
 
     alias Arbor.Actions.File, as: FileActions
-    alias Arbor.Security.ApprovalReceipts
+    alias Arbor.Security.{ApprovalReceipts, FileGuard}
 
     def taint_roles do
       %{
@@ -183,10 +183,17 @@ defmodule Arbor.Actions.Comms do
 
     # Nobody can be asked about a single file while the message is being sent.
     defp check_approval(paths, grant, %{agent_id: agent_id} = context) do
-      if ApprovalReceipts.running_approved?(agent_id, "arbor://comms/send") or
-           Enum.all?(paths, &FileActions.rules_permit?(context, grant, &1)),
-         do: :ok,
-         else: {:error, :needs_approval}
+      approved? = ApprovalReceipts.running_approved?(agent_id, "arbor://comms/send")
+
+      case Enum.reject(paths, &(approved? or FileActions.rules_permit?(context, grant, &1))) do
+        [] ->
+          :ok
+
+        [path | _others] ->
+          uri = FileGuard.resource_uri(:read, path)
+          Arbor.Security.record_authorization(agent_id, uri, {:denied, :requires_approval})
+          {:error, :needs_approval}
+      end
     end
 
     defp write_copy(dir, name, content) do

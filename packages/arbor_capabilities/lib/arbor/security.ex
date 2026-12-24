@@ -1939,9 +1939,7 @@ defmodule Arbor.Security do
          true <- Regex.match?(~r/\Aagent_[A-Za-z0-9][A-Za-z0-9._-]*\z/, target_agent),
          prefix when is_binary(prefix) <- graduation_authority_prefix(operation),
          :authorized <-
-           AuthDecision.check(actor_id, prefix <> "/" <> target_agent, :execute,
-             session_token: token
-           ) do
+           decide_graduation(operation, actor_id, prefix <> "/" <> target_agent, token) do
       :ok
     else
       _ -> {:error, :graduation_authority_required}
@@ -1951,6 +1949,21 @@ defmodule Arbor.Security do
   catch
     _, _ -> {:error, :graduation_authority_required}
   end
+
+  # `AuthDecision.check/4` records nothing. A refused `:read` stays out of the record,
+  # because the dashboard repeats it by itself whenever something changes.
+  defp decide_graduation(operation, actor_id, resource_uri, token) do
+    decision = AuthDecision.check(actor_id, resource_uri, :execute, session_token: token)
+
+    if decision != :authorized and operation != :read,
+      do: record_authorization(actor_id, resource_uri, {:denied, graduation_refusal(decision)})
+
+    decision
+  end
+
+  # Not the capability itself.
+  defp graduation_refusal({:requires_approval, _capability}), do: :requires_approval
+  defp graduation_refusal({:error, reason}), do: reason
 
   defp graduation_authority_prefix(:read), do: "arbor://trust/read"
 
