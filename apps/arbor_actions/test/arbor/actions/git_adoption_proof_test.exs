@@ -252,7 +252,11 @@ defmodule Arbor.Actions.GitAdoptionProofTest do
   defp git_oid!(repo, args), do: git!(repo, args) |> String.trim()
 
   defp git!(repo, args) do
-    case System.cmd("git", args, cd: repo, stderr_to_stdout: true) do
+    # Apple Git can detach overlapping repacks during these rapid commits.
+    case System.cmd("git", ["-c", "maintenance.auto=false" | args],
+           cd: repo,
+           stderr_to_stdout: true
+         ) do
       {output, 0} -> output
       {output, exit_code} -> flunk("git #{inspect(args)} exited #{exit_code}: #{output}")
     end
