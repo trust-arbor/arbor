@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 825,
+  "entry_count": 826,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 364,
+  "post_migration_entry_count": 365,
   "entries": [
     {
       "source_ordinal": 1,
@@ -17046,6 +17046,30 @@
       "last_confirmed": "2026-12-24",
       "confirmed_by": "security-roadmap-2026-12-22",
       "content_sha256": "d27ef742c1eeebbd4d8a1cd8095fb1b53eef9dcd5a1eceaaecb08fe947ed16e5",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 831,
+      "source_kind": "post-migration",
+      "slug": "a-process-that-holds-everyones-work-must-check-the-whole-of-what-it-computes-on",
+      "title": "A process that holds everyone's work must check the whole of what it computes on.",
+      "topic": "otp-ownership-cleanup",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-otp-ownership-cleanup.md",
+      "anchor": "applied-learning-a-process-that-holds-everyones-work-must-check-the-whole-of-what-it-computes-on",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-24: four independent readings in a row each found one more value that ended the Coordinator or voided a council's votes",
+      "scope": [
+        "Arbor.Consensus.Coordinator",
+        "Arbor.Consensus.Council.run_evaluator/4",
+        "Arbor.Contracts.Consensus.Evaluation.valid?/1",
+        "Arbor.Contracts.Consensus.Proposal.valid?/1"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "b7711dbc34ed58b493057fb4561eaef28fc7a9253fff0d3cc013f4e156fdd970",
       "always_loaded": false
     }
   ]

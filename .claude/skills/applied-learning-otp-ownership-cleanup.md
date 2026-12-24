@@ -343,3 +343,16 @@ of a `KeyError` or `BadMapError` holds the whole term as well. Log and return th
 (`:noproc`, `:timeout`) and the exception's module. Test it with a server that is gone and a word
 from the request that must not appear in the captured log or in the error (found 2026-12-24: a
 question to the operator that failed wrote the content of the file in question into the log).
+
+<!-- applied-learning: a-process-that-holds-everyones-work-must-check-the-whole-of-what-it-computes-on -->
+<a id="applied-learning-a-process-that-holds-everyones-work-must-check-the-whole-of-what-it-computes-on"></a>
+**A process that holds everyone's work must check the whole of what it computes on.** The Coordinator
+of the council counts votes in the one process that holds all open questions. Four readings
+in a row found one more value that ended it, or that voided the votes of all others: a field
+of the wrong type in a proposal, a struct in its context, a text where a list of concerns
+belongs, a vote without a seal. Each repair had covered only the field from the report.
+Check a value from outside once, where it comes in, against its whole type
+(`Proposal.valid?/1`, `Evaluation.valid?/1`), and compare that check with every field that
+the process reads later. Let foreign code run in a process whose crash costs only itself. A
+`rescue` or `catch` around `Task.await/2` does not do that: the exit signal of a linked task
+ends the process that waits. Catch inside the task, or trap exits (found 2026-12-24).
