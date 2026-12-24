@@ -175,11 +175,8 @@ defmodule Arbor.Consensus.TrustModelTest do
         TestHelpers.start_test_coordinator(evaluator_backend: TestHelpers.SlowBackend)
 
       on_exit(fn ->
-        if prev_quota,
-          do: Application.put_env(:arbor_consensus, :max_proposals_per_agent, prev_quota)
-
-        if prev_enabled != nil,
-          do: Application.put_env(:arbor_consensus, :proposal_quota_enabled, prev_enabled)
+        restore_env(:max_proposals_per_agent, prev_quota)
+        restore_env(:proposal_quota_enabled, prev_enabled)
       end)
 
       {:ok, coordinator: coord_name}
@@ -212,4 +209,8 @@ defmodule Arbor.Consensus.TrustModelTest do
       assert result == {:error, :agent_proposal_quota_exceeded}
     end
   end
+
+  # A key that was not set must not stay behind, or the low quota holds for later tests.
+  defp restore_env(key, nil), do: Application.delete_env(:arbor_consensus, key)
+  defp restore_env(key, value), do: Application.put_env(:arbor_consensus, key, value)
 end
