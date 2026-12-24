@@ -7,9 +7,10 @@ defmodule Arbor.Memory.GoalStore do
 
   ## Storage
 
-  Goals are kept in a named ETS table (`:arbor_memory_goals`) keyed by
-  `{agent_id, goal_id}`. This allows efficient per-agent queries while
-  maintaining O(1) lookups by ID.
+  The durable store holds the goals. Every read and every change loads the goals
+  of its agent from there and refreshes the named ETS table
+  (`:arbor_memory_goals`, keyed by `{agent_id, goal_id}`). The table starts empty:
+  loading all agents would delay the start by several milliseconds per agent.
 
   ## Signals
 
@@ -868,21 +869,20 @@ defmodule Arbor.Memory.GoalStore do
   @impl true
   def init(_opts) do
     ensure_ets_table()
-    {projected_ids, pending_convergence, owner_roots} = load_goals_from_authoritative_store()
 
     state = %{
-      projected_ids: projected_ids,
-      pending_convergence: pending_convergence,
+      projected_ids: %{},
+      pending_convergence: MapSet.new(),
       scheduled_convergence: MapSet.new(),
       # Monotonic owner generation + per-agent active tokens for deferred
       # convergence. Tokens are never reused; active entries exist only while
       # deferred work is armed.
       owner_generation: 0,
       active_tokens: %{},
-      owner_roots: owner_roots
+      owner_roots: OwnerRoots.new()
     }
 
-    {:ok, schedule_pending_convergence(state)}
+    {:ok, state}
   end
 
   @impl true
@@ -1656,14 +1656,6 @@ defmodule Arbor.Memory.GoalStore do
     }
   end
 
-  defp schedule_pending_convergence(%{pending_convergence: pending} = state) do
-    Enum.reduce(pending, state, fn agent_id, state ->
-      # Invariant: pending agents must have active tokens before schedule.
-      {state, _token} = ensure_active_token(state, agent_id)
-      schedule_convergence(state, agent_id, @projection_convergence_attempts)
-    end)
-  end
-
   defp schedule_convergence(state, agent_id, attempts)
        when is_integer(attempts) and attempts > 0 do
     scheduled = Map.get(state, :scheduled_convergence, MapSet.new())
@@ -1759,9 +1751,9 @@ defmodule Arbor.Memory.GoalStore do
     do: do_mutate_goal(agent_id, goal_id, supplied_taint, operation, :infinity)
 
   defp do_mutate_goal(agent_id, goal_id, supplied_taint, operation, deadline) do
-    with {:ok, %TaintedValue{value: durable_payload}, _status} <-
+    with {:ok, %TaintedValue{value: durable_payload}, status} <-
            load_authoritative_goal(agent_id, goal_id),
-         {:ok, %Goal{} = goal} <- goal_from_map(durable_payload),
+         {:ok, %Goal{} = goal} <- stored_goal_from_map(durable_payload, status),
          {:ok, payload, supplied_taint} <- prepare_labeled_goal(goal, supplied_taint),
          {:ok, updated, projection_status} <-
            commit_labeled_goal(
@@ -2084,9 +2076,9 @@ defmodule Arbor.Memory.GoalStore do
          _goal,
          _payload,
          {:mutate, operation},
-         %{value: %TaintedValue{value: durable_payload}}
+         %{value: %TaintedValue{value: durable_payload}, status: status}
        ) do
-    with {:ok, %Goal{} = current_goal} <- goal_from_map(durable_payload),
+    with {:ok, %Goal{} = current_goal} <- stored_goal_from_map(durable_payload, status),
          {:ok, updated} <- apply_goal_update(current_goal, operation) do
       serialize_transition_goal(updated)
     else
@@ -2239,7 +2231,7 @@ defmodule Arbor.Memory.GoalStore do
          durable_status
        )
        when durable_status in [:verified, :legacy_unlabeled, :invalid_durable_provenance] do
-    with {:ok, %Goal{id: ^goal_id} = goal} <- goal_from_map(goal_map),
+    with {:ok, %Goal{id: ^goal_id} = goal} <- stored_goal_from_map(goal_map, durable_status),
          {:ok, payload} <- serialize_goal(goal),
          {:ok, taint} <- reload_taint(goal_map, payload, durable_taint, durable_status),
          {:ok, ^payload, ^taint} <- prepare_labeled_goal(goal, taint) do
@@ -2274,7 +2266,7 @@ defmodule Arbor.Memory.GoalStore do
   end
 
   defp authoritative_existing_taint(goal_id, payload, durable_taint, status) do
-    with {:ok, %Goal{id: ^goal_id} = goal} <- goal_from_map(payload),
+    with {:ok, %Goal{id: ^goal_id} = goal} <- stored_goal_from_map(payload, status),
          {:ok, canonical_payload} <- serialize_goal(goal),
          {:ok, taint} <- reload_taint(payload, canonical_payload, durable_taint, status) do
       taint
@@ -2283,85 +2275,6 @@ defmodule Arbor.Memory.GoalStore do
     end
   end
 
-  defp load_goals_from_authoritative_store do
-    with {:ok, records} <- load_authoritative_goal_records(nil),
-         {:ok, grouped} <- group_authoritative_goal_records(records) do
-      {projected_ids, pending, roots, loaded} =
-        Enum.reduce(grouped, {%{}, MapSet.new(), OwnerRoots.new(), 0}, fn
-          {agent_id, agent_records}, {projected_ids, pending, roots, loaded} ->
-            hydrate_admitted_agent(agent_id, agent_records, projected_ids, pending, roots, loaded)
-        end)
-
-      Logger.info("GoalStore: loaded #{loaded} goals from authoritative store")
-      {projected_ids, pending, roots}
-    else
-      _ -> {%{}, MapSet.new(), OwnerRoots.new()}
-    end
-  rescue
-    _ ->
-      Logger.warning("GoalStore: failed to load goals from authoritative store")
-      {%{}, MapSet.new(), OwnerRoots.new()}
-  catch
-    _, _ ->
-      Logger.warning("GoalStore: failed to load goals from authoritative store")
-      {%{}, MapSet.new(), OwnerRoots.new()}
-  end
-
-  defp hydrate_admitted_agent(agent_id, agent_records, projected_ids, pending, roots, loaded) do
-    case OwnerRoots.admit_new(roots, agent_id) do
-      {:ok, lease} ->
-        case hydrate_startup_agent(agent_id, agent_records) do
-          {:ok, ids} ->
-            {next_roots, _} = OwnerRoots.ack(roots, lease)
-            projected_ids = Map.put(projected_ids, agent_id, ids)
-            {projected_ids, pending, next_roots, loaded + MapSet.size(ids)}
-
-          :error ->
-            case OwnerRoots.defer(roots, agent_id, lease) do
-              {:ok, next_roots} ->
-                {projected_ids, MapSet.put(pending, agent_id), next_roots, loaded}
-
-              {:error, _reason} ->
-                {next_roots, _} = OwnerRoots.ack(roots, lease)
-                {projected_ids, pending, next_roots, loaded}
-            end
-        end
-
-      {:error, _reason} ->
-        {projected_ids, pending, roots, loaded}
-    end
-  end
-
-  defp hydrate_startup_agent(agent_id, agent_records) do
-    with :ok <- bounded_authoritative_records(agent_records),
-         {:ok, entries} <- hydrate_authoritative_goal_records(agent_id, agent_records),
-         {:ok, ids} <- bounded_projected_id_set(projected_goal_ids(entries)) do
-      {:ok, ids}
-    else
-      _ -> :error
-    end
-  end
-
-  defp group_authoritative_goal_records(records) when is_list(records) do
-    Enum.reduce_while(records, {:ok, %{}}, fn
-      %{logical_key: key} = record, {:ok, grouped} ->
-        case agent_and_goal_from_key(key) do
-          {:ok, agent_id, _goal_id} ->
-            {:cont, {:ok, Map.update(grouped, agent_id, [record], &[record | &1])}}
-
-          _ ->
-            {:halt, {:error, :invalid_provenance}}
-        end
-
-      _invalid, _acc ->
-        {:halt, {:error, :invalid_provenance}}
-    end)
-  end
-
-  defp group_authoritative_goal_records(_records), do: {:error, :invalid_provenance}
-
-  # Drop ETS + provenance label for one goal. Never async-arms convergence —
-  # state-owning callers must mark_convergence_pending/2 on {:error, :projection_failed}.
   defp remove_live_goal(agent_id, goal_id) do
     _ = safe_ets_delete({agent_id, goal_id})
 
@@ -2618,7 +2531,7 @@ defmodule Arbor.Memory.GoalStore do
   defp prepare_seed_goal_record(_record), do: {:error, :invalid_provenance}
 
   defp prepare_legacy_goal_record(goal_map) do
-    with {:ok, %Goal{} = goal} <- goal_from_map(goal_map),
+    with {:ok, %Goal{} = goal} <- stored_goal_from_map(goal_map, :legacy_unlabeled),
          {:ok, payload, taint} <-
            prepare_labeled_goal(goal, TaintEnvelope.missing_fallback()) do
       {:ok, {goal, payload, taint}}
@@ -3320,13 +3233,7 @@ defmodule Arbor.Memory.GoalStore do
   end
 
   defp load_authoritative_goal_records(agent_id) do
-    result =
-      case agent_id do
-        nil -> MemoryStore.load_all_tainted_authoritative(@namespace)
-        agent_id -> MemoryStore.load_by_prefix_tainted_authoritative(@namespace, "#{agent_id}:")
-      end
-
-    case result do
+    case MemoryStore.load_by_prefix_tainted_authoritative(@namespace, "#{agent_id}:") do
       {:ok, entries} when is_list(entries) ->
         {:ok,
          Enum.map(entries, fn {logical_key, value, status} ->
@@ -3382,6 +3289,48 @@ defmodule Arbor.Memory.GoalStore do
     map_size(goal) == length(@goal_fields) + 1 and
       Enum.sort(Map.keys(goal)) == Enum.sort([:__struct__ | @goal_fields])
   end
+
+  # Goals without a label were stored before their fields were validated. A type,
+  # priority or description that is invalid today is replaced as on creation: one
+  # invalid goal makes all goals of its agent unreadable.
+  defp stored_goal_from_map(map, :legacy_unlabeled) when is_map(map) and not is_struct(map) do
+    map
+    |> replace_field(:type, &legacy_type/1)
+    |> replace_field(:priority, &legacy_priority/1)
+    |> replace_field(:description, &legacy_description/1)
+    |> goal_from_map()
+  end
+
+  defp stored_goal_from_map(value, _status), do: goal_from_map(value)
+
+  defp replace_field(map, field, replace) do
+    for key <- [field, Atom.to_string(field)], is_map_key(map, key), reduce: map do
+      map -> Map.update!(map, key, replace)
+    end
+  end
+
+  defp legacy_type(type) when is_binary(type) or is_atom(type) do
+    case SafeAtom.to_allowed(type, @goal_types) do
+      {:ok, type} -> type
+      {:error, _reason} -> :achieve
+    end
+  end
+
+  defp legacy_type(type), do: type
+
+  defp legacy_priority(priority) when is_binary(priority) do
+    case SafeAtom.to_allowed(priority, [:low, :medium, :high, :critical]) do
+      {:ok, name} -> Goal.coerce_priority(name)
+      {:error, _reason} -> Goal.coerce_priority(nil)
+    end
+  end
+
+  defp legacy_priority(priority), do: Goal.coerce_priority(priority)
+
+  defp legacy_description(description) when is_binary(description),
+    do: if(String.trim(description) == "", do: "Unnamed goal", else: description)
+
+  defp legacy_description(description), do: description
 
   defp goal_from_map(%Goal{} = goal) do
     case serialize_goal(goal) do

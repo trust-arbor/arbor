@@ -22,6 +22,9 @@ defmodule Arbor.Contracts.Memory.Intent do
   4. Body returns Percept with outcome
   5. Mind integrates Percept
 
+  `action` and `op` are text when a stored name has no atom any more, for example
+  because the action was renamed.
+
   ## Example
 
       %Intent{
@@ -46,7 +49,7 @@ defmodule Arbor.Contracts.Memory.Intent do
 
     field(:id, String.t(), enforce: true)
     field(:type, intent_type(), enforce: true)
-    field(:action, atom() | nil, default: nil)
+    field(:action, atom() | String.t() | nil, default: nil)
     field(:params, map(), default: %{})
     field(:reasoning, String.t() | nil, default: nil)
     field(:goal_id, String.t() | nil, default: nil)
@@ -57,7 +60,7 @@ defmodule Arbor.Contracts.Memory.Intent do
 
     # Capability-intent fields (Phase 0 cognitive loop redesign)
     field(:capability, String.t() | nil, default: nil)
-    field(:op, atom() | nil, default: nil)
+    field(:op, atom() | String.t() | nil, default: nil)
     field(:target, String.t() | nil, default: nil)
   end
 

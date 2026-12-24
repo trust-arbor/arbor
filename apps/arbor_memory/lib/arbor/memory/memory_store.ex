@@ -9,8 +9,19 @@ defmodule Arbor.Memory.MemoryStore do
   Compatibility reads use `Arbor.Persistence.Core` with BufferedStore at
   `:arbor_memory_durable`. The BufferedStore handles ETS caching + backend
   writes internally.
-  All operations degrade gracefully — if the store process is not running
-  (e.g., in tests), callers continue in ETS-only mode.
+
+  Without a durable store (`start_children: false`, e.g. in tests) callers
+  continue in ETS-only mode: writes succeed and reads find nothing. Otherwise
+  a read that cannot reach the store or decode its answer returns an error.
+  Only `{:error, :not_found}` and an empty list mean that nothing is stored.
+
+  ## Record identity
+
+  A record is stored under `namespace:key`, and its ID must name the same key:
+  `memory:namespace:key`, `namespace:key`, or `arbor_memory_durable:namespace:key`.
+  The last form is the storage form. A migration gave it to every record on
+  2026-06-25, and updates keep a record's ID, so it stays valid. Records from
+  before namespaced keys use the bare key; their ID names the namespace.
   """
 
   alias Arbor.Contracts.Persistence.{Record, VectorMatch, VectorRecord}
@@ -18,6 +29,7 @@ defmodule Arbor.Memory.MemoryStore do
 
   alias Arbor.Memory.{
     AsyncWriter,
+    Config,
     EmbeddingEvidence,
     MemoryStoreIdentity,
     StrictEmbeddingInput,
@@ -57,7 +69,8 @@ defmodule Arbor.Memory.MemoryStore do
   @max_critical_namespace_bytes 256
   @max_critical_key_bytes 1_024
   @max_inventory_physical_key_bytes @max_critical_namespace_bytes + 1 + @max_critical_key_bytes
-  @max_inventory_record_id_bytes byte_size("memory:") + @max_inventory_physical_key_bytes
+  @storage_id_prefix "#{@store_name}:"
+  @max_inventory_record_id_bytes byte_size(@storage_id_prefix) + @max_inventory_physical_key_bytes
   @critical_authority_key "arbor_memory_authority"
   @critical_authority_atom_key :arbor_memory_authority
   @critical_authority_marker %{"mode" => "tainted_cas", "version" => 1}
@@ -168,104 +181,48 @@ defmodule Arbor.Memory.MemoryStore do
   @doc """
   Load a single record by namespace and key.
 
-  Returns `{:ok, data_map}` or `{:error, :not_found}`.
+  Returns `{:ok, data_map}`, `{:error, :not_found}`, or another error when the
+  stored state is unknown.
   """
   @spec load(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def load(namespace, key) do
-    if available?() do
-      composite_key = "#{namespace}:#{key}"
+    with {:ok, %Record{data: data}} <- load_compatibility_record(namespace, key), do: {:ok, data}
+  end
 
-      case Core.get(@store_name, BufferedStore, composite_key) do
-        {:ok, %Record{data: data}} ->
-          {:ok, data}
+  @doc """
+  Load the stored data before creating or replacing a record.
 
-        {:error, :not_found} ->
-          # Fallback: try bare key (old data loaded from Postgres without prefix)
-          case Core.get(@store_name, BufferedStore, key) do
-            {:ok, %Record{data: data}} -> {:ok, data}
-            _ -> {:error, :not_found}
-          end
-
-        {:error, _} = error ->
-          error
-      end
-    else
-      {:error, :not_found}
+  Unlike `load/2`, this reads the durable record itself, also when another node
+  wrote it. Create a record only after `{:error, :not_found}`. Any other error
+  means that a record may exist.
+  """
+  @spec load_current(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  def load_current(namespace, key) do
+    with :ok <- ensure_store_running(),
+         {:ok, value, _status, _record, _location} <-
+           load_tainted_authoritative_with_status(namespace, key) do
+      {:ok, value.value}
     end
-  catch
-    kind, reason ->
-      Logger.warning(
-        "MemoryStore.load failed for #{namespace}/#{key}: #{inspect({kind, reason})}"
-      )
-
-      {:error, :not_found}
   end
 
   @doc """
   Load all records for a namespace.
 
-  Returns `{:ok, [{key, data}]}` or `{:ok, []}` if unavailable.
+  Returns `{:ok, [{key, data}]}`, or an error when the records cannot be read.
   """
-  @spec load_all(String.t()) :: {:ok, [{String.t(), map()}]}
-  def load_all(namespace) do
-    if available?() do
-      prefix = "#{namespace}:"
-
-      {:ok, keys} = Core.list(@store_name, BufferedStore)
-
-      # Match keys with namespace prefix (new format) first
-      prefixed = Enum.filter(keys, &String.starts_with?(&1, prefix))
-
-      records =
-        if prefixed != [] do
-          load_prefixed_records(prefixed, prefix)
-        else
-          load_compat_records(keys, prefix)
-        end
-
-      {:ok, Enum.reverse(records)}
-    else
-      {:ok, []}
-    end
-  catch
-    kind, reason ->
-      Logger.warning("MemoryStore.load_all failed for #{namespace}: #{inspect({kind, reason})}")
-      {:ok, []}
-  end
+  @spec load_all(String.t()) :: {:ok, [{String.t(), map()}]} | {:error, term()}
+  def load_all(namespace), do: load_by_prefix(namespace, "")
 
   @doc """
   Load records matching a key prefix.
 
-  Returns `{:ok, [{key, data}]}`.
+  Returns `{:ok, [{key, data}]}`, or an error when the records cannot be read.
   """
-  @spec load_by_prefix(String.t(), String.t()) :: {:ok, [{String.t(), map()}]}
+  @spec load_by_prefix(String.t(), String.t()) ::
+          {:ok, [{String.t(), map()}]} | {:error, term()}
   def load_by_prefix(namespace, prefix) do
-    if available?() do
-      full_prefix = "#{namespace}:#{prefix}"
-
-      {:ok, keys} = Core.list(@store_name, BufferedStore)
-
-      # Match prefixed keys first
-      prefixed = Enum.filter(keys, &String.starts_with?(&1, full_prefix))
-
-      records =
-        if prefixed != [] do
-          load_prefixed_records(prefixed, "#{namespace}:")
-        else
-          load_compat_records_by_prefix(keys, prefix, full_prefix)
-        end
-
-      {:ok, Enum.reverse(records)}
-    else
-      {:ok, []}
-    end
-  catch
-    kind, reason ->
-      Logger.warning(
-        "MemoryStore.load_by_prefix failed for #{namespace}/#{prefix}: #{inspect({kind, reason})}"
-      )
-
-      {:ok, []}
+    with {:ok, entries} <- load_compatibility_entries(namespace, prefix),
+         do: {:ok, Enum.map(entries, fn {key, record} -> {key, record.data} end)}
   end
 
   @doc """
@@ -276,32 +233,9 @@ defmodule Arbor.Memory.MemoryStore do
   """
   @spec load_all_tainted(String.t()) ::
           {:ok, [{String.t(), Arbor.Contracts.Security.TaintedValue.t(), atom()}]}
-  def load_all_tainted(namespace) when is_binary(namespace) do
-    if available?() do
-      prefix = "#{namespace}:"
-      {:ok, keys} = Core.list(@store_name, BufferedStore)
-
-      prefixed = Enum.filter(keys, &String.starts_with?(&1, prefix))
-
-      records =
-        if prefixed != [] do
-          load_prefixed_record_entries(prefixed, prefix)
-        else
-          load_compat_record_entries(keys, prefix)
-        end
-
-      {:ok, tainted_entries(records)}
-    else
-      {:ok, []}
-    end
-  catch
-    kind, reason ->
-      Logger.warning(
-        "MemoryStore.load_all_tainted failed for #{namespace}: #{inspect({kind, reason})}"
-      )
-
-      {:ok, []}
-  end
+          | {:error, term()}
+  def load_all_tainted(namespace) when is_binary(namespace),
+    do: load_by_prefix_tainted(namespace, "")
 
   def load_all_tainted(_namespace), do: {:ok, []}
 
@@ -313,115 +247,107 @@ defmodule Arbor.Memory.MemoryStore do
   """
   @spec load_by_prefix_tainted(String.t(), String.t()) ::
           {:ok, [{String.t(), Arbor.Contracts.Security.TaintedValue.t(), atom()}]}
+          | {:error, term()}
   def load_by_prefix_tainted(namespace, prefix) when is_binary(namespace) and is_binary(prefix) do
-    if available?() do
-      full_prefix = "#{namespace}:#{prefix}"
-      {:ok, keys} = Core.list(@store_name, BufferedStore)
-
-      prefixed = Enum.filter(keys, &String.starts_with?(&1, full_prefix))
-
-      records =
-        if prefixed != [] do
-          load_prefixed_record_entries(prefixed, "#{namespace}:")
-        else
-          load_compat_record_entries_by_prefix(keys, prefix, full_prefix)
-        end
-
-      {:ok, tainted_entries(records)}
-    else
-      {:ok, []}
-    end
-  catch
-    kind, reason ->
-      Logger.warning(
-        "MemoryStore.load_by_prefix_tainted failed for #{namespace}/#{prefix}: #{inspect({kind, reason})}"
-      )
-
-      {:ok, []}
+    with {:ok, entries} <- load_compatibility_entries(namespace, prefix),
+         do: {:ok, tainted_entries(entries)}
   end
 
   def load_by_prefix_tainted(_namespace, _prefix), do: {:ok, []}
 
   # ── Record loading helpers ──────────────────────────────────────────
 
-  defp load_prefixed_records(prefixed_keys, prefix) do
-    Enum.reduce(prefixed_keys, [], fn composite_key, acc ->
-      case Core.get(@store_name, BufferedStore, composite_key) do
-        {:ok, %Record{key: k, data: data}} ->
-          [{String.replace_prefix(k, prefix, ""), data} | acc]
-
-        _ ->
-          acc
-      end
-    end)
+  defp load_compatibility_record(namespace, key) do
+    with :ok <- ensure_store_running(),
+         {:error, :not_found} <- compatibility_get(composite_key(namespace, key)),
+         {:ok, record} <- compatibility_get(key) do
+      if legacy_record_owned_by_namespace?(record, namespace, key),
+        do: {:ok, record},
+        else: {:error, :not_found}
+    end
   end
 
-  defp load_compat_records(keys, prefix) do
-    Enum.reduce(keys, [], fn ets_key, acc ->
-      case Core.get(@store_name, BufferedStore, ets_key) do
-        {:ok, %Record{id: id, key: k, data: data}} when is_binary(id) ->
-          if String.starts_with?(id, prefix), do: [{k, data} | acc], else: acc
+  # Bare legacy records count only while no namespaced key has the prefix.
+  defp load_compatibility_entries(namespace, prefix) do
+    namespace_prefix = composite_key(namespace, "")
 
-        _ ->
-          acc
+    with :ok <- ensure_store_running(),
+         {:ok, keys} <- compatibility_keys() do
+      case Enum.filter(keys, &String.starts_with?(&1, namespace_prefix <> prefix)) do
+        [] ->
+          keys
+          |> Enum.filter(&String.starts_with?(&1, prefix))
+          |> compatibility_records(&legacy_record_owned_by_namespace?(&1, namespace, &1.key))
+
+        namespaced ->
+          with {:ok, entries} <- compatibility_records(namespaced, fn _record -> true end) do
+            {:ok,
+             Enum.map(entries, fn {key, record} ->
+               {String.replace_prefix(key, namespace_prefix, ""), record}
+             end)}
+          end
       end
-    end)
+    else
+      {:error, :not_found} -> {:ok, []}
+      {:error, _reason} = error -> error
+    end
   end
 
-  defp load_compat_records_by_prefix(keys, key_prefix, id_prefix) do
-    keys
-    |> Enum.filter(&String.starts_with?(&1, key_prefix))
-    |> Enum.reduce([], fn ets_key, acc ->
-      case Core.get(@store_name, BufferedStore, ets_key) do
-        {:ok, %Record{id: id, key: k, data: data}} when is_binary(id) ->
-          if String.starts_with?(id, id_prefix), do: [{k, data} | acc], else: acc
+  defp compatibility_records(keys, selected?) do
+    Enum.reduce_while(keys, {:ok, []}, fn key, {:ok, acc} ->
+      case compatibility_get(key) do
+        {:ok, record} ->
+          {:cont, {:ok, if(selected?.(record), do: [{key, record} | acc], else: acc)}}
 
-        _ ->
-          acc
+        # Deleted since the keys were listed.
+        {:error, :not_found} ->
+          {:cont, {:ok, acc}}
+
+        {:error, _reason} = error ->
+          {:halt, error}
       end
     end)
+    |> case do
+      {:ok, entries} -> {:ok, Enum.reverse(entries)}
+      {:error, _reason} = error -> error
+    end
   end
 
-  defp load_prefixed_record_entries(prefixed_keys, prefix) do
-    Enum.reduce(prefixed_keys, [], fn composite_key, acc ->
-      case Core.get(@store_name, BufferedStore, composite_key) do
-        {:ok, %Record{key: k} = record} ->
-          [{String.replace_prefix(k, prefix, ""), record} | acc]
-
-        _ ->
-          acc
-      end
-    end)
-    |> Enum.reverse()
+  defp compatibility_get(key) do
+    case Core.get(@store_name, BufferedStore, key) do
+      {:ok, %Record{}} = found -> found
+      {:error, :not_found} = not_found -> not_found
+      _other -> compatibility_unavailable()
+    end
+  rescue
+    _ -> compatibility_unavailable()
+  catch
+    _, _ -> compatibility_unavailable()
   end
 
-  defp load_compat_record_entries(keys, prefix) do
-    Enum.reduce(keys, [], fn ets_key, acc ->
-      case Core.get(@store_name, BufferedStore, ets_key) do
-        {:ok, %Record{id: id, key: k} = record} when is_binary(id) ->
-          if String.starts_with?(id, prefix), do: [{k, record} | acc], else: acc
-
-        _ ->
-          acc
-      end
-    end)
-    |> Enum.reverse()
+  defp compatibility_keys do
+    case Core.list(@store_name, BufferedStore) do
+      {:ok, keys} -> {:ok, keys}
+      {:error, _reason} -> compatibility_unavailable()
+    end
+  rescue
+    _ -> compatibility_unavailable()
+  catch
+    _, _ -> compatibility_unavailable()
   end
 
-  defp load_compat_record_entries_by_prefix(keys, key_prefix, id_prefix) do
-    keys
-    |> Enum.filter(&String.starts_with?(&1, key_prefix))
-    |> Enum.reduce([], fn ets_key, acc ->
-      case Core.get(@store_name, BufferedStore, ets_key) do
-        {:ok, %Record{id: id, key: k} = record} when is_binary(id) ->
-          if String.starts_with?(id, id_prefix), do: [{k, record} | acc], else: acc
-
-        _ ->
-          acc
-      end
-    end)
-    |> Enum.reverse()
+  # In ETS-only mode nothing is stored. If the application runs the store, its
+  # absence is an outage and says nothing about the records.
+  defp ensure_store_running do
+    cond do
+      available?() -> :ok
+      Config.durable_store_expected?() -> compatibility_unavailable()
+      true -> {:error, :not_found}
+    end
   end
+
+  defp compatibility_unavailable,
+    do: {:error, {:memory_store, :compatibility, :durable_unavailable}}
 
   @doc """
   Load a single record with taint metadata as a TaintedValue.
@@ -454,23 +380,8 @@ defmodule Arbor.Memory.MemoryStore do
            :verified | :legacy_unlabeled | :invalid_durable_provenance}
           | {:error, term()}
   def load_tainted_with_status(namespace, key) do
-    if available?() do
-      composite_key = "#{namespace}:#{key}"
-
-      case load_record_with_metadata(composite_key, key) do
-        {:ok, %Record{} = record} -> resolve_tainted_record(record)
-        {:error, _} = error -> error
-      end
-    else
-      {:error, :not_found}
-    end
-  catch
-    kind, reason ->
-      Logger.warning(
-        "MemoryStore.load_tainted_with_status failed for #{namespace}/#{key}: #{inspect({kind, reason})}"
-      )
-
-      {:error, :not_found}
+    with {:ok, record} <- load_compatibility_record(namespace, key),
+         do: resolve_tainted_record(record)
   end
 
   @doc """
@@ -536,6 +447,9 @@ defmodule Arbor.Memory.MemoryStore do
   stores read owner ETS. Namespaced rows take precedence over strictly owned
   bare legacy rows for the same logical key. Structural ambiguity, malformed
   rows, oversized inventories, and backend errors fail closed.
+
+  Only rows of this namespace are read and counted, so the size of the whole
+  store, or a malformed row elsewhere in it, does not affect the result.
   """
   @spec load_all_tainted_authoritative(String.t()) ::
           {:ok, [{String.t(), Arbor.Contracts.Security.TaintedValue.t(), provenance_status()}]}
@@ -677,18 +591,13 @@ defmodule Arbor.Memory.MemoryStore do
 
   @doc """
   Delete all records matching a key prefix.
-  """
-  @spec delete_by_prefix(String.t(), String.t()) :: :ok
-  def delete_by_prefix(namespace, prefix) do
-    case load_by_prefix(namespace, prefix) do
-      {:ok, pairs} ->
-        Enum.each(pairs, fn {key, _data} ->
-          delete(namespace, key)
-        end)
 
-      _ ->
-        :ok
-    end
+  Returns an error, and deletes nothing, when the records cannot be listed.
+  """
+  @spec delete_by_prefix(String.t(), String.t()) :: :ok | {:error, term()}
+  def delete_by_prefix(namespace, prefix) do
+    with {:ok, pairs} <- load_by_prefix(namespace, prefix),
+         do: Enum.each(pairs, fn {key, _data} -> delete(namespace, key) end)
   end
 
   @doc """
@@ -1544,7 +1453,7 @@ defmodule Arbor.Memory.MemoryStore do
     with :ok <- validate_critical_namespace(namespace),
          :ok <- validate_optional_inventory_prefix(prefix),
          :ok <- ensure_critical_authority(),
-         {:ok, rows} <- authoritative_inventory_entries() do
+         {:ok, rows} <- authoritative_inventory_entries(namespace, prefix) do
       build_authoritative_inventory(namespace, prefix, rows)
     end
   rescue
@@ -1553,14 +1462,25 @@ defmodule Arbor.Memory.MemoryStore do
     _, _ -> critical_error(:durable_unavailable)
   end
 
-  defp authoritative_inventory_entries do
-    case BufferedStoreClient.authoritative_entries(@store_name) do
+  defp authoritative_inventory_entries(namespace, prefix) do
+    selectors = inventory_selectors(namespace, prefix)
+
+    case BufferedStoreClient.authoritative_entries_matching(@store_name, selectors) do
       {:ok, rows} -> {:ok, rows}
       {:error, :inventory_limit_exceeded} -> critical_error(:inventory_limit_exceeded)
       {:error, _reason} -> critical_error(:durable_unavailable)
       _ -> critical_error(:durable_unavailable)
     end
   end
+
+  # The first selector finds namespaced rows, the others bare legacy rows.
+  defp inventory_selectors(namespace, nil) do
+    namespace_prefix = composite_key(namespace, "")
+    [key: namespace_prefix, id: "memory:" <> namespace_prefix, id: namespace_prefix]
+  end
+
+  defp inventory_selectors(namespace, prefix),
+    do: [key: composite_key(namespace, prefix), key: prefix]
 
   defp build_authoritative_inventory(namespace, prefix, rows) do
     with {:ok, classified} <- classify_authoritative_inventory(namespace, rows),
@@ -1631,7 +1551,7 @@ defmodule Arbor.Memory.MemoryStore do
   end
 
   defp current_namespaced_record?(%Record{id: id}, physical_key) do
-    id in [physical_key, "memory:#{physical_key}"]
+    id in [physical_key, "memory:#{physical_key}", @storage_id_prefix <> physical_key]
   end
 
   defp legacy_bare_owner(%Record{id: id}, physical_key) when is_binary(id) do
@@ -1974,26 +1894,6 @@ defmodule Arbor.Memory.MemoryStore do
       Arbor.Signals.Taint.resolve_durable_provenance(persisted, data)
 
     {:ok, Arbor.Contracts.Security.TaintedValue.wrap(data, taint), status}
-  end
-
-  defp load_record_with_metadata(composite_key, bare_key) do
-    case Core.get(@store_name, BufferedStore, composite_key) do
-      {:ok, %Record{} = record} ->
-        {:ok, record}
-
-      {:error, :not_found} ->
-        # Fallback: try bare key
-        case Core.get(@store_name, BufferedStore, bare_key) do
-          {:ok, %Record{} = record} ->
-            {:ok, record}
-
-          _ ->
-            {:error, :not_found}
-        end
-
-      {:error, _} = error ->
-        error
-    end
   end
 
   defp persisted_taint(metadata) when is_map(metadata) do

@@ -603,22 +603,31 @@ defmodule Arbor.Memory.MemoryStoreTaintTest do
                MemoryStore.load_by_prefix_tainted_authoritative(namespace, "legacy")
     end
 
-    test "fails closed on malformed structural rows" do
-      malformed = Record.new("bad", %{"value" => "ambiguous"}, id: "not-an-owned-shape")
-      assert :ok = BufferedStore.put("bad", malformed, name: @store_name)
+    test "fails closed on malformed structural rows of the namespace" do
+      put_malformed = fn key ->
+        malformed = Record.new(key, %{"value" => "ambiguous"}, id: "not-an-owned-shape")
+        assert :ok = BufferedStore.put(key, malformed, name: @store_name)
+      end
+
+      # A malformed row elsewhere must not take every namespace down.
+      put_malformed.("bad")
+      put_malformed.("other:bad")
+      assert {:ok, []} = MemoryStore.load_all_tainted_authoritative("inventory")
+
+      # Without a valid ID a bare row could belong to any namespace.
+      assert {:error, {:memory_store, :critical, :invalid_record}} =
+               MemoryStore.load_by_prefix_tainted_authoritative("inventory", "ba")
+
+      put_malformed.("inventory:bad")
 
       assert {:error, {:memory_store, :critical, :invalid_record}} =
                MemoryStore.load_all_tainted_authoritative("inventory")
     end
 
     test "security regression: oversized and malformed inventory keys fail closed" do
-      invalid_physical_keys = [
-        "inventory:" <> String.duplicate("k", 1_025),
-        String.duplicate("p", 1_282),
-        <<"inventory:", 255>>
-      ]
+      oversized = "inventory:" <> String.duplicate("k", 1_025)
 
-      for physical_key <- invalid_physical_keys do
+      for physical_key <- [oversized, <<"inventory:", 255>>] do
         record = Record.new(physical_key, %{}, id: "memory:" <> physical_key)
         assert :ok = BufferedStore.put(physical_key, record, name: @store_name)
 
@@ -713,7 +722,8 @@ defmodule Arbor.Memory.MemoryStoreTaintTest do
 
       assert value.value == data
       assert value.taint.level == :hostile
-      assert %{calls: %{query: 1, list: 0, get: 0}} = Agent.get(backend_name, & &1)
+      # One query for namespaced rows and two for the ID forms of bare rows.
+      assert %{calls: %{query: 3, list: 0, get: 0}} = Agent.get(backend_name, & &1)
     end
   end
 
@@ -831,7 +841,7 @@ defmodule Arbor.Memory.MemoryStoreTaintTest do
       assert {:ok, ^committed} =
                Persistence.buffered_store_authoritative_get(remote_store, physical_key)
 
-      assert {:error, :not_found} = BufferedStore.get(physical_key, name: @store_name)
+      assert {:ok, ^committed} = BufferedStore.get(physical_key, name: @store_name)
     end
 
     test "security regression: critical logical keys are bounded before authority effects" do

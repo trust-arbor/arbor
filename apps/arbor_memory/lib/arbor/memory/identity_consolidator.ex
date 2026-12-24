@@ -78,6 +78,8 @@ defmodule Arbor.Memory.IdentityConsolidator do
   alias Arbor.Memory.IdentityConsolidator.InsightIntegration
   alias Arbor.Memory.IdentityConsolidator.Promotion
 
+  require Logger
+
   @max_changes_per_day 3
   @cooldown_hours 4
   @cooldown_ms @cooldown_hours * 60 * 60 * 1000
@@ -221,32 +223,32 @@ defmodule Arbor.Memory.IdentityConsolidator do
          blocked,
          opts
        ) do
-    sk = get_or_create_self_knowledge(agent_id)
+    with {:ok, current_sk} <- self_knowledge_for_update(agent_id) do
+      # Snapshot before changes
+      sk = SelfKnowledge.snapshot(current_sk)
 
-    # Snapshot before changes
-    sk = SelfKnowledge.snapshot(sk)
+      # Process InsightDetector suggestions (existing per-insight integration)
+      {updated_sk, detector_changes} = integrate_detector_insights(sk, detector_insights)
 
-    # Process InsightDetector suggestions (existing per-insight integration)
-    {updated_sk, detector_changes} = integrate_detector_insights(sk, detector_insights)
+      # Process KG promotion candidates (category-based synthesis)
+      {_updated_sk, kg_changes} = synthesize_from_kg_candidates(updated_sk, kg_candidates)
 
-    # Process KG promotion candidates (category-based synthesis)
-    {updated_sk, kg_changes} = synthesize_from_kg_candidates(updated_sk, kg_candidates)
+      all_changes = Enum.reverse(detector_changes) ++ Enum.reverse(kg_changes)
 
-    all_changes = Enum.reverse(detector_changes) ++ Enum.reverse(kg_changes)
-
-    if all_changes != [] do
-      finalize_consolidation(
-        agent_id,
-        updated_sk,
-        all_changes,
-        kg_candidates,
-        deferred,
-        blocked,
-        detector_changes,
-        opts
-      )
-    else
-      {:ok, :no_changes}
+      if all_changes != [] do
+        finalize_consolidation(
+          agent_id,
+          current_sk,
+          all_changes,
+          kg_candidates,
+          deferred,
+          blocked,
+          detector_changes,
+          opts
+        )
+      else
+        {:ok, :no_changes}
+      end
     end
   end
 
@@ -261,7 +263,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
 
   defp finalize_consolidation(
          agent_id,
-         _updated_sk,
+         current_sk,
          all_changes,
          kg_candidates,
          deferred,
@@ -307,8 +309,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
     Signals.emit_consolidation_completed(agent_id, result)
 
     # Return current SK (unchanged) — changes will apply when proposals are accepted
-    sk = get_or_create_self_knowledge(agent_id)
-    {:ok, sk, result}
+    {:ok, get_self_knowledge(agent_id) || current_sk, result}
   end
 
   defp create_identity_proposals(agent_id, changes) do
@@ -357,21 +358,11 @@ defmodule Arbor.Memory.IdentityConsolidator do
   """
   @spec apply_accepted_change(String.t(), map()) :: :ok | {:error, term()}
   def apply_accepted_change(agent_id, %{change: change}) do
-    sk = get_or_create_self_knowledge(agent_id)
-
-    case apply_change_to_sk(sk, change) do
-      {:ok, updated_sk} ->
-        case save_self_knowledge(agent_id, updated_sk) do
-          :ok ->
-            Promotion.emit_change_events(agent_id, [change])
-            :ok
-
-          {:error, :store_unavailable} = error ->
-            error
-        end
-
-      {:error, _} = error ->
-        error
+    with {:ok, sk} <- self_knowledge_for_update(agent_id),
+         {:ok, updated_sk} <- apply_change_to_sk(sk, change),
+         :ok <- save_self_knowledge(agent_id, updated_sk) do
+      Promotion.emit_change_events(agent_id, [change])
+      :ok
     end
   end
 
@@ -435,11 +426,14 @@ defmodule Arbor.Memory.IdentityConsolidator do
   @spec rollback(String.t(), :previous | pos_integer()) ::
           {:ok, SelfKnowledge.t()} | {:error, term()}
   def rollback(agent_id, version \\ :previous) do
-    case get_self_knowledge(agent_id) do
-      nil ->
+    case fetch_self_knowledge(agent_id) do
+      {:error, :not_found} ->
         {:error, :no_self_knowledge}
 
-      sk ->
+      {:error, _reason} = error ->
+        error
+
+      {:ok, sk} ->
         case SelfKnowledge.rollback(sk, version) do
           {:error, _} = error ->
             error
@@ -485,29 +479,43 @@ defmodule Arbor.Memory.IdentityConsolidator do
   # ============================================================================
 
   @doc """
-  Get SelfKnowledge for an agent.
+  Get SelfKnowledge for an agent, or nil if there is none or it cannot be read.
+
+  Do not create or replace SelfKnowledge because this returns nil: use
+  `self_knowledge_for_update/1`.
 
   A durable cache miss is returned even when mutation admission prevents its ETS
   projection. A later read may retry that projection through a fresh admission.
   """
   @spec get_self_knowledge(String.t()) :: SelfKnowledge.t() | nil
   def get_self_knowledge(agent_id) do
-    ensure_ets_exists()
-
-    case :ets.lookup(@self_knowledge_ets, agent_id) do
-      [{^agent_id, sk}] ->
+    case fetch_self_knowledge(agent_id) do
+      {:ok, sk} ->
         sk
 
-      [] ->
-        # Fall back to Postgres
-        case load_self_knowledge_from_postgres(agent_id) do
-          {:ok, sk} ->
-            project_loaded_self_knowledge(agent_id, sk)
+      {:error, :not_found} ->
+        nil
 
-          :not_found ->
-            nil
-        end
+      {:error, reason} ->
+        Logger.warning(
+          "IdentityConsolidator: cannot read the self-knowledge of #{agent_id}: #{reason}"
+        )
+
+        nil
     end
+  end
+
+  @doc """
+  Get SelfKnowledge in order to change it. An agent that has none gets a new one.
+
+  An error means that stored SelfKnowledge may exist but could not be read.
+  Saving a new one would then overwrite it.
+  """
+  @spec self_knowledge_for_update(String.t()) ::
+          {:ok, SelfKnowledge.t()} | {:error, :store_unavailable | :invalid_record}
+  def self_knowledge_for_update(agent_id) do
+    with {:error, :not_found} <- fetch_self_knowledge(agent_id),
+         do: {:ok, SelfKnowledge.new(agent_id)}
   end
 
   @doc """
@@ -574,17 +582,29 @@ defmodule Arbor.Memory.IdentityConsolidator do
   # Private Helpers
   # ============================================================================
 
-  defp load_self_knowledge_from_postgres(agent_id) do
-    case MemoryStore.load(@self_knowledge_namespace, agent_id) do
-      {:ok, data} when is_map(data) ->
-        sk = SelfKnowledge.deserialize(data)
-        {:ok, sk}
+  # Only :not_found means that the agent has no SelfKnowledge.
+  defp fetch_self_knowledge(agent_id) do
+    ensure_ets_exists()
 
-      _ ->
-        :not_found
+    case :ets.lookup(@self_knowledge_ets, agent_id) do
+      [{^agent_id, sk}] -> {:ok, sk}
+      [] -> load_self_knowledge(agent_id)
     end
+  end
+
+  defp load_self_knowledge(agent_id) do
+    case MemoryStore.load_current(@self_knowledge_namespace, agent_id) do
+      {:ok, data} -> decode_self_knowledge(agent_id, data)
+      {:error, :not_found} = not_found -> not_found
+      {:error, {:memory_store, :critical, :invalid_record}} -> {:error, :invalid_record}
+      {:error, _reason} -> {:error, :store_unavailable}
+    end
+  end
+
+  defp decode_self_knowledge(agent_id, data) do
+    {:ok, project_loaded_self_knowledge(agent_id, SelfKnowledge.deserialize(data))}
   rescue
-    _ -> :not_found
+    _ -> {:error, :invalid_record}
   end
 
   # Content-only C3I cleanup: durable first, then confirmed ETS. Never touches
@@ -905,13 +925,6 @@ defmodule Arbor.Memory.IdentityConsolidator do
       end
     else
       _ -> :skipped
-    end
-  end
-
-  defp get_or_create_self_knowledge(agent_id) do
-    case get_self_knowledge(agent_id) do
-      nil -> SelfKnowledge.new(agent_id)
-      sk -> sk
     end
   end
 

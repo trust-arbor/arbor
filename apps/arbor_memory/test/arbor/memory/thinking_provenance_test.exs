@@ -996,6 +996,39 @@ defmodule Arbor.Memory.ThinkingProvenanceTest do
     Enum.each(attacker_ids, &:ets.delete(:arbor_memory_thinking, &1))
   end
 
+  test "regression: an agent beyond the limit takes the place of an idle one", %{
+    agent_id: agent_id
+  } do
+    first = "#{agent_id}_first"
+    on_exit(fn -> Thinking.clear(first) end)
+    assert {:ok, _entry} = Thinking.record_thinking(first, "still stored")
+
+    :sys.replace_state(Thinking, fn state ->
+      filler = for n <- 2..Thinking.loaded_agent_limit(), do: "agent_filler_#{n}"
+      # An open stream must not lose its agent's place.
+      streams = Map.new(filler, &{&1, %{text: "open", taint: %Taint{}}})
+      %{state | owned_agents: MapSet.new([first | filler]), streams: streams}
+    end)
+
+    on_exit(fn ->
+      :sys.replace_state(Thinking, &%{&1 | owned_agents: MapSet.new(), streams: %{}})
+    end)
+
+    assert {:ok, _entry} = Thinking.record_thinking(agent_id, "one more agent")
+    state = :sys.get_state(Thinking)
+    assert MapSet.size(state.owned_agents) == Thinking.loaded_agent_limit()
+    assert MapSet.member?(state.owned_agents, agent_id)
+    refute MapSet.member?(state.owned_agents, first)
+    assert :ets.lookup(:arbor_memory_thinking, first) == []
+
+    # Nobody is idle now.
+    :sys.replace_state(Thinking, &put_in(&1, [:streams, agent_id], %{text: "", taint: %Taint{}}))
+    assert {:error, :projection_capacity} = Thinking.recent_thinking_tainted(first)
+
+    :sys.replace_state(Thinking, &%{&1 | streams: %{}})
+    assert [%{text: "still stored"}] = Thinking.recent_thinking(first)
+  end
+
   test "security regression: known durable commit survives projection failure and reloads", %{
     agent_id: agent_id
   } do

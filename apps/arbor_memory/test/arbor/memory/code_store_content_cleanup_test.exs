@@ -50,7 +50,7 @@ defmodule Arbor.Memory.CodeStoreContentCleanupTest do
     @moduledoc false
     @behaviour Arbor.Contracts.Persistence.Store
 
-    alias Arbor.Contracts.Persistence.Record
+    alias Arbor.Contracts.Persistence.{Filter, Record}
 
     @impl true
     def put(key, value, opts) do
@@ -89,13 +89,13 @@ defmodule Arbor.Memory.CodeStoreContentCleanupTest do
     end
 
     @impl true
-    def query(_filter, opts) do
+    def query(filter, opts) do
       update_state(opts, fn state ->
         if state.force_inventory_overflow? do
           {{:error, :inventory_limit_exceeded}, state}
         else
           records = state.records |> Map.values() |> Enum.sort_by(& &1.key)
-          {{:ok, records}, state}
+          {{:ok, Filter.apply(filter, records)}, state}
         end
       end)
     end

@@ -103,9 +103,9 @@ defmodule Arbor.Memory.IdentityOps do
   @doc """
   Add a self-insight for an agent.
 
-  Self-knowledge categories return save/admission errors. Their successful result
-  acknowledges a local update and owned asynchronous persistence, not confirmed
-  backend completion.
+  Self-knowledge categories return save/admission errors, and refuse the change
+  if stored self-knowledge cannot be read. Their successful result acknowledges a
+  local update and owned asynchronous persistence, not confirmed backend completion.
 
   Maps category to the appropriate SelfKnowledge function:
   - `:capability` / `:skill` -> `SelfKnowledge.add_capability/4`
@@ -128,22 +128,28 @@ defmodule Arbor.Memory.IdentityOps do
     confidence = Keyword.get(opts, :confidence, 0.5)
     evidence = Keyword.get(opts, :evidence)
 
-    sk = get_self_knowledge(agent_id) || SelfKnowledge.new(agent_id)
-
     case category do
       cat when cat in [:capability, :skill] ->
-        updated = SelfKnowledge.add_capability(sk, content, confidence, evidence)
-        save_insight(agent_id, updated)
+        update_self_knowledge(
+          agent_id,
+          &SelfKnowledge.add_capability(&1, content, confidence, evidence)
+        )
 
       cat when cat in [:personality, :trait] ->
-        trait_atom = safe_insight_atom(content)
-        updated = SelfKnowledge.add_trait(sk, trait_atom, confidence, evidence)
-        save_insight(agent_id, updated)
+        trait = safe_insight_atom(content)
+
+        update_self_knowledge(
+          agent_id,
+          &SelfKnowledge.add_trait(&1, trait, confidence, evidence)
+        )
 
       :value ->
-        value_atom = safe_insight_atom(content)
-        updated = SelfKnowledge.add_value(sk, value_atom, confidence, evidence)
-        save_insight(agent_id, updated)
+        value = safe_insight_atom(content)
+
+        update_self_knowledge(
+          agent_id,
+          &SelfKnowledge.add_value(&1, value, confidence, evidence)
+        )
 
       _other ->
         # Fall back to storing as a knowledge node
@@ -156,11 +162,11 @@ defmodule Arbor.Memory.IdentityOps do
     end
   end
 
-  defp save_insight(agent_id, updated) do
-    case IdentityConsolidator.save_self_knowledge(agent_id, updated) do
-      :ok -> {:ok, updated}
-      {:error, _reason} = error -> error
-    end
+  defp update_self_knowledge(agent_id, update) do
+    with {:ok, sk} <- IdentityConsolidator.self_knowledge_for_update(agent_id),
+         updated = update.(sk),
+         :ok <- IdentityConsolidator.save_self_knowledge(agent_id, updated),
+         do: {:ok, updated}
   end
 
   @doc """

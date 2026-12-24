@@ -58,13 +58,20 @@ defmodule Arbor.Memory.PreferencesStore do
   # ============================================================================
 
   @doc """
-  Get preferences for an agent. Returns nil if not set.
+  Get preferences for an agent. Returns nil if they are not set or cannot be read.
   """
   @spec get_preferences(String.t()) :: Preferences.t() | nil
   def get_preferences(agent_id) do
-    case :ets.lookup(@preferences_ets, agent_id) do
-      [{^agent_id, prefs}] -> prefs
-      [] -> nil
+    case fetch_preferences(agent_id) do
+      {:ok, prefs} ->
+        prefs
+
+      {:error, :not_found} ->
+        nil
+
+      {:error, reason} ->
+        Logger.warning("[PreferencesStore] Cannot read the preferences of #{agent_id}: #{reason}")
+        nil
     end
   end
 
@@ -78,11 +85,17 @@ defmodule Arbor.Memory.PreferencesStore do
 
   @doc """
   Get or create preferences for an agent.
+
+  Creates them only if none are stored, and returns an error if that is unknown.
   """
-  @spec get_or_create(String.t()) :: Preferences.t() | {:error, :store_unavailable}
+  @spec get_or_create(String.t()) ::
+          Preferences.t() | {:error, :store_unavailable | :invalid_record}
   def get_or_create(agent_id) do
-    case get_preferences(agent_id) do
-      nil ->
+    case fetch_preferences(agent_id) do
+      {:ok, prefs} ->
+        prefs
+
+      {:error, :not_found} ->
         prefs = Preferences.new(agent_id)
 
         case commit_preferences(agent_id, prefs, fn -> :ok end) do
@@ -90,8 +103,8 @@ defmodule Arbor.Memory.PreferencesStore do
           {:error, :store_unavailable} = error -> error
         end
 
-      prefs ->
-        prefs
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -156,22 +169,16 @@ defmodule Arbor.Memory.PreferencesStore do
   @spec adjust_preference(String.t(), atom(), term(), keyword()) ::
           {:ok, Preferences.t()} | {:error, term()}
   def adjust_preference(agent_id, param, value, opts \\ []) do
-    prefs = current_or_default(agent_id)
-
-    case Preferences.adjust(prefs, param, value, opts) do
-      {:ok, updated_prefs} ->
-        case commit_preferences(agent_id, updated_prefs, fn ->
-               Signals.emit_cognitive_adjustment(agent_id, param, %{
-                 old_value: Map.get(prefs, param),
-                 new_value: value
-               })
-             end) do
-          :ok -> {:ok, updated_prefs}
-          {:error, :store_unavailable} = error -> error
-        end
-
-      error ->
-        error
+    with {:ok, prefs} <- preferences_for_update(agent_id),
+         {:ok, updated_prefs} <- Preferences.adjust(prefs, param, value, opts),
+         :ok <-
+           commit_preferences(agent_id, updated_prefs, fn ->
+             Signals.emit_cognitive_adjustment(agent_id, param, %{
+               old_value: Map.get(prefs, param),
+               new_value: value
+             })
+           end) do
+      {:ok, updated_prefs}
     end
   end
 
@@ -179,21 +186,16 @@ defmodule Arbor.Memory.PreferencesStore do
   Pin a memory to protect it from decay.
   """
   @spec pin_memory(String.t(), String.t(), keyword()) ::
-          {:ok, Preferences.t()} | {:error, :max_pins_reached | :store_unavailable}
+          {:ok, Preferences.t()}
+          | {:error, :max_pins_reached | :store_unavailable | :invalid_record}
   def pin_memory(agent_id, memory_id, opts \\ []) do
-    prefs = current_or_default(agent_id)
-
-    case Preferences.pin(prefs, memory_id, opts) do
-      {:error, _} = error ->
-        error
-
-      updated_prefs ->
-        case commit_preferences(agent_id, updated_prefs, fn ->
-               Signals.emit_cognitive_adjustment(agent_id, :pin_memory, %{memory_id: memory_id})
-             end) do
-          :ok -> {:ok, updated_prefs}
-          {:error, :store_unavailable} = error -> error
-        end
+    with {:ok, prefs} <- preferences_for_update(agent_id),
+         %Preferences{} = updated_prefs <- Preferences.pin(prefs, memory_id, opts),
+         :ok <-
+           commit_preferences(agent_id, updated_prefs, fn ->
+             Signals.emit_cognitive_adjustment(agent_id, :pin_memory, %{memory_id: memory_id})
+           end) do
+      {:ok, updated_prefs}
     end
   end
 
@@ -201,16 +203,15 @@ defmodule Arbor.Memory.PreferencesStore do
   Unpin a memory, allowing it to decay normally.
   """
   @spec unpin_memory(String.t(), String.t()) ::
-          {:ok, Preferences.t()} | {:error, :store_unavailable}
+          {:ok, Preferences.t()} | {:error, :store_unavailable | :invalid_record}
   def unpin_memory(agent_id, memory_id) do
-    prefs = current_or_default(agent_id)
-    updated_prefs = Preferences.unpin(prefs, memory_id)
-
-    case commit_preferences(agent_id, updated_prefs, fn ->
-           Signals.emit_cognitive_adjustment(agent_id, :unpin_memory, %{memory_id: memory_id})
-         end) do
-      :ok -> {:ok, updated_prefs}
-      {:error, :store_unavailable} = error -> error
+    with {:ok, prefs} <- preferences_for_update(agent_id),
+         updated_prefs = Preferences.unpin(prefs, memory_id),
+         :ok <-
+           commit_preferences(agent_id, updated_prefs, fn ->
+             Signals.emit_cognitive_adjustment(agent_id, :unpin_memory, %{memory_id: memory_id})
+           end) do
+      {:ok, updated_prefs}
     end
   end
 
@@ -240,19 +241,18 @@ defmodule Arbor.Memory.PreferencesStore do
   Set a context preference for prompt building.
   """
   @spec set_context_preference(String.t(), atom(), term()) ::
-          {:ok, Preferences.t()} | {:error, :store_unavailable}
+          {:ok, Preferences.t()} | {:error, :store_unavailable | :invalid_record}
   def set_context_preference(agent_id, key, value) do
-    prefs = current_or_default(agent_id)
-    {:ok, updated_prefs} = Preferences.set_context_preference(prefs, key, value)
-
-    case commit_preferences(agent_id, updated_prefs, fn ->
-           Signals.emit_cognitive_adjustment(agent_id, :context_preference, %{
-             key: key,
-             value: value
-           })
-         end) do
-      :ok -> {:ok, updated_prefs}
-      {:error, :store_unavailable} = error -> error
+    with {:ok, prefs} <- preferences_for_update(agent_id),
+         {:ok, updated_prefs} = Preferences.set_context_preference(prefs, key, value),
+         :ok <-
+           commit_preferences(agent_id, updated_prefs, fn ->
+             Signals.emit_cognitive_adjustment(agent_id, :context_preference, %{
+               key: key,
+               value: value
+             })
+           end) do
+      {:ok, updated_prefs}
     end
   end
 
@@ -291,8 +291,11 @@ defmodule Arbor.Memory.PreferencesStore do
 
           Logger.info("[PreferencesStore] Restored #{restored} preferences from store")
 
-        _ ->
+        {:ok, []} ->
           :ok
+
+        {:error, reason} ->
+          Logger.warning("[PreferencesStore] Restore failed: #{inspect(reason)}")
       end
     end
 
@@ -307,10 +310,31 @@ defmodule Arbor.Memory.PreferencesStore do
   # Private — Persistence
   # ===========================================================================
 
-  defp current_or_default(agent_id) do
-    case get_preferences(agent_id) do
-      nil -> Preferences.new(agent_id)
-      prefs -> prefs
+  # An error means that stored preferences may exist. Saving new ones would
+  # overwrite them.
+  defp preferences_for_update(agent_id) do
+    with {:error, :not_found} <- fetch_preferences(agent_id),
+         do: {:ok, Preferences.new(agent_id)}
+  end
+
+  # The restore on startup may have failed or skipped this agent.
+  defp fetch_preferences(agent_id) do
+    case :ets.lookup(@preferences_ets, agent_id) do
+      [{^agent_id, prefs}] -> {:ok, prefs}
+      [] -> load_preferences(agent_id)
+    end
+  end
+
+  defp load_preferences(agent_id) do
+    with {:ok, data} <- MemoryStore.load_current(@namespace, agent_id),
+         {:ok, prefs} <- safe_deserialize(data) do
+      _ = project_loaded_pair({agent_id, data})
+      {:ok, prefs}
+    else
+      {:error, :not_found} = not_found -> not_found
+      {:error, {:memory_store, :critical, :invalid_record}} -> {:error, :invalid_record}
+      {:error, _reason} -> {:error, :store_unavailable}
+      :error -> {:error, :invalid_record}
     end
   end
 

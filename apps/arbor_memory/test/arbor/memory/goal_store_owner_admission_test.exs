@@ -143,7 +143,7 @@ defmodule Arbor.Memory.GoalStoreOwnerAdmissionTest do
     assert {:ok, ^taint, :verified} = Provenance.resolve(:goal, agent_id, goal.id, payload)
   end
 
-  test "restart during drain skips the drained agent and hydrates a sibling" do
+  test "after a restart a read loads an open agent and skips a drained one" do
     agent_a = unique_agent("rst_a")
     agent_b = unique_agent("rst_b")
     taint = taint(:trusted, :internal, "goal_owner_rst")
@@ -159,7 +159,10 @@ defmodule Arbor.Memory.GoalStoreOwnerAdmissionTest do
     assert :ok = Supervisor.terminate_child(Arbor.Memory.Supervisor, GoalStore)
     assert {:ok, _pid} = Supervisor.restart_child(Arbor.Memory.Supervisor, GoalStore)
     assert is_pid(Process.whereis(GoalStore))
+    assert :ets.info(@goals_ets, :size) == 0
 
+    assert GoalStore.get_all_goals(agent_a) == []
+    assert GoalStore.get_all_goals(agent_b) == [goal_b]
     assert [] = :ets.lookup(@goals_ets, {agent_a, goal_a.id})
     assert [{_key, ^goal_b}] = :ets.lookup(@goals_ets, {agent_b, goal_b.id})
 

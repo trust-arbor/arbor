@@ -60,6 +60,8 @@ defmodule Arbor.Memory.IntentStore do
   # instead of returning it to :pending, so exhausted intents cannot linger as
   # hidden :pending zombies. Matches the pending_intentions/2 read default.
   @max_auto_retries 5
+  # A lock that nobody renewed for this long belongs to a run that is gone.
+  @abandoned_lock_ms :timer.hours(24)
   @aggregate_fields ~w(version intents percepts statuses)
   @item_fields ~w(payload provenance)
   @intent_payload_fields ~w(
@@ -479,7 +481,8 @@ defmodule Arbor.Memory.IntentStore do
 
   Removes intents and their status entries. Pending intents age from creation;
   blocked intents age from their block timestamp when present, otherwise from
-  creation. This clears stale pending and blocked work.
+  creation. A locked intent goes only when its lock is more than a day old: its
+  run is gone. This clears stale work.
 
   Returns the count removed or a store error.
 
@@ -899,14 +902,16 @@ defmodule Arbor.Memory.IntentStore do
           status = Map.get(status_info, :status, :pending)
           # Blocked intents age from the block, so the mind sees a recent block
           # for a full window before it is pruned.
-          aged_from =
-            if status == :blocked,
-              do: Map.get(status_info, :failed_at) || intent.created_at,
-              else: intent.created_at
+          {aged_from, max_age_ms} =
+            case status do
+              :blocked -> {status_info[:failed_at], max_age_ms}
+              :locked -> {status_info[:locked_at], max(max_age_ms, @abandoned_lock_ms)}
+              _pending -> {nil, max_age_ms}
+            end
 
-          age_ms = DateTime.diff(now, aged_from, :millisecond)
+          age_ms = DateTime.diff(now, aged_from || intent.created_at, :millisecond)
 
-          if status in [:pending, :blocked] and age_ms > max_age_ms do
+          if status != :completed and age_ms > max_age_ms do
             {keep, [intent.id | pruned]}
           else
             {[intent | keep], pruned}
@@ -2989,6 +2994,11 @@ defmodule Arbor.Memory.IntentStore do
   defp maybe_put_failure_reason(info, _value), do: info
 
   defp decode_durable_aggregate(persisted, outer_taint, outer_status, buffer_size) do
+    persisted =
+      if outer_status == :legacy_unlabeled and legacy_aggregate?(persisted),
+        do: fit_legacy(persisted),
+        else: persisted
+
     with :ok <- bounded_json(persisted, @max_aggregate_bytes) do
       case outer_status do
         :verified ->
@@ -3035,6 +3045,30 @@ defmodule Arbor.Memory.IntentStore do
         recover_corrupt_aggregate(persisted, buffer_size)
     end
   end
+
+  # Aggregates stored before 2026-08-04 hold up to 100 intents and percepts, newest
+  # first, and the status of every intent they ever dropped. Keep the newest that fit
+  # the limits of today, as `encode_bounded_aggregate/5` does for new aggregates.
+  defp fit_legacy(persisted, per_kind \\ div(@max_inventory_items, 3))
+
+  defp fit_legacy(%{"statuses" => statuses} = persisted, per_kind)
+       when is_map(statuses) and per_kind > 0 do
+    intents = Enum.take(persisted["intents"], per_kind)
+
+    trimmed = %{
+      persisted
+      | "intents" => intents,
+        "percepts" => Enum.take(persisted["percepts"], per_kind),
+        "statuses" => Map.take(statuses, Enum.map(intents, & &1["id"]))
+    }
+
+    case bounded_json(trimmed, @max_aggregate_bytes) do
+      :ok -> trimmed
+      {:error, _reason} -> fit_legacy(persisted, div(per_kind, 2))
+    end
+  end
+
+  defp fit_legacy(persisted, _per_kind), do: persisted
 
   defp recover_corrupt_aggregate(persisted, buffer_size) do
     mode = if legacy_aggregate?(persisted), do: :legacy, else: :versioned
@@ -3329,7 +3363,7 @@ defmodule Arbor.Memory.IntentStore do
     with :ok <- exact_keys(payload, @intent_payload_fields),
          :ok <- validate_identifier(payload["id"]),
          {:ok, type} <- decode_enum(payload["type"], @intent_types),
-         {:ok, action} <- decode_optional_existing_atom(payload["action"]),
+         {:ok, action} <- decode_optional_name(payload["action"]),
          true <- is_map(payload["params"]),
          true <- optional_binary?(payload["reasoning"]),
          true <- optional_binary?(payload["goal_id"]),
@@ -3338,7 +3372,7 @@ defmodule Arbor.Memory.IntentStore do
          {:ok, created_at} <- parse_datetime_exact(payload["created_at"]),
          true <- is_map(payload["metadata"]),
          true <- optional_binary?(payload["capability"]),
-         {:ok, op} <- decode_optional_existing_atom(payload["op"]),
+         {:ok, op} <- decode_optional_name(payload["op"]),
          true <- optional_binary?(payload["target"]) do
       {:ok,
        %Intent{
@@ -3404,16 +3438,19 @@ defmodule Arbor.Memory.IntentStore do
 
   defp decode_enum(_value, _allowed), do: {:error, :invalid_enum}
 
-  defp decode_optional_existing_atom(nil), do: {:ok, nil}
-  defp decode_optional_existing_atom(value) when is_atom(value), do: {:ok, value}
+  defp decode_optional_name(nil), do: {:ok, nil}
+  defp decode_optional_name(value) when is_atom(value), do: {:ok, value}
 
-  defp decode_optional_existing_atom(value) when is_binary(value) do
+  # An action that was renamed or removed since has no atom any more. Its name stays
+  # text: refusing it would make all intents of the agent unreadable.
+  defp decode_optional_name(value) when is_binary(value) do
     {:ok, String.to_existing_atom(value)}
   rescue
-    ArgumentError -> {:error, :unknown_atom}
+    ArgumentError ->
+      if String.valid?(value), do: {:ok, value}, else: {:error, :invalid_name}
   end
 
-  defp decode_optional_existing_atom(_value), do: {:error, :invalid_atom}
+  defp decode_optional_name(_value), do: {:error, :invalid_name}
 
   defp optional_binary?(nil), do: true
   defp optional_binary?(value), do: is_binary(value) and String.valid?(value)

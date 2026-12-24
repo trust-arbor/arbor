@@ -129,7 +129,8 @@ defmodule Arbor.Agent.IntentDispatcher do
   registered action.
   """
   @spec resolve_action_module(Intent.t()) ::
-          {:ok, module()} | {:error, :intent_missing_action | {:unknown_action, atom()}}
+          {:ok, module()}
+          | {:error, :intent_missing_action | {:unknown_action, atom() | String.t()}}
   def resolve_action_module(%Intent{} = intent) do
     case resolve_action(intent) do
       {:ok, module, _source} -> {:ok, module}
@@ -139,8 +140,8 @@ defmodule Arbor.Agent.IntentDispatcher do
 
   defp resolve_action(%Intent{action: nil}), do: {:error, :intent_missing_action}
 
-  defp resolve_action(%Intent{action: action_name} = intent) when is_atom(action_name) do
-    case Arbor.Actions.name_to_module(Atom.to_string(action_name)) do
+  defp resolve_action(%Intent{action: action_name} = intent) do
+    case Arbor.Actions.name_to_module(to_string(action_name)) do
       {:ok, module} ->
         {:ok, module, :named}
 

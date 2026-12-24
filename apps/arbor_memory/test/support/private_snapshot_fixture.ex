@@ -31,6 +31,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
     # JSONFile supplies actual disk persistence and atomic Record fences. This
     # test-only query adapter adds the inventory operation BufferedStore needs;
     # its list/get calls run synchronously inside the same BufferedStore owner.
+    alias Arbor.Contracts.Persistence.Filter
     alias Arbor.Security.Store.JSONFile
 
     defdelegate put(key, value, opts), to: JSONFile
@@ -41,7 +42,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
     defdelegate compare_and_delete(key, expected, opts), to: JSONFile
     defdelegate durability_class(opts), to: JSONFile
 
-    def query(_filter, opts) do
+    def query(filter, opts) do
       with {:ok, keys} <- JSONFile.list(opts) do
         Enum.reduce_while(Enum.sort(keys), {:ok, []}, fn key, {:ok, records} ->
           case JSONFile.get(key, opts) do
@@ -50,7 +51,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
           end
         end)
         |> case do
-          {:ok, records} -> {:ok, Enum.reverse(records)}
+          {:ok, records} -> {:ok, Filter.apply(filter, Enum.reverse(records))}
           error -> error
         end
       end

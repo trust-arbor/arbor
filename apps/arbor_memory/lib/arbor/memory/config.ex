@@ -34,6 +34,10 @@ defmodule Arbor.Memory.Config do
 
   def hybrid_knowledge_search, do: Application.get_env(@app, :hybrid_knowledge_search, false)
 
+  @doc "Whether the application runs the durable memory store. Tests may do without."
+  @spec durable_store_expected?() :: boolean()
+  def durable_store_expected?, do: Application.get_env(@app, :start_children, true)
+
   @type event_log_target :: %{name: atom(), backend: module(), opts: keyword()}
 
   @type mutation_admission_target :: %{

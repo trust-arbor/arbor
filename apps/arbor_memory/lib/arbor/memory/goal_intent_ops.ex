@@ -228,11 +228,11 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000), to: IntentStore
 
   @doc """
-  Prune stale pending and blocked intents for an agent.
+  Prune stale intents for an agent.
 
   Pending age starts at creation; blocked age starts at the block timestamp
-  when present, otherwise creation. Returns the number removed or the store's
-  admission/error result.
+  when present, otherwise creation. Locked intents go when their lock is more
+  than a day old. Returns the number removed or the store's admission/error result.
   """
   @spec prune_stale_intents(String.t(), pos_integer()) ::
           non_neg_integer()

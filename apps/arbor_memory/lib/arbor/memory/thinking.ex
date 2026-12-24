@@ -320,7 +320,7 @@ defmodule Arbor.Memory.Thinking do
 
   @impl true
   def handle_call({:record, agent_id, text, taint, opts}, _from, state) do
-    state = normalize_state(state)
+    state = state |> normalize_state() |> make_room(agent_id)
 
     if owned_agent_capacity?(state, agent_id) do
       case ThinkingCodec.validate_record_input(agent_id, text, opts) do
@@ -348,7 +348,7 @@ defmodule Arbor.Memory.Thinking do
 
   @impl true
   def handle_call({:recent_compat, agent_id, opts}, _from, state) do
-    state = normalize_state(state)
+    state = state |> normalize_state() |> make_room(agent_id)
 
     if owned_agent_capacity?(state, agent_id) do
       with_fresh_admission(state, agent_id, {:ok, []}, fn state ->
@@ -387,7 +387,7 @@ defmodule Arbor.Memory.Thinking do
 
   @impl true
   def handle_call({:recent_tainted, agent_id, opts}, _from, state) do
-    state = normalize_state(state)
+    state = state |> normalize_state() |> make_room(agent_id)
 
     if owned_agent_capacity?(state, agent_id) do
       with_fresh_admission(state, agent_id, {:error, :store_unavailable}, fn state ->
@@ -746,6 +746,23 @@ defmodule Arbor.Memory.Thinking do
 
   defp owned_agent_capacity?(%{owned_agents: owned_agents}, agent_id) do
     MapSet.member?(owned_agents, agent_id) or MapSet.size(owned_agents) < @max_loaded_agents
+  end
+
+  # Every read and write loads the stored entries of its agent, so the projection of
+  # an idle agent can go. Otherwise agents beyond the limit could never think.
+  defp make_room(state, agent_id) do
+    with false <- owned_agent_capacity?(state, agent_id),
+         idle when is_binary(idle) <- Enum.find(state.owned_agents, &idle_agent?(state, &1)),
+         :projected <- clear_live_projection(idle) do
+      drop_owned_agent(state, idle)
+    else
+      _ -> state
+    end
+  end
+
+  defp idle_agent?(state, agent_id) do
+    not is_map_key(state.streams, agent_id) and
+      not is_map_key(pending_projection_map(state), agent_id)
   end
 
   defp put_owned_agent(%{owned_agents: owned_agents} = state, agent_id),
@@ -1273,7 +1290,9 @@ defmodule Arbor.Memory.Thinking do
     else
       case ThinkingCodec.validate_record_input(agent_id, text, Keyword.delete(opts, :complete)) do
         :ok ->
-          with_fresh_admission(state, agent_id, {:error, :store_unavailable}, fn state ->
+          state
+          |> make_room(agent_id)
+          |> with_fresh_admission(agent_id, {:error, :store_unavailable}, fn state ->
             finish_stream(agent_id, text, stream_taint, opts, state, complete)
           end)
 

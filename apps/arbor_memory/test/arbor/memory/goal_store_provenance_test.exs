@@ -20,7 +20,7 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
     @moduledoc false
     @behaviour Arbor.Contracts.Persistence.Store
 
-    alias Arbor.Contracts.Persistence.Record
+    alias Arbor.Contracts.Persistence.{Filter, Record}
 
     def put(key, value, opts) do
       update_state(opts, fn state ->
@@ -61,11 +61,11 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
       end)
     end
 
-    def query(_filter, opts) do
+    def query(filter, opts) do
       update_state(opts, fn state ->
         if state.available? do
           records = state.records |> Map.values() |> Enum.sort_by(& &1.key)
-          {{:ok, records}, state}
+          {{:ok, Filter.apply(filter, records)}, state}
         else
           {{:error, :forced_unavailable}, state}
         end

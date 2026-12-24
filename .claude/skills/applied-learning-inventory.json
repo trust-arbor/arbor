@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 817,
+  "entry_count": 819,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 356,
+  "post_migration_entry_count": 358,
   "entries": [
     {
       "source_ordinal": 1,
@@ -16864,6 +16864,54 @@
       "last_confirmed": "2026-12-23",
       "confirmed_by": "security-roadmap-2026-12-22",
       "content_sha256": "43a664899acfbd23686a26377a4dd2fb8b4f045be6c6cfc1e7cf6a1a7a17f248",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 823,
+      "source_kind": "post-migration",
+      "slug": "try-a-stricter-reader-on-the-oldest-rows-that-are-really-stored",
+      "title": "Try a stricter reader on the oldest rows that are really stored.",
+      "topic": "persistence-database",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-persistence-database.md",
+      "anchor": "applied-learning-try-a-stricter-reader-on-the-oldest-rows-that-are-really-stored",
+      "created": "2026-12-23",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-23: since August every older agent's memory was refused by the readers, and all tests were green",
+      "scope": [
+        "Arbor.Memory.MemoryStore",
+        "Arbor.Memory.GoalStore",
+        "Arbor.Memory.IntentStore",
+        "apps/arbor_memory/test/arbor/memory/legacy_records_regression_test.exs"
+      ],
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "memory-readers-2026-12-23",
+      "content_sha256": "cb319990340cece1338f7b0074af3cbc3aeb956c1b4e9657eb24da8544368271",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 824,
+      "source_kind": "post-migration",
+      "slug": "an-unloaded-cache-must-not-answer-not-found",
+      "title": "An unloaded cache must not answer \"not found\".",
+      "topic": "persistence-database",
+      "class": "security-invariant",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-persistence-database.md",
+      "anchor": "applied-learning-an-unloaded-cache-must-not-answer-not-found",
+      "created": "2026-12-23",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-23: 10,001 stored rows left the memory cache empty, and updates then replaced the stored records",
+      "scope": [
+        "Arbor.Persistence.BufferedStore",
+        "Arbor.Memory.IdentityConsolidator",
+        "Arbor.Agent.UserConfig",
+        "apps/arbor_memory/test/arbor/memory/unreadable_memory_overwrite_security_regression_test.exs"
+      ],
+      "last_confirmed": "2026-12-23",
+      "confirmed_by": "memory-readers-2026-12-23",
+      "content_sha256": "cc5e1c91d8eb3a53f6593b8077391962b435e1636844327e3e85a085df57796d",
       "always_loaded": false
     }
   ]

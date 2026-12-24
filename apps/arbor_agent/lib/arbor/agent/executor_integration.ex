@@ -96,30 +96,39 @@ defmodule Arbor.Agent.ExecutorIntegration do
   Route pending intentions from IntentStore to the Executor.
 
   Implements pull-based routing:
-  1. Unlock stale intents (locked > 60s — likely crashed)
-  2. Peek pending intents (sorted by urgency, limit 3)
-  3. Lock each intent
-  4. Emit via Bridge for Executor to pick up
+  1. Drop work left over from an earlier run (`:max_age_ms`, default 30 minutes).
+     The heartbeat prunes after it routes, so without this the first beat of an
+     agent that was stopped would run its old commands. Routes nothing if it fails.
+  2. Unlock stale intents (locked > 60s — likely crashed)
+  3. Peek pending intents (sorted by urgency, limit 3)
+  4. Lock each intent
+  5. Emit via Bridge for Executor to pick up
 
   Returns the list of routed intent IDs.
   """
   @spec route_pending_intentions(String.t(), keyword()) :: [String.t()]
   def route_pending_intentions(agent_id, opts \\ []) do
+    max_age_ms = Keyword.get(opts, :max_age_ms, :timer.minutes(30))
+
+    case safe_call(fn -> Arbor.Memory.prune_stale_intents(agent_id, max_age_ms) end) do
+      count when is_integer(count) -> do_route_pending_intentions(agent_id, opts)
+      _error -> []
+    end
+  end
+
+  defp do_route_pending_intentions(agent_id, opts) do
     timeout_ms = Keyword.get(opts, :stale_timeout_ms, 60_000)
     limit = Keyword.get(opts, :limit, 3)
 
-    # 1. Unlock stale locks
     unlocked = safe_call(fn -> Arbor.Memory.unlock_stale_intents(agent_id, timeout_ms) end) || 0
 
     if unlocked > 0 do
       Logger.debug("Unlocked #{unlocked} stale intents", agent_id: agent_id)
     end
 
-    # 2. Get pending intents
     pending =
       safe_call(fn -> Arbor.Memory.pending_intentions(agent_id, limit: limit) end) || []
 
-    # 3. Lock and route each
     Enum.flat_map(pending, fn {intent, _status} ->
       lock_and_route_intent(agent_id, intent)
     end)

@@ -247,9 +247,14 @@ defmodule Arbor.Memory.CodeStore do
     case MutationAdmission.acquire(agent_id) do
       {:ok, lease} ->
         try do
-          :ets.delete(@ets_table, agent_id)
-          MemoryStore.delete_by_prefix(@namespace, agent_id)
-          :ok
+          case MemoryStore.delete_by_prefix(@namespace, agent_id <> ":") do
+            :ok ->
+              :ets.delete(@ets_table, agent_id)
+              :ok
+
+            {:error, _reason} ->
+              {:error, :store_unavailable}
+          end
         after
           _ = MutationAdmission.release(lease)
         end
@@ -451,8 +456,8 @@ defmodule Arbor.Memory.CodeStore do
           projected = restore_code_entries(pairs)
           Logger.info("CodeStore: loaded #{projected} entries from Postgres")
 
-        _ ->
-          :ok
+        {:error, reason} ->
+          Logger.warning("CodeStore: failed to load from Postgres: #{inspect(reason)}")
       end
     end
   rescue

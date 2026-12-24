@@ -67,7 +67,10 @@ defmodule Arbor.Memory.TestBootstrap do
     :arbor_memory_graphs,
     :arbor_working_memory,
     :arbor_memory_proposals,
-    :arbor_preferences
+    :arbor_preferences,
+    :arbor_self_knowledge,
+    :arbor_identity_rate_limits,
+    :arbor_consolidation_state
   ]
 
   @authority_name :arbor_memory_durable

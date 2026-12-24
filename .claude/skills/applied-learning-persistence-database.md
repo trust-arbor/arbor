@@ -245,3 +245,26 @@ while legacy unknown lineage is admitted only to cleanup recovery (found
 <!-- applied-learning: persist-a-cascade-leaves-first-and-write-the-root-record-last -->
 <a id="applied-learning-persist-a-cascade-leaves-first-and-write-the-root-record-last"></a>
 **Persist a cascade leaves first and write the root record last.** When one operation is persisted as several appended records or durable deletes (revoking delegated copies, deleting a subtree), write each descendant after everything delegated from it and the root's record last. Any failed write then leaves the root, and every unfinished branch under it, reachable, so a retry can find and finish it. Re-running the operation on an already-terminal root must still walk through every child (live, revoked or consumed) and act on the live ones: a walk that follows only live children stops at a terminal intermediate and strands its descendants. demo_agent wrote the root's revoke line first and answered a retried revoke with `:ok`, so one failed append could leave a delegated copy authorizing forever; Arbor fixed the same shape in 4256ea03e (found 2026-12-10 syncing demo_agent with Arbor 8b866245f).
+
+<!-- applied-learning: try-a-stricter-reader-on-the-oldest-rows-that-are-really-stored -->
+<a id="applied-learning-try-a-stricter-reader-on-the-oldest-rows-that-are-really-stored"></a>
+**Try a stricter reader on the oldest rows that are really stored.** Fixtures come from the current
+writer, so they never contain what an earlier writer or a migration left behind. Before you
+tighten a decoder, an ID check or a limit, count the distinct shapes in a real database (counts
+only, read-only) and run the new reader over a restored copy. Decide for each old shape: convert
+it, leave the record out and log it, or refuse. Keep a refusal to the one record; a bad row must
+not hide its neighbours. Records that become readable again also become active again, so check
+what runs them (found 2026-12-23: a migration of June had rewritten record IDs that the reader of
+August refused, and one goal of an old type hid all goals of its agent. The goals of 1,737 agents
+could not be read while the tests were green. Left-over commands would have run after the repair).
+
+<!-- applied-learning: an-unloaded-cache-must-not-answer-not-found -->
+<a id="applied-learning-an-unloaded-cache-must-not-answer-not-found"></a>
+**An unloaded cache must not answer "not found".** A cache in front of a durable store may say
+"missing" only if it was loaded completely, or after it asked the backend. A load that hit its
+row limit, failed, or dropped an entry is a different answer, and so is a read error. Every
+"read, else create" on top of it needs the strict read: otherwise the next update writes a fresh
+record over the stored one. Test it with a backend that fails and with one row more than the
+limit (found 2026-12-23: 10,001 rows left the memory cache empty, "not found" followed, and
+updates of self-knowledge, preferences and user settings replaced what was stored). The same
+mistake one layer down: `never-read-a-configured-but-stopped-dependency-as-never-configured`.

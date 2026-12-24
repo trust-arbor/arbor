@@ -17,7 +17,6 @@ defmodule Arbor.Memory.PreferencesMutationAdmissionSecurityRegressionTest do
   alias Arbor.Memory.PreferencesStore
   alias Arbor.Memory.Provenance
   alias Arbor.Memory.Signals
-  alias Arbor.Memory.Test.AsyncWriterHangBackend, as: Hang
   alias Arbor.Memory.Test.MutationAdmissionFakeBackend, as: Fake
   alias Arbor.Persistence.BufferedStore
 
@@ -41,28 +40,22 @@ defmodule Arbor.Memory.PreferencesMutationAdmissionSecurityRegressionTest do
   end
 
   test "capacity exhaustion rejects every Preferences mutation before ETS or signals" do
-    hang_name = :preferences_capacity_hang_backend
-    {:ok, _} = Hang.start_link(agent_name: hang_name)
-    Hang.arm_hang(hang_name)
-    replace_store!(Hang, agent_name: hang_name)
-
     original = Application.get_env(:arbor_memory, :async_writer_max_children)
     Application.put_env(:arbor_memory, :async_writer_max_children, 1)
     restart_writer_supervisor!()
 
     on_exit(fn ->
-      Hang.release(hang_name)
-      Hang.stop(hang_name)
       restore_max_children(original)
       restart_writer_supervisor!()
     end)
 
-    holder = unique_agent("holder")
+    # A reservation fills the writer. The store itself stays free to answer
+    # whether an agent has preferences.
+    assert {:ok, reservation} =
+             MemoryStore.reserve_persist_async("async_writer", "slot", %{"cap" => 1},
+               agent_id: unique_agent("holder")
+             )
 
-    assert :ok =
-             MemoryStore.persist_async("async_writer", "slot", %{"cap" => 1}, agent_id: holder)
-
-    assert {:ok, _ref, _blocked} = Hang.await_hang()
     assert length(writer_children()) == 1
 
     agents = %{
@@ -105,11 +98,8 @@ defmodule Arbor.Memory.PreferencesMutationAdmissionSecurityRegressionTest do
     end)
 
     assert length(writer_children()) == 1
-    assert Hang.cas_count(hang_name) == 1
-
-    Hang.release(hang_name)
+    assert :ok = MemoryStore.cancel_async(reservation)
     wait_until(fn -> writer_children() == [] end)
-    wait_until(fn -> match?({:ok, %{active_roots: 0}}, MutationAdmission.status(holder)) end)
 
     Enum.each(agents, fn {_name, agent_id} ->
       assert durable_absent?(agent_id)
@@ -333,28 +323,6 @@ defmodule Arbor.Memory.PreferencesMutationAdmissionSecurityRegressionTest do
     end
 
     assert MemoryStore.available?()
-  end
-
-  defp replace_store!(backend, backend_opts) do
-    case Process.whereis(@store_name) do
-      nil ->
-        :ok
-
-      _pid ->
-        _ = stop_supervised(BufferedStore)
-        :ok
-    end
-
-    assert is_pid(
-             start_supervised!(
-               {BufferedStore,
-                name: @store_name,
-                backend: backend,
-                backend_opts: backend_opts,
-                write_mode: :sync,
-                ack_mode: :backend}
-             )
-           )
   end
 
   defp ensure_preferences_ets! do

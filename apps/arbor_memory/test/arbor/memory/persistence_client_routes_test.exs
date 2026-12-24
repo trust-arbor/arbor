@@ -29,7 +29,8 @@ defmodule Arbor.Memory.PersistenceClientRoutesTest do
   @store_routes [
     {BufferedStoreClient, :authority_mode, 1, :buffered_store_authority_mode},
     {BufferedStoreClient, :authoritative_get, 2, :buffered_store_authoritative_get},
-    {BufferedStoreClient, :authoritative_entries, 1, :buffered_store_authoritative_entries},
+    {BufferedStoreClient, :authoritative_entries_matching, 2,
+     :buffered_store_authoritative_entries},
     {BufferedStoreClient, :acknowledged_compare_and_swap, 4,
      :buffered_store_acknowledged_compare_and_swap},
     {BufferedStoreClient, :acknowledged_compare_and_delete, 3,

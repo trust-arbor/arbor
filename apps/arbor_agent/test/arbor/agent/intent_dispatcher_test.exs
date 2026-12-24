@@ -87,6 +87,13 @@ defmodule Arbor.Agent.IntentDispatcherTest do
                IntentDispatcher.resolve_action_module(intent)
     end
 
+    test "regression: a stored name without an atom is an unknown action" do
+      intent = Intent.action("no_such_action_any_more", %{})
+
+      assert {:error, {:unknown_action, "no_such_action_any_more"}} =
+               IntentDispatcher.resolve_action_module(intent)
+    end
+
     test "returns :unknown_action for unrecognized action names" do
       intent = action_intent(:totally_nonexistent_action_xyz)
 

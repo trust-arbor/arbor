@@ -25,7 +25,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
   @moduletag :fast
 
-  alias Arbor.Agent.Executor
+  alias Arbor.Agent.{Executor, ExecutorIntegration}
   alias Arbor.Contracts.Memory.Intent
   alias Arbor.Memory.IntentStore
 
@@ -188,6 +188,20 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     # The forged intent never reached the authorizer (which can open approvals).
     assert :persistent_term.get(@calls_key) == 0
     refute_received {:waiter, _, _}
+  end
+
+  test "security regression: an agent that was stopped does not run its old commands", %{
+    agent_id: agent_id
+  } do
+    two_hours_ago = DateTime.add(DateTime.utc_now(), -2, :hour)
+
+    for {id, created_at} <- [{"int_old", two_hours_ago}, {"int_new", DateTime.utc_now()}] do
+      intent = %{act_intent(id) | created_at: created_at}
+      assert {:ok, _} = Arbor.Memory.record_intent(agent_id, intent)
+    end
+
+    assert ExecutorIntegration.route_pending_intentions(agent_id) == ["int_new"]
+    assert {:error, :not_found} = Arbor.Memory.get_intent(agent_id, "int_old")
   end
 
   defp store_locked_intent!(agent_id, id) do
