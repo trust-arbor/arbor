@@ -18,10 +18,19 @@ and why, for example `:unauthorized` (no grant), `:policy_denied` (a trust rule)
 ./bin/mix arbor.security.events --type authorization_denied --principal <agent id>
 ```
 
-`Arbor.Trust.authorize/4` and the security kernel record their decisions. A gate that
-decides by itself (it asks `FileGuard`, `Trust.denied?/3`, `Trust.frozen?/2` or
+`arbor://egress/<tier>` stands for data that may not leave for a model or a service of this
+tier.
+
+`Arbor.Trust.authorize/4`, `Arbor.Trust.authorize_egress/3` and the security kernel record
+their decisions, so whoever passes on their answer records nothing. A gate that decides by
+itself (it asks `FileGuard`, `Trust.denied?/3`, `Trust.frozen?/2` or
 `capability_authorizes?/3`) has to call `Arbor.Security.record_authorization/3`, or
-nothing says that anybody tried.
+`Arbor.Security.refuse_egress/3` for data that may not leave. Otherwise nothing says that
+anybody tried.
+
+A gate that accepts the grant for one task or a general one first calls
+`Arbor.Security.resources_to_ask/2` and then authorizes only what that returns. Otherwise a
+call that the general grant permits leaves a refusal for the exact address.
 
 ---
 

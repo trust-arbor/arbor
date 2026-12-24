@@ -464,13 +464,24 @@ Arbor stores what its security checks decided: permitted and refused access, gra
 revocations, registered identities, changed trust profiles, questions to a person and the
 answers. A question and its answer have the same ID (`proposal_id` and `request_id`), and
 an answer names the person if it came from their signed-in session. If no answer follows a
-question, it was withdrawn or nobody answered in time.
+question, it was withdrawn, nobody answered in time, or an approval came to nothing because
+the workspace had changed.
 
 An access counts as permitted only when the trust rules have agreed, not when the
-capability allows it and a person still has to be asked. A refusal is stored wherever it
-falls: for want of a grant, by a trust rule, because trust is frozen, or by the security
-kernel itself. For a coding agent these are its tools and the files that it reads and
-writes through Arbor.
+capability allows it and a person still has to be asked. A refusal is stored if
+
+- no grant covers the address,
+- a trust rule blocks it, or trust is frozen,
+- the data may not leave for the model or service that was chosen (`arbor://egress/<tier>`),
+- a person would have to be asked where nobody can be, as during a model call, or
+- the security kernel refuses for another reason, for example because a limit is used up.
+
+For a coding agent this covers its tools and the files that it reads and writes through
+Arbor.
+
+Some calls may be made with a grant for the one task or agent, or with a general one. Arbor
+then asks only for the addresses that a grant covers, so what the general grant permits
+does not look refused. If there is no grant at all, the refusal names the exact address.
 
 The database holds each event sealed with AES-256-GCM. Outside the seal stand only the
 day, whether the event is a change or a check, a random ID and the time. The type, the
@@ -501,7 +512,9 @@ The limits:
 - Some parts of Arbor compare the rights of an agent with its request by themselves: who
   may run or resume a pipeline for somebody else, whose routine the scheduler runs, and who
   may start another agent. What they refuse stands only in the answer and in the node's
-  log. A search does not tell which files it left out.
+  log. The same is true of a notice that an agent may not add to a conversation, and of a
+  model whose runtime cannot keep a private turn from changing the memory. A search does
+  not tell which files it left out.
 - A request that Arbor cannot check is not an access, for example an action that does not
   exist or a command line with several commands.
 - Propagated and audited taint is only sent to those who listen at that moment. So taint
