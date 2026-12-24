@@ -5,6 +5,7 @@ defmodule Arbor.Historian.Application do
   Starts:
   1. Persistence.EventLog.ETS - Disposable in-memory projection for fast queries
   2. StreamRegistry - Tracks stream metadata
+  3. SecurityEventGaps - Records security events that could not be stored
 
   ## Boot behavior
 
@@ -24,6 +25,7 @@ defmodule Arbor.Historian.Application do
         [
           {Arbor.Persistence.EventLog.ETS, name: Arbor.Historian.EventLog.ETS, mode: :projection},
           {Arbor.Historian.StreamRegistry, name: Arbor.Historian.StreamRegistry},
+          {Arbor.Historian.SecurityEventGaps, []},
           {Arbor.Historian.AuthorityAuditPuller, []}
         ]
       else

@@ -35,6 +35,9 @@ defmodule Arbor.Historian.Config do
   @doc "Trusted static authorizer; absent standalone wiring denies agent-facing reads."
   def authorizer, do: Application.get_env(@app, :authorizer)
 
+  @doc "Trusted static cipher for security events; without one none are stored."
+  def audit_cipher, do: Application.get_env(@app, :audit_cipher)
+
   @doc "Trusted static authority journal provider; invoked inline in the puller PID."
   def authority_source, do: Application.get_env(@app, :authority_source)
 

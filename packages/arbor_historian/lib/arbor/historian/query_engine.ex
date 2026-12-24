@@ -21,7 +21,8 @@ defmodule Arbor.Historian.QueryEngine do
   `query/1` reads exactly one stream: the one named by `:stream`, or the global
   stream when the option is absent. Filtered and unfiltered queries read the
   same stream, so a caller that authorized a query by its `:stream` is served
-  that stream and no other.
+  that stream and no other. The one exception is `category: :security` without a
+  `:stream`: these events are stored sealed, and `SecurityEvents` reads them.
 
   ## Bounded errors
 
@@ -45,7 +46,8 @@ defmodule Arbor.Historian.QueryEngine do
   alias Arbor.Historian.Config
   alias Arbor.Historian.EventConverter
   alias Arbor.Historian.HistoryEntry
-  alias Arbor.Historian.Ports.Observation
+  alias Arbor.Historian.Ports.{AuditCipher, Observation}
+  alias Arbor.Historian.SecurityEvents
   alias Arbor.Historian.StreamIds
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
@@ -147,7 +149,9 @@ defmodule Arbor.Historian.QueryEngine do
   def query(opts) do
     case Access.fetch(opts, :stream) do
       :error ->
-        query_stream("global", opts)
+        if opts[:category] == :security and AuditCipher.configured?(),
+          do: opts |> SecurityEvents.query() |> emit_error(:query, "security"),
+          else: query_stream("global", opts)
 
       {:ok, stream_id} when is_binary(stream_id) and stream_id != "" ->
         query_stream(stream_id, opts)

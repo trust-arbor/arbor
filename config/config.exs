@@ -659,6 +659,7 @@ config :arbor_trust,
 config :arbor_historian,
   authorizer: Arbor.Historian.Host.Authorizer,
   authority_source: Arbor.Historian.Host.AuthoritySource,
+  audit_cipher: Arbor.Historian.Host.AuditCipher,
   event_provider: Arbor.Historian.Host.Observation,
   durable_event_log_target: %{
     name: :historian_durable_event_log,

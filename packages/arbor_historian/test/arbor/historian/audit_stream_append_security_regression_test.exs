@@ -123,11 +123,8 @@ defmodule Arbor.Historian.AuditStreamAppendSecurityRegressionTest do
              EventLogClient.read_stream(durable, ETS, stream)
   end
 
-  test "ordinary streams and the Security host's event stream still append", %{
-    durable: durable,
-    hot: hot
-  } do
-    for stream <- ["session:audit_append_regression", "security:events", "security:invocations"] do
+  test "ordinary streams still append", %{durable: durable, hot: hot} do
+    for stream <- ["session:audit_append_regression", "security:invocations"] do
       assert :ok = Historian.persist_durable_event(stream, :recorded, %{"n" => 1}, [])
 
       assert {:ok, [%{type: "recorded"}]} = EventLogClient.read_stream(durable, ETS, stream)

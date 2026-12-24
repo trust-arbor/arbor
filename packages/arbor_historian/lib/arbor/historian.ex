@@ -45,6 +45,7 @@ defmodule Arbor.Historian do
         Arbor.Contracts.API.Historian,
         Arbor.Common.SafeAtom,
         Arbor.Contracts,
+        Arbor.Historian.Contracts.AuditCipher,
         Arbor.Persistence.Core,
         Arbor.Persistence.Event,
         Arbor.Persistence.EventLog,
@@ -67,6 +68,7 @@ defmodule Arbor.Historian do
         Arbor.Contracts.API.Historian,
         Arbor.Common.SafeAtom,
         Arbor.Contracts,
+        Arbor.Historian.Contracts.AuditCipher,
         Arbor.Persistence.Core,
         Arbor.Persistence.Event,
         Arbor.Persistence.EventLog,
@@ -90,6 +92,7 @@ defmodule Arbor.Historian do
     Config,
     DurableSignalSink,
     QueryEngine,
+    SecurityEvents,
     StreamContent,
     StreamRegistry,
     Timeline
@@ -119,6 +122,7 @@ defmodule Arbor.Historian do
   | `query_opts`     | capability checked                       | entries read                         |
   |------------------|------------------------------------------|--------------------------------------|
   | `stream: id`     | `arbor://historian/query/{id}`           | that stream                          |
+  | `category: :security` | `arbor://historian/query/security` | the sealed security events, newest first |
   | `category: atom` | `arbor://historian/query/{category}`     | the global stream, that category     |
   | neither          | `arbor://historian/query/general`        | the global stream                    |
 
@@ -340,6 +344,11 @@ defmodule Arbor.Historian do
   Reads the stream named by `:stream`, or the global stream when `:stream` is
   absent. This is a trusted-host read and authorizes nothing; agent callers go
   through `authorize_query/3`.
+
+  `category: :security` without a `:stream` reads the events that
+  `persist_security_event/4` stored, newest first, 100 of them without a `:limit`.
+  A host without an `Arbor.Historian.Contracts.AuditCipher` has no such events, and
+  there the category is a filter like the others.
   """
   @spec query(keyword()) :: {:ok, [map()]} | {:error, term()}
   @impl Arbor.Contracts.API.Historian
@@ -496,15 +505,47 @@ defmodule Arbor.Historian do
   not the EventLog default of 5 s. That wait is the back-pressure seam. This
   path does not spawn a waiter or consult `:durable_task_starter`.
 
-  The reserved security audit streams, `security:authority_mutation:` and
-  `security:invocation:`, have their own writers. An event for one of them is
-  refused with `{:error, :reserved_stream}` and logged as a gap before either
-  store is contacted.
+  The reserved security audit streams have their own writers. These are
+  `security:authority_mutation:`, `security:invocation:`, `security:sealed:` and the
+  former `security:events`. An event for one of them is refused with
+  `{:error, :reserved_stream}` and logged as a gap before either store is contacted.
   """
   @spec persist_durable_event(String.t(), term(), map(), keyword()) ::
           :ok | {:error, :persist_failed | :reserved_stream}
   def persist_durable_event(stream_id, event_type, data, opts \\ []),
     do: DurableSignalSink.persist(stream_id, event_type, data, opts)
+
+  @doc """
+  Store one security event sealed.
+
+  The database gets a stream, a random ID, the time and the sealed content. The type of
+  the event, whom it concerns and its data can only be read with
+  `read_security_events/1`. `opts` takes `:agent_id`, `:cause_id`, `:correlation_id` and
+  `:metadata`, which are sealed too.
+
+  `:ok` means that the event can be read after a restart. Otherwise the log gets a line
+  with the time and the type, and a record about the gap is stored as soon as the store
+  works again. The call waits 250 ms for the database, or 5 seconds with
+  `required: true`. Pass that where the operation is refused without its record.
+  """
+  @spec persist_security_event(atom(), atom(), map(), keyword()) ::
+          :ok | {:error, :persist_failed}
+  defdelegate persist_security_event(category, type, data, opts \\ []),
+    to: SecurityEvents,
+    as: :persist
+
+  @doc """
+  Read stored security events, newest first, for a trusted host.
+
+  Asks nobody for permission; agents go through `authorize_query/3` with
+  `category: :security`. Options: `:type`, `:principal_id`, `:correlation_id`, `:from`
+  and `:to` as `DateTime`, `:limit` (100, at most 1,000) and `:max_scan` (10,000). A
+  search that ends at `:max_scan` is an error. Records that do not open are left out,
+  and the log says how many there were.
+  """
+  @spec read_security_events(keyword()) ::
+          {:ok, [Arbor.Persistence.Event.t()]} | {:error, term()}
+  defdelegate read_security_events(opts \\ []), to: SecurityEvents, as: :read
 
   @doc "Read raw events from the same configured durable target used by durable signals."
   @spec read_durable_event_stream(String.t(), keyword()) ::
@@ -562,9 +603,8 @@ defmodule Arbor.Historian do
   reminted). Returns `:ok` only after durable absence is proven and the hot
   projection acknowledges exact-stream eviction. Partial or uncertain outcomes
   report `{:error, {:delete_incomplete, stream_id, stage, proven_progress}}`.
-  Security authority-mutation and invocation audit streams are append-only here:
-  deleting `security:authority_mutation:` or `security:invocation:` streams returns
-  `{:error, :delete_not_supported}` before contacting either store. Read-only
+  The reserved security audit streams are append-only here: deleting one of them
+  returns `{:error, :delete_not_supported}` before contacting either store. Read-only
   absence checks remain supported.
   """
   @spec delete_stream_content(String.t(), keyword()) ::

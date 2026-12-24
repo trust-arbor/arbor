@@ -150,7 +150,9 @@ defmodule Arbor.Historian.DurableSignalSink do
     end
   end
 
-  defp durable_ready?(target) do
+  # Cheap, so that a missing database costs neither a timeout nor a raise.
+  @doc false
+  def durable_ready?(target) do
     cond do
       Keyword.has_key?(target.opts, :repo) ->
         if is_pid(Process.whereis(Keyword.get(target.opts, :repo))) do

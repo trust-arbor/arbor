@@ -2,8 +2,9 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
   @moduledoc """
   Historian-owned adapter for `Arbor.Security.Contracts.EventLogAdapter`.
 
-  Translates Security event envelopes onto the existing `security:events`
-  EventLog stream used by the live host, and reads that same stream back.
+  Security events go into Historian's sealed store and are read from there. The
+  stream `security:events` holds the plain events from before 2026-12-23 and is
+  neither written nor read here.
   """
 
   use Boundary,
@@ -13,25 +14,21 @@ defmodule Arbor.Historian.Adapters.SecurityEventLog do
 
   @behaviour Arbor.Security.Contracts.EventLogAdapter
 
-  @stream_id "security:events"
-
   @impl true
   def persist_security_event(event_type, data)
-      when is_atom(event_type) and is_map(data) do
-    case Arbor.Historian.persist_durable_event(@stream_id, event_type, data, []) do
-      :ok -> :ok
-      {:error, :persist_failed} = error -> error
-      _other -> {:error, :persist_failed}
-    end
-  rescue
-    _error -> {:error, :persist_failed}
-  catch
-    _kind, _reason -> {:error, :persist_failed}
-  end
+      when is_atom(event_type) and is_map(data),
+      do: Arbor.Historian.persist_security_event(:security, event_type, data)
 
   def persist_security_event(_event_type, _data), do: {:error, :invalid_event}
 
   @impl true
-  def read_security_events(opts),
-    do: Arbor.Historian.read_authoritative_event_stream(@stream_id, opts)
+  def read_security_events(opts) when is_list(opts) do
+    case Arbor.Historian.read_security_events(Keyword.put_new(opts, :direction, :forward)) do
+      {:ok, _events} = found -> found
+      {:error, {:scan_limit_exceeded, _bound}} = error -> error
+      {:error, _reason} -> {:error, :event_log_unavailable}
+    end
+  end
+
+  def read_security_events(_opts), do: {:error, :event_log_unavailable}
 end
