@@ -12,7 +12,9 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
 
   alias Arbor.Actions
   alias Arbor.Actions.ConfirmationTrackerFixture
+  alias Arbor.Actions.Historian.{QueryEvents, TaintTrace}
   alias Arbor.Actions.Support.MockChannelSender
+  alias Arbor.Actions.TaintEvents
   alias Arbor.Actions.Trust.ApplyProfile
   alias Arbor.AI.AcpSession.Handler
   alias Arbor.Comms.InteractionRouter
@@ -195,6 +197,23 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
     assert log =~ "security event not stored: security.trust_profile_change_requested"
     assert log =~ "security event not stored: security.approval_granted"
     refute log =~ ctx.agent_id
+  end
+
+  test "security regression: whoever asks for taint is told where to find it", ctx do
+    query = %{query_type: :summary, agent_id: ctx.agent_id}
+    assert {:error, message} = TaintTrace.run(query, %{})
+    assert message =~ "does not mean that there was none"
+
+    :ok = TaintEvents.emit_taint_blocked(ApplyProfile, :baseline, :hostile, :control, ctx)
+
+    # The two values that the message names.
+    assert message =~ "category security and type taint_blocked"
+
+    assert {:ok, %{events: [blocked]}} =
+             QueryEvents.run(%{category: "security", type: "taint_blocked"}, %{})
+
+    assert %{"agent_id" => agent_id, "taint_level" => "hostile"} = blocked.data
+    assert agent_id == ctx.agent_id
   end
 
   defp apply_profile(ctx) do
