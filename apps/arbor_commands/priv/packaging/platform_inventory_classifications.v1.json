@@ -85,7 +85,7 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "57f0b3cdc05dc33439bb982899f67cf76764bf0c",
+    "blob_oid": "d82d6eae77b36d0681ab9c3c32bbdf8fea8347fa",
     "class": "system_extension",
     "rationale": "This Historian facade exposes raw query delegates and a configured authoritative raw-event read for a trusted host. It has two agent-authorization entry points. authorize_query/1,2,3 calls the authorizer port for the one stream or category the query names and reads only that scope. authorize_causality_chain/2,3,4 calls it for the global stream that a chain is read from, and for the security category if the chain has such entries; without that right it follows the chain as if they did not exist; direct for_agent, for_category and recent reads remain trusted-host operations and do not themselves admit agents. persist_security_event/4 and read_security_events/1 store and read the sealed security events for a trusted host and ask nobody for permission. An answer that might lack something, because records do not open or the search reached its bound, is an error. The facade resolves a configured target for direct reads, delegates event persistence, audit requests, stream-content lifecycle and optional views, and coordinates stream IDs, metadata and statistics. The Boundary declaration depends on the Historian API contract and on the AuditCipher port, which is a boundary of its own, and exports three contract ports and the separate Taint historical view in production, plus Application in test; Config, the audit puller, TaintQuery and StreamIds builder remain internal."
   },
@@ -2611,9 +2611,9 @@
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell/agent_containment.ex",
-    "blob_oid": "a5e4b2bd39b8c1f5b682cdb3e4493994ff8cd033",
+    "blob_oid": "3d90b94d2d338424562e7064d6e0f48b7ef780fc",
     "class": "trusted_host",
-    "rationale": "Enforces per-invocation agent containment admission. It uses live capabilities and canonical filesystem paths to project scoped writes, filters protected paths whatever their letter case, and validates the projection against the actual working directory. Existing children retain their launch-time kernel policy."
+    "rationale": "Enforces per-invocation agent containment admission. It uses live capabilities and canonical filesystem paths to project scoped writes, filters protected paths whatever their letter case, and validates the projection against the actual working directory. A refusal for which nobody would be asked, because no grant matches or the path is protected, is recorded through Security. Existing children retain their launch-time kernel policy."
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell/agent_execution_identity.ex",
@@ -2677,9 +2677,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "78a4b0decd76c473c7398ac07284d3a3a6050306",
+    "blob_oid": "92caff0ba385dd25ead4ed5523da60f698fe0f96",
     "class": "trusted_host",
-    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization, which runs the decision of ApprovalGuard as its last check and records only the final result. For a grant that Trust minted under ask, Security puts the question, with the reason that ApprovalGuard prepared, and the result is a pending approval. permits?/4, denied?/3 and frozen?/2 answer from ApprovalGuard without asking anybody. confirm_approval/3 lets a caller go on with an approved step only when the host has stored the approval. note_outside_content/1 writes through Store and reports an error when that cannot be stored. It delegates effective, confirmation and egress mode to Policy. Its named preset lookup delegates to Policy so consumers use the public facade. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule, existing-profile policy updates and revoke-graduation write through Store. Existing-profile policy updates replace an exact rule map or merge ordered pairs atomically. An invalid baseline, mode or rule prefix refuses the whole update before Store dispatch, also when a policy is supplied with ensure. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize. restart_capability_grant_owner/0 restarts that owner after an operator has provisioned it and grants nothing."
+    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization, which runs the decision of ApprovalGuard as its last check and records only the final result. What it refuses before that call is recorded through Security as well. For a grant that Trust minted under ask, Security puts the question, with the reason that ApprovalGuard prepared, and the result is a pending approval. permits?/4, denied?/3 and frozen?/2 answer from ApprovalGuard without asking anybody. confirm_approval/3 lets a caller go on with an approved step only when the host has stored the approval. note_outside_content/1 writes through Store and reports an error when that cannot be stored. It delegates effective, confirmation and egress mode to Policy. Its named preset lookup delegates to Policy so consumers use the public facade. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule, existing-profile policy updates and revoke-graduation write through Store. Existing-profile policy updates replace an exact rule map or merge ordered pairs atomically. An invalid baseline, mode or rule prefix refuses the whole update before Store dispatch, also when a policy is supplied with ensure. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize. restart_capability_grant_owner/0 restarts that owner after an operator has provisioned it and grants nothing."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
@@ -2863,7 +2863,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/events.ex",
-    "blob_oid": "b45ab0796c5591be36ca3ddbc0d57258cef9a6f2",
+    "blob_oid": "378bdbefe53eb630aaf96909fd4802bc3d1eaab5",
     "class": "system_extension",
     "rationale": "Records security operation events through the configured persistence port and emits telemetry. Persistence is best-effort for record calls. History reads use the configured adapter, which gets the wanted type and principal, and their result is filtered again here."
   },
@@ -3127,9 +3127,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "f323f4582670e5f0e95f893f98ef97d4dc4bf946",
+    "blob_oid": "06042af735f8a01d876a485d46a3281a3165329d",
     "class": "trusted_host",
-    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. authorize_with_policy/5 runs a decision of the trusted host after every check of its own. That decision can ask or refuse and never turns a refusal into a yes, and only the final result is recorded. record_approval_requested/4 only reports a question that a trusted caller puts itself. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. seal_audit_record/2 and open_audit_record/2 seal and open the content of security events for a trusted host and ask nobody for permission. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
+    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. authorize_with_policy/5 runs a decision of the trusted host after every check of its own. That decision can ask or refuse and never turns a refusal into a yes, and only the final result is recorded. record_approval_requested/4 only reports a question that a trusted caller puts itself. record_authorization/3 only reports what a trusted caller decided before this kernel was asked, and grants nothing. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. seal_audit_record/2 and open_audit_record/2 seal and open the content of security events for a trusted host and ask nobody for permission. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/adapter.ex",
@@ -3565,8 +3565,8 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/security_events.ex",
-    "blob_oid": "d2bdcfa5f180fede0c8aa03256004cf3a8cb0500",
+    "blob_oid": "3ef332d1072fe74f9bfd6d7a02aef11608cc5dfd",
     "class": "system_extension",
-    "rationale": "The only writer and reader of the sealed security streams, one per day and class. Outside the seal stand the stream, a random ID and the time; type, principal and content are inside. It reports success only for an event that survives a restart, logs time and type of an event that it could not store, and returns an error for a search that reached its bound or met records that do not open, unless the caller asked to leave those out. It checks no permission: agents read through the facade's authorize_query, and trusted hosts read directly."
+    "rationale": "The only writer and reader of the sealed security streams, one per day and class. Outside the seal stand the stream, a random ID and the time; type, principal and content are inside. It reports success only for an event that survives a restart, logs time and type of an event that it could not store, and returns an error for a search that reached its bound or met records that do not open, unless the caller asked to leave those out. Only records that a search opens count toward the bound, and a day is read to its beginning, because times go back when a clock is set. It checks no permission: agents read through the facade's authorize_query, and trusted hosts read directly."
   }
 ]
