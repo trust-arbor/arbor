@@ -36,7 +36,6 @@ defmodule Arbor.Agent.Executor do
   alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Contracts.Security.SandboxLevel
 
-  @default_approval_timeout_ms 900_000
   @max_background_calls 5
   @max_remembered_deliveries 500
   @max_intent_age_ms :timer.minutes(30)
@@ -163,9 +162,6 @@ defmodule Arbor.Agent.Executor do
 
     Logger.info("[Executor] Starting for agent #{agent_id}, sandbox=#{sandbox_level}")
 
-    approval_timeout_ms =
-      Keyword.get(opts, :approval_timeout_ms, @default_approval_timeout_ms)
-
     state = %{
       agent_id: agent_id,
       status: :running,
@@ -174,7 +170,8 @@ defmodule Arbor.Agent.Executor do
       pending_intents: :queue.new(),
       current_intent: nil,
       awaiting_approval: %{},
-      approval_timeout_ms: approval_timeout_ms,
+      approval_timeout_ms:
+        Keyword.get(opts, :approval_timeout_ms, Arbor.Actions.approval_wait_ms()),
       background_calls: %{},
       delivered: [],
       unsaved: %{},
@@ -766,7 +763,7 @@ defmodule Arbor.Agent.Executor do
   defp spawn_approval_waiter(state, intent_id, request_id) do
     executor_pid = self()
     agent_id = state.agent_id
-    timeout = Map.get(state, :approval_timeout_ms, @default_approval_timeout_ms)
+    timeout = Map.get(state, :approval_timeout_ms, Arbor.Actions.approval_wait_ms())
 
     spawn_monitor(fn ->
       result = await_approval(request_id, agent_id, timeout)
@@ -800,13 +797,26 @@ defmodule Arbor.Agent.Executor do
         if approval_granted?(result) do
           retry_after_approval(intent, state, start_time)
         else
-          handle_blocked(intent, {:approval_denied, result}, state)
+          handle_blocked(intent, {:approval_denied, refusal(result)}, state)
         end
 
       _other ->
         state
     end
   end
+
+  # The reason goes into the prompt, and an answer also holds what the mind must not read,
+  # for example a phone number.
+  defp refusal({:ok, response, metadata}) do
+    case ApprovalAnswer.normalize(response, metadata) do
+      {:ok, _refused, note} when note != "" -> "a person refused it: #{note}"
+      _ -> "a person refused it"
+    end
+  end
+
+  defp refusal({:ok, response}), do: refusal({:ok, response, %{}})
+  defp refusal({:error, :timeout}), do: "no answer came in time"
+  defp refusal(_no_answer), do: "no answer can come any more"
 
   defp record_approval_answer(agent_id, request_id, resource, {:ok, response, metadata}) do
     case ApprovalAnswer.normalize(response, metadata) do

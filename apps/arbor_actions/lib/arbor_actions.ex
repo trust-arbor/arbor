@@ -3433,6 +3433,12 @@ defmodule Arbor.Actions do
   end
 
   @doc """
+  How many milliseconds a call waits for a person to approve it. After that it does not run.
+  """
+  @spec approval_wait_ms() :: pos_integer()
+  def approval_wait_ms, do: 15 * 60 * 1000
+
+  @doc """
   The action and the parameters that `execute_batch/2` runs for a spec.
 
   Two specs with the same call do the same, even if the model has worded them

@@ -2,6 +2,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilderRuntimeTest do
   use ExUnit.Case, async: true
   @moduletag :fast
 
+  alias Arbor.Contracts.Memory.Percept
   alias Arbor.Orchestrator.Session.ContextBuilder
 
   # Minimal state shape that session_base_values/1 can chew on. Real
@@ -119,6 +120,62 @@ defmodule Arbor.Orchestrator.Session.ContextBuilderRuntimeTest do
         ContextBuilder.session_base_values(minimal_state(config: %{llm_fallback_chain: chain}))
 
       assert values["session.llm_fallback_chain"] == chain
+    end
+  end
+
+  describe "load_recent_percepts/1 — commands that wait for a person" do
+    setup do
+      agent_id = "agent_waits_#{System.unique_integer([:positive])}"
+      on_exit(fn -> Arbor.Memory.IntentStore.clear(agent_id) end)
+      {:ok, agent_id: agent_id}
+    end
+
+    test "regression: a wait is not shown beside the result of the command", ctx do
+      waiting(ctx, "stored", intent_id: "int_1", approval_id: "irq_1")
+      waiting(ctx, "of the heartbeat", approval_id: "irq_2")
+      waiting(ctx, "requested again", approval_id: nil)
+      record(ctx, :failure, %{action_type: "of the heartbeat", approval_id: "irq_2"}, [])
+      record(ctx, :blocked, %{action_type: "stored"}, intent_id: "int_1")
+
+      assert ["stored: blocked", "of the heartbeat: failure", "requested again: partial"] =
+               shown(ctx)
+
+      record(ctx, :success, %{action_type: "requested again", approval_id: "irq_3"}, [])
+      refute "requested again: partial" in shown(ctx)
+    end
+
+    test "regression: a wait is not shown when nobody waits any more", ctx do
+      now = DateTime.utc_now()
+      waiting(ctx, "of a stopped agent", created_at: DateTime.add(now, -16, :minute))
+      waiting(ctx, "still possible", created_at: DateTime.add(now, -14, :minute))
+      assert ["still possible: partial"] = shown(ctx)
+    end
+
+    test "every other result stays, whatever the action has answered", ctx do
+      old = DateTime.add(DateTime.utc_now(), -1, :day)
+      data = %{action_type: "a", status: :awaiting_approval}
+      record(ctx, :success, data, created_at: old)
+      record(ctx, :partial, %{data | status: "half"}, created_at: old)
+      waiting(ctx, "a", intent_id: "int_2")
+      record(ctx, :success, data, intent_id: "int_3")
+      assert ["a: success", "a: partial", "a: partial", "a: success"] = shown(ctx)
+    end
+
+    defp waiting(ctx, type, opts) do
+      {approval_id, opts} = Keyword.pop(opts, :approval_id, "irq_0")
+      data = %{action_type: type, status: :awaiting_approval, approval_id: approval_id}
+      record(ctx, :partial, data, opts)
+    end
+
+    defp record(ctx, outcome, data, opts) do
+      percept = Percept.new(:action_result, outcome, [data: data] ++ opts)
+      assert {:ok, _} = Arbor.Memory.record_percept(ctx.agent_id, percept)
+    end
+
+    defp shown(ctx) do
+      for %{"action_type" => type, "outcome" => outcome} <-
+            ContextBuilder.load_recent_percepts(ctx.agent_id),
+          do: "#{type}: #{outcome}"
     end
   end
 

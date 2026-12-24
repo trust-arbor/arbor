@@ -578,7 +578,7 @@ defmodule Arbor.Actions.SessionLlm do
 
     defp percept_note("partial", data) do
       if percept_field(data, :status) == "awaiting_approval",
-        do: " (a person has to approve it, then it runs on its own: do not request it again)",
+        do: " (a person was asked to approve it)",
         else: ""
     end
 

@@ -29,7 +29,10 @@ defmodule Arbor.Agent.Executor.ApprovedHeartbeatActionTest do
     @behaviour Arbor.Security.Contracts.OperatorResolver
 
     @impl true
-    def resolve_operator(_principal_id), do: {:ok, "human_operator"}
+    def resolve_operator(_principal_id) do
+      Process.get(:before_question, fn -> :ok end).()
+      {:ok, "human_operator"}
+    end
   end
 
   defmodule Outbox do
@@ -136,7 +139,7 @@ defmodule Arbor.Agent.Executor.ApprovedHeartbeatActionTest do
 
         assert %{outcome: :success, data: data} = last_percept(ctx)
         assert %{"action_type" => "comms_send_message", "approval_id" => id} = stringify(data)
-        assert id == question.id
+        assert id == question.id and id == waiting.data.approval_id
 
         # The approval was for that one message.
         assert [%{outcome: :partial}] = heartbeat(ctx, [@message])
@@ -199,6 +202,28 @@ defmodule Arbor.Agent.Executor.ApprovedHeartbeatActionTest do
         assert length(questions(ctx)) == 5
       end
     end
+  end
+
+  test "what an answer led to is newer than the waiting for it", ctx do
+    put_env(:arbor_capabilities, :use_interaction_router_for_approval, true)
+
+    # The person approves the first action while the heartbeat is still at the second.
+    Process.put(:before_question, fn ->
+      with [question] <- questions(ctx) do
+        assert :ok = answer(ctx, question, :approve)
+        finished(ctx)
+      end
+    end)
+
+    second = put_in(@message, ["params", "message"], "report 2")
+    assert [%{outcome: :partial}, %{outcome: :partial}] = heartbeat(ctx, [@message, second])
+    assert_received {:sent, "somebody@example.com", "report 1"}
+
+    percepts = Arbor.Memory.recent_percepts(ctx.agent_id, limit: 3)
+    assert [:partial, :success, :partial] = Enum.map(percepts, & &1.outcome)
+
+    assert [other, first, first] = Enum.map(percepts, &stringify(&1.data)["approval_id"])
+    assert other != first
   end
 
   test "the Executor survives a call that crashes", ctx do

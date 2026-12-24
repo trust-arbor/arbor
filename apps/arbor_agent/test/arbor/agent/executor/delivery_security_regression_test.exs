@@ -235,6 +235,39 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     await_stats(agent_id, &(&1.stats.intents_executed == 1))
   end
 
+  test "security regression: of an answer the mind reads the decision and the note, nothing else",
+       %{agent_id: agent_id} do
+    {:ok, _pid} = Executor.start(agent_id)
+
+    signal = %{channel: :signal, raw: "DENY irq_delivery_1", from: "+15550100"}
+    dashboard = %{decision: :rework, note: "use the other file", actor: "human_1"}
+
+    for {{result, words}, n} <-
+          Enum.with_index(
+            [
+              {{:ok, :rejected, signal}, "a person refused it"},
+              {{:ok, :rejected, dashboard}, "a person refused it: use the other file"},
+              {{:error, :timeout}, "no answer came in time"},
+              {{:error, {:await_failed, signal}}, "no answer can come any more"}
+            ],
+            1
+          ) do
+      intent = store_locked_intent!(agent_id, "int_m0_refused_#{n}")
+      assert :ok = Executor.execute(agent_id, intent)
+      assert_receive {:waiter, waiter, _request_id}, 1_000
+      send(waiter, {:release, result})
+      await_stats(agent_id, &(&1.stats.intents_blocked == n))
+
+      reason = inspect({:approval_denied, words})
+      assert [%Percept{outcome: :blocked} = percept | _] = Arbor.Memory.recent_percepts(agent_id)
+      assert percept.data["reason"] == reason
+      assert heartbeat_prompt([percept]) =~ "- park_probe_unknown_action: blocked (#{reason})\n"
+
+      assert {:ok, _intent, %{status: :blocked, last_failure_reason: "blocked: " <> ^reason}} =
+               Arbor.Memory.get_intent(agent_id, intent.id)
+    end
+  end
+
   test "a refusal of a stranger's command is not remembered for its ID",
        %{agent_id: agent_id} do
     :persistent_term.put(@mode_key, :approved)
@@ -385,7 +418,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert %{"action_type" => "park_probe_unknown_action"} = done.data
     prompt = heartbeat_prompt([done, parked])
     assert prompt =~ "- park_probe_unknown_action: success\n"
-    assert prompt =~ "- park_probe_unknown_action: partial (a person has to approve it"
+    assert prompt =~ "- park_probe_unknown_action: partial (a person was asked to approve it)\n"
   end
 
   # As the heartbeat hands them over.

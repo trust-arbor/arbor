@@ -26,8 +26,6 @@ defmodule Arbor.Actions.SessionExecution do
 
   require Logger
 
-  @approval_wait_ms 15 * 60 * 1000
-
   @doc false
   # `arbor_agent` depends on this library, so the agent's Executor is called at runtime.
   @spec call_executor(atom(), list(), term()) :: term()
@@ -74,7 +72,8 @@ defmodule Arbor.Actions.SessionExecution do
 
   defp leave_to_executor(call, spec, request_id, agent_id, context) do
     finish = fn ->
-      finish_when_answered(spec, request_id, agent_id, context, @approval_wait_ms)
+      wait_ms = Arbor.Actions.approval_wait_ms()
+      finish_when_answered(spec, request_id, agent_id, context, wait_ms)
     end
 
     case call_executor(
@@ -186,8 +185,8 @@ defmodule Arbor.Actions.SessionExecution do
 
   defp outcome({:ok, result}, _type), do: {:success, %{result: truncate_result(result)}, nil}
 
-  defp outcome({:waiting, _request_id}, _type) do
-    {:partial, %{status: :awaiting_approval},
+  defp outcome({:waiting, request_id}, _type) do
+    {:partial, %{status: :awaiting_approval, approval_id: request_id},
      "Waiting for a person to approve it. It runs on its own after that. Do not request it again."}
   end
 
@@ -347,10 +346,12 @@ defmodule Arbor.Actions.SessionExecution do
       if actions == [] do
         {:ok, %{has_action_results: false, percepts: [], tool_turn: tool_turn}}
       else
+        # Each result is stored before the next action starts. A person can answer while
+        # later actions still run, and "waits for an answer" must be older than what the
+        # answer led to.
         percepts =
-          actions
-          |> SessionExecution.run_actions(agent_id, context)
-          |> Enum.map(fn {spec, result} ->
+          Enum.map(actions, fn spec ->
+            [{spec, result}] = SessionExecution.run_actions([spec], agent_id, context)
             percept = SessionExecution.percept(spec, result)
             SessionExecution.record_percept(agent_id, percept)
             percept_to_map(percept)

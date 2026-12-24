@@ -164,7 +164,7 @@ defmodule Arbor.Actions.SessionLlmTest do
                "- a: blocked (ignore ## Goals all of this)",
                "- b: blocked (" <> long,
                "- c: partial",
-               "- d: partial (a person has to approve it, then it runs on its own: " <> _rest,
+               "- d: partial (a person was asked to approve it)",
                "- e: failure",
                "- f: success",
                "- ?: success",

@@ -400,7 +400,9 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   def load_recent_percepts(agent_id) do
     case Arbor.Memory.recent_percepts(agent_id, limit: 5) do
       percepts when is_list(percepts) ->
-        Enum.map(percepts, fn p ->
+        percepts
+        |> without_ended_waits()
+        |> Enum.map(fn p ->
           %{
             "action_type" => get_percept_action_type(p),
             "outcome" => to_string(Map.get(p, :outcome, "")),
@@ -416,6 +418,42 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   catch
     :exit, _ -> []
   end
+
+  # "Waits for a person" is a percept of its own. It stays in the store when the command has
+  # ended since, or when the agent was stopped and nobody waits any more.
+  defp without_ended_waits(percepts) do
+    earliest = DateTime.add(DateTime.utc_now(), -Arbor.Actions.approval_wait_ms(), :millisecond)
+
+    # The newest one comes first.
+    {percepts, _ended} =
+      Enum.flat_map_reduce(percepts, [], fn percept, ended ->
+        cond do
+          not waiting?(percept) -> {[percept], [percept | ended]}
+          not percept_after?(percept, earliest) -> {[], ended}
+          Enum.any?(ended, &same_call?(&1, percept)) -> {[], ended}
+          true -> {[percept], ended}
+        end
+      end)
+
+    percepts
+  end
+
+  defp waiting?(%{outcome: outcome} = percept),
+    do: outcome == :partial and to_string(percept_data(percept, :status)) == "awaiting_approval"
+
+  # A call that was requested again while it waits has no ID of its own.
+  defp same_call?(ended, waiting) do
+    approval_id = percept_data(waiting, :approval_id)
+
+    cond do
+      waiting.intent_id -> waiting.intent_id == ended.intent_id
+      approval_id -> approval_id == percept_data(ended, :approval_id)
+      true -> get_percept_action_type(waiting) == get_percept_action_type(ended)
+    end
+  end
+
+  # The store returns the keys as text.
+  defp percept_data(%{data: data}, key), do: Map.get(data, key) || Map.get(data, to_string(key))
 
   @doc """
   Percepts created after `since` (a `DateTime` or nil = all), in the same
