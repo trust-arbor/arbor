@@ -417,11 +417,17 @@ defmodule Arbor.Consensus.TestHelpers do
   end
 
   defmodule EchoAI do
-    @moduledoc "Answers with the vote that stands in the description of the proposal."
+    @moduledoc "Answers with what stands between `<answer>` and `</answer>` in the proposal."
+
+    alias Arbor.Consensus.TestHelpers
 
     def generate_text(prompt, _opts) do
-      [vote] = Regex.run(~r/\{"vote".*\}/, prompt)
-      {:ok, %{text: vote, model: "test", provider: :mock, usage: %{}}}
+      [answer] = Regex.run(~r{<answer>(.*)</answer>}s, prompt, capture: :all_but_first)
+      {:ok, %{text: answer, model: "test", provider: :mock, usage: %{}}}
+    end
+
+    def proposal(answer) do
+      TestHelpers.build_proposal(%{description: "<answer>#{answer}</answer>"})
     end
   end
 

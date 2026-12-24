@@ -292,9 +292,9 @@ defmodule Arbor.Consensus.Evaluator.LLM do
   defp parse_llm_response(response, proposal, perspective, evaluator_id) do
     text = response.text
 
-    case Jason.decode(text) do
+    case LLMResponse.extract_json(text) do
       {:ok, %{"vote" => vote_str} = json} ->
-        vote = parse_vote(vote_str)
+        vote = LLMResponse.vote(vote_str)
         reasoning = LLMResponse.text(json["reasoning"] || text)
 
         evidence = %{
@@ -307,9 +307,8 @@ defmodule Arbor.Consensus.Evaluator.LLM do
 
         build_evaluation(proposal, perspective, evaluator_id, vote, reasoning, evidence)
 
-      {:error, _} ->
-        # Fallback: try to detect vote from text
-        vote = detect_vote_from_text(text)
+      _no_vote_field ->
+        vote = LLMResponse.vote_in_text(text)
 
         evidence = %{
           parse_error: true,
@@ -320,40 +319,6 @@ defmodule Arbor.Consensus.Evaluator.LLM do
 
         build_evaluation(proposal, perspective, evaluator_id, vote, text, evidence)
     end
-  end
-
-  defp parse_vote("approve"), do: :approve
-  defp parse_vote("reject"), do: :reject
-  defp parse_vote(_), do: :abstain
-
-  defp detect_vote_from_text(text) do
-    lower = String.downcase(text)
-
-    cond do
-      json_vote_approve?(lower) -> :approve
-      json_vote_reject?(lower) -> :reject
-      has_only_approve?(lower) -> :approve
-      has_only_reject?(lower) -> :reject
-      true -> :abstain
-    end
-  end
-
-  defp json_vote_approve?(text) do
-    String.contains?(text, "\"vote\": \"approve\"") or
-      String.contains?(text, "\"vote\":\"approve\"")
-  end
-
-  defp json_vote_reject?(text) do
-    String.contains?(text, "\"vote\": \"reject\"") or
-      String.contains?(text, "\"vote\":\"reject\"")
-  end
-
-  defp has_only_approve?(text) do
-    String.contains?(text, "approve") and not String.contains?(text, "reject")
-  end
-
-  defp has_only_reject?(text) do
-    String.contains?(text, "reject") and not String.contains?(text, "approve")
   end
 
   # ===========================================================================

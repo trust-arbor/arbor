@@ -155,7 +155,7 @@ defmodule Arbor.Consensus.Evaluator.LLMTest do
       assert evaluation.sealed == true
     end
 
-    test "detects approve from text when JSON fails" do
+    test "does not take the word for a vote" do
       {:ok, approve_proposal} =
         Proposal.new(%{
           proposer: "test_agent",
@@ -167,7 +167,19 @@ defmodule Arbor.Consensus.Evaluator.LLMTest do
         LLM.evaluate(approve_proposal, :security_llm, ai_module: MockAI)
 
       assert %Evaluation{} = evaluation
-      assert evaluation.vote == :approve
+      assert evaluation.vote == :abstain
+    end
+
+    test "finds the vote in a code fence and in an answer that was cut off" do
+      for {answer, confidence} <- [
+            {~s(```json\n{"vote": "Approve", "reasoning": "Do not reject"}\n```), 0.8},
+            {~s({"vote": "approve", "reasoning": "Do not reject), 0.5}
+          ] do
+        assert {:ok, %{vote: :approve, confidence: ^confidence}} =
+                 LLM.evaluate(TestHelpers.EchoAI.proposal(answer), :security_llm,
+                   ai_module: TestHelpers.EchoAI
+                 )
+      end
     end
   end
 
@@ -181,7 +193,7 @@ defmodule Arbor.Consensus.Evaluator.LLMTest do
         answer =
           ~s({"vote": "reject", "reasoning": ["a"], "concerns": #{concerns}, "suggestions": "wait"})
 
-        proposal = TestHelpers.build_proposal(%{description: answer})
+        proposal = TestHelpers.EchoAI.proposal(answer)
 
         assert {:ok, evaluation} =
                  LLM.evaluate(proposal, :security_llm, ai_module: TestHelpers.EchoAI)

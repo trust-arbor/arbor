@@ -96,6 +96,55 @@ defmodule Arbor.Consensus.Schemas.LLMResponse do
   def text(value), do: Jason.encode!(value)
 
   @doc """
+  The JSON object in the answer of a model, also if there is text or a code fence around it.
+
+  It begins a line. An object in the middle of a sentence is a quote.
+  """
+  @spec extract_json(String.t()) :: {:ok, map()} | :error
+  def extract_json(text) do
+    case Regex.run(~r/^\s*\{[\s\S]*\}/m, text) do
+      [json_str] ->
+        case Jason.decode(json_str) do
+          {:ok, data} -> {:ok, data}
+          {:error, _} -> :error
+        end
+
+      nil ->
+        :error
+    end
+  end
+
+  @doc "A vote as a model wrote it. Everything but approve and reject is an abstention."
+  @spec vote(term()) :: :approve | :reject | :abstain
+  def vote(text) when is_binary(text) do
+    case text |> String.trim() |> String.downcase() do
+      "approve" -> :approve
+      "reject" -> :reject
+      _other -> :abstain
+    end
+  end
+
+  def vote(_other), do: :abstain
+
+  @doc """
+  The vote in an answer that cannot be read as JSON, for example because it was cut off.
+
+  The answer must begin with the object, and its field must not name two votes. The word alone
+  also stands in "I cannot approve this", and a field in the middle of a text can be a quote.
+  """
+  @spec vote_in_text(String.t()) :: :approve | :reject | :abstain
+  def vote_in_text(text) do
+    fields = Regex.scan(~r/"vote"\s*:\s*"(\w+)"\s*[,}]/i, text, capture: :all_but_first)
+
+    with true <- text =~ ~r/\A\s*(```\w*\s*)?\{/,
+         [vote] <- fields |> List.flatten() |> Enum.map(&vote/1) |> Enum.uniq() do
+      vote
+    else
+      _quote_or_several -> :abstain
+    end
+  end
+
+  @doc """
   Parse and validate LLM response JSON against a schema.
 
   Returns `{:ok, validated}` for valid JSON, or error details.
@@ -129,19 +178,6 @@ defmodule Arbor.Consensus.Schemas.LLMResponse do
 
       {:error, errors} ->
         {:error, {:invalid_schema, format_errors(errors)}}
-    end
-  end
-
-  defp extract_json(text) do
-    case Regex.run(~r/\{[\s\S]*\}/, text) do
-      [json_str] ->
-        case Jason.decode(json_str) do
-          {:ok, data} -> {:ok, data}
-          {:error, _} -> :error
-        end
-
-      nil ->
-        :error
     end
   end
 

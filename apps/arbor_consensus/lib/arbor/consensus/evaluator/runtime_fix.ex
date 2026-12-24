@@ -189,9 +189,9 @@ defmodule Arbor.Consensus.Evaluator.RuntimeFix do
   defp parse_response(proposal, perspective, evaluator_id, response) do
     response_text = extract_text(response)
 
-    case extract_json(response_text) do
+    case LLMResponse.extract_json(response_text) do
       {:ok, %{"vote" => vote_str, "reasoning" => reasoning} = parsed} ->
-        vote = parse_vote(vote_str)
+        vote = LLMResponse.vote(vote_str)
 
         evaluation = %Evaluation{
           id: generate_evaluation_id(proposal.id, perspective),
@@ -207,9 +207,8 @@ defmodule Arbor.Consensus.Evaluator.RuntimeFix do
 
         {:ok, Evaluation.seal(evaluation)}
 
-      {:error, _reason} ->
-        # Try to detect vote from text
-        vote = detect_vote_from_text(response_text)
+      _incomplete ->
+        vote = LLMResponse.vote_in_text(response_text)
 
         evaluation = %Evaluation{
           id: generate_evaluation_id(proposal.id, perspective),
@@ -233,42 +232,6 @@ defmodule Arbor.Consensus.Evaluator.RuntimeFix do
   defp extract_text(%{text: text}) when is_binary(text), do: text
   defp extract_text(text) when is_binary(text), do: text
   defp extract_text(other), do: inspect(other)
-
-  defp extract_json(text) when is_binary(text) do
-    # Try to find JSON in the response
-    case Regex.run(~r/\{[^}]+\}/s, text) do
-      [json_str] ->
-        case Jason.decode(json_str) do
-          {:ok, parsed} -> {:ok, parsed}
-          {:error, reason} -> {:error, reason}
-        end
-
-      nil ->
-        {:error, :no_json_found}
-    end
-  end
-
-  defp extract_json(_), do: {:error, :invalid_input}
-
-  defp parse_vote("approve"), do: :approve
-  defp parse_vote("reject"), do: :reject
-  defp parse_vote("abstain"), do: :abstain
-  defp parse_vote(_), do: :abstain
-
-  defp detect_vote_from_text(text) do
-    text_lower = String.downcase(text)
-
-    cond do
-      String.contains?(text_lower, "approve") and not String.contains?(text_lower, "reject") ->
-        :approve
-
-      String.contains?(text_lower, "reject") ->
-        :reject
-
-      true ->
-        :abstain
-    end
-  end
 
   defp unsupported_perspective(proposal, perspective, evaluator_id) do
     evaluation = %Evaluation{

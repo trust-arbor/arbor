@@ -15,6 +15,39 @@ defmodule Arbor.Consensus.Schemas.LLMResponseTest do
     end
   end
 
+  describe "extract_json/1" do
+    test "finds the object, also if a text in it has braces or stands around it" do
+      json = ~s({"vote": "reject", "reasoning": "gets {:error, 1}", "concerns": [{"a": 1}]})
+      object = {:ok, Jason.decode!(json)}
+
+      assert LLMResponse.extract_json(json) == object
+      assert LLMResponse.extract_json("Here:\n```json\n#{json}\n```\nDone.") == object
+      assert LLMResponse.extract_json(String.slice(json, 0, 60)) == :error
+      assert LLMResponse.extract_json("no object") == :error
+      assert LLMResponse.extract_json("It says #{json}, so I give no vote.") == :error
+    end
+  end
+
+  describe "vote_in_text/1" do
+    test "counts only a field that names one vote" do
+      for {text, vote} <- [
+            {~s({"vote": "approve", "reasoning": "cut), :approve},
+            {~s({"Vote" : "Reject", "reasoning": "cut), :reject},
+            {~s(```json\n{"vote": "approve", "reasoning": "cut), :approve},
+            {~s({"vote": "reject"}\nIt returns {:error, 1}.), :reject},
+            {~s({"vote": "abstain", "reasoning": "I cannot approve), :abstain},
+            {~s({"vote": "approve"} No, I mean {"vote": "reject"}), :abstain},
+            {~s({"vote": "approve|reject|abstain"}), :abstain},
+            {~s({"vote": "approve" or "reject", "reasoning": ...}), :abstain},
+            {~s(I could say {"vote": "approve", "reasoning": "Safe"}, but), :abstain},
+            {"I can't approve this.", :abstain},
+            {"I approve.", :abstain}
+          ] do
+        assert {text, LLMResponse.vote_in_text(text)} == {text, vote}
+      end
+    end
+  end
+
   describe "vote_response schema" do
     test "validates minimal valid response" do
       schema = LLMResponse.vote_response()

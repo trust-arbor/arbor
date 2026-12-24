@@ -927,7 +927,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
     test "is decided, also if a model writes its concerns as one text" do
       {_pid, coord} = TestHelpers.start_test_coordinator(evaluator_backend: RuleBased)
       vote = ~s({"vote": "approve", "reasoning": "Looks safe", "concerns": "None"})
-      proposal = TestHelpers.build_proposal(%{topic: :runtime_fix_in_test, description: vote})
+      proposal = %{TestHelpers.EchoAI.proposal(vote) | topic: :runtime_fix_in_test}
 
       {:ok, id} = Coordinator.submit(proposal, server: coord)
 
