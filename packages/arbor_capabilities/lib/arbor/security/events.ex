@@ -72,7 +72,7 @@ defmodule Arbor.Security.Events do
     dual_emit(:authorization_denied, %{
       principal_id: principal_id,
       resource_uri: resource_uri,
-      reason: inspect(reason),
+      reason: if(is_binary(reason), do: reason, else: inspect(reason)),
       trace_id: Keyword.get(opts, :trace_id)
     })
   end

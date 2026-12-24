@@ -5,6 +5,7 @@ defmodule Arbor.Orchestrator.Engine.NativeActionPreflightSecurityRegressionTest 
 
   alias Arbor.Orchestrator.Engine.{Authorization, Context, Outcome, RunAuthorization}
   alias Arbor.Orchestrator.Handlers.{ExecHandler, Registry}
+  alias Arbor.Orchestrator.TestSupport.RecordedRefusals
   alias Arbor.Security
   alias Arbor.Security.TestCapabilityMutation
 
@@ -135,11 +136,19 @@ defmodule Arbor.Orchestrator.Engine.NativeActionPreflightSecurityRegressionTest 
   end
 
   test "security regression: native preflight retains the original task and session scope", c do
+    RecordedRefusals.install!()
+
     for scope <- [[task_id: c.task_id <> "-other"], [session_id: c.session_id <> "-other"]] do
       cap = grant(c, scope)
       assert {:ok, result} = Arbor.Orchestrator.run(@dot, c.opts)
       assert result.final_outcome.status == :fail
       assert result.final_outcome.failure_reason =~ "native_action_preflight_refused"
+
+      # The preflight decides without the kernel, so nobody else records it.
+      assert RecordedRefusals.take() == [
+               {c.principal, @action_uri, ":native_action_preflight_refused"}
+             ]
+
       :ok = Security.revoke_fixture(cap.id)
     end
   end

@@ -121,7 +121,9 @@ defmodule Arbor.AI.AcpSession.Handler do
         end
 
       {:error, :unrecognized_tool_identity} ->
-        reason = "unrecognized canonical ACP tool identity"
+        {:denied, reason} =
+          deny(state.agent_id, "arbor://acp/tool", "unrecognized canonical ACP tool identity")
+
         Logger.info("AcpSession.Handler: denied permission: #{reason}")
         {:ok, build_outcome(:rejected, options, reason), state}
     end
@@ -270,8 +272,7 @@ defmodule Arbor.AI.AcpSession.Handler do
   end
 
   defp do_file_read(path, state) do
-    with {:ok, resolved} <- validate_path(path, state.workspace_root),
-         :ok <- authorize_file(state.agent_id, resolved, :read),
+    with {:ok, resolved} <- admit_file(path, :read, state),
          :ok <- Arbor.Security.InvocationProvenance.admit_effect() do
       case File.read(resolved) do
         {:ok, content} -> {:ok, content, state}
@@ -294,8 +295,7 @@ defmodule Arbor.AI.AcpSession.Handler do
   end
 
   defp do_file_write(path, content, state) do
-    with {:ok, resolved} <- validate_path(path, state.workspace_root),
-         :ok <- authorize_file(state.agent_id, resolved, :write),
+    with {:ok, resolved} <- admit_file(path, :write, state),
          :ok <- Arbor.Security.InvocationProvenance.admit_effect() do
       case File.write(resolved, content) do
         :ok -> {:ok, state}
@@ -333,11 +333,30 @@ defmodule Arbor.AI.AcpSession.Handler do
 
   # -- Private --
 
+  # `Arbor.Security` records its own decisions. Nobody else would record these.
+  defp deny(agent_id, resource_uri, reason) do
+    record_decision(agent_id, resource_uri, {:denied, reason})
+    {:denied, reason}
+  end
+
+  defp record_decision(agent_id, resource_uri, decision),
+    do: Arbor.Security.record_authorization(agent_id || "anonymous", resource_uri, decision)
+
+  # The address of a file as the request names it, or of all files if it names none.
+  defp file_uri(path, operation, %{workspace_root: root}) when is_binary(path) do
+    path = if root, do: Path.absname(path, root), else: path
+    Arbor.Security.FileGuard.resource_uri(operation, path)
+  end
+
+  defp file_uri(_path, operation, _state), do: "arbor://fs/#{operation}"
+
   # ACP authority is necessary but never substitutes for the Shell facade's
   # command validation and configured Trust-aware authorizer. In particular,
   # checking only Trust.Policy.confirmation_mode would miss ApprovalGuard's
   # always-locked floor when a configured policy resolves shell to :auto.
   defp authorize_shell_tool(tool_name, tool_call, state) do
+    resource_uri = "arbor://acp/tool/#{tool_name}"
+
     if ToolClass.shell?(tool_name, tool_call) do
       with {:ok, command, opts} <- ToolClass.shell_input(tool_call, state.workspace_root) do
         case Arbor.Shell.authorize(state.agent_id, command, opts) do
@@ -348,38 +367,58 @@ defmodule Arbor.AI.AcpSession.Handler do
             await_human_approval(state.agent_id, request_id, "arbor://shell/exec", state)
 
           {:error, reason} ->
-            {:denied, "shell authorization denied: #{bounded_reason(reason)}"}
+            deny_shell(state, resource_uri, "denied: #{bounded_reason(reason)}")
 
           _ ->
-            {:denied, "shell authorization returned an invalid result"}
+            deny_shell(state, resource_uri, "returned an invalid result")
         end
       else
-        {:error, reason} -> {:denied, "shell authorization denied: #{bounded_reason(reason)}"}
+        {:error, reason} ->
+          deny_shell(state, resource_uri, "denied: #{bounded_reason(reason)}")
       end
     else
       :authorized
     end
   rescue
-    _ -> {:denied, "shell authorization unavailable"}
+    _ -> deny_shell(state, "arbor://acp/tool/#{tool_name}", "unavailable")
   catch
-    _, _ -> {:denied, "shell authorization unavailable"}
+    _, _ -> deny_shell(state, "arbor://acp/tool/#{tool_name}", "unavailable")
   end
+
+  # By now the grant for the tool stands in the log as used.
+  defp deny_shell(state, resource_uri, why),
+    do: deny(state.agent_id, resource_uri, "shell authorization #{why}")
 
   # The grant for a file tool says which tool may be used, not on which file.
   defp authorize_file_tool(tool_name, tool_call, state) do
-    with operation when not is_nil(operation) <- ToolClass.file_operation(tool_name, tool_call),
-         {:ok, paths} <- ToolClass.file_paths(tool_call),
-         :ok <- check_unnamed_file(paths, operation, state.adapter),
-         :ok <- each_ok(paths, &authorize_named_path(&1, operation, state)) do
-      :authorized
-    else
+    case ToolClass.file_operation(tool_name, tool_call) do
       nil -> :authorized
-      {:error, reason} -> {:denied, "file access denied: #{bounded_reason(reason)}"}
+      operation -> authorize_named_files(tool_call, operation, state)
     end
   rescue
-    _ -> {:denied, "file authorization unavailable"}
+    _ -> deny(state.agent_id, "arbor://acp/tool/#{tool_name}", "file authorization unavailable")
   catch
-    _, _ -> {:denied, "file authorization unavailable"}
+    _, _ ->
+      deny(state.agent_id, "arbor://acp/tool/#{tool_name}", "file authorization unavailable")
+  end
+
+  defp authorize_named_files(tool_call, operation, state) do
+    with {:ok, paths} <- ToolClass.file_paths(tool_call),
+         :ok <- check_unnamed_file(paths, operation, state.adapter) do
+      Enum.find_value(paths, :authorized, fn path ->
+        case authorize_named_path(path, operation, state) do
+          :ok -> nil
+          {:error, reason} -> deny_file(path, operation, reason, state)
+        end
+      end)
+    else
+      {:error, reason} -> deny_file(nil, operation, reason, state)
+    end
+  end
+
+  defp deny_file(path, operation, reason, state) do
+    uri = file_uri(path, operation, state)
+    deny(state.agent_id, uri, "file access denied: #{bounded_reason(reason)}")
   end
 
   # Codex edits files in the session's directory without a question. It asks about an
@@ -410,13 +449,21 @@ defmodule Arbor.AI.AcpSession.Handler do
     end
   end
 
-  defp each_ok(items, fun) do
-    Enum.reduce_while(items, :ok, fn item, :ok ->
-      case fun.(item) do
-        :ok -> {:cont, :ok}
-        {:error, _reason} = error -> {:halt, error}
+  # `FileGuard` records nothing.
+  defp admit_file(path, operation, state) do
+    result =
+      with {:ok, resolved} <- validate_path(path, state.workspace_root),
+           :ok <- authorize_file(state.agent_id, resolved, operation),
+           do: {:ok, resolved}
+
+    decision =
+      case result do
+        {:ok, _resolved} -> :granted
+        {:error, reason} -> {:denied, bounded_reason(reason)}
       end
-    end)
+
+    record_decision(state.agent_id, file_uri(path, operation, state), decision)
+    result
   end
 
   # Path validation: when workspace_root is set, enforce SafePath bounds.
@@ -503,8 +550,8 @@ defmodule Arbor.AI.AcpSession.Handler do
   # returned :authorized, auto-approving the coding agent's tool/permission
   # requests anonymously. Fail closed (deny) — the same reasoning as
   # authorize_file/3 above.
-  defp authorize_action(nil, _resource_uri, _action, _state),
-    do: {:denied, "no agent identity (anonymous ACP session denied)"}
+  defp authorize_action(nil, resource_uri, _action, _state),
+    do: deny(nil, resource_uri, "no agent identity (anonymous ACP session denied)")
 
   defp authorize_action(agent_id, resource_uri, action, state) do
     # Check trust confirmation mode first (if available), then security authorization.
@@ -544,26 +591,26 @@ defmodule Arbor.AI.AcpSession.Handler do
             if holds_capability?(agent_id, resource_uri) do
               escalate_for_trust_approval(agent_id, resource_uri, state)
             else
-              {:denied, "tool not granted to this agent"}
+              deny(agent_id, resource_uri, "tool not granted to this agent")
             end
 
           :deny ->
-            {:denied, "denied by trust policy"}
+            deny(agent_id, resource_uri, "denied by trust policy")
 
           _invalid ->
-            {:denied, "invalid trust policy decision"}
+            deny(agent_id, resource_uri, "invalid trust policy decision")
         end
 
       :unavailable ->
-        {:denied, "trust policy unavailable"}
+        deny(agent_id, resource_uri, "trust policy unavailable")
 
       {:error, _reason} ->
-        {:denied, "trust policy unavailable"}
+        deny(agent_id, resource_uri, "trust policy unavailable")
     end
   rescue
-    _exception -> {:denied, "trust policy check failed"}
+    _exception -> deny(agent_id, resource_uri, "trust policy check failed")
   catch
-    _kind, _reason -> {:denied, "trust policy check failed"}
+    _kind, _reason -> deny(agent_id, resource_uri, "trust policy check failed")
   end
 
   defp trust_policy_module do
@@ -600,13 +647,17 @@ defmodule Arbor.AI.AcpSession.Handler do
           "[AcpSession.Handler] trust-gated #{resource_uri} but InteractionRouter unavailable — failing closed"
         )
 
-        {:denied, "trust-gated and HITL routing unavailable"}
+        deny(agent_id, resource_uri, "trust-gated and HITL routing unavailable")
 
       not operator_reachable?(agent_id) ->
         # Nobody is attached to answer (no dashboard/Signal/HITL presence for
         # this agent's operator): waiting `permission_timeout_ms` would only
         # stall the turn. Deny now; the agent learns the reason immediately.
-        {:denied, "requires operator approval but no approval channel is attached"}
+        deny(
+          agent_id,
+          resource_uri,
+          "requires operator approval but no approval channel is attached"
+        )
 
       true ->
         submit_trust_escalation(agent_id, resource_uri, state)
@@ -655,7 +706,7 @@ defmodule Arbor.AI.AcpSession.Handler do
           "[AcpSession.Handler] trust-gate escalation failed for #{resource_uri}: #{bounded_reason(reason)} — failing closed"
         )
 
-        {:denied, "trust gate escalation failed: #{bounded_reason(reason)}"}
+        deny(agent_id, resource_uri, "trust gate escalation failed: #{bounded_reason(reason)}")
     end
   rescue
     e ->
@@ -663,14 +714,14 @@ defmodule Arbor.AI.AcpSession.Handler do
         "[AcpSession.Handler] trust-gate escalation crashed for #{resource_uri}: #{Arbor.LLM.external_exception_message(e)}"
       )
 
-      {:denied, "trust gate escalation crashed"}
+      deny(agent_id, resource_uri, "trust gate escalation crashed")
   catch
     kind, reason ->
       Logger.warning(
         "[AcpSession.Handler] trust-gate escalation #{kind} for #{resource_uri}: #{bounded_reason(reason)}"
       )
 
-      {:denied, "trust gate escalation failed"}
+      deny(agent_id, resource_uri, "trust gate escalation failed")
   end
 
   defp interaction_router_available? do

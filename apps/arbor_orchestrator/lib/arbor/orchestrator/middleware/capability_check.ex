@@ -308,8 +308,14 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
            ) do
       {:ok, :authorized}
     else
-      _ -> {:error, :native_action_preflight_refused}
+      _ -> refuse(agent_id, resource, :native_action_preflight_refused)
     end
+  end
+
+  # The kernel records what it decides. It is not asked about what is refused here.
+  defp refuse(principal_id, resource, reason) do
+    Arbor.Security.record_authorization(principal_id, resource, {:denied, reason})
+    {:error, reason}
   end
 
   defp validate_native_preflight_source(_token, :fixed_facade), do: :ok
@@ -490,9 +496,10 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
       scope = RunAuthorization.scope_opts(token.assigns.run_authorization)
       principals = [agent_id, token.assigns.run_authorization.caller_id]
 
-      if Enum.any?(principals, &Arbor.Trust.denied?(&1, uri, scope)),
-        do: {:error, :policy_denied},
-        else: :ok
+      case Enum.filter(principals, &Arbor.Trust.denied?(&1, uri, scope)) do
+        [] -> :ok
+        [principal | _] -> refuse(principal, uri, :policy_denied)
+      end
     else
       false -> :ok
       {:error, _reason} = error -> error
@@ -511,9 +518,10 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
          do: [caller_id] -- [agent_id],
          else: Enum.uniq([agent_id, caller_id])
 
-    if Enum.any?(principals, &Arbor.Trust.frozen?(&1, resource)),
-      do: {:error, :trust_frozen},
-      else: :ok
+    case Enum.filter(principals, &Arbor.Trust.frozen?(&1, resource)) do
+      [] -> :ok
+      [principal | _] -> refuse(principal, resource, :trust_frozen)
+    end
   end
 
   defp path_auth_opts(_node, resource, _workdir)

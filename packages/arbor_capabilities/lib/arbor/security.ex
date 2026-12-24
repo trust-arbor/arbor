@@ -1989,6 +1989,19 @@ defmodule Arbor.Security do
   end
 
   @doc """
+  Record an access that was decided without this kernel.
+
+  The kernel records its own decisions. This is for a caller that permits or refuses by
+  itself, for example because a rule blocks the resource before the kernel is asked.
+  """
+  @spec record_authorization(String.t(), String.t(), :granted | {:denied, term()}) :: :ok
+  def record_authorization(principal_id, resource_uri, :granted),
+    do: Events.record_authorization_granted(principal_id, resource_uri)
+
+  def record_authorization(principal_id, resource_uri, {:denied, reason}),
+    do: Events.record_authorization_denied(principal_id, resource_uri, reason)
+
+  @doc """
   Seal the content of a security event for storage.
 
   The key is derived from the master key, so `open_audit_record/2` opens the record

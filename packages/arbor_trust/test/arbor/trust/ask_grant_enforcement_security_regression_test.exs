@@ -295,6 +295,48 @@ defmodule Arbor.Trust.AskGrantEnforcementSecurityRegressionTest do
     refute_received {:stored, :authorization_granted, _data}
   end
 
+  test "security regression: what is refused before the kernel is asked is stored as well",
+       %{
+         agent_id: agent_id,
+         note: note,
+         uri: uri
+       } do
+    put_env(:arbor_capabilities, :event_log_adapter, Log)
+    opts = [verify_identity: false, file_path: note]
+
+    # The agent holds no grant, and nobody signed a request for one.
+    assert {:error, :unauthorized} = Trust.authorize(agent_id, "arbor://fs/read", :read, opts)
+
+    # The record names the file, not only the kind of access.
+    assert_received {:stored, :authorization_denied, refused}
+    assert %{principal_id: ^agent_id, resource_uri: ^uri, reason: ":unauthorized"} = refused
+
+    # A path that leads out of the workspace has no address.
+    opts = [verify_identity: false, workspace: Path.dirname(note), file_path: "../other.txt"]
+    assert {:error, reason} = Trust.authorize(agent_id, "arbor://fs/read", :read, opts)
+    assert_received {:stored, :authorization_denied, refused}
+    assert %{principal_id: ^agent_id, resource_uri: "arbor://fs/read"} = refused
+    assert refused.reason == inspect(reason)
+
+    refute_received {:stored, _type, _data}
+  end
+
+  test "security regression: a grant under :ask that is blocked by now leaves a record",
+       %{
+         agent_id: agent_id,
+         uri: uri
+       } = context do
+    set_rules(agent_id, %{"arbor://fs/read" => :ask})
+    grant = request!(context, uri)
+    put_env(:arbor_trust, :policy_module, BlockPolicy)
+    put_env(:arbor_capabilities, :event_log_adapter, Log)
+
+    assert {:error, :policy_denied} = authorize(agent_id, uri, grant)
+    assert_received {:stored, :authorization_denied, refused}
+    assert %{principal_id: ^agent_id, resource_uri: ^uri, reason: ":policy_denied"} = refused
+    refute_received {:stored, _type, _data}
+  end
+
   test "nobody is asked about a use that the policy denies by now",
        %{
          agent_id: agent_id,

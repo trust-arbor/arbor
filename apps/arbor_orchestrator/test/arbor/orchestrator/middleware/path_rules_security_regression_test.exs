@@ -8,6 +8,7 @@ defmodule Arbor.Orchestrator.Middleware.PathRulesSecurityRegressionTest do
   """
   use ExUnit.Case, async: false
 
+  alias Arbor.Orchestrator.TestSupport.RecordedRefusals
   alias Arbor.Security
   alias Arbor.Trust
 
@@ -77,6 +78,23 @@ defmodule Arbor.Orchestrator.Middleware.PathRulesSecurityRegressionTest do
     assert run(ctx, node, "secrets/note.txt").status == :success
     assert run(ctx, node, "open/note.txt", ctx.caller).status == :success
     assert run(ctx, node, "secrets/note.txt", ctx.caller).failure_reason =~ "policy_denied"
+  end
+
+  test "security regression: what a rule refuses is recorded for the one it belongs to", ctx do
+    RecordedRefusals.install!()
+    set_rules(ctx.caller, ctx.dir)
+
+    for {node, operation, file} <- [
+          {~s(type=read, path="FILE"), "read", "note.txt"},
+          {~s(type="file.write", content_key="text", output="FILE"), "write", "new.txt"}
+        ] do
+      assert run(ctx, node, "open/" <> file, ctx.caller).status == :success
+      assert RecordedRefusals.take() == []
+
+      assert run(ctx, node, "secrets/" <> file, ctx.caller).status == :fail
+      uri = "arbor://fs/" <> operation <> Path.join([ctx.dir, "secrets", file])
+      assert RecordedRefusals.take() == [{ctx.caller, uri, ":policy_denied"}]
+    end
   end
 
   defp agent(name, dir) do

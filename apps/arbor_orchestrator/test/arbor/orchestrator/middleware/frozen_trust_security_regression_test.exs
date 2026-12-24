@@ -9,6 +9,7 @@ defmodule Arbor.Orchestrator.Middleware.FrozenTrustSecurityRegressionTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Orchestrator.Middleware.CapabilityCheck
+  alias Arbor.Orchestrator.TestSupport.RecordedRefusals
   alias Arbor.Security
   alias Arbor.Trust
 
@@ -79,8 +80,13 @@ defmodule Arbor.Orchestrator.Middleware.FrozenTrustSecurityRegressionTest do
     assert run(ctx, node, ctx.caller).status == :success
 
     :ok = Trust.freeze_trust(ctx.caller, :incident)
+    RecordedRefusals.install!()
     assert run(ctx, node, ctx.caller).failure_reason =~ "trust_frozen"
+    assert [{frozen, "arbor://fs/read" <> _path, ":trust_frozen"}] = RecordedRefusals.take()
+    assert frozen == ctx.caller
+
     assert run(ctx, node).status == :success
+    assert RecordedRefusals.take() == []
   end
 
   test "steps that reach nothing outside go on", ctx do

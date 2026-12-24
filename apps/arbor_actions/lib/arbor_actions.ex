@@ -3155,6 +3155,7 @@ defmodule Arbor.Actions do
         "[Actions] #{inspect(action_module)} blocked by self-scope rule on #{scoped} for #{agent_id}"
       )
 
+      Arbor.Security.record_authorization(agent_id, scoped, {:denied, :policy_denied})
       {:error, :unauthorized}
     else
       _ -> Arbor.Trust.authorize(agent_id, resource, :execute, auth_opts)
@@ -3163,7 +3164,9 @@ defmodule Arbor.Actions do
     # Fail closed (2026-10-11 cross-library review F-027): if the self-scope
     # rule cannot be evaluated, the child-specific `:block` cannot be honoured,
     # so the parent authorization must not run.
-    _ -> {:error, :unauthorized}
+    _ ->
+      Arbor.Security.record_authorization(agent_id, resource, {:denied, :policy_unavailable})
+      {:error, :unauthorized}
   end
 
   @doc """

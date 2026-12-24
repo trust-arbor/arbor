@@ -22,6 +22,19 @@ defmodule Arbor.Shell.AgentFilesystemContainmentSecurityRegressionTest do
     end
   end
 
+  defmodule Log do
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    @impl true
+    def persist_security_event(type, data) do
+      send(:persistent_term.get(__MODULE__), {:stored, type, data})
+      :ok
+    end
+
+    @impl true
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   setup do
     :ok = Security.TestBootstrap.start!()
     old = Application.get_env(:arbor_shell, :agent_authorizer)
@@ -59,6 +72,40 @@ defmodule Arbor.Shell.AgentFilesystemContainmentSecurityRegressionTest do
   test "security regression: a command capability alone grants no filesystem access", c do
     result = Shell.authorize_and_execute(c.agent, "cat input", cwd: c.cwd)
     assert {:error, _} = result
+  end
+
+  test "security regression: a directory that an agent may not use is recorded", c do
+    protected = Path.join(c.root, ".aws")
+    :ok = File.mkdir(protected)
+
+    {:ok, _} =
+      Security.grant_fixture(principal: c.agent, resource: "arbor://fs/read#{protected}/**")
+
+    log = Application.fetch_env(:arbor_capabilities, :event_log_adapter)
+    :persistent_term.put(Log, self())
+    Application.put_env(:arbor_capabilities, :event_log_adapter, Log)
+
+    on_exit(fn ->
+      case log do
+        {:ok, adapter} -> Application.put_env(:arbor_capabilities, :event_log_adapter, adapter)
+        :error -> Application.delete_env(:arbor_capabilities, :event_log_adapter)
+      end
+    end)
+
+    # The platform is refused before anything about the agent is looked at.
+    if :os.type() == {:unix, :darwin} do
+      for {cwd, reason} <- [
+            {c.cwd, :agent_filesystem_unauthorized},
+            {protected, :agent_filesystem_protected}
+          ] do
+        assert {:error, ^reason} = Shell.authorize_and_execute(c.agent, "cat input", cwd: cwd)
+        assert_received {:stored, :authorization_denied, refused}
+        assert refused.principal_id == c.agent
+        assert refused.resource_uri == "arbor://fs/read" <> cwd
+        assert refused.reason == inspect(reason)
+        refute_received {:stored, :authorization_denied, _data}
+      end
+    end
   end
 
   test "security regression: sync async and streaming refuse unqualified platforms or deny outside reads",

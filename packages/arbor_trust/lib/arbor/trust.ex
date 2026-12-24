@@ -633,12 +633,23 @@ defmodule Arbor.Trust do
           | {:ok, :pending_approval, String.t()}
           | {:error, term()}
   def authorize(agent_id, resource_uri, action \\ nil, opts \\ []) do
-    with {:ok, opts} <- Arbor.Trust.Policy.tighten_public_opts(agent_id, opts),
+    with {:ok, opts} <-
+           agent_id
+           |> Arbor.Trust.Policy.tighten_public_opts(opts)
+           |> record_refusal(agent_id, resource_uri),
          {:ok, effective_uri} <-
-           Arbor.Security.normalize_authorization_resource_uri(resource_uri, opts),
-         {:ok, cap} <- PolicyEnforcer.ensure_capability(agent_id, effective_uri, opts),
+           resource_uri
+           |> Arbor.Security.normalize_authorization_resource_uri(opts)
+           |> record_refusal(agent_id, resource_uri),
+         {:ok, cap} <-
+           agent_id
+           |> PolicyEnforcer.ensure_capability(effective_uri, opts)
+           |> record_refusal(agent_id, effective_uri),
          ask_grant? = PolicyEnforcer.ask_grant?(cap),
-         {:ok, kernel_opts} <- kernel_opts(ask_grant?, agent_id, effective_uri, opts) do
+         {:ok, kernel_opts} <-
+           ask_grant?
+           |> kernel_opts(agent_id, effective_uri, opts)
+           |> record_refusal(agent_id, effective_uri) do
       policy = fn -> ApprovalGuard.check(cap, agent_id, effective_uri, opts) end
 
       result =
@@ -651,6 +662,14 @@ defmodule Arbor.Trust do
       end
     end
   end
+
+  # The kernel records what it decides. What is refused before that never gets there.
+  defp record_refusal({:error, reason} = refused, agent_id, resource_uri) do
+    Arbor.Security.record_authorization(agent_id, resource_uri, {:denied, reason})
+    refused
+  end
+
+  defp record_refusal(result, _agent_id, _resource_uri), do: result
 
   @doc """
   Whether a held `capability` may be used on `resource_uri` now, without asking anybody.

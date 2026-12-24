@@ -23,9 +23,14 @@ defmodule Arbor.Shell.AgentContainment do
          :ok <- authorize_write(agent, cwd, prepared.command_name, caps, authorizer, opts) do
       {:ok, %{cwd: cwd, write: prepared.command_name == "touch"}}
     else
-      true -> {:error, :agent_filesystem_protected}
-      {:error, _} = error -> error
-      _ -> {:error, :agent_filesystem_authority_unavailable}
+      true ->
+        refuse(agent, "arbor://fs/read#{opts[:cwd]}", :agent_filesystem_protected)
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :agent_filesystem_authority_unavailable}
     end
   rescue
     _ -> {:error, :agent_filesystem_authority_unavailable}
@@ -69,6 +74,9 @@ defmodule Arbor.Shell.AgentContainment do
           Security.capability_authorizes?(cap, uri)
       end)
 
+    # Nobody is asked without a grant, so nobody else records it.
+    if is_nil(candidate), do: refuse(agent, uri, :agent_filesystem_unauthorized)
+
     with %{id: id} <- candidate,
          {:ok, :authorized} <- authorizer.authorize_filesystem(agent, uri, operation, id, opts),
          # Re-read the exact stored grant after the Trust callback. It cannot
@@ -89,6 +97,11 @@ defmodule Arbor.Shell.AgentContainment do
     else
       _ -> {:error, :agent_filesystem_unauthorized}
     end
+  end
+
+  defp refuse(agent, uri, reason) do
+    Security.record_authorization(agent, uri, {:denied, reason})
+    {:error, reason}
   end
 
   defp payload_digest(cap) do

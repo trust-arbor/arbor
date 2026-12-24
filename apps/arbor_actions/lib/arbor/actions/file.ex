@@ -268,9 +268,12 @@ defmodule Arbor.Actions.File do
   def check_path_rules(context, path, operation) do
     uri = FileGuard.resource_uri(operation, named_path(path, context))
 
-    if Arbor.Trust.denied?(context[:agent_id], uri, Arbor.Actions.auth_scope(context)),
-      do: {:error, {:unauthorized, :policy_denied}},
-      else: :ok
+    if Arbor.Trust.denied?(context[:agent_id], uri, Arbor.Actions.auth_scope(context)) do
+      Arbor.Security.record_authorization(context[:agent_id], uri, {:denied, :policy_denied})
+      {:error, {:unauthorized, :policy_denied}}
+    else
+      :ok
+    end
   end
 
   # Security module, overridable via config for tests / deployment swaps.

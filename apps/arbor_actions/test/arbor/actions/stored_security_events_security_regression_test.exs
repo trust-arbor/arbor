@@ -156,6 +156,37 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
     assert [%{data: %{"proposal_id" => ^request_id}}] = stored(ctx, :authorization_pending)
   end
 
+  test "security regression: an attempt without the right to it is stored", ctx do
+    Security.TestCapabilityMutation.revoke_all(ctx.agent_id)
+
+    assert [{@message, {:error, :unauthorized}}] =
+             Actions.execute_batch([@message], agent_id: ctx.agent_id, context: %{})
+
+    assert [%{data: %{"resource_uri" => "arbor://comms/send", "reason" => ":unauthorized"}}] =
+             stored(ctx, :authorization_denied)
+  end
+
+  test "security regression: what a rule refuses by itself is stored", ctx do
+    own = "arbor://historian/query/" <> Historian.agent_stream_id(ctx.agent_id)
+    file = "arbor://fs/read/srv/notes/secret.txt"
+    {:ok, profile} = Trust.get_trust_profile(ctx.agent_id)
+    :ok = Trust.Store.store_profile(%{profile | rules: %{own => :block, file => :block}})
+
+    # The rule for the agent's own events, below an address that it may use.
+    assert {:error, :unauthorized} =
+             Actions.authorize_and_execute(ctx.agent_id, QueryEvents, %{}, %{})
+
+    assert [%{data: %{"resource_uri" => ^own, "reason" => ":policy_denied"}}] =
+             stored(ctx, :authorization_denied)
+
+    # The rule for a file that an action meets while it runs.
+    assert {:error, {:unauthorized, :policy_denied}} =
+             Actions.File.check_path_rules(ctx, "/srv/notes/secret.txt", :read)
+
+    assert [%{data: %{"resource_uri" => ^file, "reason" => ":policy_denied"}}, _own] =
+             stored(ctx, :authorization_denied)
+  end
+
   test "security regression: the answers to a coding agent's questions are stored", ctx do
     assert "allow_once" = ask_as_coding_agent(ctx, :approved)
     assert "reject_once" = ask_as_coding_agent(ctx, :rejected)

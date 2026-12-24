@@ -22,6 +22,7 @@ defmodule Arbor.Security.EventsTest do
   @moduletag :fast
 
   alias Arbor.Contracts.Security.Identity
+  alias Arbor.Security
   alias Arbor.Security.Audit
   alias Arbor.Security.Events
   alias Arbor.Security.EventsAtomKeyAdapterFixture
@@ -72,6 +73,22 @@ defmodule Arbor.Security.EventsTest do
                  reason: ":no_capability",
                  trace_id: nil
                })
+             ]
+    end
+
+    test "security regression: an access that was decided elsewhere can be recorded" do
+      uri = "arbor://fs/read/docs"
+      assert :ok = Security.record_authorization("agent_001", uri, :granted)
+      assert :ok = Security.record_authorization("agent_001", uri, {:denied, :policy_denied})
+      # A reason in words is stored as it is.
+      assert :ok = Security.record_authorization("agent_001", uri, {:denied, "not granted"})
+
+      common = %{principal_id: "agent_001", resource_uri: uri, trace_id: nil}
+
+      assert invocations() == [
+               persist(:authorization_granted, common),
+               persist(:authorization_denied, Map.put(common, :reason, ":policy_denied")),
+               persist(:authorization_denied, Map.put(common, :reason, "not granted"))
              ]
     end
 
