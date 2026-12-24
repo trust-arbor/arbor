@@ -19,11 +19,17 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
     def complete(request, opts) do
       record(request, opts)
 
-      if Application.get_env(:arbor_orchestrator, :_policy_retry, false) and
-           request.provider == "sensitivity_local" and request.model == "safe" do
-        {:error, :timeout}
-      else
-        {:ok, response()}
+      cond do
+        Application.get_env(:arbor_orchestrator, :_policy_retry, false) and
+          request.provider == "sensitivity_local" and request.model == "safe" ->
+          {:error, :timeout}
+
+        Application.get_env(:arbor_orchestrator, :_policy_tool_call, false) and
+            request.tools != [] ->
+          {:ok, tool_call()}
+
+        true ->
+          {:ok, response()}
       end
     end
 
@@ -58,6 +64,19 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
         finish_reason: :stop
       }
     end
+
+    defp tool_call do
+      %Response{
+        text: "",
+        content_parts: [ContentPart.tool_call("fixture_call", "fixture.lookup", %{})],
+        finish_reason: :tool_calls,
+        raw: %{}
+      }
+    end
+  end
+
+  defmodule Tools do
+    def execute("fixture.lookup", _args, _workdir, _opts), do: {:ok, "fixture result"}
   end
 
   defmodule FaultPolicy do
@@ -101,6 +120,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
     settings = [
       {:arbor_orchestrator, :_policy_observer, self()},
       {:arbor_orchestrator, :_policy_retry, false},
+      {:arbor_orchestrator, :_policy_tool_call, false},
       {:arbor_orchestrator, :_native_provider, "sensitivity_remote"},
       {:arbor_orchestrator, :sensitivity_routing_module, Arbor.AI},
       {:arbor_llm, :llm_dispatcher, Arbor.AI.Runtime.Dispatch},
@@ -225,6 +245,26 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
     end
   end
 
+  test "security regression: the last call at the turn limit keeps the policy and the account" do
+    Application.put_env(:arbor_orchestrator, :_policy_tool_call, true)
+
+    outcome =
+      execute(:tools, [], :confidential, nil,
+        attrs: %{"max_turns" => "1"},
+        tool_executor: Tools,
+        run_id: "run_last_call"
+      )
+
+    assert outcome.status == :success, inspect(outcome)
+    assert_received {:transport_called, "sensitivity_local", "safe", first}
+    assert_received {:transport_called, "sensitivity_local", "safe", last}
+    refute Keyword.has_key?(last, :__orchestrator_sensitivity_scope__)
+    assert last[:sensitivity] == :confidential
+    assert %{correlation_id: "run_last_call"} = first[:provider_usage_context]
+    assert last[:provider_usage_context] == first[:provider_usage_context]
+    assert RecordedRefusals.take() == []
+  end
+
   for mode <- [:direct, :stream], field <- [:provider, :model] do
     @mode mode
     @field field
@@ -317,6 +357,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
          extra_opts \\ []
        ) do
     {provider, extra_opts} = Keyword.pop(extra_opts, :test_provider, "sensitivity_local")
+    {extra_attrs, extra_opts} = Keyword.pop(extra_opts, :attrs, %{})
 
     client =
       Client.new(
@@ -344,6 +385,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
     }
 
     attrs = if mode == :tools, do: Map.put(attrs, "use_tools", "true"), else: attrs
+    attrs = Map.merge(attrs, extra_attrs)
     parent = self()
 
     route = %{

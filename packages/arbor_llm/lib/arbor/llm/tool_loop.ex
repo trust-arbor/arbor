@@ -794,9 +794,10 @@ defmodule Arbor.LLM.ToolLoop do
           messages: request.messages ++ [wrap_up_msg]
       }
 
-      # Keep wrap-up non-streaming, but still apply a present process-local
-      # llm_call_authorizer (one approval never covers this reserved attempt).
-      wrap_up_opts = Keyword.take(opts, [:llm_call_authorizer])
+      # Not streamed, but otherwise made like every other call of the loop: it asks a
+      # present llm_call_authorizer again, and it needs the options that carry the
+      # caller's policy and name the account that pays.
+      wrap_up_opts = Keyword.delete(opts, :stream_callback)
 
       case call_llm(client, text_only_request, wrap_up_opts, state.tool_taint) do
         {:ok, response} ->
