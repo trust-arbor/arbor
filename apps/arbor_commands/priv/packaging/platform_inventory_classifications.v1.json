@@ -3289,9 +3289,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/identity_store.ex",
-    "blob_oid": "8a245a9d6ac789876b8a99ec07b95d3e6ebcfdd6",
+    "blob_oid": "78642bf58a5a8d8e5fae6852b285299b6f45c7fc",
     "class": "trusted_host",
-    "rationale": "Delegates ID-token load-or-create to the protected key owner. It derives an agent ID from supplied issuer and subject claims and builds a caller-held proof identity. The key owner passes in the check that decides whether a new person gets a key."
+    "rationale": "Delegates ID-token load-or-create to the protected key owner. It derives an agent ID from supplied issuer and subject claims and builds a caller-held proof identity. A key is only created when the store answers that there is none, and the key owner passes in the check that decides whether a new person gets one."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/jwks_cache.ex",
