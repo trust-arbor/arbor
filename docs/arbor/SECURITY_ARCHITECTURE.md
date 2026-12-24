@@ -460,13 +460,17 @@ Authoritative code: [`CapabilityStore`](../../apps/arbor_security/lib/arbor/secu
 
 ### Stored security events
 
-Arbor stores what its security checks decided: every permitted and refused access,
-grants and revocations, registered identities, changed trust profiles, questions to a
-person and the answers. A question and its answer have the same ID (`proposal_id` and
-`request_id`), and an answer names the person if it came from their signed-in session.
-If no answer follows a question, it was withdrawn or nobody answered in time. An access
-counts as permitted only when the trust rules have agreed, not when the capability
-allows it and a person still has to be asked.
+Arbor stores what its security checks decided: permitted and refused access, grants and
+revocations, registered identities, changed trust profiles, questions to a person and the
+answers. A question and its answer have the same ID (`proposal_id` and `request_id`), and
+an answer names the person if it came from their signed-in session. If no answer follows a
+question, it was withdrawn or nobody answered in time.
+
+An access counts as permitted only when the trust rules have agreed, not when the
+capability allows it and a person still has to be asked. A refusal is stored wherever it
+falls: for want of a grant, by a trust rule, because trust is frozen, or by the security
+kernel itself. For a coding agent these are its tools and the files that it reads and
+writes through Arbor.
 
 The database holds each event sealed with AES-256-GCM. Outside the seal stand only the
 day, whether the event is a change or a check, a random ID and the time. The type, the
@@ -494,6 +498,12 @@ The limits:
   database.
 - What a person decides inside a pipeline (`wait.human`) or about a design checkpoint is
   not among the events.
+- Some parts of Arbor compare the rights of an agent with its request by themselves: who
+  may run or resume a pipeline for somebody else, whose routine the scheduler runs, and who
+  may start another agent. What they refuse stands only in the answer and in the node's
+  log. A search does not tell which files it left out.
+- A request that Arbor cannot check is not an access, for example an action that does not
+  exist or a command line with several commands.
 - Propagated and audited taint is only sent to those who listen at that moment. So taint
   cannot be traced back through the stored events.
 - Code that runs inside Arbor's BEAM can read the events, and so can anybody who can

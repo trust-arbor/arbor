@@ -10,6 +10,19 @@ This is a **living checklist**: each gate below lists *what it is*, the *symptom
 it's unhandled, and the *action* to satisfy it. Add a new entry whenever you discover
 another one. It doubles as user documentation — anyone standing up agents needs this.
 
+**Look here first (since 2026-12-24):** the running node tells which address was refused
+and why, for example `:unauthorized` (no grant), `:policy_denied` (a trust rule) or
+`:trust_frozen`:
+
+```bash
+./bin/mix arbor.security.events --type authorization_denied --principal <agent id>
+```
+
+`Arbor.Trust.authorize/4` and the security kernel record their decisions. A gate that
+decides by itself (it asks `FileGuard`, `Trust.denied?/3`, `Trust.frozen?/2` or
+`capability_authorizes?/3`) has to call `Arbor.Security.record_authorization/3`, or
+nothing says that anybody tried.
+
 ---
 
 ## Private turns: memory write containment (2026-09-09)
