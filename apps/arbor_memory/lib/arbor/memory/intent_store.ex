@@ -315,6 +315,21 @@ defmodule Arbor.Memory.IntentStore do
   end
 
   @doc """
+  The locked intents, each with its status.
+
+  A lock says that an Executor took the intent and has not stored how it ended.
+  """
+  @spec locked_intents(String.t()) ::
+          {:ok, [{Intent.t(), map()}]} | {:error, :store_unavailable | :invalid_request}
+  def locked_intents(agent_id) do
+    with :ok <- validate_identifier(agent_id) do
+      safe_server_call({:compat_read, :locked, agent_id, nil}, :read)
+    else
+      _ -> {:error, :invalid_request}
+    end
+  end
+
+  @doc """
   Lock an intent for execution. Prevents other consumers from picking it up.
 
   Returns `{:ok, intent}` if successfully locked, `{:error, reason}` otherwise.
@@ -412,7 +427,7 @@ defmodule Arbor.Memory.IntentStore do
   Unlock intents that have been locked longer than `timeout_ms`, so that they run again.
 
   An intent created more than `max_age_ms` ago is too old for that and keeps its lock.
-  It may still be running. If not, `prune_stale/2` drops it a day later.
+  It may still be running. If its run is gone, the next Executor of the agent blocks it.
 
   Returns the count of unlocked intents.
   """
@@ -1756,6 +1771,16 @@ defmodule Arbor.Memory.IntentStore do
       |> Enum.map(&{&1, get_intent_status(aggregate.data, &1.id)})
 
     {:ok, intentions}
+  end
+
+  defp compat_read(:locked, aggregate, _argument) do
+    locked =
+      for intent <- aggregate.data.intents,
+          status = get_intent_status(aggregate.data, intent.id),
+          status.status == :locked,
+          do: {intent, status}
+
+    {:ok, locked}
   end
 
   defp compat_read(:export, aggregate, _argument), do: export_pending(aggregate)

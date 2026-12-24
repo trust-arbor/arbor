@@ -25,8 +25,9 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
   @moduletag :fast
 
+  alias Arbor.Actions.SessionGoals.StoreDecompositions
   alias Arbor.Agent.{Executor, ExecutorIntegration}
-  alias Arbor.Contracts.Memory.Intent
+  alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Memory.IntentStore
 
   @mode_key {__MODULE__, :auth_mode}
@@ -237,8 +238,95 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert [] = Arbor.Memory.pending_intentions(agent_id)
   end
 
-  defp store_locked_intent!(agent_id, id, created_at \\ DateTime.utc_now()) do
-    intent = %{act_intent(id) | created_at: created_at}
+  test "security regression: an old interrupted command does not keep out the next one like it",
+       %{agent_id: agent_id} do
+    old = store_locked_intent!(agent_id, "int_old", minutes_ago(120), "goal_1")
+    store_locked_intent!(agent_id, "int_young", minutes_ago(2), "goal_1")
+
+    {:ok, _pid} = Executor.start(agent_id, store_retry_ms: 5)
+    await_stats(agent_id, &(&1.stats.intents_blocked == 1))
+
+    # The mind hears that the result is unknown and can plan the command again.
+    assert [%Percept{intent_id: "int_old", outcome: :blocked, data: %{"reason" => reason}}] =
+             Arbor.Memory.recent_percepts(agent_id)
+
+    assert reason =~ "park_probe_unknown_action"
+    assert reason =~ "the result is unknown"
+
+    plan = %{"goal_id" => "goal_1", "intentions" => [%{"action" => to_string(old.action)}]}
+    params = %{agent_id: agent_id, decompositions: [plan]}
+
+    # The young one runs again by itself. Until then it stands for the same command.
+    assert {:ok, _} = StoreDecompositions.run(params, %{})
+    assert [%{id: "int_young"}] = Arbor.Memory.pending_intents_for_goal(agent_id, "goal_1")
+
+    assert :ok = Arbor.Memory.complete_intent(agent_id, "int_young")
+    assert {:ok, _} = StoreDecompositions.run(params, %{})
+    assert [%{id: new_id}] = Arbor.Memory.pending_intents_for_goal(agent_id, "goal_1")
+    refute new_id in ["int_old", "int_young"]
+  end
+
+  test "security regression: an interrupted command that gets too old to run again is blocked",
+       %{agent_id: agent_id} do
+    almost = DateTime.add(minutes_ago(30), 300, :millisecond)
+    store_locked_intent!(agent_id, "int_almost", almost)
+    without_intent_store(fn -> {:ok, _pid} = Executor.start(agent_id, store_retry_ms: 20) end)
+
+    await_stats(agent_id, &(&1.stats.intents_blocked == 1))
+    assert {:ok, _intent, %{status: :blocked}} = Arbor.Memory.get_intent(agent_id, "int_almost")
+  end
+
+  test "a command that the running Executor has taken is not called interrupted",
+       %{agent_id: agent_id} do
+    store_locked_intent!(agent_id, "int_interrupted", minutes_ago(120))
+    without_intent_store(fn -> {:ok, _pid} = Executor.start(agent_id, store_retry_ms: 20) end)
+    store_locked_intent!(agent_id, "int_running", minutes_ago(120))
+
+    await_stats(agent_id, &(&1.stats.intents_blocked == 1))
+    assert {:ok, [{%{id: "int_running"}, _status}]} = Arbor.Memory.locked_intents(agent_id)
+  end
+
+  test "security regression: a command whose success could not be stored does not run twice",
+       %{agent_id: agent_id} do
+    {:ok, _pid} = Executor.start(agent_id, store_retry_ms: 100)
+    intent = store_locked_intent!(agent_id, "int_success")
+    assert :ok = Executor.execute(agent_id, intent)
+    assert_receive {:waiter, waiter, _request_id}, 1_000
+    await_stats(agent_id, &(&1.awaiting_count == 1))
+
+    without_intent_store(fn ->
+      :persistent_term.put(@mode_key, :approved)
+      send(waiter, {:release, {:ok, :approved, %{}}})
+      await_stats(agent_id, &(&1.stats.intents_executed == 1))
+    end)
+
+    # It is still locked, so the stale-lock sweep delivers it again.
+    assert {:ok, _intent, %{status: :locked}} = Arbor.Memory.get_intent(agent_id, intent.id)
+    assert :ok = Executor.execute(agent_id, intent)
+    status = await_stats(agent_id, &(&1.stats.intents_dropped == 1))
+    assert status.stats.intents_executed == 1
+
+    await_stats(agent_id, fn _status ->
+      match?({:ok, _, %{status: :completed}}, Arbor.Memory.get_intent(agent_id, intent.id))
+    end)
+  end
+
+  # Like a store that is restarting: nobody has its name.
+  defp without_intent_store(fun) do
+    pid = Process.whereis(IntentStore)
+    true = Process.unregister(IntentStore)
+
+    try do
+      fun.()
+    after
+      Process.register(pid, IntentStore)
+    end
+  end
+
+  defp minutes_ago(minutes), do: DateTime.add(DateTime.utc_now(), -minutes, :minute)
+
+  defp store_locked_intent!(agent_id, id, created_at \\ DateTime.utc_now(), goal_id \\ nil) do
+    intent = %{act_intent(id) | created_at: created_at, goal_id: goal_id}
     assert {:ok, _} = Arbor.Memory.record_intent(agent_id, intent)
     assert {:ok, locked} = Arbor.Memory.lock_intent(agent_id, intent.id)
     locked

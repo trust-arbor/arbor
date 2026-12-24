@@ -51,6 +51,22 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
     end
   end
 
+  describe "locked_intents/1" do
+    test "lists only what an Executor has taken, with the time", %{agent_id: agent_id} do
+      [_pending, locked, completed, blocked] = for _n <- 1..4, do: record!(agent_id)
+      for intent <- [locked, completed, blocked], do: IntentStore.lock_intent(agent_id, intent.id)
+      :ok = IntentStore.complete_intent(agent_id, completed.id)
+      :ok = IntentStore.block_intent(agent_id, blocked.id, "blocked")
+
+      id = locked.id
+
+      assert {:ok, [{%{id: ^id}, %{status: :locked, locked_at: %DateTime{}}}]} =
+               IntentStore.locked_intents(agent_id)
+
+      assert {:ok, []} = IntentStore.locked_intents(agent_id <> "_other")
+    end
+  end
+
   describe "block_intent/3" do
     test "a blocked intent is never routed again", %{agent_id: agent_id} do
       intent = record!(agent_id, goal_id: "goal_blocked")

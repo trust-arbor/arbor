@@ -100,7 +100,7 @@ defmodule Arbor.Agent.ExecutorIntegration do
      The heartbeat prunes after it routes, so without this the first beat of an
      agent that was stopped would run its old commands. Routes nothing if it fails.
   2. Unlock stale intents (locked > 60s — likely crashed), unless they are older than
-     `:max_age_ms`: an earlier run may have been stopped while it ran them
+     `:max_age_ms`. The Executor blocks those that an earlier run left behind
   3. Peek pending intents (sorted by urgency, limit 3)
   4. Lock each intent
   5. Emit via Bridge for Executor to pick up
@@ -109,7 +109,7 @@ defmodule Arbor.Agent.ExecutorIntegration do
   """
   @spec route_pending_intentions(String.t(), keyword()) :: [String.t()]
   def route_pending_intentions(agent_id, opts \\ []) do
-    max_age_ms = Keyword.get(opts, :max_age_ms, :timer.minutes(30))
+    max_age_ms = Keyword.get(opts, :max_age_ms, Executor.max_intent_age_ms())
 
     case safe_call(fn -> Arbor.Memory.prune_stale_intents(agent_id, max_age_ms) end) do
       count when is_integer(count) -> do_route_pending_intentions(agent_id, max_age_ms, opts)

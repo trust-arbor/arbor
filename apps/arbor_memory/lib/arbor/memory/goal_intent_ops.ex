@@ -194,6 +194,14 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate pending_intentions(agent_id, opts \\ []), to: IntentStore
 
   @doc """
+  The locked intents, each with its status: an Executor took them and has not stored
+  how they ended.
+  """
+  @spec locked_intents(String.t()) ::
+          {:ok, [{struct(), map()}]} | {:error, :store_unavailable | :invalid_request}
+  defdelegate locked_intents(agent_id), to: IntentStore
+
+  @doc """
   Lock an intent for execution (peek-lock-ack pattern).
   """
   @spec lock_intent(String.t(), String.t()) :: {:ok, struct()} | {:error, term()}

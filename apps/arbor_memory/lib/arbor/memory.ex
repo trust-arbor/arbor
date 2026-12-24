@@ -337,6 +337,7 @@ defmodule Arbor.Memory do
   defdelegate pending_intents_for_goal(agent_id, goal_id), to: GoalIntentOps
   defdelegate get_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate pending_intentions(agent_id, opts \\ []), to: GoalIntentOps
+  defdelegate locked_intents(agent_id), to: GoalIntentOps
   defdelegate lock_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate complete_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate fail_intent(agent_id, intent_id, reason \\ "unknown"), to: GoalIntentOps

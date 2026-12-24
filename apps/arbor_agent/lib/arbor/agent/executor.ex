@@ -39,6 +39,8 @@ defmodule Arbor.Agent.Executor do
   @default_approval_timeout_ms 900_000
   @max_background_calls 5
   @max_remembered_deliveries 500
+  @max_intent_age_ms :timer.minutes(30)
+  @store_retry_ms 30_000
 
   require Logger
 
@@ -53,6 +55,8 @@ defmodule Arbor.Agent.Executor do
           approval_timeout_ms: pos_integer(),
           background_calls: %{reference() => term()},
           delivered: [String.t()],
+          unsaved: %{String.t() => :completed | {:failed | :blocked, String.t()}},
+          store_retry_ms: pos_integer(),
           stats: map()
         }
 
@@ -145,6 +149,10 @@ defmodule Arbor.Agent.Executor do
     end
   end
 
+  @doc "How old a stored command may be when it starts. What was planned earlier is out of date."
+  @spec max_intent_age_ms() :: pos_integer()
+  def max_intent_age_ms, do: @max_intent_age_ms
+
   # -- GenServer Callbacks --
 
   @impl true
@@ -167,6 +175,8 @@ defmodule Arbor.Agent.Executor do
       approval_timeout_ms: approval_timeout_ms,
       background_calls: %{},
       delivered: [],
+      unsaved: %{},
+      store_retry_ms: Keyword.get(opts, :store_retry_ms, @store_retry_ms),
       stats: %{
         intents_received: 0,
         intents_executed: 0,
@@ -186,8 +196,11 @@ defmodule Arbor.Agent.Executor do
       agent_id: agent_id
     })
 
-    {:ok, state}
+    {:ok, state, {:continue, :settle_interrupted}}
   end
+
+  @impl true
+  def handle_continue(:settle_interrupted, state), do: {:noreply, settle_interrupted(state)}
 
   @impl true
   def handle_call(:pause, _from, %{status: :running} = state) do
@@ -301,6 +314,15 @@ defmodule Arbor.Agent.Executor do
     end
   end
 
+  def handle_info(:settle_interrupted, state), do: {:noreply, settle_interrupted(state)}
+
+  def handle_info({:store_outcome, intent_id}, state) do
+    case unsaved(state) do
+      %{^intent_id => outcome} -> {:noreply, store_outcome(state, intent_id, outcome)}
+      _stored -> {:noreply, state}
+    end
+  end
+
   def handle_info(_msg, state), do: {:noreply, state}
 
   @impl true
@@ -345,6 +367,40 @@ defmodule Arbor.Agent.Executor do
       Map.get(metadata, "source_agent")
   end
 
+  # An earlier run of this agent was stopped while it ran these commands, and nobody will
+  # say how they ended. A young one runs again: `route_pending_intentions/2` unlocks it. An
+  # old one must not, but as long as it is locked the mind cannot plan another one like it.
+  # So block it and tell the mind.
+  defp settle_interrupted(state) do
+    case safe_call(fn -> Arbor.Memory.locked_intents(state.agent_id) end) do
+      {:ok, locked} ->
+        interrupted = for {intent, status} <- locked, earlier_run?(status, state), do: intent
+        {old, young} = Enum.split_with(interrupted, &too_old?/1)
+        if young != [], do: settle_later(state)
+        Enum.reduce(old, state, &handle_blocked(&1, interruption(&1), &2))
+
+      _unavailable ->
+        settle_later(state)
+        state
+    end
+  end
+
+  defp settle_later(state),
+    do: Process.send_after(self(), :settle_interrupted, store_retry_ms(state))
+
+  defp earlier_run?(%{locked_at: %DateTime{} = locked_at}, state),
+    do: DateTime.before?(locked_at, state.stats.started_at)
+
+  defp earlier_run?(_no_time, _state), do: true
+
+  defp too_old?(%Intent{created_at: created_at}),
+    do: DateTime.diff(DateTime.utc_now(), created_at, :millisecond) > @max_intent_age_ms
+
+  defp interruption(%Intent{} = intent) do
+    {:interrupted,
+     "the agent stopped while it ran #{intent.action || intent.type}, the result is unknown"}
+  end
+
   # Delivery is at-least-once: ExecutorIntegration.route_pending_intentions
   # re-routes any IntentStore lock older than its stale timeout, and that
   # includes intents parked here for approval and acts still running. The
@@ -372,10 +428,10 @@ defmodule Arbor.Agent.Executor do
   end
 
   defp admit_delivery(%Intent{id: intent_id}, state) do
-    if Map.has_key?(awaiting_approval(state), intent_id) do
-      {:drop, :awaiting_approval}
-    else
-      store_delivery_verdict(state, intent_id)
+    cond do
+      Map.has_key?(awaiting_approval(state), intent_id) -> {:drop, :awaiting_approval}
+      Map.has_key?(unsaved(state), intent_id) -> {:drop, :outcome_not_stored_yet}
+      true -> store_delivery_verdict(state, intent_id)
     end
   end
 
@@ -511,7 +567,12 @@ defmodule Arbor.Agent.Executor do
 
     safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
     safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
-    complete_or_fail_intent(state.agent_id, intent, outcome)
+
+    # An execution failure still returns the intent to :pending for automatic retry
+    # (IntentStore blocks it once retries are exhausted). Replacing automatic retry
+    # with a mind decision is M1's Intention/Act split.
+    outcome_to_store = if outcome == :success, do: :completed, else: {:failed, "execution failed"}
+    state = store_outcome(state, intent.id, outcome_to_store)
     forward_percept_to_action_cycle(state.agent_id, percept)
 
     safe_emit(:agent, :intent_executed, %{
@@ -533,7 +594,7 @@ defmodule Arbor.Agent.Executor do
 
     safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
     safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
-    block_stored_intent(state.agent_id, intent, reason)
+    state = block_stored_intent(state, intent, reason)
 
     # Forward blocked percept to ActionCycleServer for Mind awareness
     forward_percept_to_action_cycle(state.agent_id, percept)
@@ -554,13 +615,29 @@ defmodule Arbor.Agent.Executor do
   # D5); what happens next is the mind's decision. A sender rejection leaves the
   # store alone — that intent came from an unauthorized principal, so it must
   # not be able to block (or otherwise mutate) a stored intent by reusing its id.
-  defp block_stored_intent(_agent_id, _intent, {:sender_unauthorized, _reason}), do: :ok
+  defp block_stored_intent(state, _intent, {:sender_unauthorized, _reason}), do: state
 
-  defp block_stored_intent(agent_id, %Intent{id: intent_id}, reason) do
-    safe_call(fn ->
-      Arbor.Memory.block_intent(agent_id, intent_id, store_reason("blocked: " <> inspect(reason)))
-    end)
+  defp block_stored_intent(state, %Intent{id: intent_id}, reason),
+    do: store_outcome(state, intent_id, {:blocked, store_reason("blocked: " <> inspect(reason))})
+
+  # While the store does not know the outcome, the intent stays locked and is delivered
+  # again. Remember the outcome until it is stored, so that the command does not run twice.
+  defp store_outcome(state, intent_id, outcome) do
+    case safe_call(fn -> tell_store(state.agent_id, intent_id, outcome) end) do
+      unknown
+      when unknown in [nil, {:error, :store_unavailable}, {:error, :commit_outcome_unknown}] ->
+        Process.send_after(self(), {:store_outcome, intent_id}, store_retry_ms(state))
+        Map.put(state, :unsaved, Map.put(unsaved(state), intent_id, outcome))
+
+      # Stored, or an intent that the store does not have or has finished.
+      _settled ->
+        Map.put(state, :unsaved, Map.delete(unsaved(state), intent_id))
+    end
   end
+
+  defp tell_store(agent_id, id, :completed), do: Arbor.Memory.complete_intent(agent_id, id)
+  defp tell_store(agent_id, id, {:failed, why}), do: Arbor.Memory.fail_intent(agent_id, id, why)
+  defp tell_store(agent_id, id, {:blocked, why}), do: Arbor.Memory.block_intent(agent_id, id, why)
 
   # IntentStore rejects failure reasons over 4 KiB as invalid requests; an
   # oversized inspect/1 must not silently leave the intent locked.
@@ -758,6 +835,8 @@ defmodule Arbor.Agent.Executor do
 
   defp awaiting_approval(state), do: Map.get(state, :awaiting_approval, %{})
   defp delivered(state), do: Map.get(state, :delivered, [])
+  defp unsaved(state), do: Map.get(state, :unsaved, %{})
+  defp store_retry_ms(state), do: Map.get(state, :store_retry_ms, @store_retry_ms)
   defp background_calls_in(state), do: Map.get(state, :background_calls, %{})
 
   # Whatever ends this process also ends the call. There is no link, because a call
@@ -886,17 +965,6 @@ defmodule Arbor.Agent.Executor do
     :exit, reason ->
       Logger.debug("Executor safe_call caught exit: #{inspect(reason)}")
       nil
-  end
-
-  # Execution failures still return the intent to :pending for automatic retry
-  # (IntentStore blocks it once retries are exhausted). Replacing automatic
-  # retry with a mind decision is M1's Intention/Act split.
-  defp complete_or_fail_intent(agent_id, %Intent{id: intent_id}, :success) do
-    safe_call(fn -> Arbor.Memory.complete_intent(agent_id, intent_id) end)
-  end
-
-  defp complete_or_fail_intent(agent_id, %Intent{id: intent_id}, _outcome) do
-    safe_call(fn -> Arbor.Memory.fail_intent(agent_id, intent_id, "execution failed") end)
   end
 
   # Forward execution results to ActionCycleServer so the Mind can process them.
