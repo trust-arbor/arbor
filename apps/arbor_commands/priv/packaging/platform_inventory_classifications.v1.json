@@ -85,27 +85,27 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian.ex",
-    "blob_oid": "77025566c8cc3102c5bc2682faef650768a40780",
+    "blob_oid": "0e2627271597ce72e6747ea9e5f4c935e5bceda6",
     "class": "system_extension",
-    "rationale": "This Historian facade exposes raw query delegates and a configured authoritative raw-event read for a trusted host. It has two agent-authorization entry points. authorize_query/1,2,3 calls the authorizer port for the one stream or category the query names and reads only that scope. authorize_causality_chain/2,3,4 calls it for the global stream that a chain is read from, and for the security category if the chain has such entries; without that right it follows the chain as if they did not exist; direct for_agent, for_category and recent reads remain trusted-host operations and do not themselves admit agents. The facade resolves a configured target for direct reads, delegates event persistence, audit requests, stream-content lifecycle and optional views, and coordinates stream IDs, metadata and statistics. The Boundary declaration depends on the Historian API contract and exports three contract ports and the separate Taint historical view in production, plus Application in test; Config, the audit puller, TaintQuery and StreamIds builder remain internal."
+    "rationale": "This Historian facade exposes raw query delegates and a configured authoritative raw-event read for a trusted host. It has two agent-authorization entry points. authorize_query/1,2,3 calls the authorizer port for the one stream or category the query names and reads only that scope. authorize_causality_chain/2,3,4 calls it for the global stream that a chain is read from, and for the security category if the chain has such entries; without that right it follows the chain as if they did not exist; direct for_agent, for_category and recent reads remain trusted-host operations and do not themselves admit agents. persist_security_event/4 and read_security_events/1 store and read the sealed security events for a trusted host and ask nobody for permission. The facade resolves a configured target for direct reads, delegates event persistence, audit requests, stream-content lifecycle and optional views, and coordinates stream IDs, metadata and statistics. The Boundary declaration depends on the Historian API contract and on the AuditCipher port, which is a boundary of its own, and exports three contract ports and the separate Taint historical view in production, plus Application in test; Config, the audit puller, TaintQuery and StreamIds builder remain internal."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/application.ex",
-    "blob_oid": "60a77e4cda339fd01700b8952bbb7b98ec1ce42b",
+    "blob_oid": "284b248c206034707da59ea435d782a11a6ff901",
     "class": "system_extension",
-    "rationale": "This application supplies projection-mode ETS, stream-registry and authority-audit-puller children to Historian's supervisor when enabled, then calls the observation port after successful supervisor startup. This module contains no durable metadata or identity replay implementation. It coordinates Historian-specific startup."
+    "rationale": "This application supplies projection-mode ETS, stream-registry, append-queue, security-event-gap and authority-audit-puller children to Historian's supervisor when enabled, then calls the observation port after successful supervisor startup. This module contains no durable metadata or identity replay implementation. It coordinates Historian-specific startup."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/config.ex",
-    "blob_oid": "97a6c7ca9f4d686a63ede3cd3c829e3750a7b47d",
+    "blob_oid": "67eca1c4e67cba35e6abaaf2e4f60341cd0114aa",
     "class": "system_extension",
-    "rationale": "This module validates mutable hot and durable EventLog backend targets used by Historian append and stream-content operations. Backend selection is system-provider configuration, not immutable host policy or a pre-Platform primitive."
+    "rationale": "This module validates mutable hot and durable EventLog backend targets used by Historian append and stream-content operations, and names the configured providers, the cipher for security events among them. Backend selection is system-provider configuration, not immutable host policy or a pre-Platform primitive."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/durable_signal_sink.ex",
-    "blob_oid": "913654d3cb36a08679ab59345a5f9fe34faf278d",
+    "blob_oid": "6db8a847b118d311fc37f3887ad832bf22ee2ea5",
     "class": "system_extension",
-    "rationale": "This Historian adapter constructs a Persistence event and calls the configured durable target inline. A singleton event reply is passed to a submission-match predicate; a truthy result permits best-effort hot projection and an :ok return path. Durable-target or reply failures return persist_failed. An event for a reserved security audit stream is refused before either store is contacted. It coordinates provider-specific event delivery and projection."
+    "rationale": "This Historian adapter constructs a Persistence event and calls the configured durable target inline when it is the caller's turn in AppendQueue. A caller that waits too long for its turn writes nothing and gets persist_failed. A singleton event reply is passed to a submission-match predicate; a truthy result permits best-effort hot projection and an :ok return path. Durable-target or reply failures return persist_failed. An event for a reserved security audit stream is refused before either store is contacted. It coordinates provider-specific event delivery and projection."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/event.ex",
@@ -127,9 +127,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/query_engine.ex",
-    "blob_oid": "1e97d95772bae0dd985cc89e89b5b6ee9cad9576",
+    "blob_oid": "caa7ba0e13ddbd06ef85ab83d576b95553aaafad",
     "class": "system_extension",
-    "rationale": "This Historian query module resolves Config targets and conditionally calls projection-probe, stream-read and event-conversion interfaces. It offers convenience reads, option-driven filters and paginated filtered or signal-ID scans with local page/cursor checks and error paths. A query reads the stream its :stream option names, or the global stream without that option, and refuses an unusable one. Its authoritative raw-event read accepts only from, limit and direction from callers, gives configured target options precedence, rejects projection-backed reads, validates event shapes and maps failures to the event-log-unavailable envelope."
+    "rationale": "This Historian query module resolves Config targets and conditionally calls projection-probe, stream-read and event-conversion interfaces. It offers convenience reads, option-driven filters and paginated filtered or signal-ID scans with local page/cursor checks and error paths. A query reads the stream its :stream option names, or the global stream without that option, and refuses an unusable one. Where the host has a cipher, a query for the security category without a stream is answered from the sealed security events. Its authoritative raw-event read accepts only from, limit and direction from callers, gives configured target options precedence, rejects projection-backed reads, validates event shapes and maps failures to the event-log-unavailable envelope."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/query_engine/aggregator.ex",
@@ -151,9 +151,9 @@
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/stream_ids.ex",
-    "blob_oid": "6fe641eb8d6ec478c21df6f10c4121fc73d8bee6",
+    "blob_oid": "4b9f3c270b983c8758f13da4e5d679ac91a868ad",
     "class": "system_extension",
-    "rationale": "This helper defines Historian's agent, category, session, and correlation stream naming convention. It also names the reserved security audit families that the generic append and delete paths refuse. Those names are provider-domain query vocabulary rather than the generic capability or activation namespace."
+    "rationale": "This helper defines Historian's agent, category, session, and correlation stream naming convention. It also names the reserved security audit families that the generic append and delete paths refuse, among them the monthly streams of sealed events and the former security:events. Those names are provider-domain query vocabulary rather than the generic capability or activation namespace."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/stream_registry.ex",
@@ -1141,9 +1141,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/confirmation_tracker.ex",
-    "blob_oid": "e204a3cce0e2dbeedaaeeb283ed7a31cebe26bfa",
+    "blob_oid": "7bebe3cec5bc1b88b32ec834e23f7dabcf2ca842",
     "class": "optional_extension",
-    "rationale": "This GenServer tracks confirmation counters and reads approval answers through a configured provider. It calls the ApprovalReceipts facade to claim issuer custody and request approval receipts, delegates graduation decisions, and can use Store.update_profile to set a URI-prefix rule to :auto when the acceptance branch's authorization and eligibility calls succeed."
+    "rationale": "This GenServer tracks confirmation counters and reads approval answers through a configured provider. It calls the ApprovalReceipts facade to claim issuer custody and request approval receipts. A receipt is handed out only after the host has stored who approved what, or has said that it keeps no such records; a refusal is reported as well. It delegates graduation decisions, and can use Store.update_profile to set a URI-prefix rule to :auto when the acceptance branch's authorization and eligibility calls succeed."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/event_converter.ex",
@@ -1171,7 +1171,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/policy_enforcer.ex",
-    "blob_oid": "d4dfdf4e8fb27ed281c23ad8e911503ddec9802d",
+    "blob_oid": "dd7ebd18ed5e524d6a806926c62ab8ce2097ba97",
     "class": "trusted_host",
     "rationale": "This module builds grant specifications from configured policy and requires both enabled minting and a known stored profile. A grant for a resource under ask, or in a class that is always locked, carries the requires_approval constraint. It forwards grant requests to the configured owner and checks returned identity and resource. Sync can run when minting is disabled. Its default stale scope selects trust-minted grants when no profile is stored, today's grant decision denies the resource, the current approval class or the approval constraint differs, or the grant can still be delegated. When the store cannot say whether a profile exists, nothing is revoked and an error is returned. The attended class is ask. Allow and auto are both unattended, and unrecognized stored modes are stale. The explicit all scope selects every trust-minted capability. The function attempts all selected revocations through Security with the supplied actor authority and returns the count on success or the first failed revocation after finishing the pass; a capability that is gone already is no failure."
   },
@@ -1897,15 +1897,15 @@
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/adapters/security_event_log.ex",
-    "blob_oid": "a65b9e82692ff7376e09600cbb0b8cbbbce52304",
+    "blob_oid": "975cc812c5830cccf9c972c687ca5f1b290e8e6f",
     "class": "system_extension",
-    "rationale": "Implements Security's EventLogAdapter by routing persist and read requests for the existing security:events stream through the Historian facade. Historian owns the configured Persistence target, projection rejection, read-control filtering and raw-event validation; this adapter retains persist_failed mapping and returns the facade's event_log_unavailable read envelope. This is normal history-provider integration; downstream authorization and journal authority remain outside this adapter."
+    "rationale": "Implements Security's EventLogAdapter by handing events to Historian's sealed store and reading them from there through the Historian facade. It neither writes nor reads the former plain stream security:events. A failed write is persist_failed, a failed read event_log_unavailable, and a search that reached its bound says so. This is normal history-provider integration; authorization and the journal of authority mutations remain outside this adapter."
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/host.ex",
-    "blob_oid": "b6182bccb682cf00e377e2cabbf2d24b4a87d3ee",
+    "blob_oid": "5cca8ad1b6c2fa05b2ad8ec311d32b5baf1f66ff",
     "class": "system_extension",
-    "rationale": "Declares the product Boundary for Historian, Security and Signals. The module explicitly owns no authority tree and contains no application callback or runtime operation. It is passive composition for the canonical Historian system provider; its Host name does not itself establish fixed-host enforcement."
+    "rationale": "Declares the product Boundary for Historian, Security and Signals, and for the two ports that the host implements, AuditCipher and RestrictedSink. The module explicitly owns no authority tree and contains no application callback or runtime operation. It is passive composition for the canonical Historian system provider; its Host name does not itself establish fixed-host enforcement."
   },
   {
     "path": "apps/arbor_historian_host/lib/arbor/historian/host/authority_source.ex",
@@ -1933,21 +1933,21 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/contracts/observation.ex",
-    "blob_oid": "c27e9a8f721f9ca92edb6f930927d4826136726d",
+    "blob_oid": "f913100a2f6c242c3d945a43af960d01f4eee893",
     "class": "optional_extension",
-    "rationale": "Declares the optional Trust diagnostics emit/4 callback shape. It defines no policy decision, persistence acknowledgement or process lifecycle; the declaration itself supplies no latency, effect-isolation or delivery guarantee."
+    "rationale": "Declares the emit/4 callback for Trust's reports. A failed report never changes a decision, except one with required: true: Trust refuses the approval unless the provider answers that the report is stored or that the host keeps none. The declaration itself supplies no latency, effect-isolation or delivery guarantee."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/observation.ex",
-    "blob_oid": "688939daf8e7791f47c7662e0dcd2b8777109a34",
+    "blob_oid": "a29fe534c8894a804ee3fe4529c35ddc8a049eb6",
     "class": "optional_extension",
-    "rationale": "Selects the configured Trust observation provider and always answers :ok. It may load an available module and invokes emit/4 inline. An unusable provider, an error result and a rescued or caught failure lose the event; each loss is counted in telemetry and logged at most once a minute per provider and reason, without the event data. This optional diagnostics port supplies neither bounded latency, effect isolation nor a persistence acknowledgement."
+    "rationale": "Selects the configured Trust observation provider. emit/4 always answers :ok. record/3 is for the few reports without which an approval must not take effect, and answers with an error unless the provider says that the report is stored or that the host keeps none. It may load an available module and invokes emit/4 inline. An unusable provider, an error result and a rescued or caught failure lose the event; each loss is counted in telemetry and logged at most once a minute per provider and reason, without the event data. The port supplies neither bounded latency nor effect isolation."
   },
   {
     "path": "apps/arbor_trust_host/lib/arbor/trust/host/observation.ex",
-    "blob_oid": "5d0dd2486b7a309a9d4e54a3d70ff15a5b11aedd",
+    "blob_oid": "81449928da252070cae075bacbdcf0e905d8b227",
     "class": "optional_extension",
-    "rationale": "Implements Trust diagnostics by forwarding to the public Signals facade. The :stream_id key's presence, including nil, selects durable_emit/4; otherwise emit/4. It implements no authority admission or durable acknowledgement of its own: the facade's durable branch ignores the sink result, and the Core port normalizes provider outcomes. Inline effects and delays remain possible."
+    "rationale": "Implements Trust's reports by forwarding to the public Signals facade. Events of a restricted category, except approval_auto, and events with a :stream_id go through durable_emit/4, all others through emit/4. It returns the facade's answer, or :unstored on a host that has no store for restricted events. It decides nothing itself; Trust refuses an approval when the answer to a required report is an error. Inline effects and delays remain possible."
   },
   {
     "blob_oid": "eea854db759c673c981dfcce4210dd8e1f0d3897",
@@ -2233,7 +2233,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/contracts/event_log_adapter.ex",
-    "blob_oid": "697c3b5e00de7ff9220473ad6071181afda24936",
+    "blob_oid": "6756cd4c5b42a17089efeb68f6e5bed821df0030",
     "class": "system_extension",
     "rationale": "Declares the injected Security event-log adapter callbacks for persisting event envelopes and reading events using caller-supplied options. The callbacks describe storage-agnostic data shapes and leave storage effects to the implementation."
   },
@@ -2683,7 +2683,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
-    "blob_oid": "15dffc5eb6ef94253fec763eb816e4b63c425ead",
+    "blob_oid": "fe6020654a79d07ec93600701a02e86c898aeea9",
     "class": "trusted_host",
     "rationale": "Decides whether use of an already-held capability is automatic, gated or denied. For guarded invocation through check/4, the five always-locked URI classes floor auto to gated before receipt, provenance and escalation checks. A valid consumed receipt can pass, and so can a check that an approved invocation makes on its own address while it runs. The gated provenance exemption requires provenance metadata, a parameter-bounded capability resource, a requested URI outside the locked classes and that no freeze applies. before_kernel/3 refuses what the policy denies and prepares the reason for the question that Security puts about a grant minted under ask. permits?/4 gives the answer of check/4 without a question or a signal. A disabled invocation guard delegates to Security escalation. The separate notice path denies denied modes and requires-approval capabilities, accepts auto without that floor, and accepts gated only with the provenance exemption. It proposes no approval."
   },
@@ -2761,9 +2761,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/capability_uri.ex",
-    "blob_oid": "254bfa6322bfad17f48932f2936fc7e5e3b6ecb7",
+    "blob_oid": "d5dd2dbf1db74eb8d92cd69cdc3beec90c9c4f50",
     "class": "trusted_host",
-    "rationale": "Parses and canonicalizes capability URIs, including the separate segment-prefix operation for registry lookup. Plain and disguised dot segments do not parse. Its grant matching and subset checks determine whether a requested or delegated resource is inside a granted scope."
+    "rationale": "Parses and canonicalizes capability URIs, including the separate segment-prefix operation for registry lookup. outline/1 names the kind of access without its object, for the log. Plain and disguised dot segments do not parse. Its grant matching and subset checks determine whether a requested or delegated resource is inside a granted scope."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/contracts/security/delivery_receipt.ex",
@@ -2857,15 +2857,15 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/audit.ex",
-    "blob_oid": "8d7b95615aadcc3c61cecfca4677755fe44ce00e",
+    "blob_oid": "ac258b5594dc0f93c7c3536605623199c6a94ccf",
     "class": "system_extension",
     "rationale": "Exposes read-only security event-history queries through the configured event-log adapter. It delegates type and principal filtering and recent-event ordering to the package-owned Events implementation, preserves unavailable/error results, and cannot record events or grant authority."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/events.ex",
-    "blob_oid": "a0ca6517f44e19d050affa4462f3b41d3976177c",
+    "blob_oid": "b45ab0796c5591be36ca3ddbc0d57258cef9a6f2",
     "class": "system_extension",
-    "rationale": "Records security operation events through the configured persistence port and emits telemetry. Persistence is best-effort for record calls. History reads use the configured adapter."
+    "rationale": "Records security operation events through the configured persistence port and emits telemetry. Persistence is best-effort for record calls. History reads use the configured adapter, which gets the wanted type and principal, and their result is filtered again here."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signal_sync.ex",
@@ -2977,9 +2977,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/escalation.ex",
-    "blob_oid": "7f0599373e4fb764dfdf1ac64a1b3ae66478ad3b",
+    "blob_oid": "3b251faf7264848ccc371b4ba3eedf68ae4c8543",
     "class": "system_extension",
-    "rationale": "Routes approval-required requests to a configured router or consensus provider. It builds the proposal, whose in-workspace hint is true only for a path that resolves inside the workspace, and reports submission outcomes while the approval provider decides it."
+    "rationale": "Routes approval-required requests to a configured router or consensus provider. It builds the proposal, whose in-workspace hint is true only for a path that resolves inside the workspace, and reports submission outcomes while the approval provider decides it. When a provider fails, the log line and the returned error name the kind of access and the cause, not the content of the request."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/file_guard.ex",
@@ -3127,9 +3127,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "989c55d117247c9e1ddc1b7295c0646d3172f848",
+    "blob_oid": "05cccdc216b8c42b185d5516f25444e55274d990",
     "class": "trusted_host",
-    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
+    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. seal_audit_record/2 and open_audit_record/2 seal and open the content of security events for a trusted host and ask nobody for permission. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/adapter.ex",
@@ -3265,9 +3265,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signing_key_store.ex",
-    "blob_oid": "91af830dc2e90916a02b036caf681c0b32a9c67a",
+    "blob_oid": "76085b2883206b2fad8b88615f1ffc7421566b8b",
     "class": "trusted_host",
-    "rationale": "Encrypts signing-key material at rest, binding the storage identifier for records with the record-key marker. Key-management calls route through the protected owner. Status returns only availability, and master-key helpers enforce rules for the caller and purpose."
+    "rationale": "Encrypts signing-key material at rest, binding the storage identifier for records with the record-key marker. Key-management calls route through the protected owner. Status returns only availability, and master-key helpers enforce rules for the caller and purpose. The two functions for audit records are the exception: any process may seal or open one, because any process can cause a security event. They use a derived key that does not leave the module, and they never create a missing master key."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signing_key_store/owner.ex",
@@ -3520,5 +3520,53 @@
     "blob_oid": "f317506de07ad96ad36fe3a47a5f372d2aa685b7",
     "class": "system_extension",
     "rationale": "Computes the list price of the tokens in a usage report from the model catalog and estimates the tokens of content that no provider has counted. Pure calculation. The highest of the calculated, listed and, for OpenRouter only, stated figures counts, so a provider's own statement never makes a call cheaper."
+  },
+  {
+    "path": "apps/arbor_historian_host/lib/arbor/historian/host/audit_cipher.ex",
+    "blob_oid": "41173dd8aa941305b05a53cf0d1530c282354603",
+    "class": "system_extension",
+    "rationale": "Implements Historian's AuditCipher by calling the Security facade, which seals and opens the content of security events with a key derived from the master key. It holds no key and makes no decision."
+  },
+  {
+    "path": "apps/arbor_historian_host/lib/arbor/historian/host/restricted_sink.ex",
+    "blob_oid": "3c32743081f2342c3801016132ed7ec859744dee",
+    "class": "system_extension",
+    "rationale": "Implements the Signals-owned RestrictedSink with an inline call to Historian.persist_security_event/4, so that events of restricted categories are sealed before they are stored. Every failure reaches Signals as persist_failed. It adds no independent authority or process lifecycle."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/audit_seal.ex",
+    "blob_oid": "b29a95d86382bf7b0a1a1bd57c3738e55f765566",
+    "class": "trusted_host",
+    "rationale": "Defines the stored form of a security event: a version, the ID of the key, nonce, tag and ciphertext. The context (stream, event ID, time) is authenticated with the content, so a record that was copied to another place does not open. SigningKeyStore does the encryption and keeps the key. It checks no permission."
+  },
+  {
+    "path": "packages/arbor_historian/lib/arbor/historian/append_queue.ex",
+    "blob_oid": "6afd29704ae4a7561f8a2a23d67bd30f7bb2549e",
+    "class": "system_extension",
+    "rationale": "Lets the writers of the durable event log on this node take turns, because the log takes one append at a time and competing writers lose events. The append runs in the caller. A caller that waits too long, or dies, loses its place and has written nothing. Without the process every caller appends at once. It sees no content and decides nothing about access."
+  },
+  {
+    "path": "packages/arbor_historian/lib/arbor/historian/contracts/audit_cipher.ex",
+    "blob_oid": "ef8a55a249a66cf665af24f5dcb5e587fb3f789c",
+    "class": "system_extension",
+    "rationale": "Defines the callbacks with which a host seals and opens security events for Historian. The host owns the key. Without a provider Historian stores no security events. It is a boundary of its own, which the implementing host names as a dependency."
+  },
+  {
+    "path": "packages/arbor_historian/lib/arbor/historian/ports/audit_cipher.ex",
+    "blob_oid": "5e0cf200309251fa23c28e2f1888ead068c709b1",
+    "class": "system_extension",
+    "rationale": "Forwards sealing and opening to the configured provider and checks the shape of its answers. A missing, failing or malformed provider is an error, so that nothing is stored in plain text."
+  },
+  {
+    "path": "packages/arbor_historian/lib/arbor/historian/security_event_gaps.ex",
+    "blob_oid": "263fc69d5b3fe97a3e615e720c4bb54c7be108a9",
+    "class": "system_extension",
+    "rationale": "Counts security events that could not be stored and, as soon as the store works again, stores one record that says from when to when how many of which type are missing. If the node stops first, only the log shows the gap."
+  },
+  {
+    "path": "packages/arbor_historian/lib/arbor/historian/security_events.ex",
+    "blob_oid": "87474e813452cb7fcf9f5701009b93f1a597844e",
+    "class": "system_extension",
+    "rationale": "The only writer and reader of the sealed security streams. Outside the seal stand the stream, a random ID and the time; type, principal and content are inside. It reports success only for an event that survives a restart, logs time and type of an event that it could not store, and refuses to answer a search that reached its bound. It checks no permission: agents read through the facade's authorize_query, and trusted hosts read directly."
   }
 ]
