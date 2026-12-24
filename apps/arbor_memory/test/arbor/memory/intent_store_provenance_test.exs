@@ -1373,14 +1373,23 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
       assert value.taint == TaintEnvelope.invalid_fallback()
     end
 
-    test "stays if a newer version of Arbor has stored it", context do
+    test "security regression: stays if a newer version of Arbor has stored it", context do
       %{agent_id: agent_id, odd: odd, record: record} = context
-      data = rewrite_entry(record.data, "intents", odd.intent, %{"new_field" => 1})
-      put_durable(agent_id, data, outer_metadata(data, verified_outer_taint(record)))
 
-      assert {:error, :store_unavailable} = IntentStore.recent_intents_tainted(agent_id)
-      assert {:error, :store_unavailable} = IntentStore.record_intent(agent_id, Intent.think("x"))
-      assert durable_record(agent_id).data == data
+      for data <- [
+            Map.put(record.data, "version", 2),
+            rewrite_entry(record.data, "intents", odd.intent, %{"new_field" => 1}),
+            rewrite_entry(record.data, "intents", odd.intent, %{"type" => "new_type"}),
+            rewrite_entry(record.data, "percepts", odd.percept, %{"type" => "new_type"}),
+            rewrite_entry(record.data, "percepts", odd.percept, %{"outcome" => "new_outcome"})
+          ] do
+        put_durable(agent_id, data, outer_metadata(data, verified_outer_taint(record)))
+        new = Intent.think("x")
+
+        assert {:error, :store_unavailable} = IntentStore.recent_intents_tainted(agent_id)
+        assert {:error, :store_unavailable} = IntentStore.record_intent(agent_id, new)
+        assert durable_record(agent_id).data == data
+      end
     end
   end
 
@@ -1947,7 +1956,7 @@ defmodule Arbor.Memory.IntentStoreProvenanceTest do
   end
 
   defp corrupt_record(:unknown_version, record, outer_taint) do
-    data = Map.put(record.data, "version", 999)
+    data = Map.put(record.data, "version", 0)
     {data, outer_metadata(data, outer_taint)}
   end
 

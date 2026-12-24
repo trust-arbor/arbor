@@ -36,6 +36,9 @@ defmodule Arbor.Memory.IntentStore do
 
   @ets_table :arbor_memory_intents
   @default_buffer_size 100
+  # An older Arbor removes an entry with a kind of value that it does not know, or beyond its
+  # limits. Raise this number with such a change, because it leaves a record with a higher
+  # number alone. The new code must go on reading the lower ones.
   @aggregate_version 1
   @export_version 1
   @max_identifier_bytes 256
@@ -1417,6 +1420,10 @@ defmodule Arbor.Memory.IntentStore do
       {:error, :commit_outcome_unknown} ->
         {{:error, :commit_outcome_unknown}, state, :defer, :none}
 
+      # Too large even without all the others, so trying again cannot help.
+      {:error, :aggregate_limit_exceeded} ->
+        {{:error, :invalid_payload}, state, :ack, :none}
+
       {:error, reason} ->
         {public_commit_error(reason), state, :ack, :none}
 
@@ -1547,7 +1554,9 @@ defmodule Arbor.Memory.IntentStore do
   defp record_tainted(domain, agent_id, item, taint) do
     case prepare_record(domain, agent_id, item, taint) do
       {:ok, prepared} ->
-        safe_server_call({:record_prepared, domain, agent_id, prepared}, :mutation)
+        with {:error, :invalid_payload} <-
+               safe_server_call({:record_prepared, domain, agent_id, prepared}, :mutation),
+             do: {:error, :invalid_provenance}
 
       {:error, :invalid_request} ->
         {:error, :invalid_request}
@@ -2170,6 +2179,7 @@ defmodule Arbor.Memory.IntentStore do
              overrides,
              MapSet.new(protected_keys)
            ),
+         :ok <- warn_dropped_intents(agent_id, candidate, encoded.data),
          {:ok, result} <- prepare_committed_result(result_fun, encoded),
          :ok <- ensure_operation_deadline(deadline) do
       case MemoryStore.compare_and_swap_tainted(
@@ -2198,9 +2208,11 @@ defmodule Arbor.Memory.IntentStore do
           {:error, :commit_outcome_unknown}
       end
     else
-      {:error, :request_expired} -> {:error, :request_expired}
-      {:error, _reason} -> {:error, :store_unavailable}
-      _ -> {:error, :store_unavailable}
+      {:error, reason} when reason in [:request_expired, :aggregate_limit_exceeded] ->
+        {:error, reason}
+
+      _ ->
+        {:error, :store_unavailable}
     end
   rescue
     _ -> {:error, :store_unavailable}
@@ -2308,7 +2320,7 @@ defmodule Arbor.Memory.IntentStore do
         {:error, :provenance_unavailable}
 
       {:error, _reason} ->
-        case drop_oldest_unprotected(agent_id, data, protected_keys) do
+        case drop_oldest_unprotected(data, protected_keys) do
           {:ok, smaller} ->
             encode_bounded_aggregate(agent_id, baseline, smaller, overrides, protected_keys)
 
@@ -2318,15 +2330,14 @@ defmodule Arbor.Memory.IntentStore do
     end
   end
 
-  defp drop_oldest_unprotected(agent_id, data, protected_keys) do
+  defp drop_oldest_unprotected(data, protected_keys) do
     candidates =
       []
       |> maybe_add_oldest_candidate(:intent, data.intents, protected_keys)
       |> maybe_add_oldest_candidate(:percept, data.percepts, protected_keys)
 
     case Enum.min_by(candidates, &candidate_time/1, fn -> nil end) do
-      %{domain: :intent, item: evicted} ->
-        warn_evicted_live_intents(agent_id, data.statuses, [evicted], :aggregate_limit)
+      %{domain: :intent} ->
         intents = Enum.drop(data.intents, -1)
         {:ok, retain_intent_state(%{data | intents: intents}, intents)}
 
@@ -2449,6 +2460,14 @@ defmodule Arbor.Memory.IntentStore do
   end
 
   defp emit_record_signals(_signal), do: :ok
+
+  # Which intents have to go is known only once the rest fits. An entry that does not fit
+  # even alone removes none.
+  defp warn_dropped_intents(agent_id, candidate, stored) do
+    kept = MapSet.new(stored.intents, & &1.id)
+    dropped = Enum.reject(candidate.intents, &MapSet.member?(kept, &1.id))
+    warn_evicted_live_intents(agent_id, candidate.statuses, dropped, :aggregate_limit)
+  end
 
   # Evicting completed intents is routine buffer hygiene. Evicting anything
   # else drops live work (pending/locked) or an undecided block, so it is
@@ -3065,7 +3084,8 @@ defmodule Arbor.Memory.IntentStore do
         do: persisted |> drop_unreadable_legacy(agent_id) |> fit_legacy(),
         else: persisted
 
-    with :ok <- bounded_json(persisted, @max_aggregate_bytes) do
+    with false <- newer_version?(persisted),
+         :ok <- bounded_json(persisted, @max_aggregate_bytes) do
       case outer_status do
         :verified ->
           with {:error, _reason} <-
@@ -3095,6 +3115,13 @@ defmodule Arbor.Memory.IntentStore do
   catch
     _, _ -> {:error, :invalid_aggregate}
   end
+
+  # Taken for damaged, all its commands would count as completed, and the next change would
+  # store that.
+  defp newer_version?(%{"version" => version}) when is_integer(version),
+    do: version > @aggregate_version
+
+  defp newer_version?(_persisted), do: false
 
   defp decode_unlabeled_aggregate(persisted, buffer_size) do
     cond do
@@ -3136,15 +3163,15 @@ defmodule Arbor.Memory.IntentStore do
   defp drop_unreadable_legacy(persisted, _agent_id), do: persisted
 
   # Until 2026-12-24 the store took some values that it could not read back, for example a
-  # target that is not a text. Only that is left out here: an entry with other fields than
-  # today's is not damaged, a newer version has stored it.
+  # target that is not a text. Only that is left out here: an entry with other fields, types
+  # or outcomes than today's is not damaged, a newer version has stored it.
   defp drop_unreadable(%{"intents" => intents, "percepts" => percepts} = persisted, agent_id)
        when is_list(intents) and is_list(percepts) do
     {intents, lost_intents} = split_readable(:intent, intents, :versioned)
     {percepts, lost_percepts} = split_readable(:percept, percepts, :versioned)
     lost = lost_intents ++ lost_percepts
 
-    if lost != [] and current_versioned_shape?(persisted) and Enum.all?(lost, &todays_fields?/1) do
+    if lost != [] and current_versioned_shape?(persisted) and Enum.all?(lost, &todays_form?/1) do
       ids = Enum.map(lost, & &1["payload"]["id"])
       warn_of_loss(agent_id, ids)
       statuses = Map.drop(persisted["statuses"], ids)
@@ -3156,14 +3183,21 @@ defmodule Arbor.Memory.IntentStore do
 
   defp drop_unreadable(persisted, _agent_id), do: persisted
 
-  defp todays_fields?(%{"payload" => payload}) do
-    Enum.any?(
-      [@intent_payload_fields, @percept_payload_fields],
-      &(exact_keys(payload, &1) == :ok)
-    )
+  defp todays_form?(%{"payload" => payload}) do
+    cond do
+      exact_keys(payload, @intent_payload_fields) == :ok ->
+        payload["type"] in Enum.map(@intent_types, &Atom.to_string/1)
+
+      exact_keys(payload, @percept_payload_fields) == :ok ->
+        payload["type"] in Enum.map(@percept_types, &Atom.to_string/1) and
+          payload["outcome"] in Enum.map(@percept_outcomes, &Atom.to_string/1)
+
+      true ->
+        false
+    end
   end
 
-  defp todays_fields?(_entry), do: false
+  defp todays_form?(_entry), do: false
 
   defp warn_of_loss(_agent_id, []), do: :ok
 

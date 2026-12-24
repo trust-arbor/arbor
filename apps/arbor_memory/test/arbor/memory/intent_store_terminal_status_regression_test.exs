@@ -77,21 +77,33 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
     test "security regression: an odd or large result does not hide how a command ended",
          %{agent_id: agent_id} do
       large = %{content: "the beginning" <> String.duplicate("x", 300_000)}
+      # It fits alone, and not into the record of the agent.
+      many = %{rows: List.duplicate(List.duplicate(1, 254), 16)}
+      planned = record!(agent_id)
 
-      for {data, excerpt} <- [
-            {large, "the beginning"},
-            {["a", "list"], ~s(["a", "list"])},
-            {%{pair: {:a, 1}}, "{:a, 1}"}
-          ] do
-        percept = Percept.new(:action_result, :success, intent_id: "int_1", data: data)
-        assert {:ok, _} = IntentStore.record_percept(agent_id, percept)
+      log =
+        capture_log(fn ->
+          for {data, excerpt} <- [
+                {large, "the beginning"},
+                {many, "%{rows: [[1, 1"},
+                {["a", "list"], ~s(["a", "list"])},
+                {%{pair: {:a, 1}}, "{:a, 1}"}
+              ] do
+            percept = Percept.new(:action_result, :success, intent_id: "int_1", data: data)
+            assert {:ok, _} = IntentStore.record_percept(agent_id, percept)
 
-        assert [%{outcome: :success, intent_id: "int_1", data: %{"excerpt" => stored}} | _] =
-                 IntentStore.recent_percepts(agent_id)
+            assert [%{outcome: :success, intent_id: "int_1", data: %{"excerpt" => stored}} | _] =
+                     IntentStore.recent_percepts(agent_id)
 
-        assert stored =~ excerpt
-        assert byte_size(stored) <= 4_000
-      end
+            assert stored =~ excerpt
+            assert byte_size(stored) <= 4_000
+          end
+        end)
+
+      # What was there before is still there, and the log does not say otherwise.
+      assert status_of(agent_id, planned.id) == :pending
+      assert length(IntentStore.recent_percepts(agent_id)) == 4
+      refute log =~ "evicted"
     end
 
     test "security regression: what is left of an odd result names the command",
@@ -265,6 +277,20 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
       assert {:error, :not_found} = IntentStore.get_intent(agent_id, oldest.id)
     end
 
+    test "regression: evicting a pending intent for a large one logs a warning",
+         %{agent_id: agent_id} do
+      params = %{rows: List.duplicate(List.duplicate(1, 254), 6)}
+      [oldest, second] = for _n <- 1..2, do: record_large!(agent_id, params)
+
+      log = capture_log(fn -> record_large!(agent_id, params) end)
+
+      assert log =~ "IntentStore evicted non-completed intent #{oldest.id}"
+      assert log =~ "cause=aggregate_limit"
+      refute log =~ second.id
+      assert {:error, :not_found} = IntentStore.get_intent(agent_id, oldest.id)
+      assert status_of(agent_id, second.id) == :pending
+    end
+
     test "evicting a completed intent is routine and does not warn", %{agent_id: agent_id} do
       [oldest | _] = for n <- 1..100, do: record!(agent_id, id: "int_done_#{n}")
       assert :ok = IntentStore.complete_intent(agent_id, oldest.id)
@@ -288,6 +314,11 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
 
     assert {:ok, recorded} = IntentStore.record_intent(agent_id, intent)
     recorded
+  end
+
+  defp record_large!(agent_id, params) do
+    assert {:ok, intent} = IntentStore.record_intent(agent_id, Intent.action(:file_write, params))
+    intent
   end
 
   defp status_of(agent_id, intent_id) do
