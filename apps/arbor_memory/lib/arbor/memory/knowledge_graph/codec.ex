@@ -1478,6 +1478,8 @@ defmodule Arbor.Memory.KnowledgeGraph.Codec do
          :ok <- legacy_type_quotas_preflight(field(data, :type_quotas, %{})) do
       :ok
     else
+      # Graphs were allowed to be larger once. That is not damage, so do not call it that.
+      {:error, :graph_limit_exceeded} = error -> error
       _ -> {:error, :invalid_graph}
     end
   end

@@ -155,6 +155,16 @@ defmodule Arbor.Memory.KnowledgeGraphCodecTest do
     assert snapshot.nodes[node_id].label.status == :legacy_unlabeled
   end
 
+  test "a legacy graph over today's limit is refused for its size, not as damaged" do
+    agent_id = "agent_graph_codec_legacy_large"
+    graph = KnowledgeGraph.new(agent_id, auto_embed: false)
+    large = KnowledgeGraph.to_map(%{graph | nodes: nodes(Codec.max_content_items() + 1)})
+    taint = TaintEnvelope.missing_fallback()
+
+    assert {:error, :graph_limit_exceeded} =
+             Codec.decode(agent_id, large, taint, :legacy_unlabeled)
+  end
+
   test "legacy nested aliases, unknown fields, and cross-queue IDs are rejected" do
     agent_id = "agent_graph_codec_legacy_nested"
     graph = KnowledgeGraph.new(agent_id, auto_embed: false)

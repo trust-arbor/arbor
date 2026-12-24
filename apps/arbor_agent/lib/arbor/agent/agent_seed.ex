@@ -498,7 +498,7 @@ defmodule Arbor.Agent.AgentSeed do
           true
 
         {:error, reason} ->
-          Logger.warning("Failed to initialize memory: #{inspect(reason)}")
+          Logger.warning("#{agent_id} runs without its memory: #{inspect(reason)}")
           false
       end
     else
