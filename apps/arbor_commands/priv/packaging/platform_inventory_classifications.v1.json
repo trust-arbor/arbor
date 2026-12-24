@@ -3505,7 +3505,7 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/plugs/usage/budget.ex",
-    "blob_oid": "aaa9cb497963d380ddf79df7cc78c2d1f49caf2f",
+    "blob_oid": "4c1c45867d56a4bb8ea9879828943c75df0de313",
     "class": "trusted_host",
     "rationale": "Admits or refuses paid model calls. Plugs.Dispatch and the LM Studio adapter ask it before a request leaves, so no configured pipeline can leave it out. Calls to a local provider at a private address and the keyless free tier are free; every other call needs a configured limit above zero that is not used up, and is refused when the ledger does not answer. It books an estimate in the same step, replaces it by what the provider reports, and gives it back only when the call was certainly not billed. The limits come from environment variables or application settings. It is a spending limit and does not decide where content may go."
   },
