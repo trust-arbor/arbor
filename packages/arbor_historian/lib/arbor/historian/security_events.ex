@@ -45,7 +45,10 @@ defmodule Arbor.Historian.SecurityEvents do
 
   # No sealed event is older than the store itself, so nobody would look for one there.
   @first_day ~D[2026-12-20]
-  @max_days_ahead 366
+
+  # A clock can be wrong by years. An event that was stored with such a time can still be
+  # found, and a search over so many empty days takes about a second.
+  @max_days_ahead 20 * 366
   @page_size 500
   @default_limit 100
   @max_limit 1_000
@@ -176,8 +179,8 @@ defmodule Arbor.Historian.SecurityEvents do
   The newest events that match, newest first.
 
   Options: `:type`, `:principal_id`, `:correlation_id`, `:from`, `:to`, `:limit` (100,
-  at most 1,000), `:max_scan` (10,000 records of each class), `:direction`, which with
-  `:forward` turns the same events round, and `:skip_closed`.
+  at most 1,000), `:max_scan` (10,000 records of each class that are opened),
+  `:direction`, which with `:forward` turns the same events round, and `:skip_closed`.
 
   An answer that might lack something is an error. A search fails when it reaches
   `:max_scan` before it has `:limit` matches. It also fails when it meets records that do
@@ -263,13 +266,11 @@ defmodule Arbor.Historian.SecurityEvents do
       {:ok, []} ->
         {:ok, state}
 
+      # To the beginning of the day, even if these events are all too old: the times go
+      # back when a clock is set.
       {:ok, events} ->
-        with {:ok, state} <- take(events, state) do
-          # One event that is too old ends nothing: times go back when the clock is set.
-          if Enum.all?(events, &before?(&1, state.opts[:from])),
-            do: {:ok, state},
-            else: read_stream(target, stream, List.last(events).event_number - 1, state)
-        end
+        with {:ok, state} <- take(events, state),
+             do: read_stream(target, stream, List.last(events).event_number - 1, state)
 
       _ ->
         {:error, {:authoritative_read_failed, :read_failed}}
@@ -279,12 +280,7 @@ defmodule Arbor.Historian.SecurityEvents do
   defp take([], state), do: {:ok, state}
   defp take(_events, %{count: n, limit: n} = state), do: {:ok, state}
 
-  defp take(_events, %{left: 0} = state),
-    do: {:error, {:scan_limit_exceeded, %{max_scan: state.max_scan}}}
-
   defp take([event | older], state) do
-    state = %{state | left: state.left - 1}
-
     if before?(event, state.opts[:from]) or after?(event, state.opts[:to]) do
       take(older, state)
     else
@@ -292,7 +288,14 @@ defmodule Arbor.Historian.SecurityEvents do
     end
   end
 
+  # Only what is opened counts. The time stands outside the seal, so a search for an hour
+  # gets to that hour, however much was stored on the same day after it.
+  defp take_opened(_event, %{left: 0} = state),
+    do: {:error, {:scan_limit_exceeded, %{max_scan: state.max_scan}}}
+
   defp take_opened(event, state) do
+    state = %{state | left: state.left - 1}
+
     case open(event) do
       {:ok, opened} ->
         if matches?(opened, state.opts),

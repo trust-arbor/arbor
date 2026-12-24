@@ -388,6 +388,31 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       assert Enum.map(events, & &1.data["n"]) == [5, 4, 3, 2, 1]
     end
 
+    test "security regression: an hour can be read, however much came later that day" do
+      for n <- 1..5, do: :ok = store_at(~U[2026-12-21 08:00:00.000000Z], n)
+      for n <- 6..30, do: :ok = store_at(~U[2026-12-21 10:00:00.000000Z], n)
+      hour = [from: ~U[2026-12-21 08:00:00Z], to: ~U[2026-12-21 09:00:00Z]]
+
+      assert {:ok, events} = Historian.read_security_events([max_scan: 5] ++ hour)
+      assert Enum.map(events, & &1.data["n"]) == [5, 4, 3, 2, 1]
+
+      # What the time leaves over still counts.
+      assert {:error, {:scan_limit_exceeded, %{max_scan: 4}}} =
+               Historian.read_security_events([max_scan: 4] ++ hour)
+    end
+
+    test "security regression: a clock that was fast for a while hides nothing" do
+      # A page of the search holds 500 records.
+      :ok = store_at(~U[2026-12-21 15:00:00.000000Z], 0)
+      for n <- 1..600, do: :ok = store_at(~U[2026-12-21 10:00:00.000000Z], n)
+
+      assert {:ok, [%{data: %{"n" => 0}}]} =
+               Historian.read_security_events(
+                 from: ~U[2026-12-21 12:00:00Z],
+                 to: ~U[2026-12-21 23:00:00Z]
+               )
+    end
+
     test "security regression: an event is found although the clock was wrong" do
       # Set back in the middle of a day, and right again a little later.
       times = [
@@ -411,10 +436,14 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       :ok = store_at(DateTime.add(now, 5, :hour), 4)
       assert {:ok, [%{data: %{"n" => 4}}]} = Historian.read_security_events(limit: 1)
 
-      # Fast by a month, which somebody has to ask for.
-      :ok = store_at(DateTime.add(now, 30, :day), 5)
-      later = DateTime.add(now, 40, :day)
-      assert {:ok, [%{data: %{"n" => 5}}]} = Historian.read_security_events(to: later, limit: 1)
+      # Fast by a month or by years, which somebody has to ask for.
+      for {days, n} <- [{30, 5}, {3_000, 6}] do
+        :ok = store_at(DateTime.add(now, days, :day), n)
+        later = DateTime.add(now, days + 10, :day)
+
+        assert {:ok, [%{data: %{"n" => ^n}}]} =
+                 Historian.read_security_events(to: later, limit: 1)
+      end
     end
 
     test "nobody can make it search through thousands of empty years" do

@@ -27,8 +27,8 @@ defmodule Arbor.Historian do
       # Query by agent
       {:ok, entries} = Arbor.Historian.for_agent("agent_001")
 
-      # Query by category
-      {:ok, entries} = Arbor.Historian.for_category(:security)
+      # Query by category. Security events are sealed, see `read_security_events/1`.
+      {:ok, entries} = Arbor.Historian.for_category(:activity)
 
       # Reconstruct a timeline
       span = Arbor.Historian.span(from: one_hour_ago, to: now)
