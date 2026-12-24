@@ -721,7 +721,7 @@
   },
   {
     "path": "apps/arbor_shell/lib/arbor/shell.ex",
-    "blob_oid": "ce6a4913b2e5f2fe59add978134255541c6ba813",
+    "blob_oid": "a4330cf914305d338f24bc8d395ddaa0b7aa5adc",
     "class": "trusted_host",
     "rationale": "Owns the public Shell facade, agent authorization, command disclosure boundary, and effect lifecycle entry points. Its trusted-system bypasses and native or Apple provider dispatch are mixed responsibilities that must split into narrow host bootstrap and authorized provider proxies."
   },
@@ -1825,9 +1825,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_loop.ex",
-    "blob_oid": "8b14311be2371ccd059348010c392c2f129e1981",
+    "blob_oid": "4b270f274a0eb83b95490b2f85c21ed0e24c5009",
     "class": "system_extension",
-    "rationale": "The public run/2,3 entry point coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. The documentation now states the existing 50-turn default and uses host-neutral terms. Its logs above debug level and its signals carry names, counts, sizes and outcomes; a signal holds a redacted preview only when the round is classified public. It consumes supplied execution authority and budgets without granting either."
+    "rationale": "The public run/2,3 entry point coordinates bounded multi-turn model and tool execution. It checks credential and memory-write wiring, validates decoded tool arguments, and applies configured steering taint propagation with bounded provenance. The documentation now states the existing 50-turn default and uses host-neutral terms. Its logs above debug level and its signals carry names, counts, sizes and outcomes; a signal holds a redacted preview only when the round is classified public. It consumes supplied execution authority and budgets without granting either. The last call at the turn limit has the caller's options like every other call. If it is refused for its authority or for the sensitivity of its content, the turn ends with that reason instead of the text so far."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/tool_result_budget.ex",
@@ -2677,9 +2677,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "92caff0ba385dd25ead4ed5523da60f698fe0f96",
+    "blob_oid": "766b3a9bf4af20f760471cb9f82da0997f2ab8de",
     "class": "trusted_host",
-    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization, which runs the decision of ApprovalGuard as its last check and records only the final result. What it refuses before that call is recorded through Security as well. For a grant that Trust minted under ask, Security puts the question, with the reason that ApprovalGuard prepared, and the result is a pending approval. permits?/4, denied?/3 and frozen?/2 answer from ApprovalGuard without asking anybody. confirm_approval/3 lets a caller go on with an approved step only when the host has stored the approval. note_outside_content/1 writes through Store and reports an error when that cannot be stored. It delegates effective, confirmation and egress mode to Policy. Its named preset lookup delegates to Policy so consumers use the public facade. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule, existing-profile policy updates and revoke-graduation write through Store. Existing-profile policy updates replace an exact rule map or merge ordered pairs atomically. An invalid baseline, mode or rule prefix refuses the whole update before Store dispatch, also when a policy is supplied with ensure. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize. restart_capability_grant_owner/0 restarts that owner after an operator has provisioned it and grants nothing."
+    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization, which runs the decision of ApprovalGuard as its last check and records only the final result. What it refuses before that call is recorded through Security as well, also for egress. For a grant that Trust minted under ask, Security puts the question, with the reason that ApprovalGuard prepared, and the result is a pending approval. permits?/4, denied?/3 and frozen?/2 answer from ApprovalGuard without asking anybody. confirm_approval/3 lets a caller go on with an approved step only when the host has stored the approval. note_outside_content/1 writes through Store and reports an error when that cannot be stored. It delegates effective, confirmation and egress mode to Policy. Its named preset lookup delegates to Policy so consumers use the public facade. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule, existing-profile policy updates and revoke-graduation write through Store. Existing-profile policy updates replace an exact rule map or merge ordered pairs atomically. An invalid baseline, mode or rule prefix refuses the whole update before Store dispatch, also when a policy is supplied with ensure. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize. restart_capability_grant_owner/0 restarts that owner after an operator has provisioned it and grants nothing."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
@@ -2935,9 +2935,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/auth_decision.ex",
-    "blob_oid": "70313411a2a1274987085e6beb8720081a65c746",
+    "blob_oid": "08337aa1875950294bff713e55ce15a8e56d39e9",
     "class": "trusted_host",
-    "rationale": "Evaluates authorization from a supplied identity and capability context. It matches the resource and constraints and returns a decision for the caller to enforce, including approval-required outcomes. A capability with the approval constraint has that outcome unless the request itself or the invocation that is running was approved."
+    "rationale": "Evaluates authorization from a supplied identity and capability context. It matches the resource and constraints and returns a decision for the caller to enforce, including approval-required outcomes. A capability with the approval constraint has that outcome unless the request itself or the invocation that is running was approved. no_grant?/2 only looks up whether the store holds no grant for a resource, and answers false when the store does not answer."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/capability/signer.ex",
@@ -3127,9 +3127,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "06042af735f8a01d876a485d46a3281a3165329d",
+    "blob_oid": "7136d2c7dc2d3506f38fdf13251eb9a2782c3e48",
     "class": "trusted_host",
-    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. authorize_with_policy/5 runs a decision of the trusted host after every check of its own. That decision can ask or refuse and never turns a refusal into a yes, and only the final result is recorded. record_approval_requested/4 only reports a question that a trusted caller puts itself. record_authorization/3 only reports what a trusted caller decided before this kernel was asked, and grants nothing. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. seal_audit_record/2 and open_audit_record/2 seal and open the content of security events for a trusted host and ask nobody for permission. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
+    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. authorize_with_policy/5 runs a decision of the trusted host after every check of its own. That decision can ask or refuse and never turns a refusal into a yes, and only the final result is recorded. record_approval_requested/4 only reports a question that a trusted caller puts itself. record_authorization/3 only reports what a trusted caller decided before this kernel was asked, and grants nothing. resources_to_ask/2 leaves out the addresses that no grant covers and decides nothing: what is left still goes through authorize/4. authorize_egress/3 records what it refuses, and refuse_egress/3 refuses and records for a trusted caller that decides by itself. A refused decision about a trust suggestion is recorded as well. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. seal_audit_record/2 and open_audit_record/2 seal and open the content of security events for a trusted host and ask nobody for permission. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/adapter.ex",
