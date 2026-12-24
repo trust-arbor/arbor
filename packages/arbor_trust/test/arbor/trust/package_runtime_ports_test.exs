@@ -3,6 +3,8 @@ defmodule Arbor.Trust.PackageRuntimePortsTest do
   @moduletag :fast
   alias Arbor.Contracts.Trust.Profile
 
+  import Arbor.Trust.TestHelpers, only: [stop_trust_application: 0]
+
   defmodule InvalidRuntime do
     @behaviour Arbor.Trust.Contracts.RuntimeHost
     def prepare_startup, do: :malformed
@@ -145,7 +147,7 @@ defmodule Arbor.Trust.PackageRuntimePortsTest do
   end
 
   defp stop_trust do
-    Application.stop(:arbor_trust)
+    stop_trust_application()
     Arbor.Trust.PolicyHost.release_claim()
   end
 end

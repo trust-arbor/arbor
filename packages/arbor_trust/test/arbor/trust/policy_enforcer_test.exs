@@ -4,7 +4,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
   @moduletag :fast
 
   alias Arbor.Trust.PolicyEnforcer
-  import Arbor.Trust.TestHelpers, only: [actor_authority!: 0]
+  import Arbor.Trust.TestHelpers, only: [actor_authority!: 0, stop_trust_application: 0]
 
   defmodule ActionProfileProvider do
     alias Arbor.Contracts.Security.CapabilityProfile
@@ -571,7 +571,7 @@ defmodule Arbor.Trust.PolicyEnforcerTest do
   end
 
   defp rebind_trust! do
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
 
     if function_exported?(Arbor.Trust.PolicyHost, :release_claim, 0) do
       Arbor.Trust.PolicyHost.release_claim()

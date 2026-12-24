@@ -4,6 +4,8 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
   alias Arbor.Contracts.Security.{CapabilityProfile, CapabilityUri}
   alias Arbor.Trust.{CapabilityProfileRegistry, PolicyHost}
 
+  import Arbor.Trust.TestHelpers, only: [stop_trust_application: 0]
+
   @moduletag :fast
 
   @probe_reason "owned by arbor_llm; the exact OpenCode Zen probe URI requires an explicit " <>
@@ -319,7 +321,7 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
 
       assert {:ok, %{feature_domain_owners: ^owners}} = PolicyHost.snapshot()
 
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       assert CapabilityProfileRegistry.owner_for("arbor://coding/reconciliation/read") == nil
     end
 
@@ -393,7 +395,7 @@ defmodule Arbor.Trust.CapabilityProfileRegistryTest do
       Keyword.put(current, :start_profile, profile)
     )
 
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
 
     if function_exported?(Arbor.Trust.PolicyHost, :release_claim, 0) do
       Arbor.Trust.PolicyHost.release_claim()

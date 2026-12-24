@@ -17,6 +17,8 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
   alias Arbor.Trust
   alias Arbor.Trust.{Manager, PolicyHost, ProfileResolver, Store}
 
+  import Arbor.Trust.TestHelpers, only: [stop_trust_application: 0]
+
   @moduletag :fast
   @moduletag :security_regression
 
@@ -155,7 +157,7 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
   end
 
   defp refreeze_host! do
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
     :ok = PolicyHost.release_claim()
     {:ok, _} = Application.ensure_all_started(:arbor_trust)
     :ok

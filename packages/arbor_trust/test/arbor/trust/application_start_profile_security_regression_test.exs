@@ -11,7 +11,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
 
   alias Arbor.Contracts.Security.Classification
   alias Arbor.Trust.{CapabilityProfileRegistry, CapabilityRiskProfiles, Policy, PolicyHost}
-  import Arbor.Trust.TestHelpers, only: [actor_authority!: 0]
+  import Arbor.Trust.TestHelpers, only: [actor_authority!: 0, stop_trust_application: 0]
 
   @invalid_start_profiles [:unknown, "full", "activation_only", nil, 1, %{}]
   @unknown_egress_tiers [:cloud, :internet, :not_a_tier, "external_provider", nil]
@@ -437,7 +437,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     Enum.each(@invalid_start_profiles, fn value ->
       Application.put_env(:arbor_trust, :start_children, false)
       put_runtime(start_profile: value)
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       maybe_release_claim()
 
       assert {:error, {:arbor_trust, {reason, {Arbor.Trust.Application, :start, _}}}} =
@@ -450,7 +450,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
 
   test "host loss fails closed" do
     assert {:ok, _} = restart_trust!(:activation_only, true)
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
 
     assert Policy.effective_mode("agent_lost", "arbor://shell/exec/ls") == :block
     refute Arbor.Trust.healthy?()
@@ -458,7 +458,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
 
   test "bind rejects a frozen start_profile that does not match the requested profile" do
     assert Code.ensure_loaded?(Arbor.Trust.PolicyHost)
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
     maybe_release_claim()
 
     {:ok, snapshot} = Arbor.Trust.Config.startup_policy_snapshot(:activation_only)
@@ -512,7 +512,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     Application.put_env(:arbor_trust, :start_children, true)
     Application.put_env(:arbor_trust, :default_egress_modes, %{external_provider: :not_a_mode})
     put_runtime(start_profile: :activation_only)
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
     maybe_release_claim()
 
     assert {:error, _} = Application.ensure_all_started(:arbor_trust)
@@ -525,7 +525,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     for profile <- [:full, :activation_only], data <- [:missing, %{}, nil] do
       Application.put_env(:arbor_trust, :start_children, false)
       put_runtime(start_profile: profile)
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       maybe_release_claim()
       :persistent_term.erase({ActionProfileProvider, :invoked})
 
@@ -567,7 +567,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     for profile <- [:full, :activation_only], data <- invalid do
       Application.put_env(:arbor_trust, :start_children, true)
       put_runtime(start_profile: profile)
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       maybe_release_claim()
       :persistent_term.erase({ActionProfileProvider, :invoked})
 
@@ -607,7 +607,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     for profile <- [:full, :activation_only], data <- invalid do
       Application.put_env(:arbor_trust, :start_children, true)
       put_runtime(start_profile: profile)
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       maybe_release_claim()
       :persistent_term.erase({ActionProfileProvider, :invoked})
 
@@ -665,7 +665,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
         ] do
       Application.put_env(:arbor_trust, :start_children, true)
       put_runtime(start_profile: profile)
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       maybe_release_claim()
       :persistent_term.erase({ActionProfileProvider, :invoked})
 
@@ -806,7 +806,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       Application.put_env(:arbor_trust, :start_children, true)
       Application.put_env(:arbor_trust, :default_egress_modes, overrides)
       put_runtime(start_profile: :activation_only)
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       maybe_release_claim()
 
       assert {:error, _} = Application.ensure_all_started(:arbor_trust)
@@ -1186,7 +1186,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
   defp restart_trust!(profile, start_children) do
     Application.put_env(:arbor_trust, :start_children, start_children)
     put_runtime(start_profile: profile)
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
     maybe_release_claim()
     Application.ensure_all_started(:arbor_trust)
   end
@@ -1217,7 +1217,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
   end
 
   defp restore_trust_app(originals) do
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
     maybe_release_claim()
     :persistent_term.erase({ActionProfileProvider, :invoked})
 

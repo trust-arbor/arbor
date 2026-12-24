@@ -12,7 +12,7 @@ defmodule Arbor.Trust.PolicyTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Trust.Policy
-  import Arbor.Trust.TestHelpers, only: [actor_authority!: 0]
+  import Arbor.Trust.TestHelpers, only: [actor_authority!: 0, stop_trust_application: 0]
 
   @moduletag :fast
 
@@ -599,7 +599,7 @@ defmodule Arbor.Trust.PolicyTest do
   end
 
   defp rebind_policy_host! do
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
 
     if function_exported?(Arbor.Trust.PolicyHost, :release_claim, 0) do
       Arbor.Trust.PolicyHost.release_claim()

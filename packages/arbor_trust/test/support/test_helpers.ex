@@ -28,6 +28,20 @@ defmodule Arbor.Trust.TestHelpers do
     :exit, _ -> :ok
   end
 
+  @doc """
+  Stop the trust application once its grant owner has finished starting.
+
+  The owner stores its key and then registers its identity. One that is stopped in
+  between leaves its key-store role bound to an identity nobody registered, and no
+  later owner can start until Security restarts: every test that needs one fails
+  with `{:identity_creation_failed, :key_mutation_unauthorized}`.
+  """
+  @spec stop_trust_application() :: :ok | {:error, term()}
+  def stop_trust_application do
+    _settled = Arbor.Trust.capability_grant_owner_status()
+    Application.stop(:arbor_trust)
+  end
+
   @doc "Open an authorized, caller-owned Security authority for mutation integration tests."
   def actor_authority!(purpose \\ :trust_test_mutation) do
     {:ok, identity} = Arbor.Contracts.Security.Identity.generate()

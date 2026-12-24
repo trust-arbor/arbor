@@ -3,6 +3,8 @@ defmodule Arbor.Trust.ProfileStorePortTest do
 
   alias Arbor.Trust.{ProfileStore, Store}
 
+  import Arbor.Trust.TestHelpers, only: [stop_trust_application: 0]
+
   @moduletag :fast
   @base [
     mode: :durable,
@@ -88,7 +90,7 @@ defmodule Arbor.Trust.ProfileStorePortTest do
   test "standalone full startup persists and reloads without a buffer child" do
     original_children = Application.fetch_env(:arbor_trust, :start_children)
     original_store = Application.fetch_env(:arbor_trust, :profile_store)
-    _ = Application.stop(:arbor_trust)
+    _ = stop_trust_application()
     Arbor.Trust.PolicyHost.release_claim()
     Backend.reset()
     Application.put_env(:arbor_trust, :start_children, true)
@@ -104,13 +106,13 @@ defmodule Arbor.Trust.ProfileStorePortTest do
       assert :ok = Store.store_profile(profile)
       assert {:ok, ^profile} = Store.get_profile(agent_id)
 
-      assert :ok = Application.stop(:arbor_trust)
+      assert :ok = stop_trust_application()
       Arbor.Trust.PolicyHost.release_claim()
       assert {:ok, _} = Application.ensure_all_started(:arbor_trust)
       assert {:ok, ^profile} = Store.get_profile(agent_id)
       refute Process.whereis(:arbor_trust_profiles)
     after
-      _ = Application.stop(:arbor_trust)
+      _ = stop_trust_application()
       Arbor.Trust.PolicyHost.release_claim()
       restore_env(:start_children, original_children)
       restore_env(:profile_store, original_store)
