@@ -55,7 +55,9 @@ defmodule Arbor.Agent.Executor do
           approval_timeout_ms: pos_integer(),
           background_calls: %{reference() => term()},
           delivered: [String.t()],
-          unsaved: %{String.t() => :completed | {:failed | :blocked, String.t()}},
+          unsaved: %{
+            String.t() => {:completed | {:failed | :blocked, String.t()} | nil, Percept.t() | nil}
+          },
           store_retry_ms: pos_integer(),
           stats: map()
         }
@@ -374,7 +376,13 @@ defmodule Arbor.Agent.Executor do
   defp settle_interrupted(state) do
     case safe_call(fn -> Arbor.Memory.locked_intents(state.agent_id) end) do
       {:ok, locked} ->
-        interrupted = for {intent, status} <- locked, earlier_run?(status, state), do: intent
+        in_hand = Map.merge(unsaved(state), awaiting_approval(state))
+
+        interrupted =
+          for {intent, status} <- locked,
+              earlier_run?(status, state) and not Map.has_key?(in_hand, intent.id),
+              do: intent
+
         {old, young} = Enum.split_with(interrupted, &too_old?/1)
         if young != [], do: settle_later(state)
         Enum.reduce(old, state, &handle_blocked(&1, interruption(&1), &2))
@@ -560,19 +568,18 @@ defmodule Arbor.Agent.Executor do
     percept =
       Percept.new(:action_result, outcome,
         intent_id: intent.id,
-        data: data,
+        data: named(data, intent),
         error: error,
         duration_ms: duration_ms
       )
 
     safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
-    safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
 
     # An execution failure still returns the intent to :pending for automatic retry
     # (IntentStore blocks it once retries are exhausted). Replacing automatic retry
     # with a mind decision is M1's Intention/Act split.
     outcome_to_store = if outcome == :success, do: :completed, else: {:failed, "execution failed"}
-    state = store_outcome(state, intent.id, outcome_to_store)
+    state = store_outcome(state, intent.id, {outcome_to_store, percept})
     forward_percept_to_action_cycle(state.agent_id, percept)
 
     safe_emit(:agent, :intent_executed, %{
@@ -588,13 +595,22 @@ defmodule Arbor.Agent.Executor do
     |> Map.put(:current_intent, nil)
   end
 
+  # The mind is told which command it was, and never by a field of the result, which can
+  # hold words from outside. A result that is no map stands beside the name.
+  defp named(data, intent) when is_map(data) and not is_struct(data) do
+    data
+    |> Map.delete("action_type")
+    |> Map.put(:action_type, to_string(intent.action || intent.type))
+  end
+
+  defp named(data, intent), do: named(%{result: data}, intent)
+
   defp handle_blocked(%Intent{} = intent, reason, state) do
     state = drop_awaiting(state, intent.id)
-    percept = Percept.blocked(intent.id, inspect(reason))
+    percept = blocked_percept(intent, reason)
 
     safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
-    safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
-    state = block_stored_intent(state, intent, reason)
+    state = block_stored_intent(state, intent, reason, percept)
 
     # Forward blocked percept to ActionCycleServer for Mind awareness
     forward_percept_to_action_cycle(state.agent_id, percept)
@@ -615,23 +631,51 @@ defmodule Arbor.Agent.Executor do
   # D5); what happens next is the mind's decision. A sender rejection leaves the
   # store alone — that intent came from an unauthorized principal, so it must
   # not be able to block (or otherwise mutate) a stored intent by reusing its id.
-  defp block_stored_intent(state, _intent, {:sender_unauthorized, _reason}), do: state
+  defp block_stored_intent(state, _intent, {:sender_unauthorized, _reason}, percept) do
+    safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
+    state
+  end
 
-  defp block_stored_intent(state, %Intent{id: intent_id}, reason),
-    do: store_outcome(state, intent_id, {:blocked, store_reason("blocked: " <> inspect(reason))})
+  defp block_stored_intent(state, %Intent{id: intent_id}, reason, percept) do
+    outcome = {:blocked, store_reason("blocked: " <> inspect(reason))}
+    store_outcome(state, intent_id, {outcome, percept})
+  end
+
+  # A stranger chose the name of the command, so the mind does not get to read it.
+  defp blocked_percept(intent, {:sender_unauthorized, _reason} = reason),
+    do: Percept.blocked(intent.id, inspect(reason))
+
+  defp blocked_percept(intent, reason) do
+    percept = Percept.blocked(intent.id, inspect(reason))
+    %{percept | data: named(percept.data, intent)}
+  end
 
   # While the store does not know the outcome, the intent stays locked and is delivered
-  # again. Remember the outcome until it is stored, so that the command does not run twice.
-  defp store_outcome(state, intent_id, outcome) do
-    case safe_call(fn -> tell_store(state.agent_id, intent_id, outcome) end) do
+  # again. Remember the outcome until it is stored, so that the command does not run twice,
+  # and the percept, so that the mind hears of it.
+  defp store_outcome(state, intent_id, {outcome, percept}) do
+    percept = unless_stored(percept, &Arbor.Memory.record_percept(state.agent_id, &1))
+    outcome = unless_stored(outcome, &tell_store(state.agent_id, intent_id, &1))
+
+    if percept || outcome do
+      Process.send_after(self(), {:store_outcome, intent_id}, store_retry_ms(state))
+      Map.put(state, :unsaved, Map.put(unsaved(state), intent_id, {outcome, percept}))
+    else
+      Map.put(state, :unsaved, Map.delete(unsaved(state), intent_id))
+    end
+  end
+
+  defp unless_stored(nil, _store), do: nil
+
+  defp unless_stored(value, store) do
+    case safe_call(fn -> store.(value) end) do
       unknown
       when unknown in [nil, {:error, :store_unavailable}, {:error, :commit_outcome_unknown}] ->
-        Process.send_after(self(), {:store_outcome, intent_id}, store_retry_ms(state))
-        Map.put(state, :unsaved, Map.put(unsaved(state), intent_id, outcome))
+        value
 
       # Stored, or an intent that the store does not have or has finished.
       _settled ->
-        Map.put(state, :unsaved, Map.delete(unsaved(state), intent_id))
+        nil
     end
   end
 
@@ -684,11 +728,11 @@ defmodule Arbor.Agent.Executor do
     percept =
       Percept.new(:action_result, :partial,
         intent_id: intent.id,
-        data: %{
-          status: :awaiting_approval,
-          resource: resource,
-          approval_id: request_id
-        }
+        data:
+          named(
+            %{status: :awaiting_approval, resource: resource, approval_id: request_id},
+            intent
+          )
       )
 
     safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)

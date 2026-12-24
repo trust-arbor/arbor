@@ -26,6 +26,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
   @moduletag :fast
 
   alias Arbor.Actions.SessionGoals.StoreDecompositions
+  alias Arbor.Actions.SessionLlm.BuildPrompt
   alias Arbor.Agent.{Executor, ExecutorIntegration}
   alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Memory.IntentStore
@@ -206,6 +207,27 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     # The forged intent never reached the authorizer (which can open approvals).
     assert :persistent_term.get(@calls_key) == 0
     refute_received {:waiter, _, _}
+
+    # The mind reads the names of commands. This one was chosen by a stranger.
+    assert [%Percept{outcome: :blocked, data: data}] = Arbor.Memory.recent_percepts(agent_id)
+    refute Map.has_key?(data, "action_type")
+  end
+
+  test "a refusal of a stranger's command is not remembered for its ID",
+       %{agent_id: agent_id} do
+    :persistent_term.put(@mode_key, :approved)
+    intent = store_locked_intent!(agent_id, "int_m0_same_id")
+    forged = %{intent | metadata: %{source_agent: "agent_m0_intruder"}}
+
+    {:ok, _pid} = Executor.start(agent_id)
+
+    without_intent_store(fn ->
+      assert :ok = Executor.execute(agent_id, forged)
+      await_stats(agent_id, &(&1.stats.intents_blocked == 1))
+    end)
+
+    assert :ok = Executor.execute(agent_id, intent)
+    await_stats(agent_id, &(&1.stats.intents_executed == 1))
   end
 
   test "security regression: an agent that was stopped does not run its old commands", %{
@@ -247,11 +269,15 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
 
     # The mind hears that the result is unknown and can plan the command again.
-    assert [%Percept{intent_id: "int_old", outcome: :blocked, data: %{"reason" => reason}}] =
+    assert [%Percept{intent_id: "int_old", outcome: :blocked} = percept] =
              Arbor.Memory.recent_percepts(agent_id)
 
-    assert reason =~ "park_probe_unknown_action"
+    assert %{"action_type" => "park_probe_unknown_action", "reason" => reason} = percept.data
     assert reason =~ "the result is unknown"
+
+    prompt = heartbeat_prompt([percept])
+    assert prompt =~ "- park_probe_unknown_action: blocked ("
+    assert prompt =~ "the result is unknown"
 
     plan = %{"goal_id" => "goal_1", "intentions" => [%{"action" => to_string(old.action)}]}
     params = %{agent_id: agent_id, decompositions: [plan]}
@@ -274,6 +300,26 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
     assert {:ok, _intent, %{status: :blocked}} = Arbor.Memory.get_intent(agent_id, "int_almost")
+  end
+
+  test "security regression: an old command is reported once while the store takes no changes",
+       %{agent_id: agent_id} do
+    store_locked_intent!(agent_id, "int_old", minutes_ago(120))
+    # As long as this one is young, the Executor goes on looking for interrupted commands.
+    store_locked_intent!(agent_id, "int_young", minutes_ago(2))
+
+    with_read_only_store(fn ->
+      {:ok, _pid} = Executor.start(agent_id, store_retry_ms: 5)
+      await_stats(agent_id, &(&1.stats.intents_blocked == 1))
+      Process.sleep(100)
+      assert {:ok, %{stats: %{intents_blocked: 1}}} = Executor.status(agent_id)
+    end)
+
+    await_stats(agent_id, fn _status ->
+      match?({:ok, _, %{status: :blocked}}, Arbor.Memory.get_intent(agent_id, "int_old"))
+    end)
+
+    assert [%Percept{intent_id: "int_old"}] = Arbor.Memory.recent_percepts(agent_id)
   end
 
   test "a command that the running Executor has taken is not called interrupted",
@@ -309,6 +355,25 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     await_stats(agent_id, fn _status ->
       match?({:ok, _, %{status: :completed}}, Arbor.Memory.get_intent(agent_id, intent.id))
     end)
+
+    # The mind hears of it too, and which command it was.
+    assert [%Percept{outcome: :success} = done, %Percept{outcome: :partial} = parked] =
+             Arbor.Memory.recent_percepts(agent_id)
+
+    assert %{"action_type" => "park_probe_unknown_action"} = done.data
+    prompt = heartbeat_prompt([done, parked])
+    assert prompt =~ "- park_probe_unknown_action: success\n"
+    assert prompt =~ "- park_probe_unknown_action: partial (a person has to approve it"
+  end
+
+  # As the heartbeat hands them over.
+  defp heartbeat_prompt(percepts) do
+    percepts = for p <- percepts, do: %{"outcome" => to_string(p.outcome), "data" => p.data}
+
+    assert {:ok, %{heartbeat_prompt: prompt}} =
+             BuildPrompt.run(%{mode: "heartbeat", recent_percepts: percepts}, %{})
+
+    prompt
   end
 
   # Like a store that is restarting: nobody has its name.
@@ -321,6 +386,34 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     after
       Process.register(pid, IntentStore)
     end
+  end
+
+  # Reads go on, and no change is stored.
+  defp with_read_only_store(fun) do
+    store = Process.whereis(IntentStore)
+
+    without_intent_store(fn ->
+      proxy = spawn_link(fn -> answer_reads(store) end)
+      Process.register(proxy, IntentStore)
+
+      try do
+        fun.()
+      after
+        Process.unregister(IntentStore)
+      end
+    end)
+  end
+
+  defp answer_reads(store) do
+    receive do
+      {:"$gen_call", from, message} when elem(message, 0) == :compat_read ->
+        GenServer.reply(from, GenServer.call(store, message))
+
+      {:"$gen_call", from, _change} ->
+        GenServer.reply(from, {:error, :store_unavailable})
+    end
+
+    answer_reads(store)
   end
 
   defp minutes_ago(minutes), do: DateTime.add(DateTime.utc_now(), -minutes, :minute)

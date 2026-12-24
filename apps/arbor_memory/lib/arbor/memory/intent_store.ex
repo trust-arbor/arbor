@@ -136,7 +136,8 @@ defmodule Arbor.Memory.IntentStore do
   it's also indexed for fast intent-to-percept lookup.
 
   Of `data` that is too large, or that is not a map of JSON values, only the beginning
-  is kept as text: without the percept the mind would not hear how the command ended.
+  is kept as text, with the name of the command and the reason: without the percept the
+  mind would not hear how the command ended.
 
   ## Examples
 
@@ -148,15 +149,22 @@ defmodule Arbor.Memory.IntentStore do
           | {:error,
              :invalid_request | :invalid_payload | :store_unavailable | :commit_outcome_unknown}
   def record_percept(agent_id, %Percept{} = percept) do
-    with {:error, :invalid_payload} <- record_with_fallback(:percept, agent_id, percept) do
-      beginning =
-        percept.data |> inspect(limit: 50, printable_limit: 2_000) |> String.slice(0, 4_000)
-
-      record_with_fallback(:percept, agent_id, %{percept | data: %{"excerpt" => beginning}})
-    end
+    with {:error, :invalid_payload} <- record_with_fallback(:percept, agent_id, percept),
+         do: record_with_fallback(:percept, agent_id, %{percept | data: excerpt(percept.data)})
   end
 
   def record_percept(_agent_id, _percept), do: {:error, :invalid_request}
+
+  defp excerpt(data) do
+    beginning = data |> inspect(limit: 50, printable_limit: 2_000) |> String.slice(0, 4_000)
+    fields = if is_map(data), do: data, else: %{}
+
+    for key <- [:action_type, :approval_id, :status, :reason],
+        value = Map.get(fields, key) || Map.get(fields, to_string(key)),
+        is_atom(value) or is_binary(value),
+        into: %{"excerpt" => beginning},
+        do: {to_string(key), value |> to_string() |> bounded_reason()}
+  end
 
   @doc "Records a percept with an exact caller-supplied taint label."
   @spec record_percept_tainted(String.t(), Percept.t(), Taint.t()) ::
@@ -1362,14 +1370,16 @@ defmodule Arbor.Memory.IntentStore do
     end
   end
 
-  defp bounded_reason(reason) when byte_size(reason) <= @max_failure_reason_bytes, do: reason
-
   defp bounded_reason(reason) do
-    reason
-    |> binary_part(0, @max_failure_reason_bytes)
-    |> String.chunk(:valid)
-    |> Enum.filter(&String.valid?/1)
-    |> Enum.join()
+    if byte_size(reason) <= @max_failure_reason_bytes and String.valid?(reason) do
+      reason
+    else
+      reason
+      |> binary_part(0, min(byte_size(reason), @max_failure_reason_bytes))
+      |> String.chunk(:valid)
+      |> Enum.filter(&String.valid?/1)
+      |> Enum.join()
+    end
   end
 
   defp commit_disposition(:projected), do: :settle
@@ -3604,7 +3614,7 @@ defmodule Arbor.Memory.IntentStore do
   end
 
   defp serialize_error(nil), do: nil
-  defp serialize_error(error) when is_binary(error), do: error
+  defp serialize_error(error) when is_binary(error), do: bounded_reason(error)
   defp serialize_error(error) when is_atom(error), do: Atom.to_string(error)
   defp serialize_error(error), do: inspect(error, limit: 50, printable_limit: 1_024)
 

@@ -93,6 +93,38 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
         assert byte_size(stored) <= 4_000
       end
     end
+
+    test "security regression: what is left of an odd result names the command",
+         %{agent_id: agent_id} do
+      data = %{
+        :action_type => "file_read",
+        :status => :awaiting_approval,
+        "reason" => "no\xFF" <> String.duplicate("x", 5_000),
+        :approval_id => %{odd: 1},
+        :content => String.duplicate("x", 300_000)
+      }
+
+      percept = Percept.new(:action_result, :partial, data: data)
+      assert {:ok, _} = IntentStore.record_percept(agent_id, percept)
+      assert [%{data: stored}] = IntentStore.recent_percepts(agent_id)
+
+      assert %{"action_type" => "file_read", "status" => "awaiting_approval"} = stored
+      assert %{"reason" => "nox" <> _ = reason} = stored
+      assert byte_size(reason) <= 4_096
+      assert Enum.sort(Map.keys(stored)) == ["action_type", "excerpt", "reason", "status"]
+    end
+
+    test "security regression: a long or damaged error does not hide how a command ended",
+         %{agent_id: agent_id} do
+      for {error, stored} <- [
+            {String.duplicate("x", 300_000), String.duplicate("x", 4_096)},
+            {"cannot read caf\xE9 au lait", "cannot read caf au lait"}
+          ] do
+        percept = Percept.new(:action_result, :failure, error: error)
+        assert {:ok, _} = IntentStore.record_percept(agent_id, percept)
+        assert [%{outcome: :failure, error: ^stored} | _] = IntentStore.recent_percepts(agent_id)
+      end
+    end
   end
 
   describe "locked_intents/1" do

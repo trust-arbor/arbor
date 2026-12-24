@@ -558,15 +558,38 @@ defmodule Arbor.Actions.SessionLlm do
     defp format_recent_percepts(percepts) do
       items =
         Enum.map_join(percepts, "\n", fn p ->
-          action_type =
-            get_in_map(p, [:data, :action_type]) ||
-              get_in_map(p, ["data", "action_type"]) || "?"
-
+          data = Map.get(p, :data) || Map.get(p, "data")
+          action_type = percept_field(data, :action_type) || "?"
           outcome = Map.get(p, :outcome) || Map.get(p, "outcome", "?")
-          "- #{action_type}: #{outcome}"
+          "- #{action_type}: #{outcome}#{percept_note(to_string(outcome), data)}"
         end)
 
       "## Recent Action Results (from previous heartbeats)\n#{items}"
+    end
+
+    # Only what Arbor or a person says about a command. An error or a result can hold
+    # words from outside, and here nothing would mark them as such.
+    defp percept_note("blocked", data) do
+      case percept_field(data, :reason) do
+        nil -> ""
+        reason -> " (#{reason})"
+      end
+    end
+
+    defp percept_note("partial", data) do
+      if percept_field(data, :status) == "awaiting_approval",
+        do: " (a person has to approve it, then it runs on its own: do not request it again)",
+        else: ""
+    end
+
+    defp percept_note(_outcome, _data), do: ""
+
+    # On one line, and short. The store returns the keys as text.
+    defp percept_field(data, key) do
+      value = get_in_map(data, [key]) || get_in_map(data, [to_string(key)])
+
+      if is_binary(value) or (is_atom(value) and value != nil),
+        do: value |> to_string() |> String.split() |> Enum.join(" ") |> String.slice(0, 300)
     end
 
     defp mode_instructions("goal_pursuit") do
