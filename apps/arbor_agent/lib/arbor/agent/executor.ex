@@ -605,8 +605,9 @@ defmodule Arbor.Agent.Executor do
 
   defp named(data, intent), do: named(%{result: data}, intent)
 
+  # Does not touch `awaiting_approval`: a stranger can send a command with the ID of one
+  # that waits there.
   defp handle_blocked(%Intent{} = intent, reason, state) do
-    state = drop_awaiting(state, intent.id)
     percept = blocked_percept(intent, reason)
 
     safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
@@ -631,7 +632,9 @@ defmodule Arbor.Agent.Executor do
   # D5); what happens next is the mind's decision. A sender rejection leaves the
   # store alone — that intent came from an unauthorized principal, so it must
   # not be able to block (or otherwise mutate) a stored intent by reusing its id.
+  # Its percept is stored without the id, or it would count as the result of that intent.
   defp block_stored_intent(state, _intent, {:sender_unauthorized, _reason}, percept) do
+    percept = %{percept | intent_id: nil}
     safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
     state
   end

@@ -213,6 +213,28 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     refute Map.has_key?(data, "action_type")
   end
 
+  test "security regression: a stranger's command does not cancel a waiting one with its ID",
+       %{agent_id: agent_id} do
+    {:ok, _pid} = Executor.start(agent_id)
+    intent = store_locked_intent!(agent_id, "int_m0_waiting")
+    assert :ok = Executor.execute(agent_id, intent)
+    assert_receive {:waiter, waiter, _request_id}, 1_000
+
+    forged = %{intent | metadata: %{source_agent: "agent_m0_intruder"}}
+    assert :ok = Executor.execute(agent_id, forged)
+    assert %{awaiting_count: 1} = await_stats(agent_id, &(&1.stats.intents_blocked == 1))
+
+    # Nor does the refusal count as its result.
+    assert [%{outcome: :blocked, intent_id: nil}, _waiting] =
+             Arbor.Memory.recent_percepts(agent_id)
+
+    assert {:ok, %{outcome: :partial}} = Arbor.Memory.get_percept_for_intent(agent_id, intent.id)
+
+    :persistent_term.put(@mode_key, :approved)
+    send(waiter, {:release, {:ok, :approved, %{}}})
+    await_stats(agent_id, &(&1.stats.intents_executed == 1))
+  end
+
   test "a refusal of a stranger's command is not remembered for its ID",
        %{agent_id: agent_id} do
     :persistent_term.put(@mode_key, :approved)
