@@ -13,6 +13,7 @@ defmodule Arbor.Agent.ConversationInteractionJourneySecurityRegressionTest do
   end
 
   alias Arbor.Agent.SessionManager
+  alias Arbor.Agent.Test.TrustTopology
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Orchestrator.Session
   alias Arbor.Persistence.Repo
@@ -123,6 +124,11 @@ defmodule Arbor.Agent.ConversationInteractionJourneySecurityRegressionTest do
     )
 
     Ecto.Migrator.run(AuditRepo, @migrations, :up, all: true, log: false)
+
+    # Without the trust store nobody can read whether the trust of the agent is frozen,
+    # and then its child graph does not run.
+    TrustTopology.ensure_owned!()
+
     on_exit(fn -> File.rm_rf!(root) end)
     {:ok, root: root}
   end
