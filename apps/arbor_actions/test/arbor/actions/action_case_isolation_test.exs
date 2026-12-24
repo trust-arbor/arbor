@@ -47,4 +47,27 @@ defmodule Arbor.Actions.ActionCaseIsolationTest do
 
     assert length(Enum.uniq(paths)) == 2
   end
+
+  test "an occupied candidate is preserved while a fresh directory is chosen" do
+    root = System.tmp_dir!()
+    pid = System.pid()
+
+    parent =
+      for _ <- 1..16 do
+        Path.join(root, "action_case_stale_#{pid}_#{System.unique_integer([:positive])}")
+      end
+      |> Arbor.Actions.ActionCase.create_tmp_dir!()
+
+    on_exit(fn -> File.rm_rf!(parent) end)
+
+    occupied = Path.join(parent, "occupied")
+    fresh = Path.join(parent, "fresh")
+    sentinel = Path.join(occupied, "sentinel")
+    File.mkdir!(occupied)
+    File.write!(sentinel, "preserve")
+
+    assert Arbor.Actions.ActionCase.create_tmp_dir!([occupied, fresh]) == fresh
+    assert File.read!(sentinel) == "preserve"
+    assert File.dir?(fresh)
+  end
 end
