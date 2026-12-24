@@ -3,7 +3,7 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
   Security regression: an approval takes effect only if its record is stored.
 
   Before, the record was a signal that nobody stored, so after a restart nothing said
-  that a person had approved a call, and a broken store went unnoticed.
+  that a person had approved or refused a call, and a broken store went unnoticed.
   """
   use ExUnit.Case, async: false
 
@@ -27,7 +27,7 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
     @behaviour Arbor.Trust.Contracts.Observation
 
     def emit(category, type, data, opts) do
-      if opts[:required], do: send(self(), {:recorded, category, type, data})
+      send(self(), {if(opts[:required], do: :recorded, else: :reported), category, type, data})
 
       case :persistent_term.get(__MODULE__) do
         answer when is_function(answer) -> answer.()
@@ -60,10 +60,16 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
       decision: :approve
     }
 
-    answer = Map.merge(expected, %{source: :interaction, request_id: "irq_record"})
+    answer =
+      Map.merge(expected, %{
+        source: :interaction,
+        request_id: "irq_record",
+        verified_human_id: "human_record"
+      })
+
     :persistent_term.put(Source, answer)
     :persistent_term.put(Host, :ok)
-    %{expected: expected}
+    %{expected: expected, answer: answer}
   end
 
   test "security regression: the receipt is handed out after its record is stored", ctx do
@@ -75,8 +81,47 @@ defmodule Arbor.Trust.ApprovalRecordSecurityRegressionTest do
              source: :interaction,
              request_id: "irq_record",
              principal_id: ctx.expected.principal_id,
-             resource_uri: @resource
+             resource_uri: @resource,
+             answered_by: "human_record"
            }
+  end
+
+  test "security regression: a refusal is stored once, with the person who refused", ctx do
+    for decision <- [:deny, :rework] do
+      id = "irq_#{decision}"
+      expected = %{ctx.expected | decision: decision}
+      answer = Map.merge(ctx.answer, %{decision: decision, request_id: id})
+      :persistent_term.put(Source, answer)
+
+      assert {:ok, :recorded} = Trust.record_approval_answer(:interaction, id, expected)
+      assert_received {:reported, :security, :approval_refused, data}
+
+      assert data == %{
+               source: :interaction,
+               request_id: id,
+               principal_id: ctx.expected.principal_id,
+               resource_uri: @resource,
+               answered_by: "human_record",
+               decision: decision
+             }
+
+      # The facade that took the answer and the call that waited for it both report it.
+      assert {:ok, :duplicate} = Trust.record_approval_answer(:interaction, id, expected)
+      refute_received {:reported, :security, :approval_refused, _data}
+    end
+  end
+
+  test "nobody is named when the answer came without a verified session", ctx do
+    :persistent_term.put(Source, Map.delete(ctx.answer, :verified_human_id))
+    assert {:ok, _receipt} = issue(ctx.expected)
+    assert_received {:recorded, :security, :approval_receipt_issued, %{answered_by: nil}}
+  end
+
+  test "a yes is not reported before it takes effect", ctx do
+    assert {:ok, :recorded} =
+             Trust.record_approval_answer(:interaction, "irq_record", ctx.expected)
+
+    refute_received {_, :security, _type, _data}
   end
 
   test "security regression: without its record an approval is refused", ctx do

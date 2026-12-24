@@ -462,10 +462,13 @@ Authoritative code: [`CapabilityStore`](../../apps/arbor_security/lib/arbor/secu
 
 Arbor stores what its security checks decided: every permitted and refused access,
 grants and revocations, registered identities, changed trust profiles, questions to a
-person and the approvals that were used. The database holds each event sealed with
-AES-256-GCM. Outside the seal stand only the month, whether the event is a change or a
-check, a random ID and the time. The type, the principal and the content are inside. A
-record that was copied to another place does not open.
+person and the answers. An answer names the person if it came from their signed-in
+session. If no answer follows a question, it was withdrawn or nobody answered in time.
+
+The database holds each event sealed with AES-256-GCM. Outside the seal stand only the
+month, whether the event is a change or a check, a random ID and the time. The type, the
+principal and the content are inside. A record that was copied to another place does not
+open.
 
 The key is derived from the master key, `~/.arbor/security/master.key`. Without that
 file the events stay closed for good, like the stored signing keys. Keep a backup of it,

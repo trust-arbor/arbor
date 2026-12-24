@@ -90,33 +90,39 @@ defmodule Arbor.Trust.ConfirmationTracker do
 
   @doc false
   def record_approval_answer(source, request_id, expected) do
-    GenServer.call(__MODULE__, {:record_approval_answer, source, request_id, expected})
+    with {:ok, disposition, record} <-
+           GenServer.call(__MODULE__, {:record_approval_answer, source, request_id, expected}) do
+      # A yes is reported with its receipt, which is when it takes effect.
+      if disposition == :recorded and record.decision != :approve do
+        data = record |> answer_data() |> Map.put(:decision, record.decision)
+        Observation.emit(:security, :approval_refused, data)
+      end
+
+      {:ok, disposition}
+    end
   end
 
   @doc false
   def issue_approval_receipt(source, request_id, expected, arguments) do
     # The receipt lets one call pass without asking again, so the yes behind it is
     # stored first. This runs in the caller: a slow store must not hold up the others.
-    with {:ok, receipt} <-
+    with {:ok, receipt, record} <-
            GenServer.call(
              __MODULE__,
              {:issue_approval_receipt, source, request_id, expected, arguments}
-           ),
-         :ok <- record_receipt(source, request_id, expected) do
-      {:ok, receipt}
+           ) do
+      case Observation.record(:security, :approval_receipt_issued, answer_data(record)) do
+        :ok -> {:ok, receipt}
+        {:error, _reason} -> {:error, :approval_not_recorded}
+      end
     end
   end
 
-  defp record_receipt(source, request_id, expected) do
-    with {:error, _reason} <-
-           Observation.record(:security, :approval_receipt_issued, %{
-             source: source,
-             request_id: request_id,
-             principal_id: expected.principal_id,
-             resource_uri: expected.resource_uri
-           }) do
-      {:error, :approval_not_recorded}
-    end
+  # The person is known only if the answer came from their verified session.
+  defp answer_data(record) do
+    record
+    |> Map.take([:source, :request_id, :principal_id, :resource_uri])
+    |> Map.put(:answered_by, record[:verified_human_id])
   end
 
   @doc false
@@ -292,7 +298,7 @@ defmodule Arbor.Trust.ConfirmationTracker do
          :ok <- ApprovalEvidenceCore.validate_record(expected, record),
          {:ok, disposition, answers} <- ApprovalEvidenceCore.admit(state.answers, record) do
       if disposition == :recorded, do: record_answer_evidence(record)
-      {:reply, {:ok, disposition}, %{state | answers: answers}}
+      {:reply, {:ok, disposition, record}, %{state | answers: answers}}
     else
       {:error, reason} -> {:reply, {:error, reason}, state}
     end
@@ -309,7 +315,7 @@ defmodule Arbor.Trust.ConfirmationTracker do
          true <- record.decision == :approve,
          {:ok, receipt, state} <-
            issue_receipt(state, expected, request_id, arguments) do
-      {:reply, {:ok, receipt}, state}
+      {:reply, {:ok, receipt, record}, state}
     else
       false -> {:reply, {:error, :approval_not_granted}, state}
       {:error, reason} -> {:reply, {:error, reason}, state}
