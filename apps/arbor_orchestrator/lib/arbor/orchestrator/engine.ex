@@ -2185,7 +2185,7 @@ defmodule Arbor.Orchestrator.Engine do
     }
 
     # arbor_signals is a hard dep — durable_emit is always available.
-    Arbor.Signals.durable_emit(:security, :taint_reduced, data, stream_id: "security:events")
+    Arbor.Signals.durable_emit(:security, :taint_reduced, data)
   rescue
     _ -> :ok
   end

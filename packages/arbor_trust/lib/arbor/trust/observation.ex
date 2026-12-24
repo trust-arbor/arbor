@@ -3,7 +3,8 @@ defmodule Arbor.Trust.Observation do
   Optional trusted observation adapter, with no implicit product provider.
 
   `emit/4` always returns `:ok`: a decision must not change because nobody could
-  observe it. Without a configured provider there is nothing to report.
+  observe it. Without a configured provider there is nothing to report. `record/3`
+  is for the few events without which a decision must not take effect.
 
   A configured provider that does not take an event loses it, so every loss
   executes `[:arbor, :trust, :observation, :dropped]` with `%{count: 1}` and
@@ -32,6 +33,27 @@ defmodule Arbor.Trust.Observation do
     :ok
   end
 
+  @doc """
+  Report what must not take effect without a record.
+
+  `:ok` means that the host stored it, or that it keeps no such records. That
+  is so without a provider and for the provider's answer `:unstored`. Every other
+  answer is an error, and the caller refuses what it was about to do.
+  """
+  @spec record(atom(), atom(), map()) :: :ok | {:error, :observation_not_stored}
+  def record(category, type, data) do
+    provider = Application.get_env(:arbor_trust, :observation)
+
+    case deliver(provider, category, type, data, required: true) do
+      :ok ->
+        :ok
+
+      {:dropped, reason} ->
+        report_drop(provider, reason, category, type)
+        {:error, :observation_not_stored}
+    end
+  end
+
   defp deliver(nil, _category, _type, _data, _opts), do: :ok
 
   defp deliver(provider, category, type, data, opts) do
@@ -40,7 +62,8 @@ defmodule Arbor.Trust.Observation do
       case provider.emit(category, type, data, opts) do
         :error -> {:dropped, :provider_error}
         {:error, _reason} -> {:dropped, :provider_error}
-        _accepted -> :ok
+        answer when answer in [:ok, :unstored] -> :ok
+        _unknown -> if opts[:required], do: {:dropped, :provider_error}, else: :ok
       end
     else
       {:dropped, :provider_unavailable}

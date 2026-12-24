@@ -1135,6 +1135,11 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
            )}
       end
     else
+      {:error, :approval_not_recorded} ->
+        {:error,
+         "Action #{name} was approved but not run: the approval could not be stored in " <>
+           "the security log."}
+
       {:error, reason} ->
         {:error, "Action #{name} approval retry binding rejected: #{inspect(reason)}"}
     end

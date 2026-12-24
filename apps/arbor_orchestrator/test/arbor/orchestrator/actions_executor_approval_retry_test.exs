@@ -5,6 +5,7 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
 
   alias Arbor.Orchestrator.ActionsExecutor
   alias Arbor.Actions.TestFixtures.SessionClassifyReplacementAction
+  alias Arbor.Comms.InteractionRouter
   alias Arbor.Common.ActionRegistry
   alias Arbor.Contracts.Comms.ApprovalAnswer
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
@@ -36,6 +37,12 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
         _ -> {:error, :approval_evidence_unavailable}
       end
     end
+  end
+
+  defmodule FailingSink do
+    @behaviour Arbor.Signals.Contracts.RestrictedSink
+
+    def persist_restricted_event(_category, _type, _data, _opts), do: {:error, :persist_failed}
   end
 
   setup_all do
@@ -370,6 +377,42 @@ defmodule Arbor.Orchestrator.ActionsExecutorApprovalRetryTest do
 
     assert {:ok, result} = Task.await(execution, 3_000)
     assert Jason.decode!(result)["input_type"] == "query"
+  end
+
+  test "security regression: an approval without a stored record is not used" do
+    previous = Application.get_env(:arbor_signals, :restricted_sink_module)
+    Application.put_env(:arbor_signals, :restricted_sink_module, FailingSink)
+    on_exit(fn -> restore_env(:arbor_signals, :restricted_sink_module, previous) end)
+
+    agent_id = "agent_approval_unrecorded_#{System.unique_integer([:positive])}"
+    resource_uri = Arbor.Actions.canonical_uri_for(Arbor.Actions.Session.Classify, %{})
+
+    assert {:ok, gated_capability} =
+             Arbor.Security.grant_fixture(
+               principal: agent_id,
+               resource: resource_uri,
+               constraints: %{}
+             )
+
+    on_exit(fn -> Arbor.Security.revoke_fixture(gated_capability.id) end)
+
+    execution =
+      Task.async(fn ->
+        ActionsExecutor.execute(
+          "session_classify",
+          %{"input" => "hello"},
+          File.cwd!(),
+          agent_id: agent_id
+        )
+      end)
+
+    request = await_pending_request(agent_id)
+    answer = %{decision: :approve}
+    assert :ok = InteractionRouter.respond(request.request_id, :approved, answer)
+
+    assert {:error, message} = Task.await(execution, 3_000)
+    assert message =~ "was approved but not run"
+    assert message =~ "could not be stored in the security log"
   end
 
   test "rework does not execute and preserves request id and bounded note" do

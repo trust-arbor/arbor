@@ -143,13 +143,13 @@ defmodule Arbor.Actions.TaintEvents do
     emit_durable_security(:egress_observed, data)
   end
 
-  # `:security` is a restricted topic. Realtime delivery already happened;
-  # durable plaintext persistence stays refused until a durable encryption
-  # provider exists. That refusal is not a failed enforcement event.
+  # `:security` is a restricted topic: Signals stores such an event sealed, and only
+  # where the host has a store for it. Without one the event is still delivered live,
+  # and that is not a failure.
   defp emit_durable_security(type, data) do
     Code.ensure_loaded!(Signals)
 
-    case Signals.durable_emit(:security, type, data, stream_id: "security:events") do
+    case Signals.durable_emit(:security, type, data) do
       :ok -> :ok
       {:error, :restricted_durable_encryption_unavailable} -> :ok
       {:error, _reason} = error -> error

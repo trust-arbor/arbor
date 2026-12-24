@@ -312,19 +312,19 @@ defmodule Arbor.Actions.Trust do
         |> Enum.map(fn {uri, mode} -> {uri, parse_mode(mode)} end)
         |> Enum.into(%{})
 
-      with {:ok, _profile} <- update_trust_profile(agent_id, baseline, rules, context),
-           :ok <- emit_profile_change(:trust_profile_changed, agent_id, baseline, rules, context) do
-        Logger.info("[InterviewAgent] Applied trust profile changes for #{agent_id}")
+      case update_trust_profile(agent_id, baseline, rules, context) do
+        {:ok, _profile} ->
+          Logger.info("[InterviewAgent] Applied trust profile changes for #{agent_id}")
 
-        {:ok,
-         %{
-           agent_id: agent_id,
-           status: :applied,
-           baseline: baseline,
-           rules: rules,
-           message: "Trust profile updated successfully."
-         }}
-      else
+          {:ok,
+           %{
+             agent_id: agent_id,
+             status: :applied,
+             baseline: baseline,
+             rules: rules,
+             message: applied_message(agent_id, baseline, rules, context)
+           }}
+
         {:error, :trust_unavailable} ->
           {:error,
            "Trust system is not available. It may still be starting up — try again in a moment."}
@@ -334,9 +334,27 @@ defmodule Arbor.Actions.Trust do
            "An agent cannot apply a trust profile to itself. " <>
              "Trust changes for the calling agent must be made by the operator."}
 
+        {:error, {:audit_unavailable, reason}} ->
+          {:error,
+           "The trust profile was not changed: the change could not be stored in the " <>
+             "security log first (#{inspect(reason)})."}
+
         {:error, reason} ->
           {:error,
            "Failed to apply profile changes: #{Arbor.Actions.Trust.format_reason(reason)}"}
+      end
+    end
+
+    # The profile is changed by now, and the request for it is on record. An error here
+    # would claim that nothing happened.
+    defp applied_message(agent_id, baseline, rules, context) do
+      case emit_profile_change(:trust_profile_changed, agent_id, baseline, rules, context) do
+        :ok ->
+          "Trust profile updated successfully."
+
+        {:error, _reason} ->
+          "Trust profile updated. The security log holds the request for this change, " <>
+            "but its completion could not be stored."
       end
     end
 
@@ -383,7 +401,7 @@ defmodule Arbor.Actions.Trust do
                rules: rules,
                actor: Map.get(context, :agent_id)
              },
-             stream_id: "security:events"
+             required: true
            ) do
         :ok -> :ok
         {:error, reason} -> {:error, {:audit_unavailable, reason}}

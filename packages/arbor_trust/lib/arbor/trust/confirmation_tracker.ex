@@ -95,10 +95,28 @@ defmodule Arbor.Trust.ConfirmationTracker do
 
   @doc false
   def issue_approval_receipt(source, request_id, expected, arguments) do
-    GenServer.call(
-      __MODULE__,
-      {:issue_approval_receipt, source, request_id, expected, arguments}
-    )
+    # The receipt lets one call pass without asking again, so the yes behind it is
+    # stored first. This runs in the caller: a slow store must not hold up the others.
+    with {:ok, receipt} <-
+           GenServer.call(
+             __MODULE__,
+             {:issue_approval_receipt, source, request_id, expected, arguments}
+           ),
+         :ok <- record_receipt(source, request_id, expected) do
+      {:ok, receipt}
+    end
+  end
+
+  defp record_receipt(source, request_id, expected) do
+    with {:error, _reason} <-
+           Observation.record(:security, :approval_receipt_issued, %{
+             source: source,
+             request_id: request_id,
+             principal_id: expected.principal_id,
+             resource_uri: expected.resource_uri
+           }) do
+      {:error, :approval_not_recorded}
+    end
   end
 
   @doc false

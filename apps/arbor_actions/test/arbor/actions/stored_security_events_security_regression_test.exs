@@ -1,0 +1,202 @@
+defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
+  @moduledoc """
+  Security regression: a changed trust profile and a call that a person approved leave a
+  record that can be read after a restart, and without the record neither takes effect.
+
+  Until 2026-12-23 there was no store for such events. `trust_apply_profile` therefore
+  refused every change, and of an approval nothing was left after a restart.
+  """
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
+
+  alias Arbor.Actions
+  alias Arbor.Actions.ConfirmationTrackerFixture
+  alias Arbor.Actions.Support.MockChannelSender
+  alias Arbor.Actions.Trust.ApplyProfile
+  alias Arbor.Comms.InteractionRouter
+  alias Arbor.Contracts.Trust.Profile
+  alias Arbor.Historian
+  alias Arbor.Security
+  alias Arbor.Trust
+
+  @moduletag :database
+  @moduletag :integration
+
+  @message %{
+    type: "comms_send_message",
+    params: %{channel: :mock, to: "somebody@example.com", message: "the report"}
+  }
+
+  defmodule Repo do
+    @moduledoc false
+    use Ecto.Repo, otp_app: :arbor_actions, adapter: Ecto.Adapters.SQLite3
+  end
+
+  defmodule Operator do
+    @behaviour Arbor.Security.Contracts.OperatorResolver
+
+    @impl true
+    def resolve_operator(_principal_id), do: {:ok, "operator_test"}
+  end
+
+  defmodule Consensus do
+    def submit(_proposal, _opts \\ []), do: {:ok, "proposal_test"}
+    def healthy?, do: true
+  end
+
+  setup do
+    for {name, child} <- [
+          {Trust.EventStore, Trust.EventStore},
+          {Trust.Store, Trust.Store},
+          {Trust.Manager, {Trust.Manager, circuit_breaker: false, decay: false}},
+          {Arbor.Comms.PubSub, {Phoenix.PubSub, name: Arbor.Comms.PubSub}},
+          {Arbor.Comms.InteractionRegistry, Arbor.Comms.InteractionRegistry}
+        ],
+        Process.whereis(name) == nil,
+        do: start_supervised!(child)
+
+    ConfirmationTrackerFixture.ensure!()
+
+    dir = Path.join(System.tmp_dir!(), "stored_events_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    key = Path.join(dir, "master.key")
+    File.write!(key, :crypto.strong_rand_bytes(32))
+
+    for {app, key, value} <- [
+          {:arbor_actions, :channel_senders, %{mock: MockChannelSender}},
+          {:arbor_capabilities, :reflex_checking_enabled, false},
+          {:arbor_capabilities, :capability_signing_required, false},
+          {:arbor_capabilities, :strict_identity_mode, false},
+          {:arbor_capabilities, :uri_registry_enforcement, false},
+          {:arbor_capabilities, :consensus_escalation_enabled, true},
+          {:arbor_capabilities, :consensus_module, Consensus},
+          {:arbor_capabilities, :use_interaction_router_for_approval, true},
+          {:arbor_capabilities, :interaction_router, InteractionRouter},
+          {:arbor_capabilities, :operator_resolver, Operator},
+          {:arbor_trust, :approval_guard_enabled, true},
+          {:arbor_trust, :policy_enforcer_enabled, false},
+          # What the product runs with, see config/config.exs and config/runtime.exs.
+          {:arbor_trust, :observation, Arbor.Trust.Host.Observation},
+          {:arbor_signals, :restricted_sink_module, Arbor.Historian.Host.RestrictedSink},
+          {:arbor_historian, :audit_cipher, Arbor.Historian.Host.AuditCipher},
+          {:arbor_historian, :durable_event_log_target,
+           %{
+             name: :stored_security_events,
+             backend: Arbor.Persistence.EventLog.Ecto,
+             opts: [repo: Repo]
+           }},
+          {:arbor_capabilities, :master_key_path, key}
+        ],
+        do: put_env(app, key, value)
+
+    database = Path.join(dir, "events.sqlite3")
+    start_repo(database)
+    migrations = Application.app_dir(:arbor_persistence_sql, "priv/repo/migrations")
+    _ = Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
+
+    agent_id = "agent_" <> Base.encode16(:crypto.strong_rand_bytes(32), case: :lower)
+    {:ok, profile} = Profile.new(agent_id)
+    :ok = Trust.Store.store_profile(%{profile | baseline: :ask, rules: %{}})
+    {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://comms/send")
+    on_exit(fn -> Security.TestCapabilityMutation.revoke_all(agent_id) end)
+
+    {:ok, agent_id: agent_id, database: database}
+  end
+
+  test "security regression: both can be read after a restart", ctx do
+    assert {:ok, _result} = apply_profile(ctx)
+    assert {:ok, %{baseline: :allow}} = Trust.get_trust_profile(ctx.agent_id)
+
+    request_id = approved_request(ctx)
+    assert {:ok, %{status: :sent}} = execute_approved(ctx, request_id)
+    assert_received {:mock_send, "somebody@example.com", "the report", _opts}
+
+    stop_supervised!(Repo)
+    start_repo(ctx.database)
+
+    # The request stands there first, so a crash in between does not hide the change.
+    assert [requested] = stored(ctx, :trust_profile_change_requested)
+    assert [changed] = stored(ctx, :trust_profile_changed)
+    assert DateTime.compare(requested.timestamp, changed.timestamp) == :lt
+
+    for event <- [requested, changed] do
+      assert %{"baseline" => "allow", "actor" => "agent_who_asks"} = event.data
+      assert event.data["rules"] == %{"arbor://comms" => "ask"}
+    end
+
+    # Once when the person was asked, and again when the approved call came back.
+    assert [_used, %{data: %{"resource_uri" => "arbor://comms/send"}}] =
+             stored(ctx, :approval_gated)
+
+    assert [%{data: %{"request_id" => ^request_id, "resource_uri" => "arbor://comms/send"}}] =
+             stored(ctx, :approval_receipt_issued)
+  end
+
+  test "security regression: without the store neither takes effect", ctx do
+    request_id = approved_request(ctx)
+    {:ok, before} = Trust.get_trust_profile(ctx.agent_id)
+    stop_supervised!(Repo)
+
+    log =
+      capture_log(fn ->
+        assert {:error, message} = apply_profile(ctx)
+        assert message =~ "was not changed"
+        assert {:ok, ^before} = Trust.get_trust_profile(ctx.agent_id)
+
+        assert {:error, :approval_not_recorded} = execute_approved(ctx, request_id)
+        refute_received {:mock_send, _to, _message, _opts}
+      end)
+
+    assert log =~ "security event not stored: security.trust_profile_change_requested"
+    assert log =~ "security event not stored: security.approval_receipt_issued"
+    refute log =~ ctx.agent_id
+  end
+
+  defp apply_profile(ctx) do
+    ApplyProfile.run(
+      %{agent_id: ctx.agent_id, baseline: "allow", rules: %{"arbor://comms" => "ask"}},
+      %{agent_id: "agent_who_asks"}
+    )
+  end
+
+  defp approved_request(ctx) do
+    assert [{@message, {:ok, :pending_approval, request_id}}] =
+             Actions.execute_batch([@message], agent_id: ctx.agent_id, context: %{})
+
+    :ok = InteractionRouter.respond(request_id, :approved)
+    request_id
+  end
+
+  defp execute_approved(ctx, request_id),
+    do: Actions.execute_approved(@message, request_id, ctx.agent_id, %{})
+
+  defp stored(ctx, type) do
+    {:ok, events} = Historian.read_security_events(type: type, principal_id: ctx.agent_id)
+    events
+  end
+
+  defp start_repo(database) do
+    start_supervised!(
+      {Repo,
+       database: database,
+       pool: DBConnection.ConnectionPool,
+       pool_size: 1,
+       journal_mode: :wal,
+       log: false}
+    )
+  end
+
+  defp put_env(app, key, value) do
+    previous = Application.fetch_env(app, key)
+    Application.put_env(app, key, value)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, old} -> Application.put_env(app, key, old)
+        :error -> Application.delete_env(app, key)
+      end
+    end)
+  end
+end
