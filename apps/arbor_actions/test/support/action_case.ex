@@ -16,12 +16,14 @@ defmodule Arbor.Actions.ActionCase do
   end
 
   setup do
-    # Create a unique temp directory for each test
+    # Keep independent BEAM test runs from choosing and deleting the same directory.
     tmp_dir =
-      Path.join(System.tmp_dir!(), "arbor_actions_test_#{System.unique_integer([:positive])}")
+      Path.join(
+        System.tmp_dir!(),
+        "arbor_actions_test_#{System.pid()}_#{System.unique_integer([:positive])}"
+      )
 
-    File.rm_rf!(tmp_dir)
-    File.mkdir_p!(tmp_dir)
+    File.mkdir!(tmp_dir)
 
     on_exit(fn ->
       File.rm_rf!(tmp_dir)
