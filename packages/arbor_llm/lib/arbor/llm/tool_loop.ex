@@ -826,6 +826,10 @@ defmodule Arbor.LLM.ToolLoop do
         {:error, {:llm_call_authorization_failed, _reason}} = auth_error ->
           auth_error
 
+        # Nor must it hide that the last tool result is too sensitive for the model.
+        {:error, {:sensitivity_blocked, _reason}} = refused ->
+          refused
+
         {:error, reason} when state.steering_accepted? ->
           {:error, reason}
 

@@ -96,6 +96,12 @@ defmodule Arbor.LLM.ToolResultSensitivitySecurityRegressionTest do
     refute_receive {:tool_result_model_effect, 1}
   end
 
+  test "security regression: the turn limit does not hide that the last output was refused" do
+    assert {:error, {:sensitivity_blocked, _}} = run("Read the first source", max_turns: 1)
+    assert_receive {:tool_source_executed, "Read the first source"}
+    refute_receive {:tool_result_model_effect, 1}
+  end
+
   test "security regression: public tool output still permits the next cloud attempt" do
     assert {:ok, result} = run("Read the third source")
     assert result.content == "Fixture reply"
@@ -105,7 +111,7 @@ defmodule Arbor.LLM.ToolResultSensitivitySecurityRegressionTest do
     refute_receive {:tool_result_model_effect, 2}
   end
 
-  defp run(source) do
+  defp run(source, opts \\ []) do
     client = Client.new(adapters: %{"openai" => CapturingAdapter})
 
     request = %Request{
@@ -131,7 +137,7 @@ defmodule Arbor.LLM.ToolResultSensitivitySecurityRegressionTest do
     ToolLoop.run(client, request,
       tools: tools,
       tool_executor: LabeledTools,
-      max_turns: 3,
+      max_turns: Keyword.get(opts, :max_turns, 3),
       prompt_sanitizer_nonce: "abcdefabcdefabcd"
     )
   end
