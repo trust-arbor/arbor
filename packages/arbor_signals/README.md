@@ -58,6 +58,13 @@ same facade:
 :ok = Arbor.Signals.detach(id)
 ```
 
+`durable_emit/4` with a restricted category needs `:restricted_sink_module`, a provider
+of `Arbor.Signals.Contracts.RestrictedSink` that stores the event encrypted. It is asked
+first, and `:ok` means that the event can be read after a restart. Without a provider
+the call returns `{:error, :restricted_durable_encryption_unavailable}`, and if the
+provider fails, `{:error, :persist_failed}`. The signal is delivered live in all three
+cases. The ordinary durable sink never gets a restricted event.
+
 Hosts configure the existing `:security_module`, `:crypto_module`,
 `:identity_registry_module`, checkpoint and durable sink ports. Opaque channel
 credentials pass through `:auth_context_module`, implementing

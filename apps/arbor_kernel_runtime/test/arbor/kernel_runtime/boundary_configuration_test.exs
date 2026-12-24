@@ -105,6 +105,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         TopicKeys
       ]
     },
+    Arbor.Signals.Contracts.RestrictedSink => %{app: :arbor_signals, deps: [], exports: []},
     Arbor.Monitor => %{
       deps: [Arbor.Common, Arbor.Contracts, Arbor.Signals, Logger],
       exports: :all

@@ -336,8 +336,10 @@ defmodule Arbor.Signals.SecuritySyncSubscriptionTest do
       after_stats = Signals.stats()
 
       assert after_stats.bus.total_published == before_stats.bus.total_published
-      assert after_stats.relay.relayed_out == before_stats.relay.relayed_out
-      assert after_stats.relay.batch_pending == before_stats.relay.batch_pending
+      # Signals of an earlier test can leave the batch meanwhile. The sum tells whether
+      # the relay took this one.
+      assert after_stats.relay.relayed_out + after_stats.relay.batch_pending ==
+               before_stats.relay.relayed_out + before_stats.relay.batch_pending
 
       assert {:ok, recent} = Signals.recent(category: :security, type: type, limit: 100)
       refute Enum.any?(recent, &(Map.get(&1.data, :marker) == marker))

@@ -13,7 +13,7 @@ defmodule Arbor.Signals.DurableSink do
   def dispatch(stream_id, event_type, data, opts) do
     bounded = take_bounded_opts(opts)
 
-    case resolve(Config.durable_sink_module()) do
+    case resolve(Config.durable_sink_module(), :persist_durable_event) do
       {:ok, provider} ->
         provider
         |> invoke(fn mod -> mod.persist_durable_event(stream_id, event_type, data, bounded) end)
@@ -27,6 +27,36 @@ defmodule Arbor.Signals.DurableSink do
         observe(skip, stream_id)
     end
   end
+
+  @doc """
+  Hand an event of a restricted category to the provider that protects it.
+
+  `{:error, :restricted_durable_encryption_unavailable}` means that the host has none.
+  Every other failure is `{:error, :persist_failed}`.
+  """
+  @spec dispatch_restricted(atom(), atom(), map(), keyword()) ::
+          :ok | {:error, :persist_failed | :restricted_durable_encryption_unavailable}
+  def dispatch_restricted(category, type, data, opts) do
+    bounded = opts |> take_bounded_opts() |> maybe_put(:required, opts[:required] == true || nil)
+
+    case resolve(Config.restricted_sink_module(), :persist_restricted_event) do
+      {:ok, provider} ->
+        provider
+        |> invoke(fn mod -> mod.persist_restricted_event(category, type, data, bounded) end)
+        |> normalize()
+        |> observe("#{category}.#{type}")
+        |> stored_or_error()
+
+      {:skip, :absent} ->
+        {:error, :restricted_durable_encryption_unavailable}
+
+      {:skip, _reason} = skip ->
+        skip |> observe("#{category}.#{type}") |> stored_or_error()
+    end
+  end
+
+  defp stored_or_error(:ok), do: :ok
+  defp stored_or_error(_gap), do: {:error, :persist_failed}
 
   @spec take_bounded_opts(keyword()) :: keyword()
   def take_bounded_opts(opts) when is_list(opts) do
@@ -56,15 +86,15 @@ defmodule Arbor.Signals.DurableSink do
     end
   end
 
-  defp resolve(nil), do: {:skip, :absent}
-  defp resolve(true), do: {:skip, :invalid_provider}
-  defp resolve(false), do: {:skip, :invalid_provider}
-  defp resolve(provider) when not is_atom(provider), do: {:skip, :invalid_provider}
+  defp resolve(nil, _callback), do: {:skip, :absent}
+  defp resolve(true, _callback), do: {:skip, :invalid_provider}
+  defp resolve(false, _callback), do: {:skip, :invalid_provider}
+  defp resolve(provider, _callback) when not is_atom(provider), do: {:skip, :invalid_provider}
 
-  defp resolve(provider) do
+  defp resolve(provider, callback) do
     case Code.ensure_loaded(provider) do
       {:module, _} ->
-        if function_exported?(provider, :persist_durable_event, 4) do
+        if function_exported?(provider, callback, 4) do
           {:ok, provider}
         else
           {:skip, :missing_callback}

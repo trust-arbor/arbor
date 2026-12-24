@@ -88,6 +88,8 @@ defmodule Arbor.Signals do
 
   @behaviour Arbor.Signals.Contracts.API
 
+  require Logger
+
   alias Arbor.Signals.{
     Bus,
     Config,
@@ -99,6 +101,8 @@ defmodule Arbor.Signals do
     Telemetry,
     TopicKeys
   }
+
+  @warning_interval_ms 60_000
 
   @doc """
   Return the enforced trust model for cluster signal transport.
@@ -120,6 +124,10 @@ defmodule Arbor.Signals do
   @doc "The raw durable sink configuration; a valid host supplies a module or nil."
   @spec durable_sink_module() :: term()
   def durable_sink_module, do: Config.durable_sink_module()
+
+  @doc "The raw configuration of the sink for restricted categories; a module or nil."
+  @spec restricted_sink_module() :: term()
+  def restricted_sink_module, do: Config.restricted_sink_module()
 
   @doc "The configured subscription authorizer module."
   @spec authorizer() :: module()
@@ -165,15 +173,25 @@ defmodule Arbor.Signals do
   LLM call traces, worker lifecycle, security audit events.
 
   Same API as `emit/4` but additionally dispatches the original data to
-  the configured durable sink. Restricted categories fail closed at this
-  boundary: their realtime signal is protected, but no durable sink receives
-  the plaintext while the only available topic keys are node-local and
-  ephemeral. A stable durable-encryption provider must be introduced before
-  those categories can be persisted safely. Dispatch waits for the sink callback; a
+  the configured durable sink. Dispatch waits for the sink callback; a
   ready sink's `:ok` means persist was observed, not fire-and-forget.
   Best-effort at this layer: this function still returns `:ok` after a
   sink persist failure so the bus emit is not rolled back. Standalone
   and test default is no sink.
+
+  ## Restricted categories
+
+  Events of a restricted category never reach that sink. They go to the
+  `Arbor.Signals.Contracts.RestrictedSink` of the host, which protects them
+  before they are stored, and here the answer is about the store:
+
+  - `:ok` - the event is stored, whatever the bus said
+  - `{:error, :persist_failed}` - the bus may have it, the store does not
+  - `{:error, :restricted_durable_encryption_unavailable}` - the host has no
+    such sink
+
+  An operation that must not happen without its record passes `required: true`,
+  so that the sink waits for a busy store, and goes on only after `:ok`.
 
   Lineage options are forwarded as Signals-shaped primitives:
   `:correlation_id`, `:agent_id`, `:metadata`, and `:cause_id`. Absent
@@ -183,14 +201,22 @@ defmodule Arbor.Signals do
   system value wins.
   """
   @spec durable_emit(atom(), atom(), map(), keyword()) ::
-          :ok | {:error, :restricted_durable_encryption_unavailable}
+          :ok
+          | {:error, :persist_failed | :restricted_durable_encryption_unavailable | term()}
   def durable_emit(category, type, data, opts \\ []) do
     if category in Config.restricted_topics() do
-      # Preserve realtime delivery, but do not mark the event permanent. Topic
-      # keys are process-local and cannot make a restart-safe checkpoint.
-      case emit(category, type, data, opts) do
-        :ok -> {:error, :restricted_durable_encryption_unavailable}
-        error -> error
+      # Stored first: the record is what counts, and the bus can refuse a signal.
+      # The signal is not marked permanent. Topic keys are process-local and
+      # cannot make a restart-safe checkpoint.
+      stored = DurableSink.dispatch_restricted(category, type, data, opts)
+      emitted = emit(category, type, data, opts)
+
+      case stored do
+        {:error, :restricted_durable_encryption_unavailable} ->
+          with :ok <- emitted, do: stored
+
+        result ->
+          result
       end
     else
       case emit(category, type, Map.put(data, :permanent, true), opts) do
@@ -415,15 +441,46 @@ defmodule Arbor.Signals do
         else
           {:error, _reason} ->
             # If encryption fails, redact data rather than store plaintext
-            %{signal | data: %{__redacted__: true, reason: :encryption_failed}}
+            redact(signal, :encryption_failed)
         end
       catch
         :exit, _ ->
           # TopicKeys process not running — redact rather than crash
-          %{signal | data: %{__redacted__: true, reason: :encryption_unavailable}}
+          redact(signal, :encryption_unavailable)
       end
     else
       signal
+    end
+  end
+
+  # Subscribers get a signal without content. Say so, or nobody finds out. While the
+  # encryption fails it fails for every signal, so once a minute has to be enough.
+  defp redact(%Signal{} = signal, reason) do
+    if warning_due?({__MODULE__, :redacted, signal.category, reason}) do
+      Logger.warning(
+        "[Signals] content of #{signal.category}.#{signal.type} left out of the signal: " <>
+          "#{reason}. More #{signal.category} signals like this are logged at most once a minute."
+      )
+    end
+
+    %{signal | data: %{__redacted__: true, reason: reason}}
+  end
+
+  # The atomic lets one of several emitters log.
+  defp warning_due?(key) do
+    clock = warning_clock(key)
+    now = System.monotonic_time(:millisecond)
+    last = :atomics.get(clock, 1)
+
+    (last == 0 or now - last >= @warning_interval_ms) and
+      :atomics.compare_exchange(clock, 1, last, now) == :ok
+  end
+
+  defp warning_clock(key) do
+    with nil <- :persistent_term.get(key, nil) do
+      clock = :atomics.new(1, [])
+      :persistent_term.put(key, clock)
+      clock
     end
   end
 

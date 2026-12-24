@@ -481,6 +481,15 @@ defmodule Arbor.Signals.Config do
   def durable_sink_module, do: get(:durable_sink_module, nil)
 
   @doc """
+  Module implementing `Arbor.Signals.Contracts.RestrictedSink`, or `nil`.
+
+  Without one, events of restricted categories are not stored. They never go to
+  the ordinary durable sink.
+  """
+  @spec restricted_sink_module() :: module() | nil | term()
+  def restricted_sink_module, do: get(:restricted_sink_module, nil)
+
+  @doc """
   Module implementing `Arbor.Signals.Contracts.Authorization`, or `nil`.
 
   Standalone and test default is `nil`. Umbrella runtime or tests inject
