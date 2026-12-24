@@ -3217,9 +3217,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/reflex.ex",
-    "blob_oid": "983bc4f3f8f4e0d1abec9af8d66690658500f3ec",
+    "blob_oid": "c02fade4e262294e18589f3e7132321a3c9a60f2",
     "class": "trusted_host",
-    "rationale": "Evaluates registry-backed reflexes before the ordinary capability decision. It applies matching checks and returns a block or warning for those matches. Log matches emit telemetry without changing the returned decision. A path is also compared as the caller spelled it, with the home directory filled in and with links resolved, which reads filesystem metadata, and without regard to letter case. blocking_check/0 does this once for the protected paths and returns a function for many requests."
+    "rationale": "Evaluates registry-backed reflexes before the ordinary capability decision. It applies matching checks and returns a block or warning for those matches. Log matches emit telemetry without changing the returned decision. A path is also compared as the caller spelled it, with the home directory filled in and with links resolved, which reads filesystem metadata, and without regard to letter case. The links in all protected paths are followed together, once per check. blocking_check/0 does this once for the protected paths and returns a function for many requests."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/reflex/builtin.ex",
