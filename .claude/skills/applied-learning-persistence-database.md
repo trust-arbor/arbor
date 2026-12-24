@@ -278,3 +278,15 @@ in order first (`Arbor.Historian.AppendQueue`), and keep the deadline for the wa
 append. A test with one writer cannot show this. Measure 16 and 32 at once on the real database,
 and count the events afterwards, not the answers (found 2026-12-24: of 800 events with 32 writers
 at once, 141 to 208 were lost, sealed and plain ones alike. With the queue none was).
+
+<!-- applied-learning: a-store-takes-only-what-it-can-read-back-and-leaves-a-newer-version-alone -->
+<a id="applied-learning-a-store-takes-only-what-it-can-read-back-and-leaves-a-newer-version-alone"></a>
+**A store takes only what it can read back, and leaves alone what a newer version wrote.**
+`IntentStore` accepted a command whose target was a map. After that it could read none of the
+commands of that agent. So decode an entry as a reader would before you store it. If an odd one
+is stored already, leave out that one, name it in the log, and lower no label. But a field, a
+type or a version number that the reader does not know can come from a newer Arbor, after a
+downgrade or from another node. Taken for damaged, the next change deletes it, or marks every
+command as done. Refuse such a record as a whole, raise the number with every new kind of value,
+and do it before the first record of that kind exists (found 2026-12-24, by independent readers
+of the repairs and not by their tests).

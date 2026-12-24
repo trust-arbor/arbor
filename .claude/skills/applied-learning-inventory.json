@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 823,
+  "entry_count": 824,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 362,
+  "post_migration_entry_count": 363,
   "entries": [
     {
       "source_ordinal": 1,
@@ -17001,6 +17001,28 @@
       "last_confirmed": "2026-12-24",
       "confirmed_by": "security-roadmap-2026-12-22",
       "content_sha256": "9d8f34d6d527bff3f6ac025fb417c6b1ad549ef6af5135dd68fcc8dac3cc3771",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 829,
+      "source_kind": "post-migration",
+      "slug": "a-store-takes-only-what-it-can-read-back-and-leaves-a-newer-version-alone",
+      "title": "A store takes only what it can read back, and leaves alone what a newer version wrote.",
+      "topic": "persistence-database",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-persistence-database.md",
+      "anchor": "applied-learning-a-store-takes-only-what-it-can-read-back-and-leaves-a-newer-version-alone",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-24: one command with a map as its target made all commands of an agent unreadable, and the repair first deleted what a newer version had stored",
+      "scope": [
+        "Arbor.Memory.IntentStore",
+        "apps/arbor_memory/test/arbor/memory/intent_store_provenance_test.exs"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "0b888dbfdac5942df1ceea42e1b6abf53180131c3c027a8b908892ecfb471680",
       "always_loaded": false
     }
   ]
