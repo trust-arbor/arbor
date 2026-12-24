@@ -397,6 +397,10 @@ defmodule Arbor.Consensus.TestHelpers do
     @impl Arbor.Contracts.Consensus.Evaluator
     def evaluate(_proposal, :no_vote, _opts), do: :ok
     def evaluate(_proposal, :nil_vote, _opts), do: {:ok, nil}
+
+    def evaluate(proposal, :no_seal, _opts),
+      do: {:ok, %{vote(proposal, :no_seal) | sealed: false, seal_hash: nil}}
+
     def evaluate(proposal, perspective, _opts), do: {:ok, vote(proposal, perspective)}
 
     defp vote(proposal, perspective) do
@@ -405,7 +409,7 @@ defmodule Arbor.Consensus.TestHelpers do
       )
     end
 
-    defp odd(:fine), do: %{}
+    defp odd(perspective) when perspective in [:fine, :no_seal], do: %{}
     defp odd(:text_as_concerns), do: %{concerns: "None"}
     defp odd(:no_concerns), do: %{concerns: nil}
     defp odd(:unknown_vote), do: %{vote: :maybe}
@@ -678,6 +682,23 @@ defmodule Arbor.Consensus.TestHelpers do
       send(dest, {:seat_started, self()})
       Process.sleep(60_000)
       {:error, :should_have_been_stopped}
+    end
+  end
+
+  defmodule LateEvaluator do
+    @moduledoc "For the tests that unload it first, as a development node starts."
+
+    alias Arbor.Consensus.TestHelpers.TestAdvisoryEvaluator
+
+    def perspectives, do: [:brainstorming]
+
+    def provider_map, do: %{brainstorming: "test:one", design_review: "test:two"}
+
+    def ensure_all_council_agents(opts), do: send(opts[:test_pid], :agents_ready)
+
+    def evaluate(proposal, perspective, opts) do
+      if opts[:provider_model] == "test:one", do: raise("no answer")
+      TestAdvisoryEvaluator.evaluate(proposal, perspective, opts)
     end
   end
 

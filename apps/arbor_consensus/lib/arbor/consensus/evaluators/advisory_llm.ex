@@ -72,6 +72,7 @@ defmodule Arbor.Consensus.Evaluators.AdvisoryLLM do
   alias Arbor.Consensus.Config
   alias Arbor.Consensus.ConsultationLog
   alias Arbor.Consensus.LLMBridge
+  alias Arbor.Consensus.Schemas.LLMResponse
   alias Arbor.Contracts.Consensus.{Evaluation, Proposal}
 
   require Logger
@@ -1257,7 +1258,7 @@ defmodule Arbor.Consensus.Evaluators.AdvisoryLLM do
     case Jason.decode(text) do
       {:ok, %{"analysis" => analysis} = json} ->
         parts = [
-          analysis,
+          analysis && LLMResponse.text(analysis),
           format_list("Considerations", json["considerations"]),
           format_list("Alternatives", json["alternatives"]),
           format_field("Recommendation", json["recommendation"])
@@ -1280,12 +1281,12 @@ defmodule Arbor.Consensus.Evaluators.AdvisoryLLM do
   defp format_list(_heading, []), do: nil
 
   defp format_list(heading, items) do
-    items_str = Enum.map_join(items, "\n", &"- #{&1}")
+    items_str = items |> LLMResponse.texts() |> Enum.map_join("\n", &"- #{&1}")
     "**#{heading}:**\n#{items_str}"
   end
 
   defp format_field(_heading, nil), do: nil
-  defp format_field(heading, value), do: "**#{heading}:** #{value}"
+  defp format_field(heading, value), do: "**#{heading}:** #{LLMResponse.text(value)}"
 
   defp error_evaluation(proposal, perspective, evaluator_id, reason) do
     Logger.warning("Advisory LLM error: #{reason}")
@@ -1488,6 +1489,9 @@ defmodule Arbor.Consensus.Evaluators.AdvisoryLLM do
       [] ->
         {:error, :agent_not_found}
     end
+  catch
+    # The agent ended while it was asked.
+    :exit, reason -> {:error, {:exit, reason}}
   end
 
   @known_providers ~w(openrouter anthropic openai gemini ollama)a

@@ -28,6 +28,7 @@ defmodule Arbor.Consensus.Evaluators.Consult do
 
   alias Arbor.Consensus.ConsultationFinalizer
   alias Arbor.Consensus.ConsultationLog
+  alias Arbor.Consensus.Council
   alias Arbor.Consensus.ConsultSeatOwner
   alias Arbor.Consensus.ReviewerOutcomes
   alias Arbor.Contracts.Consensus.Proposal
@@ -85,6 +86,7 @@ defmodule Arbor.Consensus.Evaluators.Consult do
     # This avoids SessionManager contention when 13 agents try to create
     # sessions simultaneously through a single GenServer.
     if Keyword.get(opts, :research, false) and
+         Code.ensure_loaded?(evaluator_module) and
          function_exported?(evaluator_module, :ensure_all_council_agents, 1) do
       evaluator_module.ensure_all_council_agents(opts)
     end
@@ -103,7 +105,7 @@ defmodule Arbor.Consensus.Evaluators.Consult do
         Enum.map(perspectives, fn perspective ->
           {perspective,
            Task.async(fn ->
-             evaluator_module.evaluate(proposal, perspective, eval_opts)
+             Council.run_evaluator(evaluator_module, proposal, perspective, eval_opts)
            end)}
         end)
 
@@ -856,7 +858,7 @@ defmodule Arbor.Consensus.Evaluators.Consult do
 
           {provider_model,
            Task.async(fn ->
-             evaluator_module.evaluate(proposal, perspective, pm_opts)
+             Council.run_evaluator(evaluator_module, proposal, perspective, pm_opts)
            end)}
         end)
 
@@ -970,7 +972,8 @@ defmodule Arbor.Consensus.Evaluators.Consult do
   # ============================================================================
 
   defp unique_provider_models(evaluator_module) do
-    if function_exported?(evaluator_module, :provider_map, 0) do
+    if Code.ensure_loaded?(evaluator_module) and
+         function_exported?(evaluator_module, :provider_map, 0) do
       evaluator_module.provider_map()
       |> Map.values()
       |> Enum.uniq()

@@ -132,6 +132,29 @@ defmodule Arbor.Consensus.Evaluators.AdvisoryLLMTest do
       end
     end
 
+    test "keeps an answer whose fields have the wrong form" do
+      answer =
+        ~s({"analysis": ["fast"], "considerations": "None", ) <>
+          ~s("alternatives": [{"name": "ETS"}], "recommendation": {"use": "ETS"}})
+
+      assert {:ok, %{reasoning: reasoning}} =
+               AdvisoryLLM.evaluate(TestHelpers.build_proposal(), :brainstorming,
+                 llm_fn: fn _system_prompt, _user_prompt -> {:ok, answer} end
+               )
+
+      assert reasoning == """
+             ["fast"]
+
+             **Considerations:**
+             - None
+
+             **Alternatives:**
+             - {"name":"ETS"}
+
+             **Recommendation:** {"use":"ETS"}\
+             """
+    end
+
     test "rejects unsupported perspective" do
       proposal = TestHelpers.build_proposal()
 

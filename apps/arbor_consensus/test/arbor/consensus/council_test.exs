@@ -74,6 +74,15 @@ defmodule Arbor.Consensus.CouncilTest do
                Council.evaluate(TestHelpers.build_proposal(), evaluators, timeout: 5_000)
     end
 
+    test "a vote without a seal gets one" do
+      evaluators = %{no_seal: TestHelpers.OddVoteBackend}
+
+      assert {:ok, [vote]} =
+               Council.evaluate(TestHelpers.build_proposal(), evaluators, timeout: 5_000)
+
+      assert :ok = Evaluation.verify_seal(vote)
+    end
+
     test "respects timeout" do
       proposal = TestHelpers.build_proposal()
       perspectives = [:security]

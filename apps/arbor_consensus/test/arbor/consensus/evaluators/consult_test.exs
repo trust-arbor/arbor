@@ -7,6 +7,7 @@ defmodule Arbor.Consensus.Evaluators.ConsultTest do
     ExitingAdvisoryEvaluator,
     FailingAdvisoryEvaluator,
     HungAdvisoryEvaluator,
+    LateEvaluator,
     OrphanProbeAdvisoryEvaluator,
     RaisingAdvisoryEvaluator,
     SlowSetupAdvisoryEvaluator,
@@ -69,6 +70,37 @@ defmodule Arbor.Consensus.Evaluators.ConsultTest do
       {:ok, results} = Consult.ask(FailingAdvisoryEvaluator, "This will fail")
 
       assert [{:brainstorming, {:error, :intentional_failure}}] = results
+    end
+
+    test "an adviser that crashes costs only its own answer" do
+      for evaluator <- [RaisingAdvisoryEvaluator, ExitingAdvisoryEvaluator] do
+        assert {:ok, [{:brainstorming, {:error, _reason}}, {:design_review, evaluation}]} =
+                 Consult.ask(evaluator, "One adviser crashes")
+
+        assert evaluation.perspective == :design_review
+      end
+    end
+  end
+
+  describe "an evaluator that is not loaded yet" do
+    setup do
+      :code.purge(LateEvaluator)
+      :code.delete(LateEvaluator)
+      :ok
+    end
+
+    test "is asked with every model, and one that crashes costs only its own answer" do
+      assert {:ok, [{"test:one", {:error, _reason}}, {"test:two", evaluation}]} =
+               Consult.ask_multi_model(LateEvaluator, "ETS or Redis?", :brainstorming)
+
+      assert evaluation.perspective == :brainstorming
+    end
+
+    test "gets its research agents ready first" do
+      assert {:ok, [_answer]} =
+               Consult.ask(LateEvaluator, "ETS or Redis?", research: true, test_pid: self())
+
+      assert_received :agents_ready
     end
   end
 

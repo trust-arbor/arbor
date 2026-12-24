@@ -151,17 +151,17 @@ defmodule Arbor.Consensus.Council do
 
   An evaluator that raises, or that answers with something else than a vote, costs its own
   vote only. Its error would otherwise end the council, and an odd vote the coordinator, which
-  counts them all.
+  counts them all. A vote without a seal gets one, because one that has none voids the count.
   """
   @spec run_evaluator(module(), Proposal.t(), atom(), keyword()) ::
           {:ok, Evaluation.t()} | {:error, term()}
   def run_evaluator(evaluator_module, proposal, perspective, opts) do
-    answer = evaluator_module.evaluate(proposal, perspective, opts)
-
-    case answer do
-      {:error, _reason} -> answer
-      {:ok, vote} -> if Evaluation.valid?(vote), do: answer, else: {:error, :invalid_evaluation}
-      _other -> {:error, :invalid_evaluation}
+    with {:ok, vote} <- evaluator_module.evaluate(proposal, perspective, opts),
+         true <- Evaluation.valid?(vote) do
+      {:ok, Evaluation.seal(vote)}
+    else
+      {:error, _reason} = error -> error
+      _no_vote -> {:error, :invalid_evaluation}
     end
   rescue
     exception -> {:error, {:exception, exception}}
