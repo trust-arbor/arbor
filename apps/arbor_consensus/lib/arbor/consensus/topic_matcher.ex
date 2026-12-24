@@ -302,11 +302,11 @@ defmodule Arbor.Consensus.TopicMatcher do
 
   defp normalize_text(_), do: ""
 
-  # Convert context map to searchable text
-  defp context_to_text(context) when is_map(context) do
+  # Convert context map to searchable text. A struct has none.
+  defp context_to_text(context) when is_map(context) and not is_struct(context) do
     context
     |> Enum.flat_map(fn {key, value} ->
-      key_str = to_string(key)
+      key_str = value_to_string(key)
       value_str = value_to_string(value)
       [key_str, value_str]
     end)

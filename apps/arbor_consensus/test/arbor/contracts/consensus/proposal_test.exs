@@ -74,6 +74,46 @@ defmodule Arbor.Contracts.Consensus.ProposalTest do
       assert p.context[:configuration] == %{key: :val}
     end
 
+    test "metadata and context are maps, also if none are given" do
+      for key <- [:metadata, :context] do
+        assert {:ok, p} = Proposal.new(Map.put(@valid_attrs, key, nil))
+        assert Map.fetch!(p, key) == %{}
+
+        for odd <- ["text", [a: 1]] do
+          assert {:error, :invalid_proposal} = Proposal.new(Map.put(@valid_attrs, key, odd))
+        end
+      end
+    end
+
+    test "every field is of the type that its readers rely on" do
+      {:ok, proposal} = Proposal.new(@valid_attrs)
+      assert Proposal.valid?(proposal)
+
+      for {key, odd} <- [
+            id: 1,
+            proposer: nil,
+            description: nil,
+            topic: "code",
+            mode: "advisory",
+            target_layer: "4",
+            context: ~D[2026-12-24],
+            context: %{new_code: 1},
+            context: %{target_module: {:a, :b}}
+          ] do
+        assert {:error, :invalid_proposal} = Proposal.new(Map.put(@valid_attrs, key, odd))
+        refute Proposal.valid?(Map.put(proposal, key, odd))
+      end
+
+      assert {:error, :invalid_proposal} = Proposal.new(Map.put(@valid_attrs, :new_code, 1))
+      assert {:error, :invalid_proposal} = Proposal.new(Map.to_list(@valid_attrs))
+      assert {:error, :invalid_proposal} = Proposal.new(~D[2026-12-24])
+    end
+
+    test "a proposal without code violates no invariant" do
+      {:ok, p} = Proposal.new(Map.put(@valid_attrs, :context, %{new_code: nil}))
+      assert Proposal.violates_invariants?(p) == {false, []}
+    end
+
     test "errors on missing proposer" do
       attrs = Map.delete(@valid_attrs, :proposer)
       assert {:error, {:missing_required_field, :proposer}} = Proposal.new(attrs)

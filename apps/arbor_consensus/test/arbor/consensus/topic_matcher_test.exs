@@ -210,6 +210,14 @@ defmodule Arbor.Consensus.TopicMatcherTest do
       assert score > 0.0
     end
 
+    test "a struct or a key without a text does not match, and hides nothing" do
+      rule = TopicRule.new(topic: :test, match_patterns: ["keyword"])
+      context = %{{:odd, 1} => "keyword", due: ~D[2026-12-31]}
+
+      assert TopicMatcher.score_topic("no match here", context, rule) > 0.0
+      assert TopicMatcher.score_topic("keyword", ~D[2026-12-31], rule) > 0.0
+    end
+
     test "handles nested context maps" do
       rule =
         TopicRule.new(

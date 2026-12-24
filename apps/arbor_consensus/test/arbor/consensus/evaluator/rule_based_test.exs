@@ -298,6 +298,16 @@ defmodule Arbor.Consensus.Evaluator.RuleBasedTest do
     end
   end
 
+  describe "evaluate/3 - a proposal that says it has no code" do
+    test "votes from every perspective" do
+      proposal = TestHelpers.build_proposal(%{context: %{new_code: nil}})
+
+      for perspective <- RuleBased.perspectives() do
+        assert {:ok, %Evaluation{}} = RuleBased.evaluate(proposal, perspective)
+      end
+    end
+  end
+
   describe "evaluate/3 - unknown perspective" do
     test "abstains for unknown perspectives" do
       proposal = TestHelpers.build_proposal()

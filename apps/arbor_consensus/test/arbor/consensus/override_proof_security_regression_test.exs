@@ -22,6 +22,7 @@ defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
 
   alias Arbor.Consensus
   alias Arbor.Consensus.TestHelpers
+  alias Arbor.Contracts.Consensus.Proposal
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Security
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Fixture
@@ -470,6 +471,20 @@ defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
       assert :ok = Consensus.answer_authorization_request(id, :approve, ctx.person, proven)
       assert refusals() == []
     end
+  end
+
+  test "security regression: a question that no answer can be checked for is not accepted", ctx do
+    question = %{proposer: "agent_x", topic: :authorization_request, description: "approval"}
+    {:ok, proposal} = Proposal.new(question)
+
+    odd_fields = [metadata: "text", context: [a: 1], target_layer: "4", description: nil]
+
+    for form <- [question, proposal], {key, odd} <- odd_fields do
+      assert {:error, :invalid_proposal} =
+               Consensus.submit(Map.put(form, key, odd), server: ctx.server)
+    end
+
+    assert {:error, :invalid_proposal} = Consensus.submit("text", server: ctx.server)
   end
 
   test "a call that fails does not hand the proof to the caller's crash log", ctx do

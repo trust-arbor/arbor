@@ -99,20 +99,64 @@ defmodule Arbor.Contracts.Consensus.Proposal do
         code_diff: "..."
       })
 
+  ## Errors
+
+  - `{:missing_required_field, field}`
+  - `:invalid_proposal` if a field is not of its declared type (see `valid?/1`)
   """
-  @spec new(map()) :: {:ok, t()} | {:error, term()}
-  def new(attrs) when is_map(attrs) do
+  @spec new(map()) ::
+          {:ok, t()} | {:error, :invalid_proposal | {:missing_required_field, atom()}}
+  def new(attrs) when is_map(attrs) and not is_struct(attrs) do
+    context = Map.get(attrs, :context) || %{}
+
+    # Migrate legacy fields into context
+    context = if is_map(context), do: migrate_legacy_fields_to_context(attrs, context)
+
+    with true <- valid_context?(context),
+         proposal = build(attrs, context),
+         true <- valid?(proposal) do
+      {:ok, proposal}
+    else
+      false -> {:error, :invalid_proposal}
+    end
+  rescue
+    e in KeyError ->
+      {:error, {:missing_required_field, e.key}}
+  end
+
+  def new(_attrs), do: {:error, :invalid_proposal}
+
+  @doc """
+  Whether the fields are of the types that whoever reads them relies on.
+
+  The coordinator reads them in the process that holds all other open questions too, so it
+  asks this first about a struct that it is given.
+  """
+  @spec valid?(t()) :: boolean()
+  def valid?(%__MODULE__{} = proposal) do
+    Enum.all?([proposal.id, proposal.proposer, proposal.description], &is_binary/1) and
+      is_atom(proposal.topic) and proposal.mode in [:decision, :advisory] and
+      is_integer(proposal.target_layer) and is_map(proposal.metadata) and
+      valid_context?(proposal.context)
+  end
+
+  defp valid_context?(context) when is_map(context) and not is_struct(context) do
+    code = Map.get(context, :new_code)
+    module = Map.get(context, :target_module)
+
+    (is_nil(code) or is_binary(code)) and (is_atom(module) or is_binary(module))
+  end
+
+  defp valid_context?(_context), do: false
+
+  defp build(attrs, context) do
     now = DateTime.utc_now()
     id = attrs[:id] || generate_id()
 
     # Handle change_type -> topic migration
     topic = Map.get(attrs, :topic) || Map.fetch!(attrs, :change_type)
 
-    # Migrate legacy fields into context
-    base_context = Map.get(attrs, :context, %{})
-    context = migrate_legacy_fields_to_context(attrs, base_context)
-
-    proposal = %__MODULE__{
+    %__MODULE__{
       id: id,
       proposer: Map.fetch!(attrs, :proposer),
       topic: topic,
@@ -120,17 +164,12 @@ defmodule Arbor.Contracts.Consensus.Proposal do
       target_layer: Map.get(attrs, :target_layer) || infer_layer(attrs, context),
       description: Map.fetch!(attrs, :description),
       status: :pending,
-      metadata: Map.get(attrs, :metadata, %{}),
+      metadata: Map.get(attrs, :metadata) || %{},
       created_at: now,
       updated_at: now,
       decided_at: nil,
       context: context
     }
-
-    {:ok, proposal}
-  rescue
-    e in KeyError ->
-      {:error, {:missing_required_field, e.key}}
   end
 
   @doc """
@@ -225,7 +264,7 @@ defmodule Arbor.Contracts.Consensus.Proposal do
 
   # Get new_code from context (migrated location)
   defp get_new_code(proposal) do
-    Map.get(proposal.context, :new_code, "")
+    Map.get(proposal.context, :new_code) || ""
   end
 
   defp violates_invariant?(proposal, :consensus_requires_quorum) do

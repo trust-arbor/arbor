@@ -286,7 +286,7 @@ defmodule Arbor.Consensus.Evaluator.RuleBased do
   # ============================================================================
 
   defp get_new_code(proposal) do
-    Map.get(proposal.context, :new_code, "")
+    Map.get(proposal.context, :new_code) || ""
   end
 
   defp get_target_module(proposal) do

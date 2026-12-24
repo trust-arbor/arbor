@@ -818,11 +818,11 @@ defmodule Arbor.Consensus.Coordinator do
   # Private Functions - Validation & Proposal Management
   # ============================================================================
 
-  defp resolve_proposal(%Proposal{} = proposal), do: {:ok, proposal}
-
-  defp resolve_proposal(attrs) when is_map(attrs) do
-    Proposal.new(attrs)
+  defp resolve_proposal(%Proposal{} = proposal) do
+    if Proposal.valid?(proposal), do: {:ok, proposal}, else: {:error, :invalid_proposal}
   end
+
+  defp resolve_proposal(attrs), do: Proposal.new(attrs)
 
   defp validate_event_log_target do
     case EventLogTarget.resolve(Config.event_log(), :append) do
