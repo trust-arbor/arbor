@@ -249,9 +249,7 @@ defmodule Arbor.Agent.IdentityAliases do
       primary_id = resolve(secondary_id)
 
       if primary_id != secondary_id do
-        linked = UserConfig.get(primary_id, :linked_identities) || []
-        updated = List.delete(linked, secondary_id)
-        UserConfig.put(primary_id, :linked_identities, updated)
+        UserConfig.update(primary_id, :linked_identities, &List.delete(&1 || [], secondary_id))
       end
 
       # Remove the alias record
@@ -293,11 +291,7 @@ defmodule Arbor.Agent.IdentityAliases do
       Core.put(@store_name, BufferedStore, alias_key, record)
 
       # Update the primary's linked identities list
-      linked = UserConfig.get(primary_id, :linked_identities) || []
-
-      unless secondary_id in linked do
-        UserConfig.put(primary_id, :linked_identities, [secondary_id | linked])
-      end
+      UserConfig.update(primary_id, :linked_identities, &Enum.uniq([secondary_id | &1 || []]))
 
       Logger.info("[IdentityAliases] Linked #{secondary_id} → #{primary_id}")
 

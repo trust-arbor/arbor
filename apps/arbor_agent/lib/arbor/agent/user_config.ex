@@ -70,13 +70,19 @@ defmodule Arbor.Agent.UserConfig do
   """
   @spec put(String.t(), atom(), term()) :: :ok | {:error, term()}
   def put(principal_id, key, value) when is_binary(principal_id) and is_atom(key) do
-    if available?() do
-      config = load_config_map(principal_id)
-      updated = put_setting(config, key, value)
-      store_config_map(principal_id, updated)
-    else
-      {:error, :store_unavailable}
-    end
+    update_config(principal_id, &put_setting(&1, key, value))
+  end
+
+  @doc """
+  Change a setting based on its current value, which is nil when it is not set.
+
+  Unlike `get/2` followed by `put/3`, this never takes a setting that could not be
+  read for one that is not set.
+  """
+  @spec update(String.t(), atom(), (term() -> term())) :: :ok | {:error, term()}
+  def update(principal_id, key, fun)
+      when is_binary(principal_id) and is_atom(key) and is_function(fun, 1) do
+    update_config(principal_id, &put_setting(&1, key, fun.(get_setting(&1, key))))
   end
 
   @doc """
@@ -91,16 +97,9 @@ defmodule Arbor.Agent.UserConfig do
   """
   @spec put_many(String.t(), map()) :: :ok | {:error, term()}
   def put_many(principal_id, settings) when is_binary(principal_id) and is_map(settings) do
-    if available?() do
-      config = load_config_map(principal_id)
-
-      updated =
-        Enum.reduce(settings, config, fn {key, value}, acc -> put_setting(acc, key, value) end)
-
-      store_config_map(principal_id, updated)
-    else
-      {:error, :store_unavailable}
-    end
+    update_config(principal_id, fn config ->
+      Enum.reduce(settings, config, fn {key, value}, acc -> put_setting(acc, key, value) end)
+    end)
   end
 
   @doc """
@@ -157,13 +156,7 @@ defmodule Arbor.Agent.UserConfig do
   """
   @spec delete(String.t(), atom()) :: :ok | {:error, term()}
   def delete(principal_id, key) when is_binary(principal_id) and is_atom(key) do
-    if available?() do
-      config = load_config_map(principal_id)
-      updated = delete_setting(config, key)
-      store_config_map(principal_id, updated)
-    else
-      {:error, :store_unavailable}
-    end
+    update_config(principal_id, &delete_setting(&1, key))
   end
 
   @doc """
@@ -227,9 +220,7 @@ defmodule Arbor.Agent.UserConfig do
   @spec put_api_key(String.t(), atom(), String.t()) :: :ok | {:error, term()}
   def put_api_key(principal_id, provider, api_key)
       when is_atom(provider) and is_binary(api_key) do
-    current_keys = get(principal_id, :api_keys) || %{}
-    updated_keys = put_setting(current_keys, provider, api_key)
-    put(principal_id, :api_keys, updated_keys)
+    update(principal_id, :api_keys, &put_setting(&1 || %{}, provider, api_key))
   end
 
   # ── Private ─────────────────────────────────────────────────────────
@@ -258,14 +249,33 @@ defmodule Arbor.Agent.UserConfig do
   defp delete_setting(config, key), do: Map.delete(config, key)
 
   defp load_config_map(principal_id) do
+    case fetch_config_map(principal_id) do
+      {:ok, config} ->
+        config
+
+      {:error, reason} ->
+        Logger.warning("[UserConfig] settings cannot be read: #{inspect(reason)}")
+        %{}
+    end
+  end
+
+  # All settings of a user are one record. Changing settings that could not be read
+  # would replace all of them, API keys included.
+  defp update_config(principal_id, fun) do
+    with {:ok, config} <- fetch_config_map(principal_id) do
+      store_config_map(principal_id, fun.(config))
+    end
+  end
+
+  defp fetch_config_map(principal_id) do
     if available?() do
       case Core.get(@store_name, BufferedStore, principal_id) do
-        {:ok, raw} -> unwrap_config(raw)
-        {:error, :not_found} -> %{}
-        {:error, _} -> %{}
+        {:ok, raw} -> {:ok, unwrap_config(raw)}
+        {:error, :not_found} -> {:ok, %{}}
+        {:error, _reason} = error -> error
       end
     else
-      %{}
+      {:error, :store_unavailable}
     end
   end
 

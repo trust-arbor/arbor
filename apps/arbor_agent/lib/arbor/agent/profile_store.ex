@@ -226,11 +226,18 @@ defmodule Arbor.Agent.ProfileStore do
 
   Returns profiles from the BufferedStore ETS cache.
   Falls back to legacy JSON scan if the store is unavailable.
+
+  Raises when the running store cannot list its profiles: callers create an agent
+  when they do not find its profile.
   """
   @spec list_profiles() :: [Profile.t()]
   def list_profiles do
     if available?() do
-      {:ok, keys} = Core.list(@store_name, BufferedStore)
+      keys =
+        case Core.list(@store_name, BufferedStore) do
+          {:ok, keys} -> keys
+          {:error, reason} -> raise "agent profiles cannot be listed: #{inspect(reason)}"
+        end
 
       keys
       |> Enum.map(&load_from_store/1)
