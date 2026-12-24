@@ -12,6 +12,13 @@ defmodule Arbor.Gateway.Memory.RouterTest do
 
   @opts Router.init([])
 
+  defmodule Model do
+    def generate_text(_prompt, opts) do
+      send(self(), {:asked, Keyword.take(opts, [:agent_id, :content_owner])})
+      {:ok, %{text: "In short"}}
+    end
+  end
+
   # Start security infrastructure needed for M4 authorization checks
   setup_all do
     for child <- [
@@ -283,6 +290,40 @@ defmodule Arbor.Gateway.Memory.RouterTest do
                to_string(Arbor.Memory.Summarizer.assess_complexity(body.text))
 
       assert response["model_used"] == "fallback"
+    end
+
+    # A coding CLI that answers works with the tools and the rights of the `:agent_id`.
+    test "security regression: who may read an agent's memory gets none of its rights", ctx do
+      %{agent_id: agent_id} = ctx
+      reader = "agent_memory_reader_#{System.unique_integer([:positive])}"
+
+      {:ok, cap} =
+        Arbor.Security.grant_fixture(
+          principal: reader,
+          resource: "arbor://memory/read/#{agent_id}"
+        )
+
+      on_exit(fn -> Arbor.Security.revoke_fixture(cap.id) end)
+
+      previous_provider = Application.fetch_env(:arbor_memory, :ai_provider_module)
+      Application.put_env(:arbor_memory, :ai_provider_module, Model)
+
+      on_exit(fn ->
+        case previous_provider do
+          {:ok, provider} -> Application.put_env(:arbor_memory, :ai_provider_module, provider)
+          :error -> Application.delete_env(:arbor_memory, :ai_provider_module)
+        end
+      end)
+
+      conn =
+        conn(:post, "/summarize", Jason.encode!(%{agent_id: agent_id, text: "A long text."}))
+        |> put_req_header("content-type", "application/json")
+        |> assign_caller(reader)
+        |> Router.call(@opts)
+
+      assert conn.status == 200
+      assert Jason.decode!(conn.resp_body)["summary"] == "In short"
+      assert_received {:asked, [content_owner: ^agent_id]}
     end
 
     test "returns 400 if required fields missing" do

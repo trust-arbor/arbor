@@ -9,6 +9,8 @@ defmodule Arbor.AI.SensitivityRefusalRecordSecurityRegressionTest do
 
   alias Arbor.AI
   alias Arbor.AI.AcpManaged.SessionRegistry
+  alias Arbor.AI.LLM.Adapter.Acp
+  alias Arbor.AI.UnifiedBridge
   alias Arbor.LLM.Adapter.ReqLLM, as: Adapter
   alias Arbor.LLM.Client
 
@@ -30,6 +32,20 @@ defmodule Arbor.AI.SensitivityRefusalRecordSecurityRegressionTest do
 
     @impl true
     def read_security_events(_opts), do: {:ok, []}
+  end
+
+  # Stands for the coding CLIs that answer calls to the provider `acp`.
+  defmodule Cli do
+    def checkout(_agent, opts) do
+      send(:persistent_term.get(Log), {:checkout, opts})
+      {:ok, :session}
+    end
+
+    def checkin(_session, _opts), do: :ok
+    def status(_session), do: %{status: :ready}
+
+    def send_message(_session, _prompt, _opts),
+      do: {:ok, %{"text" => "In short", "stopReason" => "end_turn", "usage" => %{}}}
   end
 
   defmodule RefusingSession do
@@ -63,6 +79,43 @@ defmodule Arbor.AI.SensitivityRefusalRecordSecurityRegressionTest do
       opts = [sensitivity: :restricted, system_prompt: "Answer."] ++ @cloud
       assert {:error, {:sensitivity_blocked, reason}} = ask.("Ordinary words", opts)
       assert stored() == [{@agent, @uri, inspect({:sensitivity_blocked, reason})}]
+    end
+  end
+
+  test "security regression: the owner of the content is named and gives no rights" do
+    put_env(:arbor_ai, :_test_acp_adapter_pool_mod, Cli)
+    put_env(:arbor_ai, :_test_acp_adapter_session_mod, Cli)
+    client = Client.new(adapters: %{"acp" => Acp, "openai" => Adapter})
+    Client.set_default_client(client)
+
+    # `generate_text/2` and `stream_text/2` keep a client of their own.
+    previous = :persistent_term.get({UnifiedBridge, :client}, nil)
+    on_exit(fn -> :persistent_term.put({UnifiedBridge, :client}, previous) end)
+    :persistent_term.put({UnifiedBridge, :client}, client)
+
+    owned = [content_owner: @agent, system_prompt: "Answer."]
+
+    for ask <- [
+          &AI.generate_text/2,
+          &AI.stream_text/2,
+          &AI.generate_text_with_tools/2
+        ] do
+      refused = [provider: :openai, model: "gpt-4o-mini", sensitivity: :restricted]
+      assert {:error, {:sensitivity_blocked, _reason}} = ask.("Ordinary words", refused ++ owned)
+      assert [{@agent, @uri, _reason}] = stored()
+    end
+
+    # A session with an owner gets the tools of this agent and may do what it may.
+    for ask <- [&AI.generate_text/2, &AI.generate_text_with_tools/2] do
+      cli = [provider: :acp, model: "sonnet", sensitivity: :public]
+      assert {:ok, %{text: "In short"}} = ask.("Ordinary words", cli ++ owned)
+      assert_received {:checkout, opts}
+      refute Keyword.has_key?(opts, :agent_id)
+      refute Keyword.has_key?(opts, :content_owner)
+
+      assert {:ok, _} = ask.("Ordinary words", [agent_id: @agent] ++ cli ++ owned)
+      assert_received {:checkout, opts}
+      assert opts[:agent_id] == @agent
     end
   end
 

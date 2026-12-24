@@ -311,7 +311,8 @@ defmodule Arbor.AI do
   end
 
   defp record_if_too_sensitive({:error, {:sensitivity_blocked, _} = reason} = refused, opts) do
-    record_sensitivity_refusal(Keyword.get(opts, :agent_id), reason)
+    agent_id = Keyword.get(opts, :content_owner) || Keyword.get(opts, :agent_id)
+    record_sensitivity_refusal(agent_id, reason)
     refused
   end
 
@@ -1839,9 +1840,13 @@ defmodule Arbor.AI do
   # This prevents TOCTOU races where another process could change the global config
   # between our read and use. Idempotent — if already snapshotted (present in opts),
   # the existing values are kept.
+  #
+  # The `:content_owner` is a name for the record of a refusal. It stays here, so that nothing
+  # behind this boundary can take it for the agent that makes the call.
   @spec snapshot_config(keyword()) :: keyword()
   defp snapshot_config(opts) do
     opts
+    |> Keyword.delete(:content_owner)
     |> Keyword.put_new_lazy(:provider, fn -> Config.default_provider() end)
     |> Keyword.put_new_lazy(:model, fn -> Config.default_model() end)
   end

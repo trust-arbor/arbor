@@ -47,7 +47,8 @@ defmodule Arbor.Memory.Summarizer do
   @type summarize_opts :: [
           max_length: pos_integer(),
           focus: :facts | :narrative | :technical,
-          model_preference: String.t()
+          model_preference: String.t(),
+          content_owner: String.t()
         ]
 
   # Complexity thresholds
@@ -175,6 +176,8 @@ defmodule Arbor.Memory.Summarizer do
   - `:focus` - What to prioritize (:facts, :narrative, :technical)
   - `:model_preference` - Specific model to use (overrides auto-selection)
   - `:algorithm` - Summarization algorithm (`:prose` or `:incremental_bullets`, default: `:prose`)
+  - `:content_owner` - Agent whose text it is. A refused model call is recorded under this
+    name; it gives the model none of the agent's rights
 
   ## Examples
 
@@ -207,7 +210,7 @@ defmodule Arbor.Memory.Summarizer do
       {:ok, ai_provider} ->
         llm_opts =
           opts
-          |> Keyword.take([:taint, :sensitivity, :agent_id])
+          |> Keyword.take([:taint, :sensitivity, :content_owner])
           |> Keyword.merge(system_prompt: system_prompt, model: model, max_tokens: 1000)
 
         case ai_provider.generate_text(prompt, llm_opts) do

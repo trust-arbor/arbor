@@ -165,7 +165,8 @@ defmodule Arbor.Agent.ContextCompactor do
           :compaction_provider => atom() | nil,
           :enable_llm_compaction => boolean(),
           optional(:target_ratio) => float(),
-          optional(:summarizer) => summarizer() | nil
+          optional(:summarizer) => summarizer() | nil,
+          optional(:content_owner) => String.t() | nil
         }
 
   @type t :: %__MODULE__{
@@ -210,6 +211,8 @@ defmodule Arbor.Agent.ContextCompactor do
       `config :arbor_ai, :default_model`
     * `:compaction_provider` - Provider for narrative summaries; same resolution
       order (`:compaction_provider`, then `:arbor_ai` `:default_provider`)
+    * `:content_owner` - Agent whose conversation it is. A summary that is refused for its
+      content is recorded under this name; it gives the model none of the agent's rights
   """
   @impl Arbor.Contracts.AI.Compactor
   @spec new(keyword()) :: t()
@@ -234,7 +237,8 @@ defmodule Arbor.Agent.ContextCompactor do
         Keyword.get(opts, :compaction_provider) || Config.compaction_provider() ||
           Application.get_env(:arbor_ai, :default_provider, :openrouter),
       enable_llm_compaction: Keyword.get(opts, :enable_llm_compaction, false),
-      summarizer: summarizer_option(Keyword.get(opts, :summarizer))
+      summarizer: summarizer_option(Keyword.get(opts, :summarizer)),
+      content_owner: Keyword.get(opts, :content_owner)
     }
 
     config = Map.merge(config, Map.new(Arbor.LLM.sensitivity_options(opts)))
@@ -1334,7 +1338,8 @@ defmodule Arbor.Agent.ContextCompactor do
         model: Map.get(config, :compaction_model),
         provider: Map.get(config, :compaction_provider),
         temperature: 0.2,
-        runtime: :arbor
+        runtime: :arbor,
+        content_owner: Map.get(config, :content_owner)
       ]
       |> Keyword.merge(Arbor.LLM.sensitivity_options(config))
 

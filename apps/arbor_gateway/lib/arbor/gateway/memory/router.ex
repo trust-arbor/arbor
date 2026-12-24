@@ -300,8 +300,9 @@ defmodule Arbor.Gateway.Memory.Router do
     opts
   end
 
+  # The caller may read this agent's memory, but does not get its rights.
   defp build_summarize_opts(params) do
-    opts = []
+    opts = [content_owner: params["agent_id"]]
 
     opts = if params["max_length"], do: [{:max_length, params["max_length"]} | opts], else: opts
 

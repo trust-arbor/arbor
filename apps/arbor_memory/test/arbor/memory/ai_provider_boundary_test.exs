@@ -180,6 +180,7 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
              Arbor.Memory.Summarizer.summarize("A long enough sentence to summarize.",
                taint: taint,
                sensitivity: :restricted,
+               content_owner: "agent_1",
                agent_id: "agent_1",
                model_preference: "test-model"
              )
@@ -188,10 +189,11 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
 
     assert is_binary(summary_opts[:system_prompt])
 
+    # The agent whose text it is does not make the call.
     assert_exact_opts(summary_opts, %{
       taint: taint,
       sensitivity: :restricted,
-      agent_id: "agent_1",
+      content_owner: "agent_1",
       model: "test-model",
       max_tokens: 1000,
       system_prompt: summary_opts[:system_prompt]
