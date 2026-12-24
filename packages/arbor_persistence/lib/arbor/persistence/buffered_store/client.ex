@@ -27,7 +27,7 @@ defmodule Arbor.Persistence.BufferedStore.Client do
   def authority_mode(_name), do: {:error, :invalid_store}
 
   @doc """
-  Return closed startup hydration health for a named BufferedStore.
+  Return closed hydration health for a named BufferedStore.
 
   Status payload includes only status, loaded_count, configured_limit, and a
   stable reason atom.
@@ -83,6 +83,19 @@ defmodule Arbor.Persistence.BufferedStore.Client do
   end
 
   def authoritative_entries(_name), do: {:error, :invalid_store}
+
+  @doc """
+  Return the authoritative entries whose key or record ID has a given prefix.
+
+  Several selectors form a union. Only matching entries count towards the limit.
+  """
+  @spec authoritative_entries_matching(atom(), [{:key | :id, String.t()}]) ::
+          {:ok, [{String.t(), term()}]} | {:error, atom()}
+  def authoritative_entries_matching(name, selectors) when is_atom(name) do
+    BufferedStore.authoritative_entries_matching(selectors, name: name)
+  end
+
+  def authoritative_entries_matching(_name, _selectors), do: {:error, :invalid_store}
 
   @doc "Synchronously acknowledge a named BufferedStore put before cache projection."
   @spec acknowledged_put(atom(), String.t(), term()) ::

@@ -34,7 +34,7 @@ defmodule Arbor.Persistence.Contracts.FilterTest do
     end
 
     test "supports all operators" do
-      for op <- [:eq, :neq, :gt, :gte, :lt, :lte, :in, :contains] do
+      for op <- [:eq, :neq, :gt, :gte, :lt, :lte, :in, :contains, :starts_with] do
         f = Filter.new() |> Filter.where(:field, op, "val")
         assert [{:field, ^op, "val"}] = f.conditions
       end
@@ -109,6 +109,15 @@ defmodule Arbor.Persistence.Contracts.FilterTest do
       f = Filter.new() |> Filter.where(:name, :contains, "foo")
       assert Filter.matches?(f, %{name: "foobar"})
       refute Filter.matches?(f, %{name: "bazqux"})
+    end
+
+    test "matches record with :starts_with, case-sensitive and only at the start" do
+      f = Filter.new() |> Filter.where(:key, :starts_with, "ä_%:")
+      assert Filter.matches?(f, %{key: "ä_%:1"})
+      refute Filter.matches?(f, %{key: "Ä_%:1"})
+      refute Filter.matches?(f, %{key: "x ä_%:1"})
+      refute Filter.matches?(f, %{key: "äbc:1"})
+      refute Filter.matches?(f, %{key: nil})
     end
 
     test "matches with since filter" do

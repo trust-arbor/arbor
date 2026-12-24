@@ -652,7 +652,8 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
   # ---------------------------------------------------------------------------
   # Condition Translation
   #
-  # Top-level Record fields (key, inserted_at, updated_at) → direct column queries
+  # Top-level Record fields (key, inserted_at, updated_at; id for :starts_with) →
+  # direct column queries
   # Everything else → JSON data column queries (jsonb on Postgres, json_extract
   # on SQLite). Never use jsonb-only fragments on the SQLite path.
   # ---------------------------------------------------------------------------
@@ -681,6 +682,15 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
   defp apply_condition(query, :key, :contains, value, _adapter) do
     escaped = "%#{escape_like(value)}%"
     where(query, [r], fragment("? LIKE ? ESCAPE '\\'", r.key, ^escaped))
+  end
+
+  # Exact and case-sensitive on both databases, unlike LIKE on SQLite. SQL counts
+  # characters, so the prefix length is its number of codepoints.
+  defp apply_condition(query, field, :starts_with, value, _adapter)
+       when field in [:key, :id] do
+    length = length(String.codepoints(value))
+
+    where(query, [r], fragment("substr(?, 1, ?) = ?", field(r, ^field), ^length, ^value))
   end
 
   # Timestamp fields — direct columns
@@ -770,6 +780,24 @@ defmodule Arbor.Persistence.QueryableStore.Postgres do
       query,
       [r],
       fragment("json_extract(?, ?) LIKE ? ESCAPE '\\'", r.data, ^path, ^escaped)
+    )
+  end
+
+  defp apply_condition(query, field, :starts_with, value, :postgres) do
+    field_str = to_string(field)
+    length = length(String.codepoints(value))
+
+    where(query, [r], fragment("substr(?->>?, 1, ?) = ?", r.data, ^field_str, ^length, ^value))
+  end
+
+  defp apply_condition(query, field, :starts_with, value, _adapter) do
+    path = json_field_path(field)
+    length = length(String.codepoints(value))
+
+    where(
+      query,
+      [r],
+      fragment("substr(json_extract(?, ?), 1, ?) = ?", r.data, ^path, ^length, ^value)
     )
   end
 

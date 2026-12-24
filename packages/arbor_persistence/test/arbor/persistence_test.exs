@@ -527,7 +527,7 @@ defmodule Arbor.PersistenceTest do
       assert {:error, :invalid_backend_record} =
                BufferedStoreClient.authoritative_get(store_name, "k")
 
-      assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
+      assert {:error, :invalid_backend_record} = BufferedStore.get("k", name: store_name)
 
       true = :ets.insert(store_name, {"k", stale})
       Agent.update(backend_name, fn _ -> :invalid_backend_response end)
@@ -535,7 +535,7 @@ defmodule Arbor.PersistenceTest do
       assert {:error, :invalid_backend_response} =
                BufferedStoreClient.authoritative_get(store_name, "k")
 
-      assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
+      assert {:error, :invalid_backend_response} = BufferedStore.get("k", name: store_name)
 
       true = :ets.insert(store_name, {"k", stale})
       Agent.update(backend_name, fn _ -> {:error, :forced_outage} end)
@@ -580,9 +580,8 @@ defmodule Arbor.PersistenceTest do
                  Record.update(local, %{"value" => "stale-local"})
                )
 
-      assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
-      assert {:ok, ^remote} = BufferedStoreClient.authoritative_get(store_name, "k")
       assert {:ok, ^remote} = BufferedStore.get("k", name: store_name)
+      assert {:ok, ^remote} = BufferedStoreClient.authoritative_get(store_name, "k")
 
       assert {:ok, %Record{} = remote_updated} =
                QueryableStore.ETS.compare_and_swap(
@@ -599,7 +598,7 @@ defmodule Arbor.PersistenceTest do
                  remote
                )
 
-      assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
+      assert {:ok, ^remote_updated} = BufferedStore.get("k", name: store_name)
 
       assert {:ok, ^remote_updated} =
                BufferedStoreClient.authoritative_get(store_name, "k")
@@ -648,7 +647,7 @@ defmodule Arbor.PersistenceTest do
       assert {:error, :outcome_unknown} =
                BufferedStoreClient.acknowledged_compare_and_delete(name, "k", cached)
 
-      assert {:error, :not_found} = BufferedStore.get("k", name: name)
+      assert {:error, :backend_unavailable} = BufferedStore.get("k", name: name)
     end
 
     test "put success followed by confirmation failure reports outcome unknown" do
@@ -676,7 +675,7 @@ defmodule Arbor.PersistenceTest do
       assert {:error, :outcome_unknown} =
                BufferedStoreClient.acknowledged_put(store_name, "k", committed)
 
-      assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
+      assert {:error, :backend_unavailable} = BufferedStore.get("k", name: store_name)
       assert ^committed = Agent.get(backend_name, &Map.fetch!(&1, "k"))
     end
 
@@ -745,7 +744,9 @@ defmodule Arbor.PersistenceTest do
           end
 
         assert {:error, :outcome_unknown} = result
-        assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
+        current = QueryableStore.ETS.get("k", name: backend_name)
+        refute current == {:ok, observed}
+        assert ^current = BufferedStore.get("k", name: store_name)
         assert Agent.get(counter, & &1) == 1
       end
     end
@@ -825,10 +826,11 @@ defmodule Arbor.PersistenceTest do
                )
 
       assert Agent.get(counter, & &1) == 1
-      assert {:error, :not_found} = BufferedStore.get("k", name: store_name)
 
-      assert {:ok, %Record{generation: 1, revision: 1, data: %{"value" => "committed"}}} =
+      assert {:ok, %Record{generation: 1, revision: 1, data: %{"value" => "committed"}} = stored} =
                QueryableStore.ETS.get("k", name: backend_name)
+
+      assert {:ok, ^stored} = BufferedStore.get("k", name: store_name)
     end
 
     test "security regression: owner death after backend commit reports outcome unknown once" do

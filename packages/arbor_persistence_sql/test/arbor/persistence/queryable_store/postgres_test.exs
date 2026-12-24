@@ -385,6 +385,105 @@ defmodule Arbor.Persistence.QueryableStore.PostgresTest do
     end
   end
 
+  describe "query/2 with :starts_with" do
+    test "matches the beginning of the key, not any other part of it", %{name: name} do
+      put_all(name, [
+        "goals:agent_1:a",
+        "goals:agent_1:b",
+        "goals:agent_10:a",
+        "x:goals:agent_1:a"
+      ])
+
+      assert keys_starting_with(name, :key, "goals:agent_1:") == [
+               "goals:agent_1:a",
+               "goals:agent_1:b"
+             ]
+
+      assert keys_starting_with(name, :key, "goals:agent_2:") == []
+    end
+
+    test "is case-sensitive and takes LIKE wildcards literally", %{name: name} do
+      put_all(name, ["agent_1:a", "agentx1:a", "AGENT_1:a", "100%:a", "1000:a", "back\\slash:a"])
+
+      assert keys_starting_with(name, :key, "agent_1") == ["agent_1:a"]
+      assert keys_starting_with(name, :key, "AGENT_1") == ["AGENT_1:a"]
+      assert keys_starting_with(name, :key, "100%") == ["100%:a"]
+      assert keys_starting_with(name, :key, "back\\") == ["back\\slash:a"]
+    end
+
+    test "counts characters, not bytes, in a non-ASCII prefix", %{name: name} do
+      put_all(name, ["grüße:a", "grüß:a", "gruesse:a", "e\u0301tude:a", "日本語:a", "日本:a"])
+
+      assert keys_starting_with(name, :key, "grüß") == ["grüß:a", "grüße:a"]
+      assert keys_starting_with(name, :key, "grüß:") == ["grüß:a"]
+      assert keys_starting_with(name, :key, "e\u0301t") == ["e\u0301tude:a"]
+      assert keys_starting_with(name, :key, "日本語") == ["日本語:a"]
+    end
+
+    test "matches the record id independently of the key", %{name: name} do
+      assert :ok =
+               Postgres.put("alpha", Record.new("alpha", %{}, id: "memory:goals:alpha"),
+                 name: name,
+                 repo: Repo
+               )
+
+      assert :ok =
+               Postgres.put("goals:beta", Record.new("goals:beta", %{}, id: "other:beta"),
+                 name: name,
+                 repo: Repo
+               )
+
+      assert keys_starting_with(name, :id, "memory:goals:") == ["alpha"]
+      assert keys_starting_with(name, :key, "goals:") == ["goals:beta"]
+    end
+
+    test "matches a text field in the record data", %{name: name} do
+      put = fn key, data ->
+        assert :ok = Postgres.put(key, Record.new(key, data), name: name, repo: Repo)
+      end
+
+      put.("one", %{"title" => "Refactor the store"})
+      put.("two", %{"title" => "refactor the store"})
+      put.("three", %{"title" => "Do not Refactor"})
+      put.("four", %{"other" => "Refactor"})
+
+      assert keys_starting_with(name, :title, "Refactor") == ["one"]
+    end
+
+    test "stays within the named store and combines with order and limit", %{name: name} do
+      put_all(name, ["p:3", "p:1", "p:2", "q:1"])
+
+      assert :ok = Postgres.put("p:0", Record.new("p:0", %{}), name: :other_store, repo: Repo)
+
+      filter =
+        Filter.new()
+        |> Filter.where(:key, :starts_with, "p:")
+        |> Filter.order_by(:key, :asc)
+        |> Filter.limit(2)
+
+      assert {:ok, [%Record{key: "p:1"}, %Record{key: "p:2"}]} =
+               Postgres.query(filter, name: name, repo: Repo)
+
+      assert {:ok, 3} =
+               Filter.new()
+               |> Filter.where(:key, :starts_with, "p:")
+               |> Postgres.count(name: name, repo: Repo)
+    end
+
+    defp put_all(name, keys) do
+      for key <- keys do
+        assert :ok = Postgres.put(key, Record.new(key, %{}), name: name, repo: Repo)
+      end
+    end
+
+    defp keys_starting_with(name, field, prefix) do
+      filter = Filter.where(Filter.new(), field, :starts_with, prefix)
+      assert {:ok, records} = Postgres.query(filter, name: name, repo: Repo)
+
+      records |> Enum.map(& &1.key) |> Enum.sort()
+    end
+  end
+
   # ===========================================================================
   # Count Operations
   # ===========================================================================

@@ -8,6 +8,7 @@ defmodule Arbor.Persistence.BufferedStoreClientSurfaceTest do
     authoritative_list: 1,
     authoritative_list_by_prefix: 2,
     authoritative_entries: 1,
+    authoritative_entries_matching: 2,
     acknowledged_put: 3,
     acknowledged_delete: 2,
     acknowledged_compare_and_swap: 4,

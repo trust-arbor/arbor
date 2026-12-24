@@ -11,6 +11,11 @@ defmodule Arbor.Persistence.BufferedStore do
   - **Reads**: Direct ETS lookup — bypass GenServer for maximum throughput
   - **Writes**: Serialized through GenServer, then ETS + backend
   - **Init**: Atomically hydrates a bounded backend inventory into ETS (failure → empty ETS + explicit status)
+  - **Incomplete cache**: Until hydration succeeds, a missing ETS entry proves nothing. `get/2` then
+    reads the backend, `list/1` and `query/2` first retry the hydration, and writes are synchronous.
+    A backend error is returned as an error, never as "not found" or an empty result
+  - **Unresolved entries**: After a conflict or an unknown outcome the cached value is dropped, but the
+    key stays marked. The next read asks the backend for it
   - **Graceful degradation**: Cache-acknowledged backend failures are logged but don't crash
   - **Backend acknowledgement**: Critical stores can require backend success before cache mutation
   - **Hydration limit**: Trusted per-instance startup bound (default 10_000), distinct from the public authoritative snapshot cap
@@ -60,6 +65,12 @@ defmodule Arbor.Persistence.BufferedStore do
 
   @max_authoritative_keys 10_000
   @max_prefix_bytes 1_024
+  @max_selectors 4
+  @max_selector_bytes 2_048
+
+  # Replaces a cached value that may no longer match the backend. The key can
+  # still exist, so readers must not take it for absent.
+  @unresolved {__MODULE__, :unresolved}
 
   # ===========================================================================
   # Client API — Store behaviour callbacks
@@ -80,10 +91,14 @@ defmodule Arbor.Persistence.BufferedStore do
   @impl true
   def get(key, opts \\ []) do
     table = ets_table!(opts)
+    # Read before the lookup: hydration may finish between the two.
+    complete? = cache_complete?(table)
 
     case :ets.lookup(table, key) do
+      [{^key, @unresolved}] -> authoritative_get(key, opts)
       [{^key, value}] -> {:ok, value}
-      [] -> {:error, :not_found}
+      [] when complete? -> {:error, :not_found}
+      [] -> authoritative_get(key, opts)
     end
   end
 
@@ -95,36 +110,22 @@ defmodule Arbor.Persistence.BufferedStore do
 
   @impl true
   def list(opts \\ []) do
-    table = ets_table!(opts)
-
-    keys =
-      :ets.foldl(
-        fn {key, _value}, acc -> [key | acc] end,
-        [],
-        table
-      )
-
-    {:ok, Enum.sort(keys)}
+    with {:ok, keys} <- collect_cached(opts, fn {key, _value} -> key end),
+         do: {:ok, Enum.sort(keys)}
   end
 
+  @doc """
+  Check whether a key exists.
+
+  An unreadable backend also gives `false`; use `get/2` to tell the two apart.
+  """
   @impl true
-  def exists?(key, opts \\ []) do
-    table = ets_table!(opts)
-    :ets.member(table, key)
-  end
+  def exists?(key, opts \\ []), do: match?({:ok, _value}, get(key, opts))
 
   @impl true
   def query(filter, opts \\ []) do
-    table = ets_table!(opts)
-
-    records =
-      :ets.foldl(
-        fn {_key, value}, acc -> [value | acc] end,
-        [],
-        table
-      )
-
-    {:ok, Filter.apply(filter, records)}
+    with {:ok, records} <- collect_cached(opts, fn {_key, value} -> value end),
+         do: {:ok, Filter.apply(filter, records)}
   end
 
   @impl true
@@ -221,7 +222,10 @@ defmodule Arbor.Persistence.BufferedStore do
   end
 
   @doc """
-  Return closed startup hydration health for a named store.
+  Return closed hydration health for a named store.
+
+  A failed startup hydration is retried when a caller needs the whole
+  inventory, so `:failed` can become `:ready` later.
 
   Fields are status, loaded_count, configured_limit, and a stable reason atom
   only — never paths, payloads, exceptions, credentials, or signatures.
@@ -300,6 +304,24 @@ defmodule Arbor.Persistence.BufferedStore do
   def authoritative_entries(opts \\ []) do
     store = store_name!(opts)
     authority_call(store, :authoritative_entries, :read)
+  end
+
+  @doc """
+  Return the authoritative entries whose key or record ID has a given prefix.
+
+  Several selectors form a union. Only matching entries count towards the
+  snapshot limit, so one part of a large collection stays readable. Unlike
+  `authoritative_entries/1`, this leaves the cache alone.
+  """
+  @spec authoritative_entries_matching([{:key | :id, String.t()}], keyword()) ::
+          {:ok, [{String.t(), term()}]} | {:error, atom()}
+  def authoritative_entries_matching(selectors, opts \\ []) do
+    if valid_selectors?(selectors) do
+      store = store_name!(opts)
+      authority_call(store, {:authoritative_entries_matching, selectors}, :read)
+    else
+      {:error, :invalid_selector}
+    end
   end
 
   @doc """
@@ -395,6 +417,9 @@ defmodule Arbor.Persistence.BufferedStore do
 
     case parse_hydration_limit(Keyword.get(opts, :hydration_limit)) do
       {:ok, hydration_limit} ->
+        # Readers may see the table before it is hydrated, so mark it first.
+        if backend, do: mark_cache_incomplete(name)
+
         # Create ETS table — public for direct reads from any process
         table =
           :ets.new(name, [:named_table, :public, :set, {:read_concurrency, true}])
@@ -548,6 +573,17 @@ defmodule Arbor.Persistence.BufferedStore do
     {:reply, {:ok, state.hydration}, state}
   end
 
+  defp do_handle_call(:complete_cache, _from, %{hydration: %{status: :ready}} = state) do
+    {:reply, resolve_entries(state), state}
+  end
+
+  defp do_handle_call(:complete_cache, _from, state) do
+    case hydrate_from_backend(state) do
+      %{hydration: %{status: :ready}} = state -> {:reply, :ok, state}
+      %{hydration: %{reason: reason}} = state -> {:reply, {:error, reason}, state}
+    end
+  end
+
   defp do_handle_call(:authority_mode, _from, state) do
     {:reply, {:ok, authority_mode_for(state)}, state}
   end
@@ -562,6 +598,10 @@ defmodule Arbor.Persistence.BufferedStore do
 
   defp do_handle_call(:authoritative_entries, _from, state) do
     {:reply, do_authoritative_entries(state), state}
+  end
+
+  defp do_handle_call({:authoritative_entries_matching, selectors}, _from, state) do
+    {:reply, do_authoritative_entries_matching(state, selectors), state}
   end
 
   defp do_handle_call({:acknowledged_put, key, value}, _from, state) do
@@ -650,7 +690,7 @@ defmodule Arbor.Persistence.BufferedStore do
     case guarded_backend_read(fn -> backend.get(key, backend_call_opts(state)) end) do
       {:ok, value} ->
         if Revision.key_mismatch?(key, value) do
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {:error, :invalid_backend_record}
         else
           true = :ets.insert(state.table, {key, value})
@@ -668,7 +708,7 @@ defmodule Arbor.Persistence.BufferedStore do
         {:error, :backend_unavailable}
 
       _other ->
-        true = :ets.delete(state.table, key)
+        mark_unresolved(state, key)
         {:error, :invalid_backend_response}
     end
   end
@@ -693,10 +733,68 @@ defmodule Arbor.Persistence.BufferedStore do
     normalize_ephemeral_authority(authority, nil, :entries)
   end
 
-  defp do_authoritative_entries(%{backend: backend} = state) do
+  defp do_authoritative_entries(state) do
+    case query_authoritative_records(state, Filter.new()) do
+      {:ok, records} -> normalize_authoritative_records(records, state)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp do_authoritative_entries_matching(
+         %{backend: nil, ephemeral_authority: authority},
+         selectors
+       ) do
+    authority
+    |> Map.filter(fn {key, value} -> Enum.any?(selectors, &selected?(&1, key, value)) end)
+    |> normalize_ephemeral_authority(nil, :entries)
+  end
+
+  defp do_authoritative_entries_matching(state, selectors) do
+    selectors
+    |> Enum.reduce_while({:ok, %{}}, fn {field, prefix} = selector, {:ok, acc} ->
+      filter = Filter.where(Filter.new(), field, :starts_with, prefix)
+
+      with {:ok, records} <- query_authoritative_records(state, filter),
+           {:ok, entries} <- reduce_selected_records(records, selector) do
+        {:cont, {:ok, Map.merge(acc, Map.new(entries))}}
+      else
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, entries} when map_size(entries) > @max_authoritative_keys ->
+        {:error, :inventory_limit_exceeded}
+
+      {:ok, entries} ->
+        {:ok, Enum.sort_by(entries, &elem(&1, 0))}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp reduce_selected_records(records, selector) do
+    with {:ok, entries} <- reduce_authoritative_records(records, [], MapSet.new(), 0) do
+      if Enum.all?(entries, fn {key, record} -> selected?(selector, key, record) end),
+        do: {:ok, entries},
+        else: {:error, :invalid_backend_response}
+    end
+  rescue
+    _ -> {:error, :invalid_backend_response}
+  end
+
+  defp selected?({:key, prefix}, key, _value) when is_binary(key),
+    do: String.starts_with?(key, prefix)
+
+  defp selected?({:id, prefix}, _key, %{id: id}) when is_binary(id),
+    do: String.starts_with?(id, prefix)
+
+  defp selected?(_selector, _key, _value), do: false
+
+  defp query_authoritative_records(%{backend: backend} = state, filter) do
     if Code.ensure_loaded?(backend) and function_exported?(backend, :query, 2) do
       filter =
-        Filter.new()
+        filter
         |> Filter.order_by(:key, :asc)
         |> Filter.limit(@max_authoritative_keys + 1)
 
@@ -708,7 +806,7 @@ defmodule Arbor.Persistence.BufferedStore do
         )
 
       case guarded_backend_read(fn -> backend.query(filter, opts) end) do
-        {:ok, records} -> normalize_authoritative_records(records, state)
+        {:ok, records} -> {:ok, records}
         {:error, :inventory_limit_exceeded} -> {:error, :inventory_limit_exceeded}
         {:error, _reason} -> {:error, :backend_unavailable}
         _other -> {:error, :invalid_backend_response}
@@ -789,8 +887,10 @@ defmodule Arbor.Persistence.BufferedStore do
 
         # Reconcile only after the complete bounded snapshot validates so a
         # malformed backend response cannot erase an otherwise usable cache.
-        true = :ets.delete_all_objects(state.table)
+        # Insert before deleting: readers bypass the owner and must not miss a
+        # record in between.
         true = :ets.insert(state.table, entries)
+        delete_absent_entries(state.table, MapSet.new(entries, &elem(&1, 0)))
         {:ok, entries}
 
       {:error, _reason} = error ->
@@ -860,16 +960,16 @@ defmodule Arbor.Persistence.BufferedStore do
             {{:ok, stored}, state}
 
           {:error, _reason} ->
-            true = :ets.delete(state.table, key)
+            mark_unresolved(state, key)
             {{:error, :outcome_unknown}, state}
         end
 
       {:error, _reason} ->
-        true = :ets.delete(state.table, key)
+        mark_unresolved(state, key)
         {{:error, :outcome_unknown}, state}
 
       _other ->
-        true = :ets.delete(state.table, key)
+        mark_unresolved(state, key)
         {{:error, :outcome_unknown}, state}
     end
   end
@@ -889,11 +989,11 @@ defmodule Arbor.Persistence.BufferedStore do
         {:ok, state}
 
       {:error, _reason} ->
-        true = :ets.delete(state.table, key)
+        mark_unresolved(state, key)
         {{:error, :outcome_unknown}, state}
 
       _other ->
-        true = :ets.delete(state.table, key)
+        mark_unresolved(state, key)
         {{:error, :outcome_unknown}, state}
     end
   end
@@ -932,7 +1032,7 @@ defmodule Arbor.Persistence.BufferedStore do
       case result do
         {:ok, stored} ->
           if Revision.key_mismatch?(key, stored) do
-            true = :ets.delete(state.table, key)
+            mark_unresolved(state, key)
             {{:error, :outcome_unknown}, state}
           else
             true = :ets.insert(state.table, {key, stored})
@@ -941,18 +1041,18 @@ defmodule Arbor.Persistence.BufferedStore do
           end
 
         {:error, :conflict} ->
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {{:error, :conflict}, state}
 
         {:error, :key_mismatch} ->
           {{:error, :key_mismatch}, state}
 
         {:error, _reason} ->
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {{:error, :outcome_unknown}, state}
 
         _other ->
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {{:error, :outcome_unknown}, state}
       end
     else
@@ -1014,18 +1114,18 @@ defmodule Arbor.Persistence.BufferedStore do
           {:ok, state}
 
         {:error, :conflict} ->
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {{:error, :conflict}, state}
 
         {:error, :key_mismatch} ->
           {{:error, :key_mismatch}, state}
 
         {:error, _reason} ->
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {{:error, :outcome_unknown}, state}
 
         _other ->
-          true = :ets.delete(state.table, key)
+          mark_unresolved(state, key)
           {{:error, :outcome_unknown}, state}
       end
     else
@@ -1153,35 +1253,86 @@ defmodule Arbor.Persistence.BufferedStore do
   end
 
   defp hydrate_from_backend(%{backend: nil, hydration_limit: limit} = state) do
+    mark_cache_complete(state)
     %{state | hydration: hydration_ready(0, limit)}
   end
 
-  defp hydrate_from_backend(%{backend: _backend, hydration_limit: limit} = state) do
+  defp hydrate_from_backend(%{hydration_limit: limit} = state) do
     case collect_hydration_entries(state) do
       {:ok, entries} ->
-        true = :ets.delete_all_objects(state.table)
+        # A retry keeps what is already cached: a write acknowledged since the
+        # failed load can be newer than the backend's entry.
+        true = :ets.match_delete(state.table, {:_, @unresolved})
 
-        if entries != [] do
-          true = :ets.insert(state.table, entries)
-        end
+        unless :ets.insert_new(state.table, entries),
+          do: Enum.each(entries, &:ets.insert_new(state.table, &1))
 
+        mark_cache_complete(state)
         %{state | hydration: hydration_ready(length(entries), limit)}
 
       {:error, reason} ->
-        true = :ets.delete_all_objects(state.table)
-        log_backend_load_failure()
-        %{state | hydration: hydration_failed(limit, reason)}
+        backend_load_failed(state, reason)
     end
   rescue
-    _ ->
-      true = :ets.delete_all_objects(state.table)
-      log_backend_load_failure()
-      %{state | hydration: hydration_failed(state.hydration_limit, :hydration_error)}
+    _ -> backend_load_failed(state, :hydration_error)
   catch
-    _, _ ->
-      true = :ets.delete_all_objects(state.table)
-      log_backend_load_failure()
-      %{state | hydration: hydration_failed(state.hydration_limit, :hydration_error)}
+    _, _ -> backend_load_failed(state, :hydration_error)
+  end
+
+  # Readers bypass the owner. This marker tells them that a missing entry may
+  # still exist in the backend.
+  defp mark_cache_incomplete(name),
+    do: :persistent_term.put({__MODULE__, :incomplete_cache, name}, true)
+
+  defp mark_cache_complete(%{table: table}),
+    do: :persistent_term.erase({__MODULE__, :incomplete_cache, table})
+
+  defp cache_complete?(table) do
+    not :persistent_term.get({__MODULE__, :incomplete_cache, :ets.info(table, :name)}, false)
+  end
+
+  # Collects from all cached entries, after the owner has filled any gap.
+  defp collect_cached(opts, fun) do
+    with :gap <- collect_known(ets_table!(opts), fun),
+         :ok <- authority_call(store_name!(opts), :complete_cache, :read),
+         :gap <- collect_known(ets_table!(opts), fun) do
+      {:error, :outcome_unknown}
+    end
+  end
+
+  defp collect_known(table, fun) do
+    if cache_complete?(table) do
+      :ets.foldl(
+        fn
+          _entry, :gap -> :gap
+          {_key, @unresolved}, _acc -> :gap
+          entry, {:ok, acc} -> {:ok, [fun.(entry) | acc]}
+        end,
+        {:ok, []},
+        table
+      )
+    else
+      :gap
+    end
+  end
+
+  defp mark_unresolved(%{table: table}, key), do: true = :ets.insert(table, {key, @unresolved})
+
+  defp resolve_entries(state) do
+    state.table
+    |> :ets.match({:"$1", @unresolved})
+    |> Enum.reduce_while(:ok, fn [key], :ok ->
+      case do_authoritative_get(state, key) do
+        {:error, reason} when reason != :not_found -> {:halt, {:error, reason}}
+        _resolved -> {:cont, :ok}
+      end
+    end)
+  end
+
+  defp delete_absent_entries(table, present) do
+    fn {key, _value}, acc -> if MapSet.member?(present, key), do: acc, else: [key | acc] end
+    |> :ets.foldl([], table)
+    |> Enum.each(&:ets.delete(table, &1))
   end
 
   defp collect_hydration_entries(%{backend: backend} = state) do
@@ -1377,9 +1528,17 @@ defmodule Arbor.Persistence.BufferedStore do
     end
   end
 
-  defp log_backend_load_failure do
+  defp backend_load_failed(%{hydration_limit: limit} = state, reason) do
+    log_backend_load_failure(state, reason)
+    %{state | hydration: hydration_failed(limit, reason)}
+  end
+
+  defp log_backend_load_failure(%{collection: collection, hydration_limit: limit}, reason) do
     try do
-      Logger.warning("BufferedStore backend hydration failed")
+      Logger.warning(
+        "BufferedStore[#{collection}]: backend hydration failed " <>
+          "(#{reason}, limit #{limit}); reads go to the backend"
+      )
     rescue
       _ -> :ok
     catch
@@ -1395,18 +1554,13 @@ defmodule Arbor.Persistence.BufferedStore do
   defp backend_put(%{backend: nil}, _key, _value), do: :ok
 
   defp backend_put(
-         %{
-           backend: backend,
-           backend_opts: backend_opts,
-           collection: collection,
-           write_mode: mode
-         },
+         %{backend: backend, backend_opts: backend_opts, collection: collection} = state,
          key,
          value
        ) do
     opts = Keyword.merge(backend_opts, name: collection)
 
-    case mode do
+    case effective_write_mode(state) do
       :async ->
         Task.start(fn ->
           do_backend_put(backend, key, value, opts)
@@ -1450,17 +1604,12 @@ defmodule Arbor.Persistence.BufferedStore do
   defp backend_delete(%{backend: nil}, _key), do: :ok
 
   defp backend_delete(
-         %{
-           backend: backend,
-           backend_opts: backend_opts,
-           collection: collection,
-           write_mode: mode
-         },
+         %{backend: backend, backend_opts: backend_opts, collection: collection} = state,
          key
        ) do
     opts = Keyword.merge(backend_opts, name: collection)
 
-    case mode do
+    case effective_write_mode(state) do
       :async ->
         Task.start(fn ->
           do_backend_delete(backend, key, opts)
@@ -1472,6 +1621,10 @@ defmodule Arbor.Persistence.BufferedStore do
         do_backend_delete(backend, key, opts)
     end
   end
+
+  # Reads of an incomplete cache reach the backend, so it must not lag behind.
+  defp effective_write_mode(%{hydration: %{status: :ready}, write_mode: mode}), do: mode
+  defp effective_write_mode(_state), do: :sync
 
   defp do_backend_delete(backend, key, opts) do
     case backend.delete(key, opts) do
@@ -1606,6 +1759,9 @@ defmodule Arbor.Persistence.BufferedStore do
        ) do
     opts = Keyword.merge(backend_opts, name: collection)
 
+    # Another node wrote this key. If the reload fails, it is not absent here.
+    :ets.insert_new(table, {key, @unresolved})
+
     case backend.get(key, opts) do
       {:ok, value} ->
         :ets.insert(table, {key, value})
@@ -1683,6 +1839,18 @@ defmodule Arbor.Persistence.BufferedStore do
     ContractProviders.table_ref(Keyword.fetch!(opts, :name))
   end
 
+  defp valid_selectors?([_ | _] = selectors) when length(selectors) <= @max_selectors do
+    Enum.all?(selectors, fn
+      {field, prefix} when field in [:key, :id] and is_binary(prefix) ->
+        byte_size(prefix) in 1..@max_selector_bytes and String.valid?(prefix)
+
+      _other ->
+        false
+    end)
+  end
+
+  defp valid_selectors?(_selectors), do: false
+
   defp get_numeric_field(record, field) when is_map(record) do
     values = if ContractProviders.record?(record), do: record.data, else: record
     get_numeric_value(Map.get(values, field) || Map.get(values, to_string(field)))
@@ -1713,6 +1881,7 @@ defmodule Arbor.Persistence.BufferedStore do
                  authoritative_list: 1,
                  authoritative_list_by_prefix: 2,
                  authoritative_entries: 1,
+                 authoritative_entries_matching: 2,
                  acknowledged_put: 3,
                  acknowledged_delete: 2,
                  acknowledged_compare_and_swap: 4,
@@ -1816,6 +1985,16 @@ defmodule Arbor.Persistence.BufferedStore do
       opts,
       fn ->
         super(opts)
+      end,
+      :read
+    )
+  end
+
+  def authoritative_entries_matching(selectors, opts) do
+    ContractProviders.with_store(
+      opts,
+      fn ->
+        super(selectors, opts)
       end,
       :read
     )

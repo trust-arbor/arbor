@@ -38,13 +38,14 @@ defmodule Arbor.Persistence.Contracts.Filter do
   def new, do: %__MODULE__{}
 
   @doc """
-  Add a condition. Operator can be :eq, :neq, :gt, :gte, :lt, :lte, :in, :contains.
+  Add a condition. Operator can be :eq, :neq, :gt, :gte, :lt, :lte, :in, :contains,
+  :starts_with.
 
   The field is accessed from the record's data map (or top-level struct fields).
   """
   @spec where(t(), atom(), atom(), term()) :: t()
   def where(%__MODULE__{} = filter, field, operator, value)
-      when operator in [:eq, :neq, :gt, :gte, :lt, :lte, :in, :contains] do
+      when operator in [:eq, :neq, :gt, :gte, :lt, :lte, :in, :contains, :starts_with] do
     %{filter | conditions: filter.conditions ++ [{field, operator, value}]}
   end
 
@@ -184,6 +185,11 @@ defmodule Arbor.Persistence.Contracts.Filter do
   end
 
   defp evaluate_op(:contains, _, _), do: false
+
+  defp evaluate_op(:starts_with, a, b) when is_binary(a) and is_binary(b),
+    do: String.starts_with?(a, b)
+
+  defp evaluate_op(:starts_with, _, _), do: false
 
   defp maybe_sort(records, nil), do: records
 

@@ -26,6 +26,13 @@ reads, and backend-acknowledged writes on a named BufferedStore. The name is
 the first argument. The host keeps its existing `Arbor.Persistence.buffered_store_*`
 function names and forwards them to this client.
 
+`{:error, :not_found}` and an empty list from a named BufferedStore mean that the
+record is absent. When the cache does not know, because the startup load failed or
+hit `hydration_limit`, or because a write had an unknown outcome, the store asks
+its backend. If the backend cannot answer, the read returns that error. Only
+`exists?` cannot tell the two apart. To read a part of a large collection, use
+`authoritative_entries_matching/2`: only matching entries count towards its limit.
+
 Use `EventLog.Client` for event construction, append, stream reads, projection,
 purge, and reconciliation. The host starts the selected backend and supplies its
 name to the client. Agent-initiated event writes and reads use
@@ -64,7 +71,7 @@ Each root is implicitly exported. Their 21 named child exports are:
 | `Store` | `Agent`, `ETS` | Key-value in-process backends |
 
 `Core` exposes 15 function names and 27 arities; `BufferedStore.Client` exposes
-10 names and 10 arities; `QueryableStore.Client` exposes 3 names and 6 arities;
+11 names and 11 arities; `QueryableStore.Client` exposes 3 names and 6 arities;
 `EventLog.Client` exposes 22 names and 41 arities.
 The buffered-store methods formerly on `Core` keep their argument order on
 `BufferedStore.Client` and drop the `buffered_store_` prefix. Existing callers

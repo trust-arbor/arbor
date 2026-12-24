@@ -368,7 +368,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
       record = Record.new("key1", %{"v" => 1})
 
       assert {:error, :write_failed} = BufferedStore.put("key1", record, name: name)
-      assert {:error, :not_found} = BufferedStore.get("key1", name: name)
+      assert :ets.lookup(name, "key1") == []
       assert Process.alive?(Process.whereis(name))
     end
 
@@ -507,8 +507,10 @@ defmodule Arbor.Persistence.BufferedStoreTest do
              See: .arbor/roadmap/2-planned/buffered-store-test-infrastructure.md
              """
 
-      # ETS is reachable (the moduledoc contract: "start empty").
-      assert {:ok, []} = BufferedStore.list(name: name)
+      # The cache starts empty, and readers learn that the backend is down.
+      assert :ets.info(name, :size) == 0
+      assert {:error, :backend_unavailable} = BufferedStore.list(name: name)
+      assert {:error, :backend_unavailable} = BufferedStore.get("key1", name: name)
     end
 
     test "sync put survives a backend whose put/3 exits" do
@@ -548,7 +550,7 @@ defmodule Arbor.Persistence.BufferedStoreTest do
       # put doesn't crash.
       :ok = BufferedStore.put("key1", Record.new("key1", %{}), name: name)
       assert :ok = BufferedStore.delete("key1", name: name)
-      assert {:error, :not_found} = BufferedStore.get("key1", name: name)
+      assert :ets.lookup(name, "key1") == []
     end
   end
 
@@ -630,6 +632,14 @@ defmodule Arbor.Persistence.BufferedStoreTest do
 
     @impl true
     def exists?(key, opts), do: Agent.get(agent_name(opts), &Map.has_key?(&1, key))
+
+    @impl true
+    def compare_and_swap(key, {:value, expected}, replacement, opts) do
+      Agent.get_and_update(agent_name(opts), fn
+        %{^key => ^expected} = entries -> {{:ok, replacement}, %{entries | key => replacement}}
+        entries -> {{:error, :conflict}, entries}
+      end)
+    end
 
     @impl true
     def query(%Filter{} = filter, opts) do
@@ -860,7 +870,8 @@ defmodule Arbor.Persistence.BufferedStoreTest do
                 reason: :inventory_limit_exceeded
               }} = BufferedStore.hydration_status(name: name)
 
-      assert {:ok, []} = BufferedStore.list(name: name)
+      assert :ets.info(name, :size) == 0
+      assert {:error, :inventory_limit_exceeded} = BufferedStore.list(name: name)
     end
 
     test "CRUD backend get failure leaves empty ETS and failed status" do
@@ -890,7 +901,8 @@ defmodule Arbor.Persistence.BufferedStoreTest do
                 reason: :incomplete_inventory
               }} = BufferedStore.hydration_status(name: name)
 
-      assert {:ok, []} = BufferedStore.list(name: name)
+      assert :ets.info(name, :size) == 0
+      assert {:error, :incomplete_inventory} = BufferedStore.list(name: name)
     end
 
     test "query backend failure leaves empty ETS and failed status" do
@@ -921,7 +933,8 @@ defmodule Arbor.Persistence.BufferedStoreTest do
                 reason: :backend_unavailable
               }} = BufferedStore.hydration_status(name: name)
 
-      assert {:ok, []} = BufferedStore.list(name: name)
+      assert :ets.info(name, :size) == 0
+      assert {:error, :backend_unavailable} = BufferedStore.list(name: name)
     end
 
     test "query backend hydrates above 10_000 while authoritative entries stay capped" do
@@ -1008,7 +1021,346 @@ defmodule Arbor.Persistence.BufferedStoreTest do
                 reason: :invalid_backend_record
               }} = BufferedStore.hydration_status(name: name)
 
-      assert {:ok, []} = BufferedStore.list(name: name)
+      assert :ets.info(name, :size) == 0
+      assert {:error, :invalid_backend_record} = BufferedStore.list(name: name)
     end
+  end
+
+  describe "incomplete cache" do
+    test "regression: records beyond the hydration limit are not reported as missing" do
+      {name, agent} = start_query_backend!()
+      seed_records!(agent, "a:", 3)
+      seed_records!(agent, "b:", 3)
+      start_store!(name, QueryMemoryBackend, hydration_limit: 5)
+
+      assert {:ok, %{status: :failed}} = BufferedStore.hydration_status(name: name)
+      assert {:ok, %Record{key: "a:1"}} = BufferedStore.get("a:1", name: name)
+      assert BufferedStore.exists?("b:3", name: name)
+      assert {:error, :not_found} = BufferedStore.get("a:4", name: name)
+      refute BufferedStore.exists?("a:4", name: name)
+
+      too_many = {:error, :inventory_limit_exceeded}
+      assert too_many == BufferedStore.list(name: name)
+      assert too_many == BufferedStore.query(Filter.new(), name: name)
+      assert too_many == BufferedStore.count(Filter.new(), name: name)
+      assert too_many == BufferedStore.aggregate(Filter.new(), :i, :sum, name: name)
+    end
+
+    test "regression: an unreadable backend is an error, not an absent record" do
+      name = start_failed_store!()
+
+      assert {:error, :backend_unavailable} = BufferedStore.get("k-1", name: name)
+      refute BufferedStore.exists?("k-1", name: name)
+      assert {:error, :incomplete_inventory} = BufferedStore.list(name: name)
+    end
+
+    test "a later read completes the cache and keeps newer entries" do
+      name = start_failed_store!()
+      newer = Record.new("k-1", %{"i" => "newer"})
+      true = :ets.insert(name, {"k-1", newer})
+
+      InjectedFailureBackend.install()
+      assert {:ok, ["k-1", "k-2", "k-3"]} = BufferedStore.list(name: name)
+
+      assert {:ok, %{status: :ready, loaded_count: 3}} =
+               BufferedStore.hydration_status(name: name)
+
+      assert {:ok, ^newer} = BufferedStore.get("k-1", name: name)
+
+      # The cache is complete again, so a miss no longer reaches the backend.
+      InjectedFailureBackend.fail_get()
+      assert {:error, :not_found} = BufferedStore.get("k-4", name: name)
+    end
+
+    test "writes reach the backend before the next read" do
+      {name, agent} = start_query_backend!()
+      seed_records!(agent, "a:", 3)
+      start_store!(name, QueryMemoryBackend, hydration_limit: 2, write_mode: :async)
+
+      for i <- 1..50 do
+        key = "new:#{i}"
+        assert :ok = BufferedStore.put(key, Record.new(key, %{}), name: name)
+        assert Agent.get(agent, &Map.has_key?(&1, key))
+        assert :ok = BufferedStore.delete(key, name: name)
+        assert {:error, :not_found} = BufferedStore.get(key, name: name)
+      end
+    end
+
+    test "a read during startup waits for the records" do
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      name = :"buffered_incomplete_startup_#{System.unique_integer([:positive])}"
+      test_pid = self()
+      Process.flag(:trap_exit, true)
+
+      defmodule WaitingBackend do
+        @moduledoc false
+        def query(_filter, opts) do
+          send(opts[:test_pid], {:loading, self()})
+          receive do: (:continue -> {:ok, [Record.new("k", %{"v" => 1})]})
+        end
+
+        def get("k", _opts), do: {:ok, Record.new("k", %{"v" => 1})}
+        def get(_key, _opts), do: {:error, :not_found}
+      end
+
+      opts = [name: name, backend: WaitingBackend, backend_opts: [test_pid: test_pid]]
+      starter = Task.async(fn -> GenServer.start(BufferedStore, opts, name: name) end)
+      assert_receive {:loading, owner}
+
+      reads =
+        for key <- ["k", "missing"], do: Task.async(fn -> BufferedStore.get(key, name: name) end)
+
+      assert Task.yield_many(reads, 50) |> Enum.all?(&match?({_task, nil}, &1))
+      send(owner, :continue)
+
+      assert [{:ok, %Record{data: %{"v" => 1}}}, {:error, :not_found}] = Task.await_many(reads)
+      assert {:ok, ^owner} = Task.await(starter)
+      GenServer.stop(owner)
+    end
+
+    test "a store without a backend is never incomplete, even under a reused name" do
+      name = start_failed_store!()
+      stop_supervised!(name)
+      start_supervised!({BufferedStore, name: name}, id: name)
+
+      assert {:ok, []} = BufferedStore.list(name: name)
+      assert {:error, :not_found} = BufferedStore.get("k-1", name: name)
+    end
+  end
+
+  describe "unresolved entries" do
+    test "regression: a record stays visible after its cached value was dropped" do
+      {name, agent} = start_query_backend!()
+      seed_records!(agent, "k-", 3)
+      start_store!(name, QueryMemoryBackend, [])
+      other = Record.new("k-1", %{"i" => "other node"})
+      drop_cached_value!(name, agent, "k-1", other)
+
+      assert {:ok, ["k-1", "k-2", "k-3"]} = BufferedStore.list(name: name)
+      assert {:ok, ^other} = BufferedStore.get("k-1", name: name)
+
+      drop_cached_value!(name, agent, "k-1", other)
+      assert {:ok, 3} = BufferedStore.count(Filter.new(), name: name)
+
+      drop_cached_value!(name, agent, "k-1", other)
+      assert BufferedStore.exists?("k-1", name: name)
+    end
+
+    test "a dropped value whose record was deleted is absent" do
+      {name, agent} = start_query_backend!()
+      seed_records!(agent, "k-", 3)
+      start_store!(name, QueryMemoryBackend, [])
+      drop_cached_value!(name, agent, "k-1", nil)
+
+      assert {:ok, ["k-2", "k-3"]} = BufferedStore.list(name: name)
+      assert {:error, :not_found} = BufferedStore.get("k-1", name: name)
+    end
+
+    test "an outage after the drop is an error, and one record does not block the others" do
+      InjectedFailureBackend.install()
+
+      InjectedFailureBackend.seed(%{
+        "k-1" => Record.new("k-1", %{}),
+        "k-2" => Record.new("k-2", %{})
+      })
+
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      name = :"buffered_unresolved_#{System.unique_integer([:positive])}"
+      start_store!(name, InjectedFailureBackend, [])
+      InjectedFailureBackend.fail_get()
+
+      assert {:error, :outcome_unknown} =
+               BufferedStoreClient.acknowledged_put(name, "k-1", Record.new("k-1", %{}))
+
+      assert {:error, :backend_unavailable} = BufferedStore.get("k-1", name: name)
+      assert {:error, :backend_unavailable} = BufferedStore.list(name: name)
+      assert {:ok, %Record{key: "k-2"}} = BufferedStore.get("k-2", name: name)
+
+      InjectedFailureBackend.install()
+      assert {:ok, ["k-1", "k-2"]} = BufferedStore.list(name: name)
+    end
+
+    test "readers find every record while a full snapshot replaces the cache" do
+      {name, agent} = start_query_backend!()
+      seed_records!(agent, "k-", 500)
+      start_store!(name, QueryMemoryBackend, [])
+      true = :ets.insert(name, {"gone", Record.new("gone", %{})})
+
+      readers =
+        for i <- 1..4 do
+          Task.async(fn -> read_until_told(name, "k-#{i * 100}", MapSet.new()) end)
+        end
+
+      for _ <- 1..200, do: assert({:ok, _} = BufferedStore.authoritative_entries(name: name))
+      Enum.each(readers, &send(&1.pid, :stop))
+
+      assert readers |> Task.await_many() |> Enum.uniq() == [MapSet.new([:ok])]
+      assert {:error, :not_found} = BufferedStore.get("gone", name: name)
+    end
+
+    test "another node's write that cannot be reloaded is not absent" do
+      InjectedFailureBackend.install()
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      name = :"buffered_remote_put_#{System.unique_integer([:positive])}"
+      start_store!(name, InjectedFailureBackend, [])
+      InjectedFailureBackend.seed(%{"new" => Record.new("new", %{"v" => 1})})
+      InjectedFailureBackend.fail_get()
+
+      event = %{collection: to_string(name), key: "new", origin_node: :remote@node}
+      send(Process.whereis(name), {:signal_received, %{type: :cache_put, data: event}})
+      # The answer to a later call shows that the event was handled.
+      assert {:ok, _} = BufferedStore.hydration_status(name: name)
+
+      assert {:error, :backend_unavailable} = BufferedStore.get("new", name: name)
+      InjectedFailureBackend.install()
+      assert {:ok, %Record{data: %{"v" => 1}}} = BufferedStore.get("new", name: name)
+    end
+
+    # The backend changes behind the store's back, which a conflict reveals.
+    defp drop_cached_value!(name, agent, key, current) do
+      {:ok, cached} = BufferedStore.authoritative_get(key, name: name)
+
+      Agent.update(agent, fn records ->
+        if current, do: Map.put(records, key, current), else: Map.delete(records, key)
+      end)
+
+      assert {:error, :conflict} =
+               BufferedStoreClient.acknowledged_compare_and_swap(
+                 name,
+                 key,
+                 {:value, Record.update(cached, %{"i" => "never stored"})},
+                 cached
+               )
+    end
+
+    defp read_until_told(name, key, seen) do
+      receive do
+        :stop -> seen
+      after
+        0 -> read_until_told(name, key, MapSet.put(seen, read_status(name, key)))
+      end
+    end
+
+    defp read_status(name, key) do
+      case BufferedStore.get(key, name: name) do
+        {:ok, %Record{key: ^key}} -> :ok
+        other -> other
+      end
+    end
+  end
+
+  describe "authoritative_entries_matching/2" do
+    test "only matching entries count towards the snapshot limit" do
+      {name, agent} = start_query_backend!()
+      seed_records!(agent, "other:", 10_001)
+      seed_records!(agent, "a:", 2)
+      seed_records!(agent, "ab:", 2)
+      start_store!(name, QueryMemoryBackend, [])
+
+      assert {:error, :inventory_limit_exceeded} = BufferedStore.authoritative_entries(name: name)
+
+      assert {:ok, [{"a:1", %Record{}}, {"a:2", %Record{}}]} =
+               BufferedStoreClient.authoritative_entries_matching(name, [{:key, "a:"}])
+
+      assert {:ok, []} = BufferedStoreClient.authoritative_entries_matching(name, [{:key, "A:"}])
+
+      assert {:error, :inventory_limit_exceeded} =
+               BufferedStoreClient.authoritative_entries_matching(name, [{:key, "other:"}])
+    end
+
+    test "selectors form a union without duplicates" do
+      {name, agent} = start_query_backend!()
+      by_id = Record.new("bare", %{}, id: "a:bare")
+      by_both = Record.new("a:1", %{}, id: "a:1")
+      foreign = Record.new("b:1", %{}, id: "b:1")
+      QueryMemoryBackend.seed(agent, Map.new([by_id, by_both, foreign], &{&1.key, &1}))
+      start_store!(name, QueryMemoryBackend, [])
+
+      assert {:ok, [{"a:1", ^by_both}, {"bare", ^by_id}]} =
+               BufferedStoreClient.authoritative_entries_matching(name, key: "a:", id: "a:")
+    end
+
+    test "reads the owner state of a store without a backend" do
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      name = :"buffered_matching_ephemeral_#{System.unique_integer([:positive])}"
+      start_supervised!({BufferedStore, name: name}, id: name)
+
+      for key <- ["a:1", "b:1"],
+          do: :ok = BufferedStore.put(key, Record.new(key, %{}), name: name)
+
+      assert {:ok, [{"a:1", %Record{}}]} =
+               BufferedStoreClient.authoritative_entries_matching(name, [{:key, "a:"}])
+    end
+
+    test "backend failures and unusable backends are errors" do
+      InjectedQueryFailureBackend.install()
+      InjectedQueryFailureBackend.seed(%{"b:1" => Record.new("b:1", %{})})
+      # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+      name = :"buffered_matching_fail_#{System.unique_integer([:positive])}"
+      start_store!(name, InjectedQueryFailureBackend, [])
+      matching = &BufferedStoreClient.authoritative_entries_matching(name, [{:key, &1}])
+
+      # This backend ignores the filter; its answer must not pass as a match.
+      assert {:error, :invalid_backend_response} = matching.("a:")
+      InjectedQueryFailureBackend.fail_query()
+      assert {:error, :backend_unavailable} = matching.("a:")
+
+      crud = start_failed_store!()
+
+      assert {:error, :unsupported} =
+               BufferedStoreClient.authoritative_entries_matching(crud, [{:key, "a:"}])
+    end
+
+    test "invalid selectors never reach the owner" do
+      too_long = String.duplicate("a", 2_049)
+
+      for selectors <- [
+            [],
+            [{:key, ""}],
+            [{:key, too_long}],
+            [{:data, "a"}],
+            [{:key, <<255>>}],
+            [{:key, :a}],
+            List.duplicate({:key, "a"}, 5),
+            :all
+          ] do
+        assert {:error, :invalid_selector} =
+                 BufferedStoreClient.authoritative_entries_matching(:no_such_store, selectors)
+      end
+    end
+  end
+
+  defp start_query_backend! do
+    # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+    name = :"buffered_query_backend_#{System.unique_integer([:positive])}"
+    # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+    agent = String.to_atom("query_memory_backend_#{name}")
+    start_supervised!({QueryMemoryBackend, agent}, id: agent)
+    {name, agent}
+  end
+
+  defp seed_records!(agent, prefix, count) do
+    records =
+      Map.new(1..count, fn i ->
+        {"#{prefix}#{i}", Record.new("#{prefix}#{i}", %{"i" => i})}
+      end)
+
+    Agent.update(agent, &Map.merge(&1, records))
+  end
+
+  defp start_store!(name, backend, opts) do
+    opts = Keyword.merge([name: name, backend: backend, collection: to_string(name)], opts)
+    start_supervised!({BufferedStore, opts}, id: name)
+  end
+
+  # A CRUD backend with three records whose reads fail.
+  defp start_failed_store! do
+    InjectedFailureBackend.install()
+    InjectedFailureBackend.seed(Map.new(1..3, &{"k-#{&1}", Record.new("k-#{&1}", %{"i" => &1})}))
+    InjectedFailureBackend.fail_get()
+    # credo:disable-for-next-line Credo.Check.Security.UnsafeAtomConversion
+    name = :"buffered_failed_#{System.unique_integer([:positive])}"
+    start_store!(name, InjectedFailureBackend, [])
+    name
   end
 end
