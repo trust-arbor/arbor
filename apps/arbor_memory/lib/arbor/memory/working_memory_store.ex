@@ -96,15 +96,19 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   @doc """
   Returns the current raw working memory, or nil if it is absent or cannot be read.
 
-  To change it, start from `load_working_memory/2`, which tells the two apart.
+  `fetch_working_memory/1` tells the two apart. To change the working memory, start
+  from `load_working_memory/2`.
   """
   @spec get_working_memory(String.t()) :: WorkingMemory.t() | nil
   def get_working_memory(agent_id) do
-    case get_working_memory_tainted(agent_id) do
-      {:ok, %{value: %TaintedValue{value: %WorkingMemory{} = wm}}} ->
+    case fetch_working_memory(agent_id) do
+      {:ok, wm} ->
         wm
 
-      {:error, {:working_memory_store, reason}} when reason in [:not_found, :invalid_agent_id] ->
+      {:error, :not_found} ->
+        nil
+
+      {:error, {:working_memory_store, :invalid_agent_id}} ->
         nil
 
       {:error, reason} ->
@@ -113,6 +117,22 @@ defmodule Arbor.Memory.WorkingMemoryStore do
         )
 
         nil
+    end
+  end
+
+  @doc """
+  Returns the current raw working memory.
+
+  `{:error, :not_found}` says that there is none. Any other error says that it cannot
+  be read: do not take it for an empty one, and do not replace it.
+  """
+  @spec fetch_working_memory(String.t()) ::
+          {:ok, WorkingMemory.t()} | {:error, :not_found | {:working_memory_store, atom()}}
+  def fetch_working_memory(agent_id) do
+    case get_working_memory_tainted(agent_id) do
+      {:ok, %{value: %TaintedValue{value: %WorkingMemory{} = wm}}} -> {:ok, wm}
+      {:error, {:working_memory_store, :not_found}} -> {:error, :not_found}
+      {:error, _reason} = error -> error
     end
   end
 

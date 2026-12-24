@@ -78,6 +78,19 @@ defmodule Arbor.Gateway.FailedWriteSecurityRegressionTest do
       assert body(conn) == %{"status" => "error", "reason" => "store_unavailable"}
     end
 
+    # A client that hears "none" stores a new one, and that replaces the stored one.
+    test "security regression: one that cannot be read is not reported as absent", ctx do
+      target = unique("target")
+      grant(ctx.caller, "arbor://memory/read/#{target}")
+      assert memory(ctx.caller, :get, "/working/#{target}").status == 404
+
+      {:ok, _fence} = MutationAdmission.drain(target)
+      conn = memory(ctx.caller, :get, "/working/#{target}")
+
+      assert conn.status == 503
+      assert body(conn) == %{"status" => "error", "reason" => "store_unavailable"}
+    end
+
     test "security regression: a refusal does not describe the authorization", ctx do
       for conn <- [
             memory(ctx.caller, :get, "/working/agent_other"),
@@ -92,11 +105,13 @@ defmodule Arbor.Gateway.FailedWriteSecurityRegressionTest do
     end
 
     defp save(caller, target) do
-      {:ok, capability} =
-        Security.grant_fixture(principal: caller, resource: "arbor://memory/write/#{target}")
-
-      on_exit(fn -> Security.revoke_fixture(capability.id) end)
+      grant(caller, "arbor://memory/write/#{target}")
       memory(caller, :put, "/working/#{target}", working_memory())
+    end
+
+    defp grant(caller, resource) do
+      {:ok, capability} = Security.grant_fixture(principal: caller, resource: resource)
+      on_exit(fn -> Security.revoke_fixture(capability.id) end)
     end
 
     defp working_memory, do: %{working_memory: %{recent_thoughts: ["a thought"]}}

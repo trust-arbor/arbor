@@ -30,6 +30,9 @@ defmodule Arbor.Memory.SessionOps do
   @doc "Get working memory for an agent."
   defdelegate get_working_memory(agent_id), to: WorkingMemoryStore
 
+  @doc "Get working memory for an agent, or say why there is none."
+  defdelegate fetch_working_memory(agent_id), to: WorkingMemoryStore
+
   @doc "Save working memory for an agent."
   defdelegate save_working_memory(agent_id, working_memory), to: WorkingMemoryStore
 

@@ -138,6 +138,10 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       start_store!([record], down?: true)
 
       assert {:error, {:working_memory_store, _reason}} = Memory.load_working_memory(agent_id)
+      assert {:error, {:working_memory_store, _reason}} = Memory.fetch_working_memory(agent_id)
+
+      # Without the active skills the list of versions would be wrong.
+      assert {:error, :skill_manifest_unavailable} = Memory.skill_version_manifest(agent_id)
 
       assert capture_log(fn -> assert Memory.get_working_memory(agent_id) == nil end) =~
                "cannot read the working memory of #{agent_id}"
@@ -150,6 +154,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
     test "starts empty for an agent that has none", %{agent_id: agent_id} do
       start_store!([])
 
+      assert {:error, :not_found} = Memory.fetch_working_memory(agent_id)
       assert capture_log(fn -> refute Memory.get_working_memory(agent_id) end) == ""
       assert %WorkingMemory{recent_thoughts: []} = Memory.load_working_memory(agent_id)
     end

@@ -206,15 +206,19 @@ defmodule Arbor.Gateway.Memory.Router do
   get "/working/:agent_id" do
     case authorize_memory_access(conn, agent_id, :read) do
       :ok ->
-        case Memory.get_working_memory(agent_id) do
-          nil ->
-            json_response(conn, 404, %{status: "error", reason: "No working memory found"})
-
-          wm ->
+        case Memory.fetch_working_memory(agent_id) do
+          {:ok, wm} ->
             json_response(conn, 200, %{
               status: "ok",
               working_memory: Memory.serialize_working_memory(wm)
             })
+
+          {:error, :not_found} ->
+            json_response(conn, 404, %{status: "error", reason: "No working memory found"})
+
+          # Not a 404: the caller would store a new one over it.
+          {:error, reason} ->
+            memory_failed(conn, "load_failed", reason)
         end
 
       {:error, reason} ->

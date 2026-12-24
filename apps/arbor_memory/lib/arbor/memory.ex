@@ -370,16 +370,15 @@ defmodule Arbor.Memory do
   # ============================================================================
 
   defdelegate get_working_memory(agent_id), to: SessionOps
+  defdelegate fetch_working_memory(agent_id), to: SessionOps
+
   @doc "Current approved active skill versions and builtin pins for execution qualification."
   def skill_version_manifest(agent_id) when is_binary(agent_id) do
-    entries =
-      case get_working_memory(agent_id) do
-        %{active_skills: skills} -> skills
-        nil -> []
-        _ -> []
-      end
-
-    SkillLibrary.version_manifest(agent_id, entries)
+    case fetch_working_memory(agent_id) do
+      {:ok, %{active_skills: skills}} -> SkillLibrary.version_manifest(agent_id, skills)
+      {:error, :not_found} -> SkillLibrary.version_manifest(agent_id, [])
+      {:error, _reason} -> {:error, :skill_manifest_unavailable}
+    end
   rescue
     _ -> {:error, :skill_manifest_unavailable}
   catch
