@@ -85,7 +85,7 @@ When **both** `OIDC_ISSUER` and `OIDC_CLIENT_ID` are present, Arbor activates OI
 
 The provider vouches for who somebody is, not for whether they belong here: with Google as the provider, anybody with a Google account can finish the login. So Arbor admits only people on a list (since 2026-10-07):
 
-- `OIDC_ALLOWED_SUBJECTS`: the provider's IDs for single accounts (the `sub` claim).
+- `OIDC_ALLOWED_SUBJECTS`: the provider's IDs for single accounts (the `sub` claim). That is not the user name: Zitadel uses a long number, Keycloak a UUID.
 - `OIDC_ALLOWED_EMAIL_DOMAINS`: everybody whose e-mail address is in one of these domains, if the provider reports the address as verified. Never list a domain where anybody can get an address, such as `gmail.com`.
 
 One of the two is enough. **To find your own subject**, log in once without being on the list. The browser then says that you are not on it, and the log names what to add:
@@ -211,7 +211,7 @@ Once OIDC is configured and Arbor is running:
 
 ### Finding your `human_id` after login
 
-The simplest way is to grep the Arbor log for "Authenticated agent" — the gateway's signed-request auth and the dashboard's OIDC plug both emit your `human_<hash>` on every authenticated request.
+Open `/memory/x` in the dashboard (any text will do in place of `x`). As long as you may not read the memory of agents, the page shows a line for `.env` with your `human_<hash>` in it. The log does not show it for a login through the browser.
 
 Or from `iex`:
 
@@ -358,7 +358,7 @@ A file `~/.arbor/identity/oidc_tokens.enc` comes from a version before 2026-10-0
 | Logged in successfully but every dashboard button fails with "Unauthorized" | Login grants no capabilities and nobody has run the bootstrap from §7 | Have an administrator assign a role (§7). A bare `assign_role/2` without `actor_authority:` fails with `:capability_mutation_unauthorized`; the first administrator comes from genesis (§7). |
 | The memory page says "You may not read this memory", or the agents page hides goals and thoughts | Your login holds no permission to read that agent's memory | Do what the memory page says: get the permission, or have the operator list your ID in `ARBOR_DASHBOARD_MEMORY_READERS` (§3). |
 | Logged in but `current_agent_id` is missing from socket assigns | The OidcAuth plug isn't running for the route (e.g. you removed it from the endpoint, or you're hitting an MCP endpoint that uses signed-request auth instead) | Check `apps/arbor_dashboard/lib/arbor_dashboard/endpoint.ex:7`. |
-| "Authenticated agent" log shows the correct `human_id` but it doesn't match the one I tried to `assign_role` to | Stale typo. Derive deterministically: `human_id = "human_" <> sha256("#{iss}:#{sub}")[:40]`. Re-grep the logs for the exact hash from your most recent login. |
+| `assign_role` went through, but my login still has no rights | The role went to another ID. | Compare the ID with the one that `/memory/x` shows (§6). It is derived, so it never changes for one account: `human_id = "human_" <> sha256("#{iss}:#{sub}")[:40]`. |
 | Identity gets created but immediately rejected with `:identity_suspended` | Someone (or a previous test) suspended the identity in `Arbor.Security.Identity.Registry`. After H5, suspended identities deny regardless of capability presence. | Somebody who holds `arbor://security/identity/resume/<your human_id>` calls `Arbor.Security.resume_identity(your_human_id, actor_authority: authority)`, with an `authority` as in §7. |
 | Identity status looks correct but `Arbor.Security.authorize/4` still denies | The strict-mode flags are flipped in your environment. Check `config :arbor_capabilities, :strict_identity_mode`. | Either grant the missing cap, or relax the flags in dev. |
 
