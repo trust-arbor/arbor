@@ -374,7 +374,6 @@ defmodule Arbor.Security do
               owner,
               expected,
               resource,
-              cap.id,
               digest,
               proof_opts,
               scope,
@@ -407,7 +406,6 @@ defmodule Arbor.Security do
          owner,
          expected,
          resource,
-         cap_id,
          digest,
          proof_opts,
          scope,
@@ -426,7 +424,9 @@ defmodule Arbor.Security do
          :ok <- recheck_notice_lease(subject, target, owner, proof_opts),
          :ok <-
            check_reflexes(subject, build_reflex_context(resource, :chat, []), resource, :chat, []),
-         opts = [verify_identity: false, exact_capability_id: cap_id],
+         # The digest pins the admitted grant. `:exact_capability_id` would also want
+         # its URI to equal `resource`, which a wildcard grant never does.
+         opts = [verify_identity: false],
          {:ok, :authorized, cap, _} <-
            AuthDecision.evaluate(build_auth_context(subject, opts), resource, :chat, opts),
          true <- capability_notice_digest(cap) == digest,
@@ -515,7 +515,7 @@ defmodule Arbor.Security do
          true <-
            Enum.sort(Map.keys(decision)) ==
              Enum.sort([:principal, :resource, :capability, :auth, :capability_digest]),
-         %Capability{id: id} <- decision.capability,
+         %Capability{} <- decision.capability,
          :ok <- require_exact_active_identity(decision.principal),
          :ok <-
            check_reflexes(
@@ -525,7 +525,8 @@ defmodule Arbor.Security do
              :execute,
              []
            ),
-         opts = [verify_identity: false, exact_capability_id: id],
+         # Pinned by the digest, so that a wildcard grant works here too.
+         opts = [verify_identity: false],
          {:ok, :authorized, cap, _auth} <-
            AuthDecision.evaluate(
              build_auth_context(decision.principal, opts),

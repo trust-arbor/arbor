@@ -170,6 +170,23 @@ defmodule Arbor.Security.NativeNoticeBrokerSecurityRegressionTest do
     assert {:error, :unauthorized} = request(worker, {:activate, token})
   end
 
+  test "a grant for all mailboxes publishes until it is revoked", c do
+    {:ok, source} = Security.Notices.open_source(c.authority)
+    worker = claimed_worker(source)
+    all = "arbor://comms/notice/publish/#{c.identity.agent_id}/**"
+    {:ok, cap} = Security.grant_fixture(principal: c.identity.agent_id, resource: all)
+
+    {:ok, %{prepared: token}} = request(worker, {:prepare, params()})
+    assert :ok = request(worker, {:activate, token})
+    {:ok, %{scope: scope, value: value}} = request(worker, {:peek, params()})
+    assert :ok = request(worker, {:consume, scope, value})
+    assert :ok = request(worker, {:finish, params(), :stored})
+
+    {:ok, %{prepared: token}} = request(worker, {:prepare, params()})
+    assert :ok = Security.revoke_fixture(cap.id)
+    assert {:error, :unauthorized} = request(worker, {:activate, token})
+  end
+
   test "rate allowance consumes once; identical readonly reconciliation consumes none", c do
     {:ok, source} = Security.Notices.open_source(c.authority)
     worker = claimed_worker(source)

@@ -85,6 +85,28 @@ defmodule Arbor.Security.ConversationNoticeReadSecurityRegressionTest do
              end)
   end
 
+  test "a grant for all agents releases notices until it is revoked", c do
+    assert :ok = Security.revoke_fixture(c.cap.id)
+    all = [principal: c.subject, resource: "arbor://chat/agent/**"]
+    {:ok, wildcard} = Security.grant_fixture(all)
+
+    assert {:ok, :released} =
+             read(c, fn owner, release ->
+               scope = scope(c, owner)
+               assert :ok = release.(scope, page(scope, c.subject))
+               {:ok, :released}
+             end)
+
+    # As above, an equal grant does not replace the one that was admitted.
+    assert {:error, :unauthorized} =
+             read(c, fn owner, release ->
+               scope = scope(c, owner)
+               assert :ok = Security.revoke_fixture(wildcard.id)
+               assert {:ok, _} = Security.grant_fixture(all)
+               release.(scope, page(scope, c.subject))
+             end)
+  end
+
   test "security regression: lease invalidation and changed scope refuse visual release", c do
     assert {:error, :unauthorized} =
              read(c, fn owner, release ->
