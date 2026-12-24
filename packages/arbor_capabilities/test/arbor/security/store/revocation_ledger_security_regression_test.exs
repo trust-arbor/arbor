@@ -12,6 +12,7 @@ defmodule Arbor.Security.Store.RevocationLedgerSecurityRegressionTest do
   @upgrade_store :revocation_ledger_upgrade_security_regression_store
   @marker_store :revocation_ledger_marker_security_regression_store
   @parent_mode_store :revocation_ledger_parent_mode_security_regression_store
+  @moved_store :revocation_ledger_moved_security_regression_store
   @shared_store_names [
     :revocation_shared_ledger_store_1,
     :revocation_shared_ledger_store_2,
@@ -147,6 +148,53 @@ defmodule Arbor.Security.Store.RevocationLedgerSecurityRegressionTest do
              AuthorityStore.authoritative_get(capability_id, name: @marker_store)
   end
 
+  # 2026-12-23: Arbor did not start any more after `mix arbor.home.migrate` had moved
+  # the ledger and its marker, which names the path of the ledger.
+  @tag spec: "SSEC-010"
+  test "security regression: a moved ledger starts and its loss is still noticed", ctx do
+    authority_root = authority_root(ctx.fixture_root, "moved")
+    capability_id = "cap_moved_ledger"
+    record = Record.new(capability_id, %{"scope" => "moved"})
+
+    assert %{status: :ready} = start_store(authority_root, ctx.ledger_path)
+
+    assert {:ok, %Record{}} =
+             AuthorityStore.acknowledged_compare_and_create(capability_id, :absent, record,
+               name: @moved_store
+             )
+
+    stop_supervised!(@moved_store)
+    moved_root = Path.join(ctx.fixture_root, "moved-home")
+    File.rename!(Path.dirname(ctx.ledger_path), moved_root)
+    ledger_path = Path.join(moved_root, Path.basename(ctx.ledger_path))
+    marker_path = ledger_path <> ".initialized"
+    marker = File.read!(marker_path)
+
+    # Only an authentic marker counts as moved.
+    forged = marker |> Jason.decode!() |> Map.put("ledger_path_digest", digest("other"))
+    File.write!(marker_path, Jason.encode!(forged))
+    assert %{status: :failed} = start_store(authority_root, ledger_path)
+    stop_supervised!(@moved_store)
+
+    # A moved marker without its ledger still says that the ledger is lost.
+    File.write!(marker_path, marker)
+    File.rename!(ledger_path, ledger_path <> ".away")
+    lost = %{status: :failed, reason: :revocation_ledger_missing}
+    assert ^lost = start_store(authority_root, ledger_path) |> Map.take([:status, :reason])
+    stop_supervised!(@moved_store)
+
+    File.rename!(ledger_path <> ".away", ledger_path)
+    assert %{status: :ready} = start_store(authority_root, ledger_path)
+
+    assert {:ok, %Record{data: %{"scope" => "moved"}}} =
+             AuthorityStore.authoritative_get(capability_id, name: @moved_store)
+
+    stop_supervised!(@moved_store)
+    refute File.read!(marker_path) == marker
+    File.rm!(ledger_path)
+    assert ^lost = start_store(authority_root, ledger_path) |> Map.take([:status, :reason])
+  end
+
   # 2026-11-14: a home migration left the owner's ledger directory at 0755
   # and boot failed as `:revocation_ledger_parent_unavailable`, which hid
   # the fix (chmod 700). The refusal must stay; the reason must name it.
@@ -276,6 +324,13 @@ defmodule Arbor.Security.Store.RevocationLedgerSecurityRegressionTest do
     after
       10_000 -> flunk("timed out waiting for revocation contenders")
     end
+  end
+
+  defp start_store(authority_root, ledger_path) do
+    opts = authority_store_opts(@moved_store, authority_root, ledger_path)
+    start_supervised!({AuthorityStore, opts})
+    {:ok, status} = AuthorityStore.hydration_status(name: @moved_store)
+    status
   end
 
   defp authority_store_opts(name, authority_root, ledger_path) do

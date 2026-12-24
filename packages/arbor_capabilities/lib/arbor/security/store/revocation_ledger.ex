@@ -160,7 +160,7 @@ defmodule Arbor.Security.Store.RevocationLedger do
       {:error, :revocation_ledger_missing} ->
         case read_marker(path, opts) do
           :missing -> {:ok, %Snapshot{path: path, revocations: :missing}}
-          :ok -> {:error, :revocation_ledger_missing}
+          marked when marked in [:ok, :moved] -> {:error, :revocation_ledger_missing}
           {:error, _reason} = error -> error
         end
 
@@ -236,11 +236,23 @@ defmodule Arbor.Security.Store.RevocationLedger do
     end
   end
 
+  # Only called when the ledger is there. The marker tells a lost ledger from one that
+  # never was, so an authentic marker for another path means that both files were moved
+  # together, for example with the home folder. It is sealed again for this path.
   defp ensure_marker(path, opts) do
     case read_marker(path, opts) do
-      :ok -> :ok
-      :missing -> publish_marker(path, opts)
-      {:error, _reason} = error -> error
+      :ok ->
+        :ok
+
+      :missing ->
+        publish_marker(path, opts)
+
+      :moved ->
+        Logger.warning("The capability revocation ledger was moved; sealing its marker again")
+        publish_marker(path, opts)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -279,19 +291,12 @@ defmodule Arbor.Security.Store.RevocationLedger do
          true <- real_path == Path.expand(marker),
          {:ok, bytes} <- File.read(real_path),
          {:ok, decoded} <- Jason.decode(bytes),
-         %{"authentication" => auth} = document <- decoded,
-         true <-
-           MapSet.new(Map.keys(document)) ==
-             MapSet.new(Map.keys(expected_projection) ++ ["authentication"]),
-         true <- Map.drop(document, ["authentication"]) == expected_projection,
+         %{"authentication" => auth, "ledger_path_digest" => path_digest} = document <- decoded,
+         projection = Map.delete(document, "authentication"),
+         true <- projection == %{expected_projection | "ledger_path_digest" => path_digest},
          :ok <-
-           RecordAuthenticator.verify(
-             expected_projection,
-             auth,
-             :capability_revocation_ledger,
-             opts
-           ) do
-      :ok
+           RecordAuthenticator.verify(projection, auth, :capability_revocation_ledger, opts) do
+      if projection == expected_projection, do: :ok, else: :moved
     else
       false -> {:error, :revocation_ledger_marker_malformed}
       {:error, reason} -> {:error, reason}

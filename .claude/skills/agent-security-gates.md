@@ -1414,6 +1414,12 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   `revocation_ledger_security_regression_test.exs`, and the migration's
   `restrict_mode` tests in `home_migration_core_test.exs` and
   `home_migration_test.exs`.
+- **Moved home:** beside the ledger lies `<ledger>.initialized`, a sealed marker that
+  names the ledger's path and tells a lost ledger from one that never was. After a home
+  was moved, `mix arbor.home.migrate` included, boot failed with
+  `:revocation_ledger_marker_malformed`. Since 2026-12-23 an authentic marker for
+  another path is sealed again when the ledger is there. Without the ledger, boot fails
+  with `:revocation_ledger_missing`: bring the ledger back instead of deleting the marker.
 
 ## 43. A model adapter must be on the list of guarded adapters (2026-10-27)
 
