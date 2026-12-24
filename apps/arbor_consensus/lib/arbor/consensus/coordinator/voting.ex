@@ -271,20 +271,7 @@ defmodule Arbor.Consensus.Coordinator.Voting do
   Falls back to Protocol defaults if no valid perspectives are returned.
   """
   def resolve_perspectives_from_evaluators(evaluators) do
-    perspectives =
-      evaluators
-      |> Enum.flat_map(fn evaluator ->
-        try do
-          if function_exported?(evaluator, :perspectives, 0) do
-            evaluator.perspectives()
-          else
-            []
-          end
-        rescue
-          _ -> []
-        end
-      end)
-      |> Enum.uniq()
+    perspectives = evaluators |> Enum.flat_map(&Council.perspectives_of/1) |> Enum.uniq()
 
     if perspectives == [] do
       Arbor.Contracts.Consensus.Protocol.perspectives() -- [:human]

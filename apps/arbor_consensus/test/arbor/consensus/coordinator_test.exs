@@ -3,7 +3,10 @@ defmodule Arbor.Consensus.CoordinatorTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Consensus.Coordinator
+  alias Arbor.Consensus.Coordinator.Voting
+  alias Arbor.Consensus.Evaluator.{RuleBased, RuntimeFix}
   alias Arbor.Consensus.TestHelpers
+  alias Arbor.Consensus.TopicRegistry
 
   setup do
     # Start a test event store
@@ -895,6 +898,54 @@ defmodule Arbor.Consensus.CoordinatorTest do
     end
   end
 
+  describe "a proposal for a runtime fix" do
+    setup do
+      previous = Application.fetch_env(:arbor_consensus, :llm_evaluator_ai_module)
+      Application.put_env(:arbor_consensus, :llm_evaluator_ai_module, TestHelpers.EchoAI)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, module} ->
+            Application.put_env(:arbor_consensus, :llm_evaluator_ai_module, module)
+
+          :error ->
+            Application.delete_env(:arbor_consensus, :llm_evaluator_ai_module)
+        end
+      end)
+
+      # Not `:runtime_fix`, which would also draw the proposals of other tests.
+      TopicRegistry.register_topic(%{
+        topic: :runtime_fix_in_test,
+        required_evaluators: [RuntimeFix],
+        min_quorum: :majority,
+        match_patterns: ["runtime_fix_in_test"]
+      })
+
+      :ok
+    end
+
+    test "is decided, also if a model writes its concerns as one text" do
+      {_pid, coord} = TestHelpers.start_test_coordinator(evaluator_backend: RuleBased)
+      vote = ~s({"vote": "approve", "reasoning": "Looks safe", "concerns": "None"})
+      proposal = TestHelpers.build_proposal(%{topic: :runtime_fix_in_test, description: vote})
+
+      {:ok, id} = Coordinator.submit(proposal, server: coord)
+
+      assert {:ok, :approved} = TestHelpers.wait_for_decision(coord, id)
+      assert {:ok, decision} = Coordinator.get_decision(id, coord)
+      assert %{required_quorum: 2, primary_concerns: ["None"]} = decision
+    end
+
+    test "goes to the perspectives of its evaluator, also as the first one after a start" do
+      # A development node loads a module only when it is used.
+      :code.purge(RuntimeFix)
+      :code.delete(RuntimeFix)
+
+      assert [:security, :stability, :resource] =
+               Voting.resolve_perspectives_from_evaluators([RuntimeFix])
+    end
+  end
+
   describe "event_sink integration" do
     # This test uses a fixed receiver name that TestEventSink.record/1 expects
     # Run synchronously to avoid conflicts with other tests using the same name
@@ -1478,7 +1529,7 @@ defmodule Arbor.Consensus.CoordinatorTest do
       match_patterns: ["authorization", "approval", "request"]
     }
 
-    case Arbor.Consensus.TopicRegistry.register_topic(attrs) do
+    case TopicRegistry.register_topic(attrs) do
       {:ok, _rule} -> :ok
       {:error, :already_exists} -> :ok
     end

@@ -81,7 +81,7 @@ defmodule Arbor.Consensus.Council do
 
   # Single evaluator module (legacy) — get perspectives and build map
   def evaluate(%Proposal{} = proposal, evaluator_backend, opts) when is_atom(evaluator_backend) do
-    perspectives = get_evaluator_perspectives(evaluator_backend)
+    perspectives = perspectives_of(evaluator_backend)
     evaluator_map = Map.new(perspectives, fn p -> {p, evaluator_backend} end)
     evaluate(proposal, evaluator_map, opts)
   end
@@ -110,14 +110,20 @@ defmodule Arbor.Consensus.Council do
   def build_evaluator_map(evaluators) do
     evaluators
     |> Enum.flat_map(fn evaluator ->
-      perspectives = get_evaluator_perspectives(evaluator)
+      perspectives = perspectives_of(evaluator)
       Enum.map(perspectives, fn p -> {p, evaluator} end)
     end)
     |> Map.new()
   end
 
-  defp get_evaluator_perspectives(evaluator) do
-    # Ensure module is loaded (important when running in spawned Task context)
+  @doc """
+  The perspectives of an evaluator, or none if it is no evaluator.
+
+  In development the node loads a module only when it is used, and
+  `function_exported?/3` does not count as a use.
+  """
+  @spec perspectives_of(module()) :: [atom()]
+  def perspectives_of(evaluator) do
     Code.ensure_loaded(evaluator)
 
     if function_exported?(evaluator, :perspectives, 0) do
