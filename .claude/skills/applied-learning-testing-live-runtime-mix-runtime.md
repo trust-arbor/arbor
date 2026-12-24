@@ -280,3 +280,7 @@ index-aware checks, set `GIT_INDEX_FILE` to a temporary copy of the live index,
 stage the candidate against that private index, and leave the live index alone
 (found 2026-10-07 while running umbrella fast tests for security review
 remediation).
+
+<!-- applied-learning: start-runs-that-share-a-build-folder-one-after-the-other -->
+<a id="applied-learning-start-runs-that-share-a-build-folder-one-after-the-other"></a>
+**Start runs that share a build folder one after the other.** At every start in an umbrella, Mix (Elixir 1.19.5) deletes `_build/<env>/consolidated` for each app that it compiles, and builds it again at the end, outside its own build lock. Two starts at the same moment stop with `File.Error … no such file or directory` for a protocol such as `Jason.Encoder`. Start the next run when the first one prints `Running ExUnit`; by then it has loaded the protocols. A second trap: runs side by side need a `TMPDIR` each, because fixtures collide, but Mix keeps its build lock there. Link `$TMPDIR/mix_lock_user<uid>` to one folder per worktree, or they compile over each other (found 2026-12-24).

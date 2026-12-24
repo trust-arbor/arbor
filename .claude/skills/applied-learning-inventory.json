@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 822,
+  "entry_count": 823,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 361,
+  "post_migration_entry_count": 362,
   "entries": [
     {
       "source_ordinal": 1,
@@ -16978,6 +16978,29 @@
       "last_confirmed": "2026-12-24",
       "confirmed_by": "security-roadmap-2026-12-22",
       "content_sha256": "f79c4d428448e6fad701c3789b9ad8d4f566ff70df8afd8b158741bc41e938a1",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 828,
+      "source_kind": "post-migration",
+      "slug": "start-runs-that-share-a-build-folder-one-after-the-other",
+      "title": "Start runs that share a build folder one after the other.",
+      "topic": "testing-live-runtime",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-testing-live-runtime-mix-runtime.md",
+      "anchor": "applied-learning-start-runs-that-share-a-build-folder-one-after-the-other",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "Groups of suites started at the same moment in one worktree and stopped with File.Error in _build/test/consolidated, also after they shared Mix's lock.",
+      "scope": [
+        "./bin/mix test",
+        "Mix.Compilers.Protocol",
+        "Mix.Sync.Lock"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "9d8f34d6d527bff3f6ac025fb417c6b1ad549ef6af5135dd68fcc8dac3cc3771",
       "always_loaded": false
     }
   ]
