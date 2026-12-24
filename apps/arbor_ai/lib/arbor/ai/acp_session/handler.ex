@@ -366,6 +366,10 @@ defmodule Arbor.AI.AcpSession.Handler do
           {:ok, :pending_approval, request_id} ->
             await_human_approval(state.agent_id, request_id, "arbor://shell/exec", state)
 
+          # Trust or the security kernel refused the command, and has recorded that.
+          {:error, :unauthorized} ->
+            {:denied, "shell authorization denied: unauthorized"}
+
           {:error, reason} ->
             deny_shell(state, resource_uri, "denied: #{bounded_reason(reason)}")
 

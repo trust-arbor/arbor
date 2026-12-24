@@ -488,7 +488,8 @@ defmodule Arbor.Actions.ShellTest do
           "irq_shell_command_binding"
         )
 
-      assert {:error, :unauthorized} =
+      # `:unauthorized` would say that Trust refused, and had recorded that.
+      assert {:error, :invalid_shell_parameters} =
                Shell.authorize_command(agent_id, different_command,
                  approved_invocation: receipt,
                  params: approved_params,

@@ -1502,7 +1502,7 @@ defmodule Arbor.Shell do
         {:ok, :authorized} -> {:ok, :authorized}
         {:ok, :pending_approval, proposal_id} -> {:ok, :pending_approval, proposal_id}
         {:error, reason} -> {:error, reason}
-        _other -> {:error, :unauthorized}
+        _other -> {:error, :invalid_agent_authorizer_result}
       end
     else
       false -> {:error, :invalid_agent_principal}

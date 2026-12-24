@@ -48,6 +48,8 @@ defmodule Arbor.Actions.Shell do
 
   alias Arbor.Shell
 
+  # `:unauthorized` says that `Arbor.Trust` refused the command, and so that the refusal
+  # is recorded. What is refused here gives another reason.
   @doc false
   @spec authorize_command(String.t(), String.t(), keyword()) ::
           {:ok, :authorized}
@@ -116,10 +118,10 @@ defmodule Arbor.Actions.Shell do
         {:ok, :authorized} -> {:ok, :authorized}
         {:ok, :pending_approval, proposal_id} -> {:ok, :pending_approval, proposal_id}
         {:error, _reason} -> {:error, :unauthorized}
-        _other -> {:error, :unauthorized}
+        _other -> {:error, :invalid_authorization_result}
       end
     else
-      _ -> {:error, :unauthorized}
+      _ -> {:error, :invalid_shell_parameters}
     end
   end
 

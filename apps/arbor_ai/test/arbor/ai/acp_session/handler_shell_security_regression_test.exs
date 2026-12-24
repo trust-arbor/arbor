@@ -16,6 +16,19 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
     def confirmation_mode(_principal, _uri), do: :auto
   end
 
+  defmodule Log do
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    @impl true
+    def persist_security_event(type, data) do
+      send(self(), {:stored, type, data})
+      :ok
+    end
+
+    @impl true
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   setup do
     :ok = Security.TestBootstrap.start!()
     authorizer = Arbor.Actions.Shell
@@ -33,6 +46,7 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
             {:arbor_ai, :security_module, Security},
             {:arbor_ai, :trust_policy_module, AutoPolicy},
             {:arbor_shell, :agent_authorizer, authorizer},
+            {:arbor_capabilities, :event_log_adapter, Log},
             {:arbor_trust, :policy_module, AutoPolicy},
             {:arbor_trust, :approval_guard_enabled, true}
           ] do
@@ -79,6 +93,13 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
                ),
              "ACP wildcard authorized #{name} without shell authority"
     end
+  end
+
+  test "security regression: a refused command is recorded once, and as this command", ctx do
+    assert refused(ctx, "ls") == ["arbor://shell/exec/ls"]
+
+    # The shell refuses this one before anybody is asked.
+    assert refused(ctx, "ls; ls") == ["arbor://acp/tool/Bash"]
   end
 
   test "security regression: execute kind cannot be hidden behind a read tool name", %{
@@ -184,6 +205,28 @@ defmodule Arbor.AI.AcpSession.HandlerShellSecurityRegressionTest do
                  [],
                  state
                )
+    end
+  end
+
+  # The addresses that were recorded as refused.
+  defp refused(%{state: state, agent_id: agent_id}, command) do
+    call = %{"name" => "Bash", "rawInput" => %{"command" => command}}
+
+    assert {:ok, %{"outcome" => "denied"}, ^state} =
+             Handler.handle_permission_request("s1", call, [], state)
+
+    refusals(agent_id)
+  end
+
+  defp refusals(agent_id) do
+    receive do
+      {:stored, :authorization_denied, %{principal_id: ^agent_id} = data} ->
+        [data.resource_uri | refusals(agent_id)]
+
+      {:stored, _type, _data} ->
+        refusals(agent_id)
+    after
+      0 -> []
     end
   end
 end
