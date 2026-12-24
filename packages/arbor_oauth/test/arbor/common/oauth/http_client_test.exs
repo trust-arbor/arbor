@@ -276,9 +276,8 @@ defmodule Arbor.Common.OAuth.HttpClientTest do
       assert req.options[:compressed] == false
       assert req.options[:decode_body] == false
       assert req.options[:retry] == false
-      assert req.options[:pool_timeout] == 1_000
       assert req.options[:receive_timeout] == 1_000
-      assert req.options[:finch] == Pool.name()
+      assert req.options[:finch] == [name: Pool.name(), pool_timeout: 1_000]
       refute Map.has_key?(req.options, :connect_options)
 
       # The bounded collector is installed, not merely configured.

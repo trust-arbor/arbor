@@ -69,9 +69,8 @@ defmodule Arbor.Common.OAuth.HttpClient.Req do
       compressed: false,
       decode_body: false,
       retry: false,
-      pool_timeout: request.timeout_ms,
       receive_timeout: request.timeout_ms,
-      finch: Pool.name()
+      finch: [name: Pool.name(), pool_timeout: request.timeout_ms]
     ]
     |> maybe_put_form(request.form)
     |> Req.new()
