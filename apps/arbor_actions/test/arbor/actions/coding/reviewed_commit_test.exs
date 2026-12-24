@@ -427,6 +427,24 @@ defmodule Arbor.Actions.Coding.ReviewedCommitTest do
     end
   end
 
+  test "security regression: a refusal is recorded even if the workspace has changed" do
+    ApprovalObservation.install!()
+    {repo, head} = init_dirty_repo!()
+    params = dirty_params(repo, head)
+    agent_id = unique_agent("refused-changed")
+    grant_git_commit!(agent_id)
+    context = build_context(agent_id, build_signer(agent_id))
+    task = Task.async(fn -> ReviewedCommit.run(params, context) end)
+    %{request_id: request_id} = await_pending_request(agent_id)
+
+    # The gate looks at the workspace again as soon as it has the answer.
+    File.write!(Path.join(repo, "change.txt"), "something else by now\n")
+    :ok = Arbor.Comms.respond_to_interaction(request_id, :rejected, %{decision: :deny})
+    assert {:error, _changed} = Task.await(task, 20_000)
+
+    assert_received {:observed, :approval_refused, %{request_id: ^request_id, decision: :deny}}
+  end
+
   test "security regression: a commit is not adopted without the record of the approval" do
     {repo, head} = init_clean_repo!()
     params = %{dirty_params(repo, head) | workspace_dirty: false}

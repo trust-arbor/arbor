@@ -313,6 +313,8 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
 
     with {:ok, request_id} <- ApprovalAnswer.validate_request_id(request_id),
          {:ok, decision} <- await_decision(agent_id, request_id, approval_timeout_ms),
+         # The person has answered, whatever became of the workspace meanwhile.
+         :ok <- record_refusal(agent_id, resource, request_id, decision),
          :ok <- verify_workspace_binding(path, workspace_id, context),
          :ok <-
            reject_ambiguous_dirty_advanced_head(
@@ -340,11 +342,9 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
           )
 
         {:deny, note} ->
-          record_refusal(agent_id, resource, request_id, :deny)
           {:ok, control_payload("denied", request_id, note)}
 
         {:rework, note} ->
-          record_refusal(agent_id, resource, request_id, :rework)
           {:ok, control_payload("rework", request_id, note)}
       end
     else
@@ -550,7 +550,9 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
   defp maybe_confirm_approval(_agent_id, _resource, nil), do: :ok
 
   # A refusal stands without its record.
-  defp record_refusal(agent_id, resource, request_id, decision) do
+  defp record_refusal(_agent_id, _resource, _request_id, :approve), do: :ok
+
+  defp record_refusal(agent_id, resource, request_id, {decision, _note}) do
     Arbor.Trust.record_approval_answer(
       approval_source(request_id),
       request_id,
