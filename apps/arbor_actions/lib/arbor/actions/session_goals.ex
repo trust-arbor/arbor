@@ -210,7 +210,7 @@ defmodule Arbor.Actions.SessionGoals do
     end
 
     defp store_decomposition(decomp, agent_id) do
-      goal_id = decomp["goal_id"] || decomp[:goal_id]
+      goal_id = text(decomp["goal_id"] || decomp[:goal_id])
       intentions = decomp["intentions"] || decomp[:intentions] || []
 
       existing_pending =
@@ -234,11 +234,21 @@ defmodule Arbor.Actions.SessionGoals do
       end)
     end
 
+    # The model does not always follow the form that the prompt asks for.
+    defp store_intent(intent_data, _goal_id, agent_id, _existing_actions)
+         when not is_map(intent_data),
+         do: skip(intent_data, agent_id)
+
     defp store_intent(intent_data, goal_id, agent_id, existing_actions) do
       action = intent_data["action"] || intent_data[:action] || "unknown"
-      action_str = to_string(action)
 
-      if MapSet.member?(existing_actions, action_str) do
+      if is_binary(action) or is_atom(action),
+        do: store_intent(intent_data, action, goal_id, agent_id, existing_actions),
+        else: skip(action, agent_id)
+    end
+
+    defp store_intent(intent_data, action, goal_id, agent_id, existing_actions) do
+      if MapSet.member?(existing_actions, to_string(action)) do
         :skip
       else
         params = intent_data["params"] || intent_data[:params] || %{}
@@ -248,7 +258,7 @@ defmodule Arbor.Actions.SessionGoals do
         description = intent_data["description"] || intent_data[:description] || action
 
         opts = [
-          goal_id: text(goal_id),
+          goal_id: goal_id,
           reasoning: text(reasoning || description),
           target: text(target),
           metadata: %{"source" => "heartbeat"}
@@ -264,6 +274,11 @@ defmodule Arbor.Actions.SessionGoals do
 
         if intent, do: record_intent(agent_id, intent)
       end
+    end
+
+    defp skip(odd, agent_id) do
+      odd = inspect(odd, limit: 5, printable_limit: 200)
+      Logger.warning("[SessionGoals] a planned step of #{agent_id} names no action: #{odd}")
     end
 
     # The model does not always answer with a text, and the store takes nothing else here.

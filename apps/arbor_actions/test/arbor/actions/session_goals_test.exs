@@ -281,6 +281,26 @@ defmodule Arbor.Actions.SessionGoalsTest do
       assert log =~ ~s(cannot store the command "file_write" for #{agent_id}: :invalid_payload)
     end
 
+    test "security regression: a plan of another form does not end the heartbeat" do
+      agent_id = "agent_odd_plan_#{System.unique_integer([:positive])}"
+      on_exit(fn -> Memory.IntentStore.clear(agent_id) end)
+
+      odd = ["read the file", %{"action" => %{"name" => "file_read"}}, %{"action" => ["a"]}, nil]
+      good = %{"action" => "file_list"}
+      decomps = [%{"goal_id" => 7, "intentions" => odd ++ [good]}]
+      params = %{agent_id: agent_id, decompositions: decomps}
+
+      log =
+        capture_log(fn ->
+          # The second time, the good one is already there.
+          for _n <- 1..2, do: assert({:ok, _} = SessionGoals.StoreDecompositions.run(params, %{}))
+        end)
+
+      assert [%{action: action, goal_id: "7"}] = Memory.recent_intents(agent_id)
+      assert to_string(action) == "file_list"
+      assert log =~ ~s(a planned step of #{agent_id} names no action: "read the file")
+    end
+
     test "handles empty decompositions" do
       assert {:ok, %{decompositions_stored: true}} =
                SessionGoals.StoreDecompositions.run(
