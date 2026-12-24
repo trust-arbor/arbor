@@ -7,6 +7,10 @@ defmodule Arbor.Actions.ShellTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Security.TestApprovalReceipts
 
+  defmodule ApprovalRequests do
+    def submit(_proposal, _opts), do: {:ok, "prop_waiting"}
+  end
+
   defp issued_shell_receipt(agent_id, resource_uri, arguments, request_id) do
     {:ok, digest} = Arbor.Security.ApprovalReceipts.argument_digest(arguments)
 
@@ -469,6 +473,36 @@ defmodule Arbor.Actions.ShellTest do
                      "irq_validation"
                    )
                )
+    end
+
+    # `:unauthorized` says that a refusal is recorded. Here only the question to a person is,
+    # so a caller that cannot wait has to record its refusal by itself.
+    test "security regression: a question to a person does not pass for a refusal", %{
+      agent_id: agent_id
+    } do
+      for {key, value} <- [
+            consensus_escalation_enabled: true,
+            consensus_module: ApprovalRequests,
+            use_interaction_router_for_approval: false
+          ] do
+        previous = Application.get_env(:arbor_capabilities, key)
+        Application.put_env(:arbor_capabilities, key, value)
+        on_exit(fn -> restore(:arbor_capabilities, key, previous) end)
+      end
+
+      marked = "arbor://shell/exec/cat"
+      {:ok, profile} = Arbor.Trust.Store.get_profile(agent_id)
+      rules = Map.put(profile.rules, marked, :auto)
+      :ok = Arbor.Trust.Store.store_profile(%{profile | rules: rules})
+
+      {:ok, _cap} =
+        Arbor.Security.grant_fixture(
+          principal: agent_id,
+          resource: marked,
+          constraints: %{requires_approval: true}
+        )
+
+      assert {:error, :approval_required} = Shell.authorize_command(agent_id, "cat README.md")
     end
 
     test "security regression: an approved shell digest cannot authorize a different command", %{
