@@ -492,6 +492,16 @@ defmodule Arbor.Trust do
   @spec capability_grant_owner_status() :: CapabilityGrantOwner.status()
   def capability_grant_owner_status, do: CapabilityGrantOwner.status()
 
+  @doc """
+  Restart the supervised JIT grant owner so that it reads its provisioning again.
+
+  For use after an operator has granted the owner its required capability. It
+  grants nothing: without that capability the owner comes back dormant.
+  """
+  @spec restart_capability_grant_owner() ::
+          {:ok, CapabilityGrantOwner.status()} | {:error, term()}
+  defdelegate restart_capability_grant_owner(), to: Arbor.Trust.Supervisor
+
   @doc "Return the baseline and rules for a named preset; unknown names use the cautious preset."
   @spec preset_rules(atom()) :: {:block | :ask | :allow | :auto, map()}
   defdelegate preset_rules(name), to: Arbor.Trust.Policy

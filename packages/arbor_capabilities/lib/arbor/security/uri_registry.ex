@@ -216,6 +216,12 @@ defmodule Arbor.Security.UriRegistry do
     # auto_promote/map entries above.
     "arbor://identity/alias",
 
+    # The right to grant capabilities, `arbor://security/grant/<principal>`. The
+    # trust grant owner asks for its own right through `authorize/4` before it
+    # starts work. The other `arbor://security/` rights are read by
+    # SystemAuthority alone and stay out, so `authorize/4` refuses them.
+    "arbor://security/grant",
+
     # ACP handler
     "arbor://acp/tool",
 

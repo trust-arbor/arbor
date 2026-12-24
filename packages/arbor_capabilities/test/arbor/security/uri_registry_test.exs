@@ -116,6 +116,15 @@ defmodule Arbor.Security.UriRegistryTest do
       refute UriRegistry.registered?("arbor://sandbox/eval_code")
     end
 
+    test "the right to grant is registered, the other security rights are not" do
+      assert UriRegistry.registered?("arbor://security/grant/agent_1")
+      refute UriRegistry.registered?("arbor://security/granted/agent_1")
+
+      for right <- ~w(revoke/agent_1 identity/register disclose/agent_1/human_1 authority/rotate) do
+        refute UriRegistry.registered?("arbor://security/" <> right)
+      end
+    end
+
     test "OpenCode Zen probe namespace is narrow and segment-aware" do
       assert "arbor://llm/opencode_zen/probe" in UriRegistry.canonical_prefixes()
       assert UriRegistry.registered?("arbor://llm/opencode_zen/probe")

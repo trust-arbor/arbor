@@ -13,10 +13,15 @@ defmodule Arbor.Security.TrustDisclosureCoverageReasonConfigTest do
                   "grant; the Agent host revalidates the human key and grant before each " <>
                   "model dispatch"
 
-  test "product config preserves the disclosure and probe coverage explanations exactly" do
+  @grant_reason "owned by arbor_capabilities; the right to grant capabilities comes only from an " <>
+                  "operator's signed grant. It has no risk profile, so trust policy can never " <>
+                  "mint it"
+
+  test "product config preserves the coverage explanations exactly" do
     assert Application.fetch_env!(:arbor_trust, :not_profileable_reasons) == %{
              "arbor://egress/disclose" => @expected_reason,
-             "arbor://llm/opencode_zen/probe" => @probe_reason
+             "arbor://llm/opencode_zen/probe" => @probe_reason,
+             "arbor://security/grant" => @grant_reason
            }
   end
 end

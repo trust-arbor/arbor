@@ -389,7 +389,8 @@ ARBOR_USER_ID=human_<your id>
 ```
 
 Without it, and without a Signal account, Arbor refuses these actions. The agent
-then says it is not authorized, and the log says `nobody can be asked`.
+then says it is not authorized, and the log says `nobody can be asked`. The next
+step is needed as well: without it, Arbor does not get as far as asking.
 
 See what is waiting, and answer it:
 
@@ -401,6 +402,24 @@ See what is waiting, and answer it:
 Add `--reject` to say no. In a chat, the agent waits one minute for your answer.
 With `SIGNAL_FROM` and `SIGNAL_TO` set, the questions go to your phone. Questions
 from a chat in the dashboard appear in that chat.
+
+### Let Arbor hand out permissions
+
+An agent starts with few permissions of its own. When it needs another one, its
+trust profile decides whether Arbor refuses, asks you, or allows it. The process
+that then hands out the permission, the *trust grant owner*, never gives itself
+the right to do so. On a fresh install it is **dormant**, and Arbor refuses every
+such request without asking anybody. Grant it that right with your key file:
+
+```bash
+./bin/mix arbor.trust.grant_owner provision --key-file ~/.arbor/operator.key
+```
+
+It takes effect at once and survives restarts.
+`./bin/mix arbor.trust.grant_owner status` shows `state: ready` or why the owner
+is dormant. From then on the trust profiles decide, within Arbor's own limits:
+no profile lets an agent run a shell command unasked, for example, or hand out
+permissions itself.
 
 ### Provision the scheduler
 

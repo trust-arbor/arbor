@@ -259,7 +259,11 @@ defmodule Arbor.Trust.CapabilityGrantOwner do
         }
 
       {:error, reason} ->
-        Logger.warning("[Trust.CapabilityGrantOwner] dormant: #{inspect(reason)}")
+        Logger.warning(
+          "[Trust.CapabilityGrantOwner] dormant: #{inspect(reason)}. Meanwhile permissions that a " <>
+            "trust profile would ask about or allow are refused, and nobody is asked. The owner " <>
+            "needs #{@required_capability} from an operator."
+        )
 
         clear_custody()
 

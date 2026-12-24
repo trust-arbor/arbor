@@ -3,6 +3,7 @@ defmodule Arbor.Security.TrustCanonicalDomainOwnersConfigTest do
 
   @expected_owners %{
     "egress" => :arbor_capabilities,
+    "security" => :arbor_capabilities,
     "voice" => :arbor_voice,
     "shell" => :arbor_shell,
     "historian" => :arbor_historian,

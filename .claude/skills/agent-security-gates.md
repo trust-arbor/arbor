@@ -1250,7 +1250,10 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
 - **Trust grant owner dormant:** `[Trust.CapabilityGrantOwner] dormant:
   {:grant_owner_capability_not_provisioned, agent_id}` is by design until an
   operator runs `mix arbor.trust.grant_owner provision --key-file ...` after
-  genesis. It does not block boot.
+  genesis. It does not block boot. But while the owner is dormant, Arbor refuses
+  every permission that a trust profile would ask about or allow. The caller gets
+  `:unauthorized` and nobody is asked, so look here first when an agent "is not
+  authorized" and no question ever arrives.
 - **Reading a failed boot:** `mix arbor.start` prints the first `Could not start
   application` line, or the first `[error]` entry, from
   `~/.arbor/logs/arbor-dev.log`. Every restart rotates the log and keeps only 3

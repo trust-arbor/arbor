@@ -108,6 +108,18 @@ defmodule Arbor.Trust.Supervisor do
     }
   end
 
+  @doc false
+  @spec restart_capability_grant_owner() ::
+          {:ok, CapabilityGrantOwner.status()} | {:error, term()}
+  def restart_capability_grant_owner do
+    with :ok <- Supervisor.terminate_child(__MODULE__, CapabilityGrantOwner),
+         {:ok, _owner} <- Supervisor.restart_child(__MODULE__, CapabilityGrantOwner) do
+      {:ok, CapabilityGrantOwner.status()}
+    end
+  catch
+    :exit, _reason -> {:error, :trust_supervisor_unavailable}
+  end
+
   @impl true
   def init(opts) do
     enabled = Keyword.get(opts, :enabled, true)

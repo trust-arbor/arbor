@@ -1,13 +1,22 @@
 defmodule Mix.Tasks.Arbor.Trust.GrantOwner do
+  @shortdoc "Inspect or provision the trust grant owner of the running server"
+
   @moduledoc """
-  Inspect or provision the supervised Trust JIT capability-grant owner.
+  Inspect or provision the trust grant owner of the running Arbor server.
 
       mix arbor.trust.grant_owner status
-      mix arbor.trust.grant_owner provision --key-file /path/to/operator.arbor.key
+      mix arbor.trust.grant_owner provision --key-file ~/.arbor/operator.key
 
-  Provisioning grants the owner only its fixed mutation capability. The grant is
-  authorized by the operator key file's exact signed one-use request; private
-  key bytes never leave the Security key-file boundary.
+  When an agent needs a permission it does not hold, its trust profile decides
+  whether Arbor refuses, asks a person or allows it. The grant owner is the
+  process that hands out the permission. It never gives itself the right to do
+  so. Until an operator grants that right it stays **dormant**, and Arbor refuses
+  such a request without asking anybody.
+
+  Provisioning grants the owner only its fixed mutation capability, by an exact,
+  one-use request signed in this process from the operator key file. Only the
+  signed proof crosses to the server, which never opens a caller-nominated path.
+  The server then restarts the owner, so that it reads its provisioning again.
 
   The owner needs no second grant to take back what it minted when a trust
   profile is tightened, deleted or disabled: the security kernel lets a granter
@@ -16,79 +25,113 @@ defmodule Mix.Tasks.Arbor.Trust.GrantOwner do
 
   use Mix.Task
 
-  @shortdoc "Inspect or provision the Trust JIT grant owner"
+  alias Mix.Tasks.Arbor.Helpers, as: Config
+
   @switches [key_file: :string]
+  @usage "usage: mix arbor.trust.grant_owner status | provision --key-file PATH"
+
+  @type command :: :status | {:provision, Path.t()}
+
+  @typedoc "Performs one call on the Arbor server and returns its result."
+  @type remote :: (module(), atom(), list() -> term())
 
   @impl Mix.Task
   def run(args) do
-    {opts, positional, invalid} = OptionParser.parse(args, strict: @switches)
+    command = parse!(args)
 
-    if invalid != [], do: Mix.raise("invalid options: #{inspect(invalid)}")
+    Config.ensure_distribution()
 
-    Mix.Task.run("app.start")
+    unless Config.server_running?() do
+      Mix.shell().error("Arbor server is not running. Start it with: mix arbor.start")
+      exit({:shutdown, 1})
+    end
 
-    case positional do
-      ["status"] ->
-        print_status(Arbor.Trust.capability_grant_owner_status())
+    execute(command, &rpc/3)
+  end
 
-      ["provision"] ->
-        provision(Keyword.get(opts, :key_file))
-
-      _ ->
-        Mix.raise("usage: mix arbor.trust.grant_owner status | provision --key-file PATH")
+  @doc false
+  @spec parse!([String.t()]) :: command()
+  def parse!(args) do
+    case OptionParser.parse(args, strict: @switches) do
+      {[], ["status"], []} -> :status
+      {[key_file: path], ["provision"], []} when path != "" -> {:provision, Path.expand(path)}
+      _other -> Mix.raise(@usage)
     end
   end
 
-  defp provision(path) when is_binary(path) and path != "" do
-    status = Arbor.Trust.capability_grant_owner_status()
+  @doc false
+  # Everything after the checks in `run/1`. `remote` performs one call on the
+  # server: `rpc/3` in production, a local call in tests.
+  @spec execute(command(), remote()) :: :ok
+  def execute(:status, remote), do: remote |> status() |> print_status()
 
-    principal_id =
-      case status do
-        %{principal_id: principal_id} when is_binary(principal_id) -> principal_id
-        _ -> Mix.raise("grant owner identity is unavailable: #{inspect(status.reason)}")
-      end
+  def execute({:provision, key_path}, remote) do
+    case status(remote) do
+      %{state: :ready} = status ->
+        print_status(status)
 
+      %{principal_id: principal_id, required_capability: resource} when is_binary(principal_id) ->
+        grant!(principal_id, resource, key_path, remote)
+        restart!(remote)
+
+      status ->
+        Mix.raise("grant owner identity is unavailable: #{inspect(status.reason)}")
+    end
+  end
+
+  defp status(remote), do: remote.(Arbor.Trust, :capability_grant_owner_status, [])
+
+  defp grant!(principal_id, resource, key_path, remote) do
     grant_opts = [
       principal: principal_id,
-      resource: status.required_capability,
+      resource: resource,
       delegation_depth: 0,
       metadata: %{source: :trust_grant_owner_operator_provisioning}
     ]
 
-    result =
-      File.open(path, [:read, :binary], fn io_device ->
-        with {:ok, capability, proof} <-
-               Arbor.Security.prepare_key_file_capability_grant(io_device, grant_opts) do
-          Arbor.Security.submit_signed_capability_grant(capability, proof)
-        end
-      end)
-
-    case result do
-      {:ok, {:ok, _capability}} ->
-        print_status(restart_capability_grant_owner!())
-
-      {:ok, {:error, reason}} ->
-        Mix.raise("grant owner provisioning denied: #{inspect(reason)}")
+    with {:ok, capability, proof} <- prepare_grant(key_path, grant_opts),
+         {:ok, _capability} <-
+           remote.(Arbor.Security, :submit_signed_capability_grant, [capability, proof]) do
+      Mix.shell().info("granted #{resource}")
+    else
+      {:error, {:read_failed, reason}} ->
+        Mix.raise("cannot open operator key file #{key_path}: #{inspect(reason)}")
 
       {:error, reason} ->
-        Mix.raise("cannot open operator key file: #{inspect(reason)}")
+        Mix.raise("grant owner provisioning denied: #{inspect(reason)}")
     end
   end
 
-  defp provision(_path), do: Mix.raise("provision requires --key-file PATH")
+  # The facade reads an already-open device and never opens a path itself.
+  defp prepare_grant(key_path, grant_opts) do
+    case :file.open(String.to_charlist(key_path), [:read, :raw, :binary]) do
+      {:ok, io_device} ->
+        try do
+          Arbor.Security.prepare_key_file_capability_grant(io_device, grant_opts)
+        after
+          :file.close(io_device)
+        end
 
-  defp restart_capability_grant_owner! do
-    with {:ok, supervisor} <-
-           Arbor.Common.supervised_registered_child_pid(
-             :arbor_trust,
-             [Arbor.Trust.Supervisor],
-             Arbor.Trust.Supervisor
-           ),
-         :ok <- Supervisor.terminate_child(supervisor, Arbor.Trust.CapabilityGrantOwner),
-         {:ok, _pid} <- Supervisor.restart_child(supervisor, Arbor.Trust.CapabilityGrantOwner) do
-      Arbor.Trust.capability_grant_owner_status()
-    else
-      error -> Mix.raise("cannot restart supervised grant owner: #{inspect(error)}")
+      {:error, reason} ->
+        {:error, {:read_failed, reason}}
+    end
+  end
+
+  defp restart!(remote) do
+    case remote.(Arbor.Trust, :restart_capability_grant_owner, []) do
+      {:ok, %{state: :ready} = status} ->
+        print_status(status)
+
+      {:ok, %{reason: reason}} ->
+        Mix.raise(
+          "the right was granted, but the grant owner is still dormant: #{inspect(reason)}"
+        )
+
+      {:error, reason} ->
+        Mix.raise(
+          "the right was granted, but the grant owner did not start again: #{inspect(reason)}. " <>
+            "Restart Arbor with: mix arbor.restart"
+        )
     end
   end
 
@@ -100,5 +143,10 @@ defmodule Mix.Tasks.Arbor.Trust.GrantOwner do
     if status.reason do
       Mix.shell().info("reason: #{inspect(status.reason)}")
     end
+
+    :ok
   end
+
+  defp rpc(module, function, args),
+    do: Config.rpc!(Config.full_node_name(), module, function, args)
 end

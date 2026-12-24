@@ -200,6 +200,7 @@ config :arbor_trust,
   # the library itself has no embedded product-domain owner table.
   canonical_domain_owners: %{
     "egress" => :arbor_capabilities,
+    "security" => :arbor_capabilities,
     "voice" => :arbor_voice,
     "shell" => :arbor_shell,
     "historian" => :arbor_historian,
@@ -234,6 +235,10 @@ config :arbor_trust,
     "handler" => :arbor_orchestrator
   },
   not_profileable_reasons: %{
+    "arbor://security/grant" =>
+      "owned by arbor_capabilities; the right to grant capabilities comes only from an " <>
+        "operator's signed grant. It has no risk profile, so trust policy can never " <>
+        "mint it",
     "arbor://egress/disclose" =>
       "owned by arbor_security; deliberately outside trust-profile governance — an " <>
         "exact interactive-disclosure authority bound to agent/session/turn/human " <>
