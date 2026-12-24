@@ -2639,8 +2639,7 @@ defmodule Arbor.AI.AcpSessionTest do
       end)
     end
 
-    # Asks a real question and answers it as soon as the handler waits for the answer.
-    defp ask(agent_id, resource_uri, response, metadata \\ %{}) do
+    defp question(agent_id, resource_uri) do
       {:ok, request_id} =
         InteractionRouter.request(
           %{
@@ -2652,6 +2651,13 @@ defmodule Arbor.AI.AcpSessionTest do
           },
           adapter_map: %{}
         )
+
+      request_id
+    end
+
+    # Asks a real question and answers it as soon as the handler waits for the answer.
+    defp ask(agent_id, resource_uri, response, metadata \\ %{}) do
+      request_id = question(agent_id, resource_uri)
 
       spawn_link(fn ->
         await_subscriber(Interaction.response_topic_for_agent(agent_id))
@@ -2724,9 +2730,31 @@ defmodule Arbor.AI.AcpSessionTest do
       end
     end
 
+    # The question can be seen before it is stored and before the handler waits for the
+    # answer. A program that approves over MCP is quick enough for that.
+    test "security regression: an answer that is there already counts" do
+      uri = "arbor://acp/tool/web_search"
+
+      for {answer, decision} <- [
+            approved: :authorized,
+            rejected: {:denied, "denied by human operator"}
+          ] do
+        agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
+        request_id = question(agent_id, uri)
+        :ok = InteractionRouter.respond(request_id, answer)
+
+        assert Handler.await_human_approval(agent_id, request_id, uri, test_state(200)) ==
+                 decision
+      end
+
+      assert_received {:confirmed, _request_id, %{resource_uri: ^uri, decision: :approve}}
+      assert_received {:refused, _request_id, %{resource_uri: ^uri, decision: :deny}}
+    end
+
     test "security regression: a message alone approves nothing" do
       agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
-      request_id = "req_#{:erlang.unique_integer([:positive])}"
+      uri = "arbor://acp/tool/web_search"
+      request_id = question(agent_id, uri)
       topic = Interaction.response_topic_for_agent(agent_id)
 
       spawn_link(fn ->
@@ -2734,12 +2762,9 @@ defmodule Arbor.AI.AcpSessionTest do
         broadcast_response(agent_id, request_id, :approved)
       end)
 
-      uri = "arbor://acp/tool/web_search"
+      assert {:denied, _reason} =
+               Handler.await_human_approval(agent_id, request_id, uri, test_state(300))
 
-      assert {:denied, reason} =
-               Handler.await_human_approval(agent_id, request_id, uri, test_state(5_000))
-
-      assert reason =~ "could not be confirmed"
       refute_received {:confirmed, _id, _answer}
     end
 
@@ -2756,45 +2781,36 @@ defmodule Arbor.AI.AcpSessionTest do
       end
     end
 
-    test "returns {:denied, _} on timeout when no response arrives" do
+    test "a question that nobody answers in time is a refusal, and a later answer is too late" do
       agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
-      request_id = "req_#{:erlang.unique_integer([:positive])}"
+      uri = "arbor://acp/tool/timeout_demo"
+      request_id = question(agent_id, uri)
 
-      # Tight timeout — 100ms — so the test runs fast.
-      result =
-        Handler.await_human_approval(
-          agent_id,
-          request_id,
-          "arbor://acp/tool/timeout_demo",
-          test_state(100)
-        )
+      assert {:denied, reason} =
+               Handler.await_human_approval(agent_id, request_id, uri, test_state(100))
 
-      assert {:denied, reason} = result
       assert reason =~ "did not respond in time"
+
+      # Whoever answers now is told that it changes nothing.
+      assert {:error, _closed} = InteractionRouter.respond(request_id, :approved)
+      refute_received {:confirmed, _id, _answer}
     end
 
-    test "ignores responses for other request_ids and times out" do
+    test "the answer to another question of the same agent is not the answer" do
       agent_id = "agent_hitl_#{:erlang.unique_integer([:positive])}"
-      our_request_id = "req_target_#{:erlang.unique_integer([:positive])}"
-      other_request_id = "req_other_#{:erlang.unique_integer([:positive])}"
+      uri = "arbor://acp/tool/mismatch_demo"
+      [ours, other] = for _ <- 1..2, do: question(agent_id, uri)
 
-      task =
-        Task.async(fn ->
-          Handler.await_human_approval(
-            agent_id,
-            our_request_id,
-            "arbor://acp/tool/mismatch_demo",
-            test_state(200)
-          )
-        end)
+      spawn_link(fn ->
+        await_subscriber(Interaction.response_topic_for_agent(agent_id))
+        :ok = InteractionRouter.respond(other, :approved)
+      end)
 
-      Process.sleep(50)
-      # Broadcast a response for a different request_id; our task should
-      # ignore it and time out.
-      broadcast_response(agent_id, other_request_id, :approved)
+      assert {:denied, reason} =
+               Handler.await_human_approval(agent_id, ours, uri, test_state(300))
 
-      assert {:denied, reason} = Task.await(task, 1_000)
       assert reason =~ "did not respond in time"
+      refute_received {:confirmed, _id, _answer}
     end
   end
 

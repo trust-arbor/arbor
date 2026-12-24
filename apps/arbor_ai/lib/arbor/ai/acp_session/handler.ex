@@ -819,11 +819,10 @@ defmodule Arbor.AI.AcpSession.Handler do
 
   @doc false
   # Public for testability — production callers go through
-  # check_security_authorize. Subscribes to the per-agent response topic,
-  # waits for the matching request_id, and maps the operator's response
-  # to a handler authorization decision. Uses a Task so subscription +
-  # receive happen in a child process — non-matching messages die with
-  # the Task instead of polluting the HandlerRunner GenServer's mailbox
+  # check_security_authorize. Waits for the operator's answer, which can be there
+  # already, and maps it to a handler authorization decision. Uses a Task so
+  # subscription + receive happen in a child process — non-matching messages die
+  # with the Task instead of polluting the HandlerRunner GenServer's mailbox
   # (it has no catchall handle_info).
   def await_human_approval(agent_id, request_id, resource_uri, state) do
     pubsub_name = Arbor.Comms.PubSub
@@ -836,45 +835,41 @@ defmodule Arbor.AI.AcpSession.Handler do
     emit_awaiting_approval(agent_id, request_id, resource_uri, state)
 
     if pubsub_available?(pubsub_name) do
-      topic = Arbor.Contracts.Comms.Interaction.response_topic_for_agent(agent_id)
-
+      # The question is closed when the time is up, so a later answer is refused and
+      # nobody believes that it had an effect.
       task =
         Task.async(fn ->
-          # Subscribe inside the Task — the subscription dies with the
-          # Task on completion/shutdown, so stale messages cannot leak
-          # into HandlerRunner's mailbox.
-          Phoenix.PubSub.subscribe(pubsub_name, topic)
-
-          receive do
-            {:interaction_response, %{request_id: ^request_id, response: response}} ->
-              {:response, response}
-          after
-            timeout_ms ->
-              :timeout
-          end
+          Arbor.Comms.await_interaction_response(request_id, agent_id, timeout: timeout_ms)
         end)
 
-      # Outer yield gets a small slack window beyond the inner `after`
-      # so the Task can complete its `:timeout` return before we kill it.
+      # Outer yield gets a small slack window beyond the inner timeout
+      # so the Task can return it before we kill it.
       case Task.yield(task, timeout_ms + 1_000) || Task.shutdown(task, :brutal_kill) do
-        {:ok, {:response, :approved}} ->
+        {:ok, {:ok, :approved, _metadata}} ->
           confirm_approval(agent_id, request_id, resource_uri)
 
-        {:ok, {:response, :rejected}} ->
+        {:ok, {:ok, :rejected, _metadata}} ->
           Logger.info("[AcpSession.Handler] human rejected #{resource_uri}")
           record_refusal(agent_id, request_id)
           {:denied, "denied by human operator"}
 
-        {:ok, {:response, other}} ->
+        {:ok, {:ok, other, _metadata}} ->
           Logger.warning(
             "[AcpSession.Handler] unexpected operator response for #{resource_uri}: #{bounded_reason(other)}"
           )
 
           {:denied, "unexpected operator response: #{bounded_reason(other)}"}
 
-        {:ok, :timeout} ->
+        {:ok, {:error, :timeout}} ->
           Logger.info("[AcpSession.Handler] approval timed out for #{resource_uri}")
           {:denied, "operator did not respond in time"}
+
+        {:ok, {:error, reason}} ->
+          Logger.warning(
+            "[AcpSession.Handler] no answer for #{resource_uri}: #{bounded_reason(reason)}"
+          )
+
+          {:denied, "the question was not answered: #{bounded_reason(reason)}"}
 
         nil ->
           # Outer yield timed out; Task.shutdown returned nil because we
