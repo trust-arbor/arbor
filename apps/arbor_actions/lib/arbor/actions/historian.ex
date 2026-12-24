@@ -60,9 +60,12 @@ defmodule Arbor.Actions.Historian do
     | `category` | string | no | Event category filter (e.g., "agent", "security") |
     | `type` | string | no | Event type filter |
     | `source` | string | no | Event source filter |
-    | `from` | string | no | Start time (ISO8601) |
-    | `to` | string | no | End time (ISO8601) |
+    | `from` | string | no | Start time (ISO8601), a time without a zone is UTC |
+    | `to` | string | no | End time (ISO8601), a day means its beginning |
     | `limit` | integer | no | Maximum events to return (default: 100) |
+
+    A filter that is not understood is an error. Without it the answer would hold other
+    events than the caller asked for.
 
     ## Returns
 
@@ -94,11 +97,11 @@ defmodule Arbor.Actions.Historian do
         ],
         from: [
           type: :string,
-          doc: "Start time in ISO8601 format"
+          doc: "Start time in ISO8601 format, UTC without a zone"
         ],
         to: [
           type: :string,
-          doc: "End time in ISO8601 format"
+          doc: "End time in ISO8601 format, UTC without a zone"
         ],
         limit: [
           type: :integer,
@@ -143,16 +146,8 @@ defmodule Arbor.Actions.Historian do
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
       Actions.emit_started(__MODULE__, sanitize_params(params))
-      opts = params |> build_opts() |> default_to_self_stream(context)
 
-      result =
-        if context[:agent_id] do
-          Arbor.Historian.authorize_query(context[:agent_id], opts, Actions.auth_scope(context))
-        else
-          Arbor.Historian.query(opts)
-        end
-
-      case result do
+      case query(params, context) do
         {:ok, events} ->
           result = %{
             events: events,
@@ -175,6 +170,21 @@ defmodule Arbor.Actions.Historian do
       end
     end
 
+    defp query(params, context) do
+      with {:ok, opts} <- build_opts(params) do
+        opts = default_to_self_stream(opts, context)
+
+        if context[:agent_id],
+          do:
+            Arbor.Historian.authorize_query(
+              context[:agent_id],
+              opts,
+              Actions.auth_scope(context)
+            ),
+          else: Arbor.Historian.query(opts)
+      end
+    end
+
     defp default_to_self_stream(opts, context) do
       case context[:agent_id] do
         id when is_binary(id) ->
@@ -190,46 +200,52 @@ defmodule Arbor.Actions.Historian do
     end
 
     defp build_opts(params) do
-      []
-      |> maybe_add(:stream, params[:stream])
-      |> maybe_add(:category, maybe_to_atom(params[:category]))
-      |> maybe_add(:type, maybe_to_atom(params[:type]))
-      |> maybe_add(:source, params[:source])
-      |> maybe_add(:from, parse_datetime(params[:from]))
-      |> maybe_add(:to, parse_datetime(params[:to]))
-      |> maybe_add(:limit, params[:limit])
+      filters = [:stream, :category, :type, :source, :from, :to, :limit]
+
+      Enum.reduce_while(filters, {:ok, []}, fn key, {:ok, opts} ->
+        case filter(key, params[key], opts) do
+          {:ok, nil} -> {:cont, {:ok, opts}}
+          {:ok, value} -> {:cont, {:ok, [{key, value} | opts]}}
+          :error -> {:halt, {:error, {:unknown_filter, key, params[key]}}}
+        end
+      end)
     end
 
-    defp maybe_add(opts, _key, nil), do: opts
-    defp maybe_add(opts, key, value), do: Keyword.put(opts, key, value)
+    defp filter(_key, nil, _opts), do: {:ok, nil}
 
-    defp maybe_to_atom(nil), do: nil
-
-    defp maybe_to_atom(str) when is_binary(str) do
-      case SafeAtom.to_existing(str) do
-        {:ok, atom} -> atom
-        {:error, _} -> nil
+    # Names are atoms here, and this node has those of the modules that it has loaded.
+    # Only the types of security events are compared as text.
+    defp filter(key, value, opts) when key in [:category, :type] and is_binary(value) do
+      case SafeAtom.to_existing(value) do
+        {:ok, name} -> {:ok, name}
+        _ when key == :type -> if opts[:category] == :security, do: {:ok, value}, else: :error
+        _ -> :error
       end
     end
 
-    defp maybe_to_atom(atom) when is_atom(atom), do: atom
-
-    defp parse_datetime(nil), do: nil
-
-    defp parse_datetime(str) when is_binary(str) do
-      case DateTime.from_iso8601(str) do
-        {:ok, dt, _offset} -> dt
-        _ -> nil
-      end
+    defp filter(key, value, _opts) when key in [:from, :to] and is_binary(value) do
+      Enum.find_value(["", "Z", "T00:00:00Z"], :error, fn rest ->
+        case DateTime.from_iso8601(value <> rest) do
+          {:ok, time, _offset} -> {:ok, time}
+          _ -> nil
+        end
+      end)
     end
 
-    defp parse_datetime(%DateTime{} = dt), do: dt
+    defp filter(_key, value, _opts), do: {:ok, value}
 
     defp sanitize_params(params) do
       Map.take(params, [:category, :type, :limit])
     end
 
     defp format_error({:unauthorized, reason}), do: "Unauthorized: #{inspect(reason)}"
+
+    defp format_error({:unknown_filter, key, value}) when key in [:from, :to],
+      do: "#{key} is not a time: #{inspect(value)}. Write it like 2026-12-24T08:00:00Z."
+
+    defp format_error({:unknown_filter, key, value}),
+      do: "No event #{key} #{inspect(value)} is known here, so nothing was searched."
+
     defp format_error(reason), do: "Query failed: #{inspect(reason)}"
   end
 

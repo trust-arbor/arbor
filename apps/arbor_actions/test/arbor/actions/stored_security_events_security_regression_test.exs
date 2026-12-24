@@ -247,6 +247,20 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
     assert agent_id == ctx.agent_id
   end
 
+  test "a day, a time without a zone and a type that no module names are understood", ctx do
+    :ok = TaintEvents.emit_taint_blocked(ApplyProfile, :baseline, :hostile, :control, ctx)
+    query = %{category: "security", type: "taint_blocked"}
+    tomorrow = Date.utc_today() |> Date.add(1) |> Date.to_iso8601()
+
+    for {filter, count} <- [
+          {%{from: Date.to_iso8601(Date.utc_today())}, 1},
+          {%{to: tomorrow <> "T00:00:00"}, 1},
+          {%{from: tomorrow}, 0},
+          {%{type: "event_of_a_later_version"}, 0}
+        ],
+        do: assert({:ok, %{count: ^count}} = QueryEvents.run(Map.merge(query, filter), %{}))
+  end
+
   defp apply_profile(ctx) do
     ApplyProfile.run(
       %{agent_id: ctx.agent_id, baseline: "allow", rules: %{"arbor://comms" => "ask"}},

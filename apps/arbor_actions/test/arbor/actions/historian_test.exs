@@ -36,6 +36,18 @@ defmodule Arbor.Actions.HistorianTest do
                })
     end
 
+    test "a filter that is not understood is an error, and not left out" do
+      for {params, message} <- [
+            {%{type: "no_such_event_type_anywhere"}, "No event type"},
+            {%{category: "no_such_category_anywhere"}, "No event category"},
+            {%{from: "yesterday"}, "from is not a time"},
+            {%{to: "2026-13-01"}, "to is not a time"}
+          ] do
+        assert {:error, error} = Historian.QueryEvents.run(params, %{})
+        assert error =~ message
+      end
+    end
+
     test "validates action metadata" do
       assert Historian.QueryEvents.name() == "historian_query_events"
       assert Historian.QueryEvents.category() == "historian"
