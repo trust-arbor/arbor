@@ -84,6 +84,19 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
     assert [%Intent{id: ^new_id}] = IntentStore.recent_intents(agent_id, limit: 1)
   end
 
+  test "security regression: intents from before 2026-02-21 are readable" do
+    agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
+    intent = Map.drop(intent("int_a", %{"action" => "file_read"}), ~w(capability op target))
+    percept = Map.delete(percept("int_a"), "summary")
+    start_store!([intents(agent_id, [intent], %{"percepts" => [percept]})])
+
+    assert [%Intent{id: "int_a", capability: nil, op: nil, target: nil}] =
+             IntentStore.recent_intents(agent_id)
+
+    assert [%{id: "prc_int_a", summary: nil}] = IntentStore.recent_percepts(agent_id)
+    assert {:ok, %Intent{}} = IntentStore.record_intent(agent_id, Intent.think("new"))
+  end
+
   test "security regression: work left behind by a stopped run is pruned" do
     agent_id = "agent_legacy_#{System.unique_integer([:positive])}"
     old = "2026-03-01T00:00:00Z"

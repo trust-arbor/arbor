@@ -70,6 +70,8 @@ defmodule Arbor.Memory.IntentStore do
   @percept_payload_fields ~w(
     id type intent_id outcome data error duration_ms created_at metadata summary
   )
+  # Fields that records from before 2026-02-21 do not have.
+  @added_fields %{intent: ~w(capability op target), percept: ~w(summary)}
   @status_fields ~w(status locked_at completed_at failed_at retry_count last_failure_reason)
   @status_payload_fields ["intent_id" | @status_fields]
   @import_fields @intent_payload_fields ++ ~w(status retry_count)
@@ -3131,7 +3133,7 @@ defmodule Arbor.Memory.IntentStore do
 
   defp decode_structural_items(domain, items, mode) do
     Enum.reduce_while(items, {:ok, []}, fn persisted, {:ok, acc} ->
-      payload = structural_payload(persisted, mode)
+      payload = structural_payload(domain, persisted, mode)
 
       with payload when is_map(payload) <- payload,
            {:ok, payload} <- canonical_structural_payload(payload, mode),
@@ -3156,12 +3158,13 @@ defmodule Arbor.Memory.IntentStore do
     end
   end
 
-  defp structural_payload(persisted, :legacy), do: persisted
+  defp structural_payload(domain, persisted, :legacy) when is_map(persisted),
+    do: @added_fields |> Map.fetch!(domain) |> Map.new(&{&1, nil}) |> Map.merge(persisted)
 
-  defp structural_payload(persisted, :versioned) when is_map(persisted),
+  defp structural_payload(_domain, persisted, :versioned) when is_map(persisted),
     do: Map.get(persisted, "payload")
 
-  defp structural_payload(_persisted, _mode), do: nil
+  defp structural_payload(_domain, _persisted, _mode), do: nil
 
   defp canonical_structural_payload(payload, :legacy), do: canonical_item_payload(payload)
 
