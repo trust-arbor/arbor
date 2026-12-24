@@ -60,7 +60,7 @@ defmodule Arbor.Memory.IntentStore do
   # instead of returning it to :pending, so exhausted intents cannot linger as
   # hidden :pending zombies. Matches the pending_intentions/2 read default.
   @max_auto_retries 5
-  # A lock that nobody renewed for this long belongs to a run that is gone.
+  # Locks are not renewed. One of this age belongs to a run that is gone.
   @abandoned_lock_ms :timer.hours(24)
   @aggregate_fields ~w(version intents percepts statuses)
   @item_fields ~w(payload provenance)
@@ -409,24 +409,29 @@ defmodule Arbor.Memory.IntentStore do
   def block_intent(_agent_id, _intent_id, _reason), do: {:error, :invalid_request}
 
   @doc """
-  Unlock intents that have been locked longer than `timeout_ms`.
+  Unlock intents that have been locked longer than `timeout_ms`, so that they run again.
+
+  An intent created more than `max_age_ms` ago is too old for that and keeps its lock.
+  It may still be running. If not, `prune_stale/2` drops it a day later.
 
   Returns the count of unlocked intents.
   """
-  @spec unlock_stale_intents(String.t(), pos_integer()) ::
+  @spec unlock_stale_intents(String.t(), pos_integer(), pos_integer() | :infinity) ::
           non_neg_integer()
           | {:error, :invalid_request | :store_unavailable | :commit_outcome_unknown}
-  def unlock_stale_intents(agent_id, timeout_ms \\ 60_000)
+  def unlock_stale_intents(agent_id, timeout_ms \\ 60_000, max_age_ms \\ :infinity)
 
-  def unlock_stale_intents(agent_id, timeout_ms) when is_integer(timeout_ms) and timeout_ms > 0 do
+  def unlock_stale_intents(agent_id, timeout_ms, max_age_ms)
+      when is_integer(timeout_ms) and timeout_ms > 0 and
+             (max_age_ms == :infinity or (is_integer(max_age_ms) and max_age_ms > 0)) do
     with :ok <- validate_identifier(agent_id) do
-      safe_server_call({:unlock_stale, agent_id, timeout_ms}, :mutation)
+      safe_server_call({:unlock_stale, agent_id, timeout_ms, max_age_ms}, :mutation)
     else
       _ -> {:error, :invalid_request}
     end
   end
 
-  def unlock_stale_intents(_agent_id, _timeout_ms), do: {:error, :invalid_request}
+  def unlock_stale_intents(_agent_id, _timeout_ms, _max_age_ms), do: {:error, :invalid_request}
 
   @doc """
   Export non-completed intents with payload-bound provenance for explicit portability.
@@ -843,15 +848,23 @@ defmodule Arbor.Memory.IntentStore do
   end
 
   @impl true
-  def handle_call({:unlock_stale, agent_id, timeout_ms}, _from, initial_state) do
+  def handle_call({:unlock_stale, agent_id, timeout_ms, max_age_ms}, _from, initial_state) do
     operation = fn baseline ->
       data = baseline.data
       statuses = Map.get(data, :statuses, %{})
       now = DateTime.utc_now()
 
+      too_old =
+        for intent <- data.intents,
+            max_age_ms != :infinity,
+            DateTime.diff(now, intent.created_at, :millisecond) > max_age_ms,
+            into: MapSet.new(),
+            do: intent.id
+
       {updated_statuses, count} =
         Enum.reduce(statuses, {statuses, 0}, fn {id, info}, {acc, n} ->
-          if info[:status] == :locked and stale_lock?(info[:locked_at], now, timeout_ms) do
+          if info[:status] == :locked and id not in too_old and
+               stale_lock?(info[:locked_at], now, timeout_ms) do
             unlocked = %{info | status: :pending}
             {Map.put(acc, id, Map.delete(unlocked, :locked_at)), n + 1}
           else

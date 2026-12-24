@@ -222,10 +222,14 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate block_intent(agent_id, intent_id, reason), to: IntentStore
 
   @doc """
-  Unlock intents locked longer than timeout_ms (stale lock recovery).
+  Unlock intents locked longer than timeout_ms (stale lock recovery), except those
+  created more than max_age_ms ago: they must not run again.
   """
-  @spec unlock_stale_intents(String.t(), pos_integer()) :: non_neg_integer()
-  defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000), to: IntentStore
+  @spec unlock_stale_intents(String.t(), pos_integer(), pos_integer() | :infinity) ::
+          non_neg_integer()
+          | {:error, :invalid_request | :store_unavailable | :commit_outcome_unknown}
+  defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000, max_age_ms \\ :infinity),
+    to: IntentStore
 
   @doc """
   Prune stale intents for an agent.

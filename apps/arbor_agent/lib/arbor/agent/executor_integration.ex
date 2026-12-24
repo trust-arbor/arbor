@@ -99,7 +99,8 @@ defmodule Arbor.Agent.ExecutorIntegration do
   1. Drop work left over from an earlier run (`:max_age_ms`, default 30 minutes).
      The heartbeat prunes after it routes, so without this the first beat of an
      agent that was stopped would run its old commands. Routes nothing if it fails.
-  2. Unlock stale intents (locked > 60s — likely crashed)
+  2. Unlock stale intents (locked > 60s — likely crashed), unless they are older than
+     `:max_age_ms`: an earlier run may have been stopped while it ran them
   3. Peek pending intents (sorted by urgency, limit 3)
   4. Lock each intent
   5. Emit via Bridge for Executor to pick up
@@ -111,18 +112,19 @@ defmodule Arbor.Agent.ExecutorIntegration do
     max_age_ms = Keyword.get(opts, :max_age_ms, :timer.minutes(30))
 
     case safe_call(fn -> Arbor.Memory.prune_stale_intents(agent_id, max_age_ms) end) do
-      count when is_integer(count) -> do_route_pending_intentions(agent_id, opts)
+      count when is_integer(count) -> do_route_pending_intentions(agent_id, max_age_ms, opts)
       _error -> []
     end
   end
 
-  defp do_route_pending_intentions(agent_id, opts) do
+  defp do_route_pending_intentions(agent_id, max_age_ms, opts) do
     timeout_ms = Keyword.get(opts, :stale_timeout_ms, 60_000)
     limit = Keyword.get(opts, :limit, 3)
 
-    unlocked = safe_call(fn -> Arbor.Memory.unlock_stale_intents(agent_id, timeout_ms) end) || 0
+    unlocked =
+      safe_call(fn -> Arbor.Memory.unlock_stale_intents(agent_id, timeout_ms, max_age_ms) end)
 
-    if unlocked > 0 do
+    if is_integer(unlocked) and unlocked > 0 do
       Logger.debug("Unlocked #{unlocked} stale intents", agent_id: agent_id)
     end
 

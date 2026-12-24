@@ -341,7 +341,9 @@ defmodule Arbor.Memory do
   defdelegate complete_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate fail_intent(agent_id, intent_id, reason \\ "unknown"), to: GoalIntentOps
   defdelegate block_intent(agent_id, intent_id, reason), to: GoalIntentOps
-  defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000), to: GoalIntentOps
+
+  defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000, max_age_ms \\ :infinity),
+    to: GoalIntentOps
 
   @doc """
   Prune stale intents, returning the count or store error.

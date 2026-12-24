@@ -38,6 +38,7 @@ defmodule Arbor.Agent.Executor do
 
   @default_approval_timeout_ms 900_000
   @max_background_calls 5
+  @max_remembered_deliveries 500
 
   require Logger
 
@@ -51,6 +52,7 @@ defmodule Arbor.Agent.Executor do
           awaiting_approval: map(),
           approval_timeout_ms: pos_integer(),
           background_calls: %{reference() => term()},
+          delivered: [String.t()],
           stats: map()
         }
 
@@ -164,6 +166,7 @@ defmodule Arbor.Agent.Executor do
       awaiting_approval: %{},
       approval_timeout_ms: approval_timeout_ms,
       background_calls: %{},
+      delivered: [],
       stats: %{
         intents_received: 0,
         intents_executed: 0,
@@ -352,7 +355,8 @@ defmodule Arbor.Agent.Executor do
   defp deliver_intent(%Intent{} = intent, state) do
     case admit_delivery(intent, state) do
       :deliver ->
-        process_intent(intent, state)
+        delivered = Enum.take([intent.id | delivered(state)], @max_remembered_deliveries)
+        process_intent(intent, Map.put(state, :delivered, delivered))
 
       {:drop, reason} ->
         Logger.debug("[Executor] dropped duplicate delivery of #{intent.id}: #{inspect(reason)}")
@@ -371,20 +375,28 @@ defmodule Arbor.Agent.Executor do
     if Map.has_key?(awaiting_approval(state), intent_id) do
       {:drop, :awaiting_approval}
     else
-      store_delivery_verdict(state.agent_id, intent_id)
+      store_delivery_verdict(state, intent_id)
     end
   end
 
-  defp store_delivery_verdict(agent_id, intent_id) do
-    case safe_call(fn -> Arbor.Memory.get_intent(agent_id, intent_id) end) do
-      {:ok, _stored, %{status: :locked}} -> :deliver
-      {:ok, _stored, %{status: status}} -> {:drop, {:stale_delivery, status}}
-      # Direct submissions (tests) never enter the store.
-      {:error, :not_found} -> :deliver
+  defp store_delivery_verdict(state, intent_id) do
+    case safe_call(fn -> Arbor.Memory.get_intent(state.agent_id, intent_id) end) do
+      {:ok, _stored, %{status: :locked}} ->
+        :deliver
+
+      {:ok, _stored, %{status: status}} ->
+        {:drop, {:stale_delivery, status}}
+
+      # Pruned while it ran here, or a direct submission (tests) that never
+      # entered the store.
+      {:error, :not_found} ->
+        if intent_id in delivered(state), do: {:drop, :already_delivered}, else: :deliver
+
       # Unverifiable. Every production delivery is store-managed and stays
       # :locked durably, so the stale-lock sweep re-routes it once the store is
       # readable again; executing blind could repeat a side effect.
-      _unavailable -> {:drop, :intent_status_unavailable}
+      _unavailable ->
+        {:drop, :intent_status_unavailable}
     end
   end
 
@@ -745,6 +757,7 @@ defmodule Arbor.Agent.Executor do
   defp granted_response?(_), do: false
 
   defp awaiting_approval(state), do: Map.get(state, :awaiting_approval, %{})
+  defp delivered(state), do: Map.get(state, :delivered, [])
   defp background_calls_in(state), do: Map.get(state, :background_calls, %{})
 
   # Whatever ends this process also ends the call. There is no link, because a call

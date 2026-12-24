@@ -133,6 +133,23 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert {:ok, _intent, %{status: :completed}} = Arbor.Memory.get_intent(agent_id, intent.id)
   end
 
+  test "security regression: an intent dropped from the store while it ran does not run again",
+       %{agent_id: agent_id} do
+    :persistent_term.put(@mode_key, :approved)
+    intent = store_locked_intent!(agent_id, "int_m0_dropped")
+
+    {:ok, _pid} = Executor.start(agent_id)
+    assert :ok = Executor.execute(agent_id, intent)
+    await_stats(agent_id, &(&1.stats.intents_executed == 1))
+
+    # The prune drops it once it is old. A second delivery from before can still wait here.
+    IntentStore.clear(agent_id)
+    assert :ok = Executor.execute(agent_id, intent)
+
+    status = await_stats(agent_id, &(&1.stats.intents_received == 2))
+    assert status.stats.intents_executed == 1
+  end
+
   test "a locked store-managed intent is delivered (positive control)", %{agent_id: agent_id} do
     :persistent_term.put(@mode_key, :approved)
     intent = store_locked_intent!(agent_id, "int_m0_locked")
@@ -204,8 +221,24 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert {:error, :not_found} = Arbor.Memory.get_intent(agent_id, "int_old")
   end
 
-  defp store_locked_intent!(agent_id, id) do
-    intent = act_intent(id)
+  test "security regression: an old command that ran when the agent was stopped does not run again",
+       %{agent_id: agent_id} do
+    two_hours_ago = DateTime.add(DateTime.utc_now(), -2, :hour)
+    store_locked_intent!(agent_id, "int_old", two_hours_ago)
+    store_locked_intent!(agent_id, "int_interrupted", DateTime.utc_now())
+    Process.sleep(5)
+
+    # Both locks are stale. Only the new command is recovered.
+    opts = [stale_timeout_ms: 1]
+    assert ExecutorIntegration.route_pending_intentions(agent_id, opts) == ["int_interrupted"]
+
+    # It may still be running, so it stays known: a second delivery must find its result.
+    assert {:ok, _intent, %{status: :locked}} = Arbor.Memory.get_intent(agent_id, "int_old")
+    assert [] = Arbor.Memory.pending_intentions(agent_id)
+  end
+
+  defp store_locked_intent!(agent_id, id, created_at \\ DateTime.utc_now()) do
+    intent = %{act_intent(id) | created_at: created_at}
     assert {:ok, _} = Arbor.Memory.record_intent(agent_id, intent)
     assert {:ok, locked} = Arbor.Memory.lock_intent(agent_id, intent.id)
     locked
