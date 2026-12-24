@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 820,
+  "entry_count": 822,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 359,
+  "post_migration_entry_count": 361,
   "entries": [
     {
       "source_ordinal": 1,
@@ -13434,9 +13434,9 @@
       "source_session": "claude:08cbebcb-3105-47db-92ed-02619ef061e8",
       "source_incident": "found 2026-08-20 during P1C acceptance when a fresh child-project run exposed 15 upward-dependency failures hidden by the umbrella build).",
       "scope": [],
-      "last_confirmed": "2026-10-31",
-      "confirmed_by": "codex-validation-2026-10-31",
-      "content_sha256": "657912b4fc6f66581d6b567d219d203a58c1aef3e5a52688d1efffa11a627985",
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "6ff90dca0f1de97cbc4d883fd2cb6bb9138228a78601f48d8240c6bbf8a165d1",
       "always_loaded": false
     },
     {
@@ -16934,6 +16934,50 @@
       "last_confirmed": "2026-12-24",
       "confirmed_by": "security-roadmap-2026-12-22",
       "content_sha256": "e586006c7e57f967d948d51efb7457709bccbdb07d943565c8541406dd0874c0",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 826,
+      "source_kind": "post-migration",
+      "slug": "line-up-the-writers-of-a-log-that-takes-one-append-at-a-time",
+      "title": "Line up the writers of a log that takes one append at a time.",
+      "topic": "persistence-database",
+      "class": "correctness",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-persistence-database.md",
+      "anchor": "applied-learning-line-up-the-writers-of-a-log-that-takes-one-append-at-a-time",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-24 while measuring the sealed store of security events on Postgres",
+      "scope": [
+        "Arbor.Historian.AppendQueue",
+        "Arbor.Persistence.EventLog.Ecto.append/3"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "37862e6ae24fc53c9ccc0999471267a9e1966be46f805e8cf1255c480ee4936c",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 827,
+      "source_kind": "post-migration",
+      "slug": "the-exit-of-a-failed-call-carries-the-whole-request",
+      "title": "The exit of a failed call carries the whole request.",
+      "topic": "otp-ownership-cleanup",
+      "class": "security-invariant",
+      "status": "live",
+      "destination": ".claude/skills/applied-learning-otp-ownership-cleanup.md",
+      "anchor": "applied-learning-the-exit-of-a-failed-call-carries-the-whole-request",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-24 while keeping the content of security events out of the log",
+      "scope": [
+        "Arbor.Security.Escalation.submit_via_router/4",
+        "Arbor.Security.Escalation.submit_for_approval/5"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "f79c4d428448e6fad701c3789b9ad8d4f566ff70df8afd8b158741bc41e938a1",
       "always_loaded": false
     }
   ]

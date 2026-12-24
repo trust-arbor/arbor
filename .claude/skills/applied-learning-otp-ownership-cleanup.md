@@ -333,3 +333,13 @@ for the next turn, so chunk-level checks do not spend additional allowances
 <!-- applied-learning: never-read-a-configured-but-stopped-dependency-as-never-configured -->
 <a id="applied-learning-never-read-a-configured-but-stopped-dependency-as-never-configured"></a>
 **Never read a configured-but-stopped dependency as never configured.** "No pid for that child" covers two different facts: the tree never had the child (a profile that omits it), or its spec is present and the process is stopped or restarting. A boot path that maps both to "nothing persisted, first boot" silently replaces durable state (here a trust root) whenever the dependency is briefly down. Ask the supervisor which it is (`which_children` gives `:restarting`/`:undefined` for a present spec) and fail closed on present-but-down; recheck after the lookup too, since the process can vanish in between. (Found 2026-10-28 in `SystemAuthority.load_persisted_keypair`, fixed with `SupervisedOwner.child_status/2`.)
+
+<!-- applied-learning: the-exit-of-a-failed-call-carries-the-whole-request -->
+<a id="applied-learning-the-exit-of-a-failed-call-carries-the-whole-request"></a>
+**The exit of a failed call carries the whole request.** `GenServer.call` exits with
+`{cause, {GenServer, :call, [server, request, timeout]}}`, so `inspect(reason)` in a log line, or in
+an error that is passed on, publishes the request: file contents, a message, a token. The message
+of a `KeyError` or `BadMapError` holds the whole term as well. Log and return the bare cause
+(`:noproc`, `:timeout`) and the exception's module. Test it with a server that is gone and a word
+from the request that must not appear in the captured log or in the error (found 2026-12-24: a
+question to the operator that failed wrote the content of the file in question into the log).

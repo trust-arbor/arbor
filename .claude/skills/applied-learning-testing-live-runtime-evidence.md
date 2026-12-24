@@ -213,6 +213,13 @@ libraries with a version requirement and path override, preserving the failed
 cache evidence and checking repeated warm compiles. Clearing caches alone does
 not establish stable dependency admission (reconfirmed 2026-10-28).
 
+A module that a package newly exports is reported as a "forbidden reference" in an
+existing build, because Boundary 0.11.0 refreshes its view only for dependencies written
+as `{app, opts}`. CI keeps its build too, so its strict compile fails. Give a port that
+another application implements a boundary of its own and name it in the `deps` of that
+application: a changed list of dependencies renews the view. In a single build, deleting
+`<build>/lib/<consumer>/.mix/compile.boundary_view_v2` helps as well (2026-12-24).
+
 External Boundary dependencies must name modules that actually belong to the
 declared application. A namespace without a compiled root module does not create
 an implicit boundary, and a separately owned child namespace needs its own

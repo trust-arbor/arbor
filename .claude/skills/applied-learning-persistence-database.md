@@ -268,3 +268,13 @@ record over the stored one. Test it with a backend that fails and with one row m
 limit (found 2026-12-23: 10,001 rows left the memory cache empty, "not found" followed, and
 updates of self-knowledge, preferences and user settings replaced what was stored). The same
 mistake one layer down: `never-read-a-configured-but-stopped-dependency-as-never-configured`.
+
+<!-- applied-learning: line-up-the-writers-of-a-log-that-takes-one-append-at-a-time -->
+<a id="applied-learning-line-up-the-writers-of-a-log-that-takes-one-append-at-a-time"></a>
+**Line up the writers of a log that takes one append at a time.** A try-lock
+with sleeps between the attempts is not a queue: under load the same writer can miss its turn
+until its deadline, and a best-effort caller then loses the event. Let the writers of a node wait
+in order first (`Arbor.Historian.AppendQueue`), and keep the deadline for the wait and for the
+append. A test with one writer cannot show this. Measure 16 and 32 at once on the real database,
+and count the events afterwards, not the answers (found 2026-12-24: of 800 events with 32 writers
+at once, 141 to 208 were lost, sealed and plain ones alike. With the queue none was).
