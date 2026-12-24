@@ -2,8 +2,9 @@ defmodule Arbor.Historian.AppendQueue do
   @moduledoc false
   # The durable log takes one append at a time, for all streams together. It does not
   # queue the others. They sleep a little and try again, and with several writers at once
-  # some never get their turn before they must give up. So the writers of this node line
-  # up here first. The caller does its own append while it has the turn.
+  # some never get their turn before they must give up. So all of Historian's writers on
+  # this node line up here first. The caller does its own append while it has the turn.
+  # Other libraries and other nodes that write to the same log still compete with it.
 
   use GenServer
 

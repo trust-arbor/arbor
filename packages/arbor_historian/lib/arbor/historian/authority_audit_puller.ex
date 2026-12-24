@@ -40,7 +40,7 @@ defmodule Arbor.Historian.AuthorityAuditPuller do
 
   require Logger
 
-  alias Arbor.Historian.Config
+  alias Arbor.Historian.{AppendQueue, Config}
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
@@ -48,6 +48,7 @@ defmodule Arbor.Historian.AuthorityAuditPuller do
   @stuck_reasons [:audit_content_conflict, :audit_content_unavailable]
   @conflict_event [:arbor, :historian, :authority_audit, :conflict]
   @logged_ids 5
+  @queue_timeout_ms 5_000
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   def flush, do: GenServer.call(__MODULE__, :flush, 30_000)
@@ -246,7 +247,9 @@ defmodule Arbor.Historian.AuthorityAuditPuller do
   end
 
   defp append(target, event) do
-    EventLogClient.append(target.name, target.backend, event.stream_id, event, target.opts)
+    AppendQueue.run(@queue_timeout_ms, fn ->
+      EventLogClient.append(target.name, target.backend, event.stream_id, event, target.opts)
+    end)
   rescue
     _ -> {:error, :outcome_unknown}
   catch

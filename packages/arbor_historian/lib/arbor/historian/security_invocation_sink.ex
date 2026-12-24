@@ -2,10 +2,13 @@ defmodule Arbor.Historian.SecurityInvocationSink do
   @moduledoc false
   require Logger
 
-  alias Arbor.Historian.Config
+  alias Arbor.Historian.{AppendQueue, Config}
   alias Arbor.Persistence.Core, as: Persistence
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
+
+  # The wait for the turn. The append has the deadline of the log, which is as long.
+  @queue_timeout_ms 5_000
 
   @stages ~w(attempt authorization effect_admitted outcome)
   @keys ~w(schema id invocation_id parent_invocation_id principal_id surface tool execution_id session_id task_id provider_call_id destination sequence stage timestamp decision checked_principal_id resource_digest outcome)
@@ -25,7 +28,11 @@ defmodule Arbor.Historian.SecurityInvocationSink do
           causation_id: data["parent_invocation_id"]
         )
 
-      case EventLogClient.append(target.name, target.backend, stream, submitted, target.opts) do
+      append = fn ->
+        EventLogClient.append(target.name, target.backend, stream, submitted, target.opts)
+      end
+
+      case AppendQueue.run(@queue_timeout_ms, append) do
         {:ok, [committed]} ->
           if EventLogClient.committed_event_matches_submission?(stream, submitted, committed),
             do: {:ok, submitted.id},
@@ -81,6 +88,7 @@ defmodule Arbor.Historian.SecurityInvocationSink do
       modules = [
         __MODULE__,
         Arbor.Historian,
+        AppendQueue,
         Config,
         target.backend,
         Arbor.Persistence.Core,

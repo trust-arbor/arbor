@@ -281,6 +281,32 @@ defmodule Arbor.Historian.AuthorityAuditPullerWarningTest do
     assert drain() == []
   end
 
+  test "security regression: a delivery waits for its turn among the other writers", ctx do
+    alias Arbor.Historian.AppendQueue
+
+    unless Process.whereis(AppendQueue), do: start_supervised!(AppendQueue)
+    operation = op(30)
+    set_batch([operation])
+    test = self()
+
+    writer =
+      Task.async(fn ->
+        AppendQueue.run(1_000, fn ->
+          send(test, :has_the_turn)
+          receive do: (:done -> :ok)
+        end)
+      end)
+
+    assert_receive :has_the_turn
+    delivery = Task.async(fn -> Historian.flush_authority_audit() end)
+    refute Task.yield(delivery, 100)
+    assert {:ok, []} = EventLogClient.read_stream(ctx.name, ETS, operation.stream)
+
+    send(writer.pid, :done)
+    assert {:ok, %{delivered: 1, pending: 0}} = Task.await(delivery)
+    assert :ok = Task.await(writer)
+  end
+
   # ---------------------------------------------------------------------------
 
   defp op(n) do

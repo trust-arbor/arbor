@@ -65,6 +65,7 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       end
     end
 
+    defdelegate read_stream(stream, opts), to: ETS
     defdelegate read_stream_range(stream, opts), to: ETS
   end
 
@@ -145,20 +146,27 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       use_backend(OneAtATime)
       unless Process.whereis(AppendQueue), do: start_supervised!(AppendQueue)
 
-      # Ordinary events go into the same log, so they stand in the same queue.
+      # The other events go into the same log, so they stand in the same queue. By far the
+      # most are the records of the calls that agents make.
       store = fn n ->
-        if rem(n, 2) == 0,
-          do: Historian.persist_security_event(:security, :capability_granted, %{number: n}),
-          else: Historian.persist_durable_event("load:test", "tick", %{number: n})
+        case rem(n, 3) do
+          0 -> Historian.persist_security_event(:security, :capability_granted, %{number: n})
+          1 -> Historian.persist_durable_event("load:test", "tick", %{number: n})
+          2 -> with {:ok, _id} <- Historian.persist_security_invocation(invocation()), do: :ok
+        end
       end
 
-      capture_log(fn ->
-        answers = 1..60 |> Task.async_stream(store, max_concurrency: 20) |> Enum.to_list()
-        assert Enum.uniq(answers) == [ok: :ok]
-      end)
+      log =
+        capture_log(fn ->
+          answers = 1..60 |> Task.async_stream(store, max_concurrency: 8) |> Enum.to_list()
+          send(self(), {:answers, Enum.uniq(answers)})
+        end)
+
+      assert_received {:answers, answers}
+      assert {answers, log} == {[ok: :ok], ""}
 
       assert {:ok, events} = Historian.read_security_events(type: :capability_granted)
-      assert events |> Enum.map(& &1.data["number"]) |> Enum.sort() == Enum.to_list(2..60//2)
+      assert events |> Enum.map(& &1.data["number"]) |> Enum.sort() == Enum.to_list(3..60//3)
     end
 
     test "an event is stored whatever its data holds" do
@@ -435,6 +443,21 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       )
 
     events
+  end
+
+  defp invocation do
+    id = "inv_" <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+    %{
+      "schema" => "arbor.security.invocation.v1",
+      "invocation_id" => id,
+      "id" => id <> ":attempt:0",
+      "sequence" => 0,
+      "stage" => "attempt",
+      "timestamp" => DateTime.to_iso8601(DateTime.utc_now()),
+      "tool" => "synthetic_export",
+      "principal_id" => "agent_load"
+    }
   end
 
   defp use_backend(backend),
