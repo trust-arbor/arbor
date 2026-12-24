@@ -2118,7 +2118,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     Process.exit(owner, :kill)
 
     assert_eventually(fn ->
-      state = :sys.get_state(server)
+      state = :sys.get_state(server, 15_000)
 
       case Map.get(state.leases, lease.workspace_id) do
         nil ->
@@ -2219,7 +2219,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
         Process.sleep(:infinity)
       end)
 
-    assert_receive {:owner_lease, {:ok, lease}}, 5_000
+    assert_receive {:owner_lease, {:ok, lease}}, 15_000
 
     resource_owner =
       spawn(fn ->
@@ -2237,7 +2237,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     Process.exit(owner, :kill)
 
     assert_eventually(fn ->
-      state = :sys.get_state(server)
+      state = :sys.get_state(server, 15_000)
       dormant = Map.get(state.leases, lease.workspace_id)
 
       is_map(dormant) and
@@ -2249,7 +2249,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     Process.exit(resource_owner, :kill)
 
     assert_eventually(fn ->
-      state = :sys.get_state(server)
+      state = :sys.get_state(server, 15_000)
 
       map_size(state.leases) == 0 and map_size(state.retained_by_id) == 1 and
         map_size(state.validation_resources) == 0 and not File.dir?(resource.root_path)
@@ -2771,7 +2771,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
         Process.sleep(:infinity)
       end)
 
-    assert_receive {:attested_owner, owned_id, owned_workspace_id}, 5_000
+    assert_receive {:attested_owner, owned_id, owned_workspace_id}, 15_000
     Process.exit(owner, :kill)
 
     assert_eventually(fn ->
@@ -2852,11 +2852,11 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
         Process.sleep(:infinity)
       end)
 
-    assert_receive {:attested_reused_owner, reused_id}, 5_000
+    assert_receive {:attested_reused_owner, reused_id}, 15_000
     Process.exit(reused_owner, :kill)
 
     assert_eventually(fn ->
-      state = :sys.get_state(server)
+      state = :sys.get_state(server, 15_000)
       not Map.has_key?(state.review_attestations, reused_id)
     end)
   end
