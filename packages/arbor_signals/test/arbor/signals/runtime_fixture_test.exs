@@ -64,6 +64,13 @@ defmodule Arbor.Signals.RuntimeFixtureTest do
     assert Signals.bus_running?()
   end
 
+  test "restoration waits until the relay is registered with a restarted bus" do
+    assert {:ok, _old_bus, _new_bus} = Runtime.restart_bus_fixture()
+    assert :ok = Runtime.restore_runtime_fixture()
+
+    assert Signals.Bus.registered_relay_pid() == Process.whereis(Signals.Relay)
+  end
+
   defp exact_children(supervisor) do
     owned =
       Map.new(Supervisor.which_children(supervisor), fn {id, pid, _type, _modules} ->

@@ -67,6 +67,7 @@ defmodule Arbor.Signals.TestSupport.Runtime do
       with {:ok, _apps} <- ensure_runtime_fixture_owner(),
            supervisor when is_pid(supervisor) <- Process.whereis(Arbor.Signals.Supervisor),
            :ok <- restore_runtime_fixture_children(supervisor, @runtime_fixture_children),
+           :ok <- await_relay_registration(System.monotonic_time(:millisecond) + 5_000),
            ^supervisor <- Process.whereis(Arbor.Signals.Supervisor) do
         :ok
       else
@@ -76,6 +77,24 @@ defmodule Arbor.Signals.TestSupport.Runtime do
       end
     catch
       :exit, _reason -> {:error, :signals_supervisor_unavailable}
+    end
+
+    # A restarted bus does not know the relay. The relay registers again by itself some
+    # milliseconds later, and until then a batch from another node reaches no subscriber.
+    defp await_relay_registration(deadline) do
+      relay = Process.whereis(Relay)
+
+      cond do
+        is_pid(relay) and Bus.registered_relay_pid() == relay ->
+          :ok
+
+        System.monotonic_time(:millisecond) >= deadline ->
+          {:error, {Relay, :not_registered_with_bus}}
+
+        true ->
+          Process.sleep(5)
+          await_relay_registration(deadline)
+      end
     end
 
     defp ensure_runtime_fixture_owner do
