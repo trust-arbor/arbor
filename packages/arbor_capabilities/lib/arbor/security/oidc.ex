@@ -98,7 +98,7 @@ defmodule Arbor.Security.OIDC do
            {:ok, token_response} <- DeviceFlow.poll(config, device_response),
            id_token when is_binary(id_token) <- Map.get(token_response, "id_token"),
            {:ok, claims} <- TokenVerifier.verify(id_token, config),
-           {:ok, identity, status} <- IdentityStore.load_or_create(id_token, config),
+           {:ok, identity, status} <- load_or_create(id_token, config, claims),
            :ok <- ensure_registered(identity, id_token, config, claims) do
         with {:ok, authority} <- open_operator_authority(identity, id_token, config) do
           log_auth_result(identity, status)
@@ -126,7 +126,7 @@ defmodule Arbor.Security.OIDC do
       {:error, :no_matching_provider}
     else
       with {:ok, claims} <- TokenVerifier.verify(id_token, config),
-           {:ok, identity, _status} <- IdentityStore.load_or_create(id_token, config),
+           {:ok, identity, _status} <- load_or_create(id_token, config, claims),
            :ok <- ensure_registered(identity, id_token, config, claims) do
         with {:ok, authority} <- open_operator_authority(identity, id_token, config) do
           {:ok, identity.agent_id, authority}
@@ -230,9 +230,21 @@ defmodule Arbor.Security.OIDC do
         :ok
 
       {:error, reason} ->
-        log_refusal(reason, claims)
-        {:error, {:registration_failed, reason}}
+        registration_failed(reason, claims)
     end
+  end
+
+  # Somebody new who is not on the allowlist gets no key.
+  defp load_or_create(id_token, provider_config, claims) do
+    case IdentityStore.load_or_create(id_token, provider_config) do
+      {:error, {:registration_denied, _} = reason} -> registration_failed(reason, claims)
+      result -> result
+    end
+  end
+
+  defp registration_failed(reason, claims) do
+    log_refusal(reason, claims)
+    {:error, {:registration_failed, reason}}
   end
 
   # The operator has to put this person on the list, and neither the provider's

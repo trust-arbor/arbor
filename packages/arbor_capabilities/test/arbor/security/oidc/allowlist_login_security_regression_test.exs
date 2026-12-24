@@ -18,6 +18,7 @@ defmodule Arbor.Security.OIDC.AllowlistLoginSecurityRegressionTest do
   alias Arbor.Security
   alias Arbor.Security.OIDC
   alias Arbor.Security.OIDCTestHelper
+  alias Arbor.Security.SigningKeyStore
 
   @moduletag :fast
 
@@ -103,6 +104,20 @@ defmodule Arbor.Security.OIDC.AllowlistLoginSecurityRegressionTest do
               {:registration_failed, {:registration_denied, :oidc_subject_not_allowlisted}}} =
                OIDC.authenticate_token(person.id_token, person.provider)
     end)
+  end
+
+  test "security regression: a refused login leaves no key behind" do
+    person = a_person()
+    allow(person, ["somebody-else"])
+    refused_login(person)
+
+    assert {:error, :no_signing_key} =
+             SigningKeyStore.load_public_identity_fixture(person.identity.agent_id)
+
+    allow(person, [person.claims["sub"]])
+    assert {:ok, human_id, authority} = OIDC.authenticate_token(person.id_token, person.provider)
+    :ok = Security.close_signing_authority(authority)
+    assert {:ok, _identity} = SigningKeyStore.load_public_identity_fixture(human_id)
   end
 
   describe "the log after a refusal" do

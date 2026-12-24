@@ -3,6 +3,7 @@ defmodule Arbor.Security.SigningKeyStore.Owner do
 
   use GenServer
 
+  alias Arbor.Security.Identity.Registry
   alias Arbor.Security.OIDC.IdentityStore
   alias Arbor.Security.OIDC.Config, as: OIDCConfig
   alias Arbor.Security.OIDC.TokenVerifier
@@ -350,7 +351,10 @@ defmodule Arbor.Security.SigningKeyStore.Owner do
        ) do
     reply =
       with {:ok, claims} <- TokenVerifier.verify(id_token, provider_config) do
-        IdentityStore.load_or_create_verified(claims)
+        IdentityStore.load_or_create_verified(
+          claims,
+          &Registry.authorize_oidc_registration(&1, claims)
+        )
       end
 
     {:reply, reply, state}

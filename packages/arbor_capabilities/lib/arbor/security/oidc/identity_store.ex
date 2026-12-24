@@ -69,7 +69,10 @@ defmodule Arbor.Security.OIDC.IdentityStore do
   def load_or_create_local(_claims), do: {:error, :invalid_local_human_claims}
 
   @doc false
-  def load_or_create_verified(claims) when is_map(claims) do
+  # `admit` decides whether a new person gets a key. It sees the public identity.
+  def load_or_create_verified(claims, admit \\ fn _identity -> :ok end)
+
+  def load_or_create_verified(claims, admit) when is_map(claims) and is_function(admit, 1) do
     agent_id = derive_agent_id(claims)
 
     case SigningKeyStore.load_public_identity_from_owner(agent_id,
@@ -80,17 +83,17 @@ defmodule Arbor.Security.OIDC.IdentityStore do
         {:ok, identity, :existing}
 
       {:error, :no_signing_key} ->
-        create_new(agent_id, claims)
+        create_new(agent_id, claims, admit)
 
       {:error, :store_unavailable} ->
-        create_new(agent_id, claims)
+        create_new(agent_id, claims, admit)
 
       {:error, reason} ->
         {:error, reason}
     end
   end
 
-  def load_or_create_verified(_claims), do: {:error, :invalid_oidc_identity_request}
+  def load_or_create_verified(_claims, _admit), do: {:error, :invalid_oidc_identity_request}
 
   @doc false
   # Public-only identity for a key the caller generated and holds. Same id
@@ -123,30 +126,23 @@ defmodule Arbor.Security.OIDC.IdentityStore do
 
   # --- Private ---
 
-  defp create_new(agent_id, claims) do
+  defp create_new(agent_id, claims, admit) do
     {pub, priv} = Crypto.generate_keypair()
     {enc_pub, enc_priv} = Crypto.generate_encryption_keypair()
 
-    # Store encrypted keypair
-    case SigningKeyStore.put_keypair_from_owner(agent_id, priv, enc_priv) do
-      :ok ->
-        case Identity.new(
-               public_key: pub,
-               private_key: priv,
-               encryption_public_key: enc_pub,
-               encryption_private_key: enc_priv,
-               name: extract_name(claims),
-               metadata: build_metadata(claims)
-             ) do
-          {:ok, identity} ->
-            {:ok, identity |> Map.put(:agent_id, agent_id) |> Identity.public_only(), :created}
-
-          {:error, reason} ->
-            {:error, reason}
-        end
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, identity} <-
+           Identity.new(
+             public_key: pub,
+             private_key: priv,
+             encryption_public_key: enc_pub,
+             encryption_private_key: enc_priv,
+             name: extract_name(claims),
+             metadata: build_metadata(claims)
+           ),
+         identity = identity |> Map.put(:agent_id, agent_id) |> Identity.public_only(),
+         :ok <- admit.(identity),
+         :ok <- SigningKeyStore.put_keypair_from_owner(agent_id, priv, enc_priv) do
+      {:ok, identity, :created}
     end
   end
 

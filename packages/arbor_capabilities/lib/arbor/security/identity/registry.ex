@@ -339,6 +339,14 @@ defmodule Arbor.Security.Identity.Registry do
   def register_oidc_proven(_identity, _id_token, _provider_config, _proof),
     do: {:error, :invalid_oidc_registration}
 
+  @doc false
+  # The key owner asks this before it stores a key for a new person. Registration
+  # asks again.
+  @spec authorize_oidc_registration(Identity.t(), map()) ::
+          :ok | {:error, {:registration_denied, term()}}
+  def authorize_oidc_registration(%Identity{} = identity, claims) when is_map(claims),
+    do: authorize_registration(identity, oidc_registration_opts(claims))
+
   @doc """
   Register a LOCAL human identity — development installs only.
 
@@ -855,14 +863,7 @@ defmodule Arbor.Security.Identity.Registry do
           | metadata: metadata
         }
 
-      registration_opts = [
-        oidc_issuer: Map.get(claims, "iss"),
-        oidc_subject: Map.get(claims, "sub"),
-        oidc_email: Map.get(claims, "email"),
-        oidc_email_verified: Map.get(claims, "email_verified") == true
-      ]
-
-      register_validated_identity(state, identity, registration_opts)
+      register_validated_identity(state, identity, oidc_registration_opts(claims))
     else
       false -> {:reply, {:error, :invalid_human_identity}, state}
       {:error, _} = error -> {:reply, error, state}
@@ -1293,6 +1294,15 @@ defmodule Arbor.Security.Identity.Registry do
 
   defp validate_identity_binding(_agent_id, _public_key, _metadata),
     do: {:error, :invalid_identity}
+
+  defp oidc_registration_opts(claims) do
+    [
+      oidc_issuer: Map.get(claims, "iss"),
+      oidc_subject: Map.get(claims, "sub"),
+      oidc_email: Map.get(claims, "email"),
+      oidc_email_verified: Map.get(claims, "email_verified") == true
+    ]
+  end
 
   defp authorize_registration(identity, opts) do
     case registration_authorized(identity, opts) do
