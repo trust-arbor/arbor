@@ -244,9 +244,14 @@ therefore performed *by an existing administrator*, passing
   file and `Arbor.Security.complete_local_genesis/1` grants that local operator
   identity `arbor://**`. Once any wildcard grant-holder exists, genesis is
   closed and the task reports it. Do this *before* configuring OIDC: genesis
-  is refused while an OIDC provider is configured. Later OIDC logins can be
-  linked to the local operator with `mix arbor.user.link`. They then share the
-  operator's conversations, but not its capabilities.
+  is refused while an OIDC provider is configured. If one is configured already,
+  put a `#` in front of `OIDC_ISSUER` and `OIDC_CLIENT_ID` in `.env`, restart,
+  run the task, remove the `#` and restart again.
+  Later OIDC logins can be linked to the local operator with
+  `mix arbor.user.link`. They then share the operator's conversations, but not
+  its capabilities. Link only to an ID that this installation knows, like the one
+  the task printed: a login that is linked to an unknown ID cannot open any
+  conversation.
 - **OIDC-only installs (production):** there is currently **no supported
   genesis path**. Local genesis is gated off whenever an OIDC provider is
   configured (and `allow_local_human_identity` is `false` outside `dev.exs`).
@@ -307,7 +312,8 @@ assigns it, so setting it does not grant anything to new OIDC logins.
 
 A login that is not `:admin` needs these capabilities:
 
-- `arbor://chat/agent/<agent_id>` to chat with an agent. Whoever created the agent has it.
+- `arbor://chat/agent/<agent_id>` to chat with an agent, or `arbor://chat/agent/**` for all
+  agents. Whoever created the agent has it.
 - `arbor://approval/answer` to answer when the agent asks for approval. The question
   appears in the chat.
 
