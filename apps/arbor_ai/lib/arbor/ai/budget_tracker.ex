@@ -324,21 +324,24 @@ defmodule Arbor.AI.BudgetTracker do
     # Schedule midnight reset
     schedule_daily_reset()
 
-    # Load persisted state from BufferedStore (or legacy JSON file)
-    restore_from_store()
+    state = restore(%{last_warning_threshold: nil, restored?: false})
+
+    unless state.restored?,
+      do: Logger.warning("[BudgetTracker] Today's stored spend cannot be read, starting at zero")
 
     Logger.info("BudgetTracker started",
       daily_budget: daily_budget(),
       prefer_free_threshold: prefer_free_threshold()
     )
 
-    {:ok, %{last_warning_threshold: nil}}
+    {:ok, state}
   end
 
   @impl true
   def handle_cast({:record_usage, backend, metadata}, state) do
     # Check if we've crossed into a new day
     check_date_rollover()
+    state = restore(state)
 
     # Calculate cost
     model = Map.get(metadata, :model, "unknown")
@@ -347,23 +350,11 @@ defmodule Arbor.AI.BudgetTracker do
 
     with {:ok, cost} <- usage_cost(backend, model, input_tokens, output_tokens, metadata),
          true <- remember_event_id(Map.get(metadata, :event_id)) do
-      # Update totals
-      [{:total_spent, current_spent}] = :ets.lookup(@table, :total_spent)
-      [{:total_requests, current_requests}] = :ets.lookup(@table, :total_requests)
-      [{:total_tokens, current_tokens}] = :ets.lookup(@table, :total_tokens)
+      tokens = input_tokens + output_tokens
+      new_spent = add_totals(cost, 1, tokens)
+      add_backend_stats(backend, cost, 1, tokens)
 
-      new_spent = current_spent + cost
-      new_tokens = current_tokens + input_tokens + output_tokens
-
-      :ets.insert(@table, {:total_spent, new_spent})
-      :ets.insert(@table, {:total_requests, current_requests + 1})
-      :ets.insert(@table, {:total_tokens, new_tokens})
-
-      # Update per-backend stats
-      update_backend_stats(backend, input_tokens, output_tokens, cost)
-
-      # Maybe persist
-      maybe_save_persistence()
+      if state.restored?, do: persist_to_store()
 
       # Check budget thresholds and emit warnings
       new_state = check_budget_warnings(new_spent, state)
@@ -509,24 +500,37 @@ defmodule Arbor.AI.BudgetTracker do
   # Private Functions
   # ============================================================================
 
-  defp update_backend_stats(backend, input_tokens, output_tokens, cost) do
+  defp add_totals(cost, requests, tokens) do
+    total = &:ets.lookup_element(@table, &1, 2)
+    spent = total.(:total_spent) + cost
+
+    :ets.insert(@table, [
+      {:total_spent, spent},
+      {:total_requests, total.(:total_requests) + requests},
+      {:total_tokens, total.(:total_tokens) + tokens}
+    ])
+
+    spent
+  end
+
+  defp add_backend_stats(backend, cost, requests, tokens) do
     key = {:backend, backend}
-    tokens = input_tokens + output_tokens
 
-    case :ets.lookup(@table, key) do
-      [{^key, stats}] ->
-        new_stats = %{
-          stats
-          | requests: stats.requests + 1,
-            tokens: stats.tokens + tokens,
-            cost: stats.cost + cost
-        }
+    stats =
+      case :ets.lookup(@table, key) do
+        [{^key, stats}] -> stats
+        [] -> %{requests: 0, tokens: 0, cost: 0.0}
+      end
 
-        :ets.insert(@table, {key, new_stats})
-
-      [] ->
-        :ets.insert(@table, {key, %{requests: 1, tokens: tokens, cost: cost}})
-    end
+    :ets.insert(
+      @table,
+      {key,
+       %{
+         requests: stats.requests + requests,
+         tokens: stats.tokens + tokens,
+         cost: stats.cost + cost
+       }}
+    )
   end
 
   defp usage_cost(backend, model, input_tokens, output_tokens, metadata) do
@@ -716,7 +720,7 @@ defmodule Arbor.AI.BudgetTracker do
     :ets.insert(@table, {:total_tokens, 0})
     :ets.insert(@table, {:current_date, Date.utc_today()})
 
-    maybe_save_persistence()
+    persist_to_store()
   end
 
   defp schedule_daily_reset do
@@ -777,64 +781,66 @@ defmodule Arbor.AI.BudgetTracker do
 
   # ── BufferedStore persistence ──
 
-  defp restore_from_store do
-    if Process.whereis(@store_name) do
-      case Core.get(@store_name, BufferedStore, "budget:summary") do
-        {:ok, %{data: data}} ->
-          if data["date"] == Date.to_iso8601(Date.utc_today()) do
-            :ets.insert(@table, {:total_spent, data["spent"] || 0.0})
-            :ets.insert(@table, {:total_requests, data["requests"] || 0})
-            :ets.insert(@table, {:total_tokens, data["tokens"] || 0})
-            restore_backend_stats()
-            Logger.info("Loaded budget state from BufferedStore")
-          end
+  # Adds today's stored sums to what was counted since the start. Until that has worked,
+  # usage is not stored: the calls since the start would replace the sums of the day.
+  defp restore(%{restored?: true} = state), do: state
 
-        _ ->
-          :ok
+  defp restore(state) do
+    today = Date.to_iso8601(Date.utc_today())
+
+    with {:ok, %{"date" => ^today} = summary} <- read_stored("budget:summary"),
+         {:ok, backends} <- read_stored_backends() do
+      add_totals(number(summary["spent"]), number(summary["requests"]), number(summary["tokens"]))
+
+      for {backend, stats} <- backends do
+        add_backend_stats(
+          backend,
+          number(stats["cost"]),
+          number(stats["requests"]),
+          number(stats["tokens"])
+        )
       end
+
+      Logger.info("Loaded budget state from BufferedStore")
+      %{state | restored?: true}
+    else
+      {:ok, _nothing_from_today} -> %{state | restored?: true}
+      {:error, _reason} -> state
+    end
+  end
+
+  defp read_stored_backends do
+    with {:ok, keys} <- Core.list(@store_name, BufferedStore) do
+      Enum.reduce_while(keys, {:ok, []}, &read_stored_backend/2)
     end
   catch
-    _, _ -> :ok
+    _, _ -> {:error, :store_unavailable}
   end
 
-  defp restore_backend_stats do
-    case Core.list(@store_name, BufferedStore) do
-      {:ok, keys} ->
-        keys
-        |> Enum.filter(&String.starts_with?(&1, "budget:backend:"))
-        |> Enum.each(fn key ->
-          case Core.get(@store_name, BufferedStore, key) do
-            {:ok, %{data: data}} ->
-              backend =
-                key
-                |> String.replace_prefix("budget:backend:", "")
-                |> String.to_existing_atom()
+  defp read_stored_backend("budget:backend:" <> name = key, {:ok, backends}) do
+    case read_stored(key) do
+      {:ok, stats} -> {:cont, {:ok, [{String.to_existing_atom(name), stats} | backends]}}
+      {:error, _reason} = error -> {:halt, error}
+    end
+  rescue
+    # No backend of this name exists any more.
+    ArgumentError -> {:cont, {:ok, backends}}
+  end
 
-              :ets.insert(
-                @table,
-                {{:backend, backend},
-                 %{
-                   requests: data["requests"] || 0,
-                   tokens: data["tokens"] || 0,
-                   cost: data["cost"] || 0.0
-                 }}
-              )
+  defp read_stored_backend(_other_key, acc), do: {:cont, acc}
 
-            _ ->
-              :ok
-          end
-        end)
-
-      _ ->
-        :ok
+  defp read_stored(key) do
+    case Core.get(@store_name, BufferedStore, key) do
+      {:ok, %{data: %{} = data}} -> {:ok, data}
+      {:error, reason} when reason != :not_found -> {:error, reason}
+      _nothing_usable -> {:ok, %{}}
     end
   catch
-    _, _ -> :ok
+    _, _ -> {:error, :store_unavailable}
   end
 
-  defp maybe_save_persistence do
-    persist_to_store()
-  end
+  defp number(value) when is_number(value), do: value
+  defp number(_value), do: 0
 
   defp persist_to_store do
     [{:total_spent, spent}] = :ets.lookup(@table, :total_spent)
