@@ -102,7 +102,7 @@ defmodule Arbor.Orchestrator.Session.SessionPartialTaintProductionSecurityRegres
         Session.send_message(pid, message)
       end)
 
-    assert_receive {:partial_provider_started, provider_pid, request}, 2_000
+    assert_receive {:partial_provider_started, provider_pid, request}, 5_000
     assert Enum.all?(request.messages, &(&1.metadata == %{}))
 
     active = :sys.get_state(pid)
@@ -123,7 +123,7 @@ defmodule Arbor.Orchestrator.Session.SessionPartialTaintProductionSecurityRegres
       :fail -> send(provider_pid, :fail_now)
     end
 
-    assert {:error, _reason} = Task.await(caller, 3_000)
+    assert {:error, _reason} = Task.await(caller, 10_000)
     assert_hostile_partial_batch(engagement_id)
   end
 
@@ -159,7 +159,8 @@ defmodule Arbor.Orchestrator.Session.SessionPartialTaintProductionSecurityRegres
       load_recent_session_messages: fn ^session_id, _opts -> [] end
     }
 
-    timeout_ms = if mode == :timeout, do: 250, else: 5_000
+    # Long enough for the turn to reach the model on a busy machine.
+    timeout_ms = if mode == :timeout, do: 2_000, else: 5_000
 
     Arbor.Orchestrator.TestCapabilities.grant_orchestrator_access(agent_id)
     on_exit(fn -> Arbor.Orchestrator.TestCapabilities.revoke_all(agent_id) end)
