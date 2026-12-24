@@ -235,13 +235,13 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store.ex",
-    "blob_oid": "8c91acb25b4b532bad29802f835eb84a61fc1137",
+    "blob_oid": "b01ad826c5f5bab8c95bce2d397eaa492dfa9faa",
     "class": "system_extension",
-    "rationale": "This GenServer implements a normal-profile ETS cache over a pluggable Store backend, including hydration, replication, and acknowledged write modes. Its authority-mode and authoritative-read API is mixed with replaceable cache/backend mechanics; the future minimal host store and durability admission must be split out before this remains a provider."
+    "rationale": "This GenServer implements a normal-profile ETS cache over a pluggable Store backend, including hydration, replication, and acknowledged write modes. Its authority-mode and authoritative-read API is mixed with replaceable cache/backend mechanics; the future minimal host store and durability admission must be split out before this remains a provider. Until hydration has loaded everything, a lookup that finds nothing in the cache asks the backend, and a backend error is reported as an error, never as a missing record."
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/buffered_store/client.ex",
-    "blob_oid": "559ee30014205ce201a7da0c7edde74407e258d3",
+    "blob_oid": "12ccca692e57371c13acf5e266b9460426b1dff4",
     "class": "system_extension",
     "rationale": "This public named client validates store and key arguments before forwarding authority and hydration status, authoritative reads, and backend-acknowledged writes to the caller-supervised BufferedStore. It is a normal-profile storage interface, not an independent recovery or security authority."
   },
@@ -403,7 +403,7 @@
   },
   {
     "path": "packages/arbor_persistence_sql/lib/arbor/persistence/queryable_store/postgres.ex",
-    "blob_oid": "c01f83276ed55328f09e4737e4e1d113e68149ac",
+    "blob_oid": "b8bb6c6bc341c9b77cc717900a824db3d9d9b94a",
     "class": "system_extension",
     "rationale": "This Ecto-backed QueryableStore implements namespaced records, bounded listing, filtering, aggregation, tombstones, and linearizable CAS. It is the normal first-party durable key-value provider, not the host durability reference monitor."
   },
@@ -1201,9 +1201,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/supervisor.ex",
-    "blob_oid": "023d05e390cbf035c622cf06e646ba9a3267a828",
+    "blob_oid": "6665574e78296a319ee4518c7eaad368b03c2b44",
     "class": "system_extension",
-    "rationale": "This Trust supervisor requests ProfileStore child specifications on enabled startup paths. It combines the profile children returned during init with EventStore, Manager, ConfirmationTracker and CapabilityGrantOwner entries, conditionally appending CircuitBreaker, EventHandler and CapabilitySync from local options. Disabled init selects an empty child list."
+    "rationale": "This Trust supervisor requests ProfileStore child specifications on enabled startup paths. It combines the profile children returned during init with EventStore, Manager, ConfirmationTracker and CapabilityGrantOwner entries, conditionally appending CircuitBreaker, EventHandler and CapabilitySync from local options. Disabled init selects an empty child list. On request it restarts the CapabilityGrantOwner, so that the owner reads its provisioning again; the restart grants nothing."
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.trust.audit_profiles.ex",
@@ -2047,7 +2047,7 @@
   },
   {
     "path": "packages/arbor_persistence/lib/arbor/persistence/contracts/filter.ex",
-    "blob_oid": "c11bda06551347a1d737de32d87678946ad59681",
+    "blob_oid": "b09caac006cc0277892d026bce259c4b55f06a17",
     "class": "system_extension",
     "rationale": "Defines persistence query filters and helpers for field predicates, time bounds, ordering and pagination. Its in-memory evaluator applies the filter to caller-supplied data."
   },
@@ -2677,9 +2677,9 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust.ex",
-    "blob_oid": "1f9b315c8f28b010e343a36d32ce684767e1b18a",
+    "blob_oid": "1ab78a51363585023a916ea7c8cd6ff0034ee381",
     "class": "trusted_host",
-    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. For a grant that Trust minted under ask, Security puts the question, with the reason that ApprovalGuard prepared, and the result is a pending approval. permits?/4, denied?/3 and frozen?/2 answer from ApprovalGuard without asking anybody. note_outside_content/1 writes through Store and reports an error when that cannot be stored. It delegates effective, confirmation and egress mode to Policy. Its named preset lookup delegates to Policy so consumers use the public facade. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule, existing-profile policy updates and revoke-graduation write through Store. Existing-profile policy updates replace an exact rule map or merge ordered pairs atomically. An invalid baseline, mode or rule prefix refuses the whole update before Store dispatch, also when a policy is supplied with ensure. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize."
+    "rationale": "This Trust reference-monitor facade tightens public options, normalizes resource URIs through Security, can provision a capability through PolicyEnforcer, then calls Security authorization and ApprovalGuard. For a grant that Trust minted under ask, Security puts the question, with the reason that ApprovalGuard prepared, and the result is a pending approval. permits?/4, denied?/3 and frozen?/2 answer from ApprovalGuard without asking anybody. note_outside_content/1 writes through Store and reports an error when that cannot be stored. It delegates effective, confirmation and egress mode to Policy. Its named preset lookup delegates to Policy so consumers use the public facade. Egress authorization tightens options before delegating taint, tier and capability refinement to Security. Create, freeze, unfreeze and record-event operations delegate to Manager; ensure, delete, set-rule, existing-profile policy updates and revoke-graduation write through Store. Existing-profile policy updates replace an exact rule map or merge ordered pairs atomically. An invalid baseline, mode or rule prefix refuses the whole update before Store dispatch, also when a policy is supplied with ensure. Profile-exit migration can grant missing capabilities. The grant-request builder returns an unsigned canonical payload for the caller to sign and the grant owner to verify and authorize. restart_capability_grant_owner/0 restarts that owner after an operator has provisioned it and grants nothing."
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/approval_guard.ex",
@@ -2695,7 +2695,7 @@
   },
   {
     "path": "packages/arbor_trust/lib/arbor/trust/capability_grant_owner.ex",
-    "blob_oid": "49f34564864301b5d854ba6921675588fb352629",
+    "blob_oid": "188a16803bb7e0ffefe4b6b6bc55027eaf68b918",
     "class": "trusted_host",
     "rationale": "Owns the supervised authority for Trust-minted grants. It verifies the signed requester is the target and rechecks current policy before mutation. On profile updates PolicyEnforcer revokes only stale grants minted by this owner; deletion or disablement revokes all grants minted by it. These sync paths spend the owner's operator-granted signing authority and issue no grants. A foreign grant is reported and retained. An unavailable or deprovisioned owner cannot revoke earlier grants; on becoming ready it runs the stale sync once for every capability holder, and when its bounded retry table is full a later sweep stands in for the dropped retries."
   },
@@ -2887,9 +2887,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/uri_registry.ex",
-    "blob_oid": "cf1b327d8a98c663a4066bbfa4e00e9abf5999c2",
+    "blob_oid": "d0e60ad1dc4002db0368d2aacc87ed6b806b082f",
     "class": "trusted_host",
-    "rationale": "Owns canonical and admitted runtime URI prefixes for authorization. Segment-aware registration checks gate runtime provider registration instead of accepting unproven prefixes; the fixed arbor://llm/opencode_zen/probe prefix is admitted for the host-authorized live probe grant."
+    "rationale": "Owns canonical and admitted runtime URI prefixes for authorization. Segment-aware registration checks gate runtime provider registration instead of accepting unproven prefixes; the fixed arbor://llm/opencode_zen/probe prefix is admitted for the host-authorized live probe grant. arbor://security/grant is the only security right it admits, because the trust grant owner checks its own right through authorize/4; SystemAuthority alone reads the others."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/session_registry.ex",
@@ -3049,9 +3049,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/store/revocation_ledger.ex",
-    "blob_oid": "8d6d3fad9321f4bc6f451ff46c3589cef97c2f73",
+    "blob_oid": "a6b3da0547e8609604f5d57a460e4fc956f35a67",
     "class": "trusted_host",
-    "rationale": "Owns durable revocation-generation evidence for capabilities. It locks and authenticates ledger snapshots, tracks initialization, and records generation fences independently of physical tombstone cleanup."
+    "rationale": "Owns durable revocation-generation evidence for capabilities. It locks and authenticates ledger snapshots, tracks initialization, and records generation fences independently of physical tombstone cleanup. An authentic marker that names another path means that the ledger was moved together with it, and it is sealed again for the new path. A marker without its ledger still stops the start."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/identity/default_registration_policy.ex",
@@ -3067,9 +3067,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/identity/registry.ex",
-    "blob_oid": "7ccc57753081198945a9b51e4054c43e29c4f1cb",
+    "blob_oid": "32b4ccac3d22324c4790c8ac7e902abe25a801c2",
     "class": "trusted_host",
-    "rationale": "Maintains the public identity registry. It admits authorized identity mutations and provides the public-key lookup used by request verification, with durable and activation-only ownership paths."
+    "rationale": "Maintains the public identity registry. It admits authorized identity mutations and provides the public-key lookup used by request verification, with durable and activation-only ownership paths. Before a key is stored for a new person, it tells the key owner whether that person may be registered."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/identity/replay_peers.ex",
@@ -3127,7 +3127,7 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "c9a764911ea9e0621e6b958a0a1364f24a8a3253",
+    "blob_oid": "989c55d117247c9e1ddc1b7295c0646d3172f848",
     "class": "trusted_host",
     "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
   },
@@ -3271,13 +3271,13 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/signing_key_store/owner.ex",
-    "blob_oid": "521b47f6886cbf885fedd41dd32c15329126e5e3",
+    "blob_oid": "d2245146a02a8212f40088a7eea4fef97ea5530c",
     "class": "trusted_host",
-    "rationale": "Admits key-management callers by supervised role. For system lifecycle, key put, delete, registration-proof and named acquisition calls use a role-bound principal. The OIDC registration proof checks verified token identity and the stored public key. OIDC acquisition proof checks the verified token and authenticated caller PID."
+    "rationale": "Admits key-management callers by supervised role. For system lifecycle, key put, delete, registration-proof and named acquisition calls use a role-bound principal. The OIDC registration proof checks verified token identity and the stored public key. OIDC acquisition proof checks the verified token and authenticated caller PID. A new person gets a stored key only after the identity registry has admitted them."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc.ex",
-    "blob_oid": "3780eecac6e2287ab78c4424e3052df854b76645",
+    "blob_oid": "b6652ac545f6a1ad46523b6488e76227348ff5f7",
     "class": "trusted_host",
     "rationale": "Coordinates configured OIDC authentication and operator-authority admission. It verifies the ID token on the token-based path and also supports caller-held key proof. A login that the allowlist refuses is logged with the quoted subject and e-mail domain. The retired token-cache calls return refusal."
   },
@@ -3289,9 +3289,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/identity_store.ex",
-    "blob_oid": "3b385a75417f1813740588756be3d6ff797a3768",
+    "blob_oid": "8a245a9d6ac789876b8a99ec07b95d3e6ebcfdd6",
     "class": "trusted_host",
-    "rationale": "Delegates ID-token load-or-create to the protected key owner. It derives an agent ID from supplied issuer and subject claims and builds a caller-held proof identity."
+    "rationale": "Delegates ID-token load-or-create to the protected key owner. It derives an agent ID from supplied issuer and subject claims and builds a caller-held proof identity. The key owner passes in the check that decides whether a new person gets a key."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/jwks_cache.ex",
