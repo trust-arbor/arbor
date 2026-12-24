@@ -64,6 +64,26 @@ defmodule Arbor.Contracts.Consensus.Evaluation do
   end
 
   @doc """
+  Whether the fields are of the types that whoever reads them relies on.
+
+  A council asks this about every vote, because the coordinator counts them in the process
+  that holds all other open questions too.
+  """
+  @spec valid?(term()) :: boolean()
+  def valid?(%__MODULE__{} = evaluation) do
+    texts = [evaluation.id, evaluation.proposal_id, evaluation.evaluator_id, evaluation.reasoning]
+    numbers = [evaluation.confidence, evaluation.risk_score, evaluation.benefit_score]
+
+    Enum.all?(texts, &is_binary/1) and Enum.all?(numbers, &is_number/1) and
+      is_atom(evaluation.perspective) and evaluation.vote in [:approve, :reject, :abstain] and
+      Enum.all?([evaluation.concerns, evaluation.recommendations], &text_list?/1)
+  end
+
+  def valid?(_other), do: false
+
+  defp text_list?(list), do: is_list(list) and Enum.all?(list, &is_binary/1)
+
+  @doc """
   Seal an evaluation to prevent tampering.
 
   Once sealed, the evaluation cannot be modified. The seal

@@ -140,19 +140,32 @@ defmodule Arbor.Consensus.Council do
     Arbor.Contracts.Consensus.Protocol.perspectives() -- [:human]
   end
 
-  # ============================================================================
-  # Private Functions
-  # ============================================================================
+  @doc """
+  Ask one evaluator for its vote.
 
-  # An evaluator that raises has failed. Its task is linked to the council, so the error
-  # would end the council, and with it the votes of the others.
-  defp run_evaluator(evaluator_module, proposal, perspective, opts) do
-    evaluator_module.evaluate(proposal, perspective, opts)
+  An evaluator that raises, or that answers with something else than a vote, costs its own
+  vote only. Its error would otherwise end the council, and an odd vote the coordinator, which
+  counts them all.
+  """
+  @spec run_evaluator(module(), Proposal.t(), atom(), keyword()) ::
+          {:ok, Evaluation.t()} | {:error, term()}
+  def run_evaluator(evaluator_module, proposal, perspective, opts) do
+    answer = evaluator_module.evaluate(proposal, perspective, opts)
+
+    case answer do
+      {:error, _reason} -> answer
+      {:ok, vote} -> if Evaluation.valid?(vote), do: answer, else: {:error, :invalid_evaluation}
+      _other -> {:error, :invalid_evaluation}
+    end
   rescue
     exception -> {:error, {:exception, exception}}
   catch
     kind, reason -> {:error, {kind, reason}}
   end
+
+  # ============================================================================
+  # Private Functions
+  # ============================================================================
 
   defp collect_with_early_termination(tasks, quorum, timeout) do
     deadline = System.monotonic_time(:millisecond) + timeout

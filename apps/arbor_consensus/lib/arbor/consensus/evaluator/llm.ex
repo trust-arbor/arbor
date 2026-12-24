@@ -42,6 +42,7 @@ defmodule Arbor.Consensus.Evaluator.LLM do
   @behaviour Arbor.Contracts.Consensus.Evaluator
 
   alias Arbor.Consensus.Config
+  alias Arbor.Consensus.Schemas.LLMResponse
   alias Arbor.Contracts.Consensus.{Evaluation, Proposal}
 
   require Logger
@@ -294,11 +295,11 @@ defmodule Arbor.Consensus.Evaluator.LLM do
     case Jason.decode(text) do
       {:ok, %{"vote" => vote_str} = json} ->
         vote = parse_vote(vote_str)
-        reasoning = json["reasoning"] || text
+        reasoning = LLMResponse.text(json["reasoning"] || text)
 
         evidence = %{
-          concerns: json["concerns"] || [],
-          suggestions: json["suggestions"] || [],
+          concerns: LLMResponse.texts(json["concerns"]),
+          suggestions: LLMResponse.texts(json["suggestions"]),
           model: response.model,
           provider: response.provider,
           usage: response.usage

@@ -56,6 +56,7 @@ defmodule Arbor.Consensus.EvaluatorAgent do
 
   use GenServer
 
+  alias Arbor.Consensus.Council
   alias Arbor.Contracts.Consensus.AgentMailbox
 
   require Logger
@@ -424,11 +425,7 @@ defmodule Arbor.Consensus.EvaluatorAgent do
 
   defp evaluate_single_perspective(evaluator, proposal, perspective, memory_context) do
     opts = evaluator_opts(evaluator, memory_context)
-    evaluator.evaluate(proposal, perspective, opts)
-  rescue
-    e ->
-      Logger.error("EvaluatorAgent #{evaluator.name()} evaluate/3 raised: #{inspect(e)}")
-      {:error, {:exception, e}}
+    Council.run_evaluator(evaluator, proposal, perspective, opts)
   end
 
   defp evaluator_opts(evaluator, memory_context) do

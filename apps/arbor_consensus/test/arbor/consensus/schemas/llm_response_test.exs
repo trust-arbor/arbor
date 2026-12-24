@@ -5,6 +5,16 @@ defmodule Arbor.Consensus.Schemas.LLMResponseTest do
 
   @moduletag :fast
 
+  describe "texts/1" do
+    test "takes what a model may write for a list of texts" do
+      assert LLMResponse.texts(["a", "b"]) == ["a", "b"]
+      assert LLMResponse.texts("None") == ["None"]
+      assert LLMResponse.texts(nil) == []
+      assert LLMResponse.texts(%{"a" => 1}) == [~s({"a":1})]
+      assert LLMResponse.texts(["a", ["b"], 1.5, nil]) == ["a", ~s(["b"]), "1.5", ""]
+    end
+  end
+
   describe "vote_response schema" do
     test "validates minimal valid response" do
       schema = LLMResponse.vote_response()

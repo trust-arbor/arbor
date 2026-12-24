@@ -29,6 +29,7 @@ defmodule Arbor.Consensus.Evaluator.RuntimeFix do
   @behaviour Arbor.Contracts.Consensus.Evaluator
 
   alias Arbor.Consensus.Config
+  alias Arbor.Consensus.Schemas.LLMResponse
   alias Arbor.Contracts.Consensus.{Evaluation, Proposal}
 
   require Logger
@@ -191,7 +192,6 @@ defmodule Arbor.Consensus.Evaluator.RuntimeFix do
     case extract_json(response_text) do
       {:ok, %{"vote" => vote_str, "reasoning" => reasoning} = parsed} ->
         vote = parse_vote(vote_str)
-        concerns = Map.get(parsed, "concerns", [])
 
         evaluation = %Evaluation{
           id: generate_evaluation_id(proposal.id, perspective),
@@ -199,8 +199,8 @@ defmodule Arbor.Consensus.Evaluator.RuntimeFix do
           evaluator_id: evaluator_id,
           perspective: perspective,
           vote: vote,
-          reasoning: reasoning,
-          concerns: concerns,
+          reasoning: LLMResponse.text(reasoning),
+          concerns: LLMResponse.texts(parsed["concerns"]),
           confidence: if(vote == :abstain, do: 0.0, else: 0.8),
           created_at: DateTime.utc_now()
         }

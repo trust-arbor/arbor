@@ -379,6 +379,48 @@ defmodule Arbor.Consensus.TestHelpers do
       do: Task.await(Task.async(fn -> raise("boom") end))
   end
 
+  defmodule OddVoteBackend do
+    @moduledoc false
+    @behaviour Arbor.Contracts.Consensus.Evaluator
+
+    alias Arbor.Consensus.TestHelpers
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def name, do: :odd_vote
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def perspectives, do: [:text_as_concerns, :no_concerns]
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def strategy, do: :llm
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def evaluate(_proposal, :no_vote, _opts), do: :ok
+    def evaluate(_proposal, :nil_vote, _opts), do: {:ok, nil}
+    def evaluate(proposal, perspective, _opts), do: {:ok, vote(proposal, perspective)}
+
+    defp vote(proposal, perspective) do
+      TestHelpers.build_evaluation(
+        Map.merge(%{proposal_id: proposal.id, perspective: perspective}, odd(perspective))
+      )
+    end
+
+    defp odd(:fine), do: %{}
+    defp odd(:text_as_concerns), do: %{concerns: "None"}
+    defp odd(:no_concerns), do: %{concerns: nil}
+    defp odd(:unknown_vote), do: %{vote: :maybe}
+    defp odd(:text_as_confidence), do: %{confidence: "high"}
+  end
+
+  defmodule EchoAI do
+    @moduledoc "Answers with the vote that stands in the description of the proposal."
+
+    def generate_text(prompt, _opts) do
+      [vote] = Regex.run(~r/\{"vote".*\}/, prompt)
+      {:ok, %{text: vote, model: "test", provider: :mock, usage: %{}}}
+    end
+  end
+
   defmodule SlowBackend do
     @moduledoc false
     @behaviour Arbor.Contracts.Consensus.Evaluator

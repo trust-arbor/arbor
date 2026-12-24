@@ -3,6 +3,7 @@ defmodule Arbor.Consensus.Evaluator.LLMTest do
 
   alias Arbor.Consensus.Config
   alias Arbor.Consensus.Evaluator.LLM
+  alias Arbor.Consensus.TestHelpers
   alias Arbor.Contracts.Consensus.Evaluation
   alias Arbor.Contracts.Consensus.Proposal
 
@@ -167,6 +168,28 @@ defmodule Arbor.Consensus.Evaluator.LLMTest do
 
       assert %Evaluation{} = evaluation
       assert evaluation.vote == :approve
+    end
+  end
+
+  describe "evaluate/3 with fields of the wrong form" do
+    test "keeps the vote, and what the model wrote as texts" do
+      for {concerns, texts} <- [
+            {~s("None"), ["None"]},
+            {"null", []},
+            {~s(["loops", {"severity": "high"}, 3]), ["loops", ~s({"severity":"high"}), "3"]}
+          ] do
+        answer =
+          ~s({"vote": "reject", "reasoning": ["a"], "concerns": #{concerns}, "suggestions": "wait"})
+
+        proposal = TestHelpers.build_proposal(%{description: answer})
+
+        assert {:ok, evaluation} =
+                 LLM.evaluate(proposal, :security_llm, ai_module: TestHelpers.EchoAI)
+
+        assert Evaluation.valid?(evaluation)
+        assert %{vote: :reject, concerns: ^texts, recommendations: ["wait"]} = evaluation
+        assert evaluation.reasoning == ~s(["a"])
+      end
     end
   end
 

@@ -63,6 +63,36 @@ defmodule Arbor.Contracts.Consensus.EvaluationTest do
     end
   end
 
+  describe "valid?/1" do
+    test "every field is of the type that its readers rely on" do
+      {:ok, evaluation} = Evaluation.new(@valid_attrs)
+      assert Evaluation.valid?(evaluation)
+      assert Evaluation.valid?(%{evaluation | confidence: 1, concerns: ["slow"]})
+
+      for {key, odd} <- [
+            id: nil,
+            proposal_id: 1,
+            evaluator_id: :security,
+            perspective: "security",
+            vote: "approve",
+            vote: :maybe,
+            reasoning: nil,
+            confidence: "high",
+            concerns: "None",
+            concerns: nil,
+            concerns: [%{"severity" => "high"}],
+            recommendations: "wait",
+            risk_score: nil,
+            benefit_score: "0.5"
+          ] do
+        refute Evaluation.valid?(Map.put(evaluation, key, odd))
+      end
+
+      refute Evaluation.valid?(Map.from_struct(evaluation))
+      refute Evaluation.valid?(nil)
+    end
+  end
+
   describe "seal/1" do
     test "seals an evaluation" do
       {:ok, e} = Evaluation.new(@valid_attrs)

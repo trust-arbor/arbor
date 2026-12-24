@@ -82,6 +82,20 @@ defmodule Arbor.Consensus.Schemas.LLMResponse do
   end
 
   @doc """
+  A field that should be a list of texts, as the model wrote it.
+
+  That can also be one text, `null`, or a list with objects in it.
+  """
+  @spec texts(term()) :: [String.t()]
+  def texts(value), do: value |> List.wrap() |> Enum.map(&text/1)
+
+  @doc "A field that should be a text, as the model wrote it."
+  @spec text(term()) :: String.t()
+  def text(nil), do: ""
+  def text(value) when is_binary(value), do: value
+  def text(value), do: Jason.encode!(value)
+
+  @doc """
   Parse and validate LLM response JSON against a schema.
 
   Returns `{:ok, validated}` for valid JSON, or error details.

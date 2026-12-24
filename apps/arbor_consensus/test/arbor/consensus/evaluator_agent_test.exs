@@ -2,6 +2,7 @@ defmodule Arbor.Consensus.EvaluatorAgentTest do
   use ExUnit.Case, async: true
 
   alias Arbor.Consensus.EvaluatorAgent
+  alias Arbor.Consensus.TestHelpers
   alias Arbor.Contracts.Consensus.{Evaluation, Proposal}
 
   # A test evaluator that implements the Evaluator behaviour
@@ -190,6 +191,27 @@ defmodule Arbor.Consensus.EvaluatorAgentTest do
       # Should receive evaluation results
       assert_receive {:evaluation_complete, _proposal_id, %Evaluation{perspective: :alpha}}, 1000
       assert_receive {:evaluation_complete, _proposal_id, %Evaluation{perspective: :beta}}, 1000
+
+      GenServer.stop(pid)
+    end
+
+    @tag :capture_log
+    test "passes on votes only" do
+      {:ok, pid} = EvaluatorAgent.start_link(evaluator: TestHelpers.OddVoteBackend)
+
+      envelope = %{
+        proposal: TestHelpers.build_proposal(),
+        perspectives: [:text_as_concerns, :nil_vote, :no_vote, :fine],
+        reply_to: self(),
+        deadline: nil,
+        priority: :normal
+      }
+
+      :ok = EvaluatorAgent.deliver(pid, envelope, :normal)
+
+      # The answers are sent in this order, so the others would be here already.
+      assert_receive {:evaluation_complete, _proposal_id, %Evaluation{perspective: :fine}}, 1000
+      refute_received {:evaluation_complete, _proposal_id, _odd}
 
       GenServer.stop(pid)
     end

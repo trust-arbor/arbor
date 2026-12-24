@@ -860,6 +860,25 @@ defmodule Arbor.Consensus.CoordinatorTest do
       assert Coordinator.stats(coord).active_councils == 0
     end
 
+    @tag :capture_log
+    test "does not take the coordinator with it if a vote has the wrong form", ctx do
+      coord = ctx.coordinator
+      pid = Process.whereis(coord)
+
+      open = TestHelpers.build_proposal(%{description: "waits for a person"})
+      {:ok, open_id} = Coordinator.submit(open, server: coord, human_approval: true)
+
+      {:ok, id} =
+        Coordinator.submit(TestHelpers.build_proposal(),
+          server: coord,
+          evaluator_backend: TestHelpers.OddVoteBackend
+        )
+
+      assert {:ok, :deadlock} = TestHelpers.wait_for_decision(coord, id)
+      assert Process.whereis(coord) == pid
+      assert {:ok, :pending} = Coordinator.get_status(open_id, coord)
+    end
+
     test "ends with the coordinator", ctx do
       {:ok, _id} =
         Coordinator.submit(TestHelpers.build_proposal(),

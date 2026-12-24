@@ -64,6 +64,16 @@ defmodule Arbor.Consensus.CouncilTest do
                Council.evaluate(TestHelpers.build_proposal(), evaluators, timeout: 5_000)
     end
 
+    @tag :capture_log
+    test "an evaluator that answers with something else than a vote costs its own vote only" do
+      odd = [:text_as_concerns, :no_concerns, :unknown_vote, :text_as_confidence]
+      odd = Map.new([:no_vote, :nil_vote | odd], &{&1, TestHelpers.OddVoteBackend})
+      evaluators = Map.put(odd, :security, TestHelpers.AlwaysApproveBackend)
+
+      assert {:ok, [%Evaluation{perspective: :security}]} =
+               Council.evaluate(TestHelpers.build_proposal(), evaluators, timeout: 5_000)
+    end
+
     test "respects timeout" do
       proposal = TestHelpers.build_proposal()
       perspectives = [:security]
