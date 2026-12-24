@@ -66,8 +66,6 @@ defmodule Arbor.Agent.Feature do
              is_atom(user_config_backend) and is_atom(recovery_backend) and
              not is_nil(recovery_backend) and is_atom(reconciliation_backend) and
              not is_nil(reconciliation_backend) and is_reference(lifecycle_token) do
-    profile_ack_mode = if is_nil(profile_backend), do: :cache, else: :backend
-
     [
       %{id: :arbor_agents_pg, start: {:pg, :start_link, [:arbor_agents]}},
       registry(Arbor.Agent.ExecutorRegistry),
@@ -82,7 +80,7 @@ defmodule Arbor.Agent.Feature do
         backend: profile_backend,
         backend_opts: [repo: Arbor.Persistence.Repo],
         write_mode: :sync,
-        ack_mode: profile_ack_mode,
+        ack_mode: ack_mode(profile_backend),
         collection: "agent_profiles"
       ),
       worker(Arbor.Agent.ProfileAuthorityOwner),
@@ -91,6 +89,7 @@ defmodule Arbor.Agent.Feature do
         backend: user_config_backend,
         backend_opts: [repo: Arbor.Persistence.Repo],
         write_mode: :sync,
+        ack_mode: ack_mode(user_config_backend),
         collection: "user_config"
       ),
       worker(Arbor.Agent.Registry),
@@ -131,6 +130,9 @@ defmodule Arbor.Agent.Feature do
   end
 
   def children(_snapshot), do: raise(ArgumentError, @invalid_snapshot)
+
+  defp ack_mode(nil), do: :cache
+  defp ack_mode(_backend), do: :backend
 
   defp registry(name) do
     %{

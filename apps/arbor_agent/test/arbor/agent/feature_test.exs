@@ -3,7 +3,7 @@ defmodule Arbor.Agent.FeatureTest do
 
   @feature Arbor.Agent.Feature
   @invalid "invalid or incomplete agent feature snapshot"
-  @application_sha256 "528dbd2dc0911dea311f625668f50f0d40ab782e2f1e65e2210bb6cbe8394fd9"
+  @application_sha256 "83c86ad448cac309fc6a31c5807c570e32a8e1ffb1cc2e88255e2f18a5de1b41"
 
   # Finite callback-attempt audit. Setup and real comparison producers remain
   # outside the trace window; only MFA/arity is retained, never argument values.
@@ -177,7 +177,7 @@ defmodule Arbor.Agent.FeatureTest do
     end
   end
 
-  test "four store IDs, exact argument wrapping and acknowledgement omissions are retained" do
+  test "four store IDs, exact argument wrapping and acknowledgement modes are retained" do
     snapshot = fixture(make_ref()) |> Map.put(:profile_backend, nil)
     specs = children(snapshot)
 
@@ -198,7 +198,7 @@ defmodule Arbor.Agent.FeatureTest do
     {_, :start_link, [recovery_opts]} = Enum.at(stores, 2).start
     {_, :start_link, [reconciliation_opts]} = Enum.at(stores, 3).start
     assert profile_opts[:ack_mode] == :cache
-    refute Keyword.has_key?(user_opts, :ack_mode)
+    assert user_opts[:ack_mode] == :backend
     assert recovery_opts[:ack_mode] == :backend
     assert reconciliation_opts[:ack_mode] == :backend
     assert recovery_opts[:backend] == snapshot.recovery_backend
@@ -380,6 +380,7 @@ defmodule Arbor.Agent.FeatureTest do
         backend: snapshot.user_config_backend,
         backend_opts: [repo: Arbor.Persistence.Repo],
         write_mode: :sync,
+        ack_mode: if(snapshot.user_config_backend, do: :backend, else: :cache),
         collection: "user_config"}, [id: :arbor_user_config]},
       {Arbor.Agent.Registry, []},
       {Arbor.Agent.SummaryCache, []},

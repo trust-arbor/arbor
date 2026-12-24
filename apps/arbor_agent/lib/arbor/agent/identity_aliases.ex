@@ -74,7 +74,8 @@ defmodule Arbor.Agent.IdentityAliases do
   key over this exact `link` mutation, and that principal must hold
   `arbor://identity/alias/manage` (M5).
 
-  Returns `:ok` or `{:error, reason}`.
+  Returns `:ok` or `{:error, reason}`. After an error `secondary_id` is not linked to
+  `primary_id`; repeating the call is safe.
   """
   @spec link(String.t(), String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def link(caller_id, secondary_id, primary_id, opts \\ [])
@@ -237,27 +238,16 @@ defmodule Arbor.Agent.IdentityAliases do
   Requires a caller-produced `SignedRequest` proving possession of
   `caller_id`'s private key over this exact `unlink` mutation, and that
   principal must hold `arbor://identity/alias/manage` (M5).
-  Returns `:ok` on success, `{:error, reason}` if unauthorized.
+  Returns `:ok`, or `{:error, reason}` if unauthorized or if the alias could not be
+  removed. It is still in force then, and the call can be repeated.
   """
   @spec unlink(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def unlink(caller_id, secondary_id, opts \\ [])
       when is_binary(caller_id) and is_binary(secondary_id) do
-    with :ok <- authorize_manage(caller_id, {:unlink, secondary_id}, opts) do
-      alias_key = @alias_prefix <> secondary_id
-
-      # Find and update the primary's linked list
-      primary_id = resolve(secondary_id)
-
-      if primary_id != secondary_id do
-        UserConfig.update(primary_id, :linked_identities, &List.delete(&1 || [], secondary_id))
-      end
-
-      # Remove the alias record
-      if available?() do
-        Core.delete(@store_name, BufferedStore, alias_key)
-      end
-
-      Logger.info("[IdentityAliases] caller=#{caller_id} unlinking #{secondary_id}")
+    with :ok <- authorize_manage(caller_id, {:unlink, secondary_id}, opts),
+         :ok <- remove_from_list(secondary_id),
+         :ok <- Core.delete(@store_name, BufferedStore, @alias_prefix <> secondary_id) do
+      Logger.info("[IdentityAliases] caller=#{caller_id} unlinked #{secondary_id}")
       :ok
     end
   end
@@ -278,28 +268,36 @@ defmodule Arbor.Agent.IdentityAliases do
 
   # --- Private ---
 
+  # The alias record is what `resolve/1` reads. It is changed last, so that after an error
+  # the lists can be wrong but not the link, and a second attempt puts them right.
   defp do_link(secondary_id, primary_id) do
     alias_key = @alias_prefix <> secondary_id
 
-    if available?() do
-      # Store the alias mapping
-      record =
-        Record.new(alias_key, %{primary_id: primary_id, secondary_id: secondary_id},
-          id: "identity_alias:#{secondary_id}"
-        )
+    record =
+      Record.new(alias_key, %{primary_id: primary_id, secondary_id: secondary_id},
+        id: "identity_alias:#{secondary_id}"
+      )
 
-      Core.put(@store_name, BufferedStore, alias_key, record)
-
-      # Update the primary's linked identities list
-      UserConfig.update(primary_id, :linked_identities, &Enum.uniq([secondary_id | &1 || []]))
-
+    with :ok <- remove_from_list(secondary_id),
+         :ok <- change_list(primary_id, &Enum.uniq([secondary_id | &1])),
+         :ok <- Core.put(@store_name, BufferedStore, alias_key, record) do
       Logger.info("[IdentityAliases] Linked #{secondary_id} → #{primary_id}")
-
       :ok
-    else
-      {:error, :store_unavailable}
     end
   end
+
+  defp remove_from_list(secondary_id) do
+    case resolve_strict(secondary_id) do
+      {:ok, ^secondary_id} -> :ok
+      {:ok, primary_id} -> change_list(primary_id, &List.delete(&1, secondary_id))
+      # It names no primary. It can still be replaced or removed.
+      {:error, :identity_alias_malformed} -> :ok
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp change_list(primary_id, fun),
+    do: UserConfig.update(primary_id, :linked_identities, &fun.(&1 || []))
 
   defp unwrap_data(%Record{data: data}), do: data
   defp unwrap_data(%{} = data), do: data

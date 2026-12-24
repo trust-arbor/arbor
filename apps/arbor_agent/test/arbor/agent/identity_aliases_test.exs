@@ -6,6 +6,31 @@ defmodule Arbor.Agent.IdentityAliasesTest do
 
   @manage_resource "arbor://identity/alias/manage"
 
+  defmodule Backend do
+    @moduledoc false
+    # A JSONFile store that can refuse to change keys with a certain beginning.
+    @behaviour Arbor.Contracts.Persistence.Store
+
+    alias Arbor.Security.Store.JSONFile
+
+    def refuse(prefix), do: :persistent_term.put(__MODULE__, prefix)
+    def accept, do: :persistent_term.erase(__MODULE__)
+
+    @impl true
+    def put(key, value, opts), do: change(key, fn -> JSONFile.put(key, value, opts) end)
+    @impl true
+    def delete(key, opts), do: change(key, fn -> JSONFile.delete(key, opts) end)
+    @impl true
+    defdelegate get(key, opts), to: JSONFile
+    @impl true
+    defdelegate list(opts), to: JSONFile
+
+    defp change(key, fun) do
+      refused = :persistent_term.get(__MODULE__, nil)
+      if refused && String.starts_with?(key, refused), do: {:error, :refused}, else: fun.()
+    end
+  end
+
   test "identity alias data access uses the Persistence Core boundary" do
     {:ok, {_module, chunks}} =
       IdentityAliases
@@ -95,8 +120,9 @@ defmodule Arbor.Agent.IdentityAliasesTest do
       Supervisor.child_spec(
         {Arbor.Persistence.BufferedStore,
          name: :arbor_user_config,
-         backend: Arbor.Security.Store.JSONFile,
+         backend: Backend,
          write_mode: :sync,
+         ack_mode: :backend,
          collection: "user_config"},
         id: :arbor_user_config
       )
@@ -330,6 +356,66 @@ defmodule Arbor.Agent.IdentityAliasesTest do
         end
 
       assert resolved == secondary
+    end
+  end
+
+  describe "a change that cannot be stored" do
+    setup c do
+      identity = registered_principal()
+      grant_manage_cap(identity.agent_id)
+
+      on_exit(fn ->
+        Backend.accept()
+        cleanup_principal(identity, c.victim_secondary)
+      end)
+
+      change = fn mutation ->
+        opts = [signed_request: signed_proof(identity, mutation)]
+        [operation | args] = Tuple.to_list(mutation)
+        apply(IdentityAliases, operation, [identity.agent_id | args] ++ [opts])
+      end
+
+      %{change: change, secondary: c.victim_secondary, primary: c.victim_primary}
+    end
+
+    test "security regression: a link is not reported as done", c do
+      link = {:link, c.secondary, c.primary}
+
+      for refused <- ["alias:", c.primary] do
+        Backend.refuse(refused)
+        assert {:error, :refused} = c.change.(link)
+        assert IdentityAliases.resolve(c.secondary) == c.secondary
+      end
+
+      Backend.accept()
+      assert :ok = c.change.(link)
+      assert IdentityAliases.resolve(c.secondary) == c.primary
+      assert IdentityAliases.list_aliases(c.primary) == [c.secondary]
+    end
+
+    test "security regression: an unlink is not reported as done", c do
+      assert :ok = c.change.({:link, c.secondary, c.primary})
+
+      for refused <- ["alias:", c.primary] do
+        Backend.refuse(refused)
+        assert {:error, :refused} = c.change.({:unlink, c.secondary})
+        assert IdentityAliases.resolve(c.secondary) == c.primary
+      end
+
+      Backend.accept()
+      assert :ok = c.change.({:unlink, c.secondary})
+      assert IdentityAliases.resolve(c.secondary) == c.secondary
+      assert IdentityAliases.list_aliases(c.primary) == []
+    end
+
+    test "a link moved to another identity leaves the list of the first one", c do
+      other = c.primary <> "_other"
+      assert :ok = c.change.({:link, c.secondary, c.primary})
+      assert :ok = c.change.({:link, c.secondary, other})
+
+      assert IdentityAliases.resolve(c.secondary) == other
+      assert IdentityAliases.list_aliases(c.primary) == []
+      assert IdentityAliases.list_aliases(other) == [c.secondary]
     end
   end
 

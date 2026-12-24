@@ -162,13 +162,11 @@ defmodule Arbor.Agent.UserConfig do
   @doc """
   Delete all settings for a user.
   """
-  @spec delete_all(String.t()) :: :ok
+  @spec delete_all(String.t()) :: :ok | {:error, term()}
   def delete_all(principal_id) when is_binary(principal_id) do
-    if available?() do
-      Core.delete(@store_name, BufferedStore, principal_id)
-    end
-
-    :ok
+    if available?(),
+      do: Core.delete(@store_name, BufferedStore, principal_id),
+      else: {:error, :store_unavailable}
   end
 
   @doc """

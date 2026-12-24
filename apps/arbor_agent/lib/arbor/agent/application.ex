@@ -26,6 +26,7 @@ defmodule Arbor.Agent.Application do
     children =
       if Application.get_env(:arbor_agent, :start_children, true) do
         profile_backend = profile_backend()
+        user_config_backend = profile_backend()
 
         [
           # Process groups for cluster-wide agent discovery
@@ -47,7 +48,7 @@ defmodule Arbor.Agent.Application do
              backend: profile_backend,
              backend_opts: [repo: Arbor.Persistence.Repo],
              write_mode: :sync,
-             ack_mode: profile_ack_mode(profile_backend),
+             ack_mode: ack_mode(profile_backend),
              collection: "agent_profiles"},
             id: :arbor_agent_profiles
           ),
@@ -56,9 +57,10 @@ defmodule Arbor.Agent.Application do
           Supervisor.child_spec(
             {Arbor.Persistence.BufferedStore,
              name: :arbor_user_config,
-             backend: profile_backend(),
+             backend: user_config_backend,
              backend_opts: [repo: Arbor.Persistence.Repo],
              write_mode: :sync,
+             ack_mode: ack_mode(user_config_backend),
              collection: "user_config"},
             id: :arbor_user_config
           ),
@@ -176,8 +178,9 @@ defmodule Arbor.Agent.Application do
     Arbor.Persistence.QueryableStore.Postgres
   end
 
-  defp profile_ack_mode(nil), do: :cache
-  defp profile_ack_mode(_backend), do: :backend
+  # A failed write has to reach the caller. Only a store without a backend has none.
+  defp ack_mode(nil), do: :cache
+  defp ack_mode(_backend), do: :backend
 
   # Recovery markers protect authority: never start with cache-only/unbacked storage.
   defp recovery_backend! do
