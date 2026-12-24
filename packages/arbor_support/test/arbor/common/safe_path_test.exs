@@ -895,6 +895,36 @@ defmodule Arbor.Common.SafePathTest do
     end
   end
 
+  test "resolve_all_allow_missing/1 gives each path the answer it gets alone", %{tmp_dir: tmp_dir} do
+    {:ok, root} = SafePath.resolve_real(tmp_dir)
+    File.mkdir_p!(Path.join(root, "actual/deep"))
+    File.write!(Path.join(root, "file"), "test")
+    File.ln_s!("actual", Path.join(root, "alias"))
+    File.ln_s!(Path.join(root, "alias/deep"), Path.join(root, "through"))
+    File.ln_s!("loop", Path.join(root, "loop"))
+
+    expected = %{
+      "alias/deep/new" => "actual/deep/new",
+      "alias/deep/../new" => "actual/new",
+      "through" => "actual/deep",
+      "through/../new" => "actual/new",
+      "missing/x/../y" => "missing/y",
+      "file" => "file",
+      "file/x" => nil,
+      "loop/x" => nil
+    }
+
+    resolved = expected |> Map.keys() |> Enum.map(&Path.join(root, &1))
+    resolved = SafePath.resolve_all_allow_missing(resolved)
+
+    for {path, real} <- expected do
+      path = Path.join(root, path)
+      answer = if real, do: {:ok, Path.join(root, real)}, else: {:error, :not_found}
+      assert {path, resolved[path]} == {path, answer}
+      assert {path, SafePath.resolve_real_allow_missing(path)} == {path, answer}
+    end
+  end
+
   describe "TraversalError" do
     test "has meaningful messages for all reason types" do
       assert Exception.message(%SafePath.TraversalError{reason: :path_traversal}) =~

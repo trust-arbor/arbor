@@ -126,11 +126,12 @@ defmodule Arbor.Security.Reflex do
   """
   @spec check_all([check_context(), ...]) :: check_result()
   def check_all([_ | _] = contexts) do
-    paths? = Enum.any?(contexts, &(named_paths(&1) != []))
+    reflexes = Registry.list(enabled_only: true)
 
     reflexes =
-      for reflex <- Registry.list(enabled_only: true),
-          do: {reflex, if(paths?, do: glob_spellings(reflex), else: [])}
+      if Enum.any?(contexts, &(named_paths(&1) != [])),
+        do: with_globs(reflexes),
+        else: Enum.map(reflexes, &{&1, []})
 
     {blocked, warnings} =
       Enum.reduce(contexts, {nil, []}, &evaluate_reflexes(reflexes, &1, &2))
@@ -157,8 +158,9 @@ defmodule Arbor.Security.Reflex do
           (check_context() -> :ok | {:blocked, ReflexContract.t(), String.t()})
   def blocking_check do
     reflexes =
-      for %{response: :block} = reflex <- Registry.list(enabled_only: true),
-          do: {reflex, glob_spellings(reflex)}
+      [enabled_only: true] |> Registry.list() |> Enum.filter(&(&1.response == :block))
+
+    reflexes = with_globs(reflexes)
 
     fn context ->
       paths = requested_paths(context)
@@ -185,7 +187,8 @@ defmodule Arbor.Security.Reflex do
   """
   @spec matches?(ReflexContract.t(), check_context()) :: boolean()
   def matches?(%ReflexContract{} = reflex, context) do
-    matches?(reflex, glob_spellings(reflex), context, requested_paths(context))
+    [{reflex, globs}] = with_globs([reflex])
+    matches?(reflex, globs, context, requested_paths(context))
   end
 
   defp matches?(%ReflexContract{trigger: {:path, _glob}} = reflex, globs, _context, paths) do
@@ -207,11 +210,10 @@ defmodule Arbor.Security.Reflex do
   end
 
   defp requested_paths(context) do
-    context
-    |> named_paths()
-    |> Enum.flat_map(&spellings(&1, fn path -> resolve_links(path) end))
-    |> Enum.map(&SafePath.fold_case/1)
-    |> Enum.uniq()
+    paths = named_paths(context)
+    names = names(paths)
+    real = SafePath.resolve_all_allow_missing(names)
+    comparable(paths ++ names ++ Enum.map(names, &real_path(&1, real)))
   end
 
   defp caller_path(%{file_path: path, workspace: workspace})
@@ -225,23 +227,43 @@ defmodule Arbor.Security.Reflex do
 
   defp caller_path(context), do: Map.get(context, :file_path)
 
+  # Each reflex with its globs in all spellings. The links of all of them are followed
+  # together, because nearly all of these paths lie in the same home directory.
+  defp with_globs(reflexes) do
+    spelled =
+      for reflex <- reflexes, globs = globs(reflex) do
+        names = names(globs)
+        {reflex, globs ++ names, Enum.map(names, &split_glob/1)}
+      end
+
+    real =
+      for({_reflex, _names, parts} <- spelled, {fixed, _pattern} <- parts, fixed, do: fixed)
+      |> SafePath.resolve_all_allow_missing()
+
+    for {reflex, names, parts} <- spelled do
+      real_names =
+        for {fixed, pattern} <- parts, fixed, do: Path.join([real_path(fixed, real) | pattern])
+
+      {reflex, comparable(names ++ real_names)}
+    end
+  end
+
   # `dir/**` covers `dir` itself as well, as it does in a capability URI.
-  defp glob_spellings(%ReflexContract{trigger: {:path, glob}}) do
-    [glob, String.replace_suffix(glob, "/**", "")]
-    |> Enum.uniq()
-    |> Enum.flat_map(&spellings(&1, fn glob -> resolve_glob(glob) end))
-    |> Enum.map(&SafePath.fold_case/1)
+  defp globs(%ReflexContract{trigger: {:path, glob}}),
+    do: Enum.uniq([glob, String.replace_suffix(glob, "/**", "")])
+
+  defp globs(_reflex), do: []
+
+  # With the home directory filled in. A `..` after a link leads elsewhere once it is
+  # folded, so the links are followed in both forms.
+  defp names(paths) do
+    paths
+    |> Enum.flat_map(&fill_in_home/1)
+    |> Enum.flat_map(&[&1, Path.expand(&1)])
     |> Enum.uniq()
   end
 
-  defp glob_spellings(_reflex), do: []
-
-  # As written, with the home directory filled in, and with links resolved. A
-  # `..` after a link leads elsewhere once it is folded, so both are resolved.
-  defp spellings(path, resolve) do
-    names = path |> fill_in_home() |> Enum.flat_map(&[&1, Path.expand(&1)]) |> Enum.uniq()
-    [path | names ++ Enum.map(names, resolve)]
-  end
+  defp comparable(paths), do: paths |> Enum.map(&SafePath.fold_case/1) |> Enum.uniq()
 
   defp fill_in_home(path) do
     case path |> String.trim_leading("/") |> Path.split() do
@@ -259,18 +281,18 @@ defmodule Arbor.Security.Reflex do
   end
 
   # The part of a glob before its first wildcard can contain links too.
-  defp resolve_glob(glob) do
+  defp split_glob(glob) do
     case glob |> Path.split() |> Enum.split_while(&(not String.contains?(&1, ["*", "?"]))) do
-      {[], _pattern} -> glob
-      {directories, pattern} -> Path.join([resolve_links(Path.join(directories)) | pattern])
+      {[], pattern} -> {nil, pattern}
+      {fixed, pattern} -> {Path.join(fixed), pattern}
     end
   end
 
   # Only a path that cannot be followed (a link loop, a directory without
   # access) is left as it is.
-  defp resolve_links(path) do
-    case SafePath.resolve_real_allow_missing(path) do
-      {:ok, real} -> real
+  defp real_path(path, real) do
+    case real[path] do
+      {:ok, real_path} -> real_path
       {:error, :not_found} -> path
     end
   end

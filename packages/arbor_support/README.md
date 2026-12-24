@@ -31,6 +31,8 @@ Callers still own authorization and the lifetime of each read operation.
 
 `SafePath.resolve_real_allow_missing/1` resolves links for a path that may not
 exist yet. It was private when the package was adopted.
+`SafePath.resolve_all_allow_missing/1` does so for many paths and looks up the
+directories they share only once.
 
 `SafePath.fold_case/1` gives all spellings of one file name the same form, for
 guards that protect a path by its name. On macOS and Windows, `.SSH` opens `.ssh`.

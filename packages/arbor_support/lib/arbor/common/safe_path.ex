@@ -538,10 +538,26 @@ defmodule Arbor.Common.SafePath do
   """
   @spec resolve_real_allow_missing(path()) :: {:ok, path()} | {:error, :not_found}
   def resolve_real_allow_missing(path) when is_binary(path) do
-    path
-    |> absolute_without_normalizing()
-    |> path_components()
-    |> then(&walk_symlinks("/", &1, 0, true))
+    {resolved, _seen} = follow_links(path, true, %{})
+    resolved
+  end
+
+  @doc """
+  Resolve many paths like `resolve_real_allow_missing/1`.
+
+  Directories that several of them share are looked up only once, so the result shows
+  the links at one moment. Do not keep it.
+  """
+  @spec resolve_all_allow_missing([path()]) ::
+          %{path() => {:ok, path()} | {:error, :not_found}}
+  def resolve_all_allow_missing(paths) when is_list(paths) do
+    {resolved, _seen} =
+      Enum.map_reduce(paths, %{}, fn path, seen ->
+        {result, seen} = follow_links(path, true, seen)
+        {{path, result}, seen}
+      end)
+
+    Map.new(resolved)
   end
 
   @doc """
@@ -1504,10 +1520,13 @@ defmodule Arbor.Common.SafePath do
   # absolute target restarts from "/". `resolved` is always the already-
   # canonicalized prefix, so `..` simply pops it.
   defp resolve_real_manual(path) do
-    path
-    |> absolute_without_normalizing()
-    |> path_components()
-    |> then(&walk_symlinks("/", &1, 0, false))
+    {resolved, _seen} = follow_links(path, false, %{})
+    resolved
+  end
+
+  defp follow_links(path, allow_missing?, seen) do
+    components = path |> absolute_without_normalizing() |> path_components()
+    walk_symlinks("/", components, 0, allow_missing?, seen)
   end
 
   defp absolute_without_normalizing(path) do
@@ -1525,54 +1544,64 @@ defmodule Arbor.Common.SafePath do
     end
   end
 
+  # `seen` holds what was found at the names that were looked at already.
+  #
   # Loop guard: too many symlink hops → treat as unresolvable.
-  defp walk_symlinks(_resolved, _rest, hops, _allow_missing?)
+  defp walk_symlinks(_resolved, _rest, hops, _allow_missing?, seen)
        when hops > @max_symlink_hops do
-    {:error, :not_found}
+    {{:error, :not_found}, seen}
   end
 
-  defp walk_symlinks(resolved, [], _hops, _allow_missing?),
-    do: {:ok, ensure_root(resolved)}
+  defp walk_symlinks(resolved, [], _hops, _allow_missing?, seen),
+    do: {{:ok, ensure_root(resolved)}, seen}
 
-  defp walk_symlinks(resolved, ["." | rest], hops, allow_missing?),
-    do: walk_symlinks(resolved, rest, hops, allow_missing?)
+  defp walk_symlinks(resolved, ["." | rest], hops, allow_missing?, seen),
+    do: walk_symlinks(resolved, rest, hops, allow_missing?, seen)
 
-  defp walk_symlinks(resolved, [".." | rest], hops, allow_missing?),
-    do: walk_symlinks(Path.dirname(resolved), rest, hops, allow_missing?)
+  defp walk_symlinks(resolved, [".." | rest], hops, allow_missing?, seen),
+    do: walk_symlinks(Path.dirname(resolved), rest, hops, allow_missing?, seen)
 
-  defp walk_symlinks(resolved, [comp | rest], hops, allow_missing?) do
-    candidate = Path.join(resolved, comp)
+  defp walk_symlinks(resolved, [comp | rest], hops, allow_missing?, seen) do
+    candidate = String.trim_trailing(resolved, "/") <> "/" <> comp
+    seen = Map.put_new_lazy(seen, candidate, fn -> look_at(candidate) end)
 
-    case File.lstat(candidate) do
-      {:ok, %File.Stat{type: :symlink}} ->
+    case seen[candidate] do
+      {:link, target} ->
         # `comp` is a symlink. Re-inject the link target ahead of the remaining
         # components and count the hop. Absolute targets restart from root;
         # relative targets resolve against `resolved` (the link's directory).
-        case File.read_link(candidate) do
-          {:ok, target} ->
-            if absolute?(target) do
-              walk_symlinks("/", path_components(target) ++ rest, hops + 1, allow_missing?)
-            else
-              walk_symlinks(
-                resolved,
-                path_components(target) ++ rest,
-                hops + 1,
-                allow_missing?
-              )
-            end
+        base = if absolute?(target), do: "/", else: resolved
+        walk_symlinks(base, path_components(target) ++ rest, hops + 1, allow_missing?, seen)
 
-          {:error, _reason} ->
-            {:error, :not_found}
+      :no_link ->
+        walk_symlinks(candidate, rest, hops, allow_missing?, seen)
+
+      :missing when allow_missing? ->
+        walk_symlinks(candidate, rest, hops, allow_missing?, seen)
+
+      _missing_or_unreadable ->
+        {{:error, :not_found}, seen}
+    end
+  end
+
+  # `:raw` asks the file system from this process. `File.lstat/1` goes through the one
+  # file server of the node, where the checks of all agents would wait for each other.
+  defp look_at(path) do
+    case :file.read_link_info(path, [:raw, time: :posix]) do
+      {:ok, info} when elem(info, 2) == :symlink ->
+        case File.read_link(path) do
+          {:ok, target} -> {:link, target}
+          {:error, _reason} -> :unreadable
         end
 
-      {:ok, _stat} ->
-        walk_symlinks(candidate, rest, hops, allow_missing?)
+      {:ok, _info} ->
+        :no_link
 
-      {:error, :enoent} when allow_missing? ->
-        walk_symlinks(candidate, rest, hops, allow_missing?)
+      {:error, :enoent} ->
+        :missing
 
       {:error, _reason} ->
-        {:error, :not_found}
+        :unreadable
     end
   end
 
