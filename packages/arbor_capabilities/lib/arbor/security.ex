@@ -250,6 +250,28 @@ defmodule Arbor.Security do
     authorize_with_effect(principal_id, resource_uri, action, opts, :none)
   end
 
+  @doc """
+  Authorize like `authorize/4`, and let a policy above the kernel have the last word.
+
+  `policy` runs after every check of the kernel has passed. It answers `:ok`,
+  `{:ok, :pending_approval, id}` or `{:error, reason}`, and only this result is
+  recorded. With two separate calls a use that the policy then asks about or refuses
+  would stand in the log as granted.
+
+  An answer other than `:ok` comes back as `{:policy, answer}`. So the caller can tell it
+  from a question or a refusal of the kernel, after which `policy` has not run.
+  """
+  @spec authorize_with_policy(String.t(), String.t(), atom(), keyword(), (-> answer)) ::
+          {:ok, :authorized}
+          | {:ok, :pending_approval, String.t()}
+          | {:error, term()}
+          | {:policy, answer}
+        when answer: :ok | {:ok, :pending_approval, String.t()} | {:error, term()}
+  def authorize_with_policy(principal_id, resource_uri, action, opts, policy)
+      when is_function(policy, 0) do
+    authorize_with_effect(principal_id, resource_uri, action, opts, {:policy, policy})
+  end
+
   defp authorize_with_effect(principal_id, resource_uri, action, opts, effect) do
     result =
       check_if_principal_has_capability_for_resource_action(
@@ -4570,6 +4592,30 @@ defmodule Arbor.Security do
   end
 
   defp record_authorized_effect(
+         {:policy, {:ok, :pending_approval, request_id}} = result,
+         _cap,
+         principal_id,
+         resource_uri,
+         _action,
+         safe_opts
+       ) do
+    Events.record_authorization_pending(principal_id, resource_uri, request_id, safe_opts)
+    result
+  end
+
+  defp record_authorized_effect(
+         {:policy, {:error, reason}} = result,
+         _cap,
+         principal_id,
+         resource_uri,
+         _action,
+         safe_opts
+       ) do
+    Events.record_authorization_denied(principal_id, resource_uri, reason, safe_opts)
+    result
+  end
+
+  defp record_authorized_effect(
          {:error, reason} = error,
          _cap,
          principal_id,
@@ -6404,6 +6450,9 @@ defmodule Arbor.Security do
     maybe_check_file_guard(principal_id, resource_uri, opts, cap)
   end
 
+  defp maybe_check_file_guard_for_effect({:policy, _}, principal_id, resource_uri, opts, cap),
+    do: maybe_check_file_guard(principal_id, resource_uri, opts, cap)
+
   defp maybe_check_file_guard_for_effect(
          _effect,
          _principal_id,
@@ -6414,6 +6463,15 @@ defmodule Arbor.Security do
        do: {:error, :invalid_authorized_effect}
 
   defp apply_authorized_effect(:none, _cap), do: {:ok, :authorized}
+
+  defp apply_authorized_effect({:policy, policy}, _cap) do
+    case policy.() do
+      :ok -> {:ok, :authorized}
+      {:ok, :pending_approval, id} = asked when is_binary(id) -> {:policy, asked}
+      {:error, _reason} = refused -> {:policy, refused}
+      _unexpected -> {:error, :invalid_authorized_effect}
+    end
+  end
 
   defp apply_authorized_effect({:read_file, path}, %Capability{} = cap)
        when is_binary(path) do

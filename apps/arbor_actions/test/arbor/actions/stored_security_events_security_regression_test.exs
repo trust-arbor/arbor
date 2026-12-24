@@ -126,12 +126,20 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
       assert event.data["rules"] == %{"arbor://comms" => "ask"}
     end
 
-    # Once when the person was asked, and again when the approved call came back.
-    assert [_used, %{data: %{"resource_uri" => "arbor://comms/send"}}] =
-             stored(ctx, :approval_gated)
+    # One question and one answer, with the same ID, and the call counts as granted once.
+    assert [%{data: %{"proposal_id" => ^request_id, "resource_uri" => "arbor://comms/send"}}] =
+             stored(ctx, :authorization_pending)
 
     assert [%{data: %{"request_id" => ^request_id, "resource_uri" => "arbor://comms/send"}}] =
              stored(ctx, :approval_receipt_issued)
+
+    assert [_used] = stored(ctx, :authorization_granted)
+  end
+
+  test "security regression: nothing is stored as granted before the person has answered", ctx do
+    request_id = pending_request(ctx)
+    assert [] = stored(ctx, :authorization_granted)
+    assert [%{data: %{"proposal_id" => ^request_id}}] = stored(ctx, :authorization_pending)
   end
 
   test "security regression: without the store neither takes effect", ctx do
@@ -162,10 +170,15 @@ defmodule Arbor.Actions.StoredSecurityEventsSecurityRegressionTest do
   end
 
   defp approved_request(ctx) do
+    request_id = pending_request(ctx)
+    :ok = InteractionRouter.respond(request_id, :approved)
+    request_id
+  end
+
+  defp pending_request(ctx) do
     assert [{@message, {:ok, :pending_approval, request_id}}] =
              Actions.execute_batch([@message], agent_id: ctx.agent_id, context: %{})
 
-    :ok = InteractionRouter.respond(request_id, :approved)
     request_id
   end
 

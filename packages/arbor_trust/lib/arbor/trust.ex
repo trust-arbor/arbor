@@ -638,17 +638,17 @@ defmodule Arbor.Trust do
            Arbor.Security.normalize_authorization_resource_uri(resource_uri, opts),
          {:ok, cap} <- PolicyEnforcer.ensure_capability(agent_id, effective_uri, opts),
          ask_grant? = PolicyEnforcer.ask_grant?(cap),
-         {:ok, kernel_opts} <- kernel_opts(ask_grant?, agent_id, effective_uri, opts),
-         {:ok, authorized_result} <-
-           security_authorize(ask_grant?, agent_id, resource_uri, action, kernel_opts) do
-      case ApprovalGuard.check(cap, agent_id, effective_uri, opts) do
-        :ok -> authorized_result
-        {:ok, :pending_approval, proposal_id} -> {:ok, :pending_approval, proposal_id}
-        {:error, reason} -> {:error, reason}
+         {:ok, kernel_opts} <- kernel_opts(ask_grant?, agent_id, effective_uri, opts) do
+      policy = fn -> ApprovalGuard.check(cap, agent_id, effective_uri, opts) end
+
+      result =
+        Arbor.Security.authorize_with_policy(agent_id, resource_uri, action, kernel_opts, policy)
+
+      case result do
+        {:policy, answer} -> answer
+        {:ok, :pending_approval, id} when not ask_grant? -> {:error, {:pending_approval, id}}
+        _ -> result
       end
-    else
-      {:ok, :pending_approval, proposal_id} -> {:ok, :pending_approval, proposal_id}
-      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -687,22 +687,6 @@ defmodule Arbor.Trust do
 
   defp kernel_opts(true, agent_id, effective_uri, opts),
     do: ApprovalGuard.before_kernel(agent_id, effective_uri, opts)
-
-  defp security_authorize(ask_grant?, agent_id, resource_uri, action, opts) do
-    case Arbor.Security.authorize(agent_id, resource_uri, action, opts) do
-      {:ok, :authorized} = result ->
-        {:ok, result}
-
-      {:ok, :pending_approval, proposal_id} = pending ->
-        if ask_grant?, do: pending, else: {:error, {:pending_approval, proposal_id}}
-
-      {:error, reason} ->
-        {:error, reason}
-
-      other ->
-        {:error, {:unexpected_auth_result, other}}
-    end
-  end
 
   # -- ConfirmationTracker (confirm-then-automate) --
 

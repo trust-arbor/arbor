@@ -29,9 +29,9 @@ defmodule Arbor.Historian.SecurityEvents do
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
   @outer_type "security.sealed"
-  @checks ~w(authorization_granted authorization_pending authorization_denied approval_gated
-             approval_denied egress_observed identity_verification_succeeded
-             identity_verification_failed reflex_warning taint_audited taint_propagated)
+  @checks ~w(authorization_granted authorization_pending authorization_denied approval_denied
+             egress_observed identity_verification_succeeded identity_verification_failed
+             reflex_warning taint_audited taint_propagated)
 
   # Most callers go on without the record, so they do not wait long for a busy
   # database. Who refuses without it waits for a real answer. The time counts twice,

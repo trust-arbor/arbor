@@ -74,6 +74,7 @@ defmodule Arbor.Security.InvocationAudit do
             {:ok, :authorized} -> "allowed"
             {:ok, :authorized, _} -> "allowed"
             {:ok, :pending_approval, _} -> "approval_required"
+            {:policy, {:ok, :pending_approval, _}} -> "approval_required"
             _ -> "refused"
           end
 

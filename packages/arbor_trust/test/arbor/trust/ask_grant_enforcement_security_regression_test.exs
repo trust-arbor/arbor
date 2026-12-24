@@ -53,6 +53,19 @@ defmodule Arbor.Trust.AskGrantEnforcementSecurityRegressionTest do
     def healthy?, do: true
   end
 
+  defmodule Log do
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    @impl true
+    def persist_security_event(type, data) do
+      send(self(), {:stored, type, data})
+      :ok
+    end
+
+    @impl true
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   # What an operator reaches with `config :arbor_trust, security_ceilings: ...`.
   # The policy host reads that setting once, when it starts.
   defmodule AutoPolicy do
@@ -258,6 +271,28 @@ defmodule Arbor.Trust.AskGrantEnforcementSecurityRegressionTest do
              )
 
     assert_received {:asked, ^third, %{metadata: %{gate: :capability_constraint}}}
+  end
+
+  test "security regression: what the policy asks about or refuses is not stored as granted",
+       %{
+         agent_id: agent_id,
+         uri: uri
+       } do
+    # An ordinary grant, so the kernel alone would say yes.
+    {:ok, grant} = Security.grant_fixture(principal: agent_id, resource: uri)
+    ask_through_router()
+    put_env(:arbor_capabilities, :event_log_adapter, Log)
+
+    set_rules(agent_id, %{"arbor://fs/read" => :ask})
+    assert {:ok, :pending_approval, request_id} = authorize(agent_id, uri, grant)
+    assert_received {:asked, ^request_id, _attrs}
+    assert_received {:stored, :authorization_pending, %{proposal_id: ^request_id}}
+
+    put_env(:arbor_trust, :policy_module, BlockPolicy)
+    assert {:error, :policy_denied} = authorize(agent_id, uri, grant)
+    assert_received {:stored, :authorization_denied, %{reason: ":policy_denied"}}
+
+    refute_received {:stored, :authorization_granted, _data}
   end
 
   test "nobody is asked about a use that the policy denies by now",

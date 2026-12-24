@@ -64,11 +64,6 @@ defmodule Arbor.Trust.ApprovalGuard do
     if denied?(principal_id, resource_uri, opts) do
       deny(principal_id, resource_uri)
     else
-      # An answered request comes back through here and through `check/4`.
-      if is_nil(opt(opts, :approved_invocation)) and
-           not ApprovalReceipts.running_approved?(principal_id, resource_uri),
-         do: emit_gated(principal_id, resource_uri)
-
       reason = policy_reason(principal_id, resource_uri, opts)
       {:ok, escalation_opts(opts, :trust_policy, reason, principal_id, resource_uri)}
     end
@@ -132,7 +127,6 @@ defmodule Arbor.Trust.ApprovalGuard do
 
   defp check_with_policy(capability, principal_id, resource_uri, opts) do
     mode = policy_mode(principal_id, resource_uri, opts)
-    if mode == :gated, do: emit_gated(principal_id, resource_uri)
 
     case decide(mode, capability, principal_id, resource_uri, opts) do
       :deny ->
@@ -229,13 +223,6 @@ defmodule Arbor.Trust.ApprovalGuard do
     })
 
     {:error, :policy_denied}
-  end
-
-  defp emit_gated(principal_id, resource_uri) do
-    safe_emit_signal(:approval_gated, %{
-      principal_id: principal_id,
-      resource_uri: resource_uri
-    })
   end
 
   defp get_confirmation_mode(principal_id, resource_uri, opts) do
