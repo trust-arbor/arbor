@@ -43,8 +43,17 @@ defmodule Mix.Tasks.Arbor.Trust.AuditProfilesTest do
   end
 
   test "a documented --baseline migrates the same profile", %{agent_id: agent_id} do
-    AuditProfiles.run(["--local", "--migrate", "--baseline", "block"])
+    # A finding about another profile makes the task exit with 1 after the migration.
+    # In a run of the whole suite there are such profiles, so this test brings one.
+    left = "audit_profiles_left_#{System.unique_integer([:positive])}"
+    rules = %{"arbor://code/read" => :auto}
+    {:ok, _} = Trust.ensure_trust_profile(left, baseline: :ask, rules: rules)
+    on_exit(fn -> if Process.whereis(Trust.Store), do: Trust.delete_trust_profile(left) end)
 
+    assert catch_exit(AuditProfiles.run(["--local", "--migrate", "--baseline", "block"])) ==
+             {:shutdown, 1}
+
+    refute_received {:mix_shell, :error, _message}
     assert {:ok, %{baseline: :block}} = Trust.Store.get_profile(agent_id)
   end
 end

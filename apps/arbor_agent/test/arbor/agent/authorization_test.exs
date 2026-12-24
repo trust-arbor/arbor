@@ -251,10 +251,8 @@ defmodule Arbor.Agent.AuthorizationTest do
 
       :ok = AgentRegistry.register(target, pid, %{supervisor_pid: pid})
 
-      on_exit(fn ->
-        if Process.alive?(pid), do: Supervisor.stop(pid)
-        AgentRegistry.unregister(target)
-      end)
+      # The supervisor is linked and goes down with the test.
+      on_exit(fn -> AgentRegistry.unregister(target) end)
 
       Map.put(fixture, :pid, pid)
     else
