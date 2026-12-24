@@ -67,6 +67,7 @@ defmodule Arbor.Historian.ApplicationProjectionStartupTest do
              MapSet.new([
                Arbor.Persistence.EventLog.ETS,
                Arbor.Historian.StreamRegistry,
+               Arbor.Historian.AppendQueue,
                Arbor.Historian.SecurityEventGaps,
                Arbor.Historian.AuthorityAuditPuller
              ])

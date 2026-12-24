@@ -500,10 +500,12 @@ defmodule Arbor.Historian do
   timed out. The hot log is a projection of the committed event. A gap there is
   logged and the answer stays `:ok`.
 
-  The durable write is `Arbor.Persistence.EventLog.Client.append/5`. Its
-  deadline is 250 ms unless the target's options set `:append_timeout_ms`, and
-  not the EventLog default of 5 s. That wait is the back-pressure seam. This
-  path does not spawn a waiter or consult `:durable_task_starter`.
+  The log takes one append at a time, so the writers of a node queue for it. The
+  call waits up to 250 ms for its turn. The durable write is
+  `Arbor.Persistence.EventLog.Client.append/5`. Its deadline is 250 ms unless the
+  target's options set `:append_timeout_ms`, and not the EventLog default of 5 s.
+  These waits are the back-pressure seam. This path does not spawn a waiter or
+  consult `:durable_task_starter`.
 
   The reserved security audit streams have their own writers. These are
   `security:authority_mutation:`, `security:invocation:`, `security:sealed:` and the
@@ -525,8 +527,9 @@ defmodule Arbor.Historian do
 
   `:ok` means that the event can be read after a restart. Otherwise the log gets a line
   with the time and the type, and a record about the gap is stored as soon as the store
-  works again. The call waits 250 ms for the database, or 5 seconds with
-  `required: true`. Pass that where the operation is refused without its record.
+  works again. The call waits up to 250 ms for its turn and as long for the database, or
+  5 seconds each with `required: true`. Pass that where the operation is refused without
+  its record.
   """
   @spec persist_security_event(atom(), atom(), map(), keyword()) ::
           :ok | {:error, :persist_failed}

@@ -10,7 +10,7 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
   import ExUnit.CaptureLog
 
   alias Arbor.Historian
-  alias Arbor.Historian.{SecurityEventGaps, StreamIds}
+  alias Arbor.Historian.{AppendQueue, SecurityEventGaps, StreamIds}
   alias Arbor.Persistence.{Event, EventLog}
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
   alias Arbor.Persistence.EventLog.ETS
@@ -45,6 +45,27 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
   defmodule Refusing do
     def durability_class(_opts), do: :node_restart
     def append(_stream, _events, _opts), do: {:error, :database_down}
+  end
+
+  # The database takes one append at a time. Its short attempts to get the lock often
+  # fail under load. Here every attempt fails that comes while another append runs.
+  defmodule OneAtATime do
+    def durability_class(_opts), do: :node_restart
+
+    def append(stream, events, opts) do
+      lock = :persistent_term.get(__MODULE__)
+
+      if :atomics.compare_exchange(lock, 1, 0, 1) == :ok do
+        Process.sleep(1)
+        result = ETS.append(stream, events, opts)
+        :atomics.put(lock, 1, 0)
+        result
+      else
+        {:error, :database_busy}
+      end
+    end
+
+    defdelegate read_stream_range(stream, opts), to: ETS
   end
 
   defmodule Cipher do
@@ -117,6 +138,27 @@ defmodule Arbor.Historian.SecurityEventsSecurityRegressionTest do
       assert event.correlation_id == "corr_alice"
       assert event.causation_id == "cause_alice"
       assert %{"note" => "between us", "category" => "security"} = event.metadata
+    end
+
+    test "security regression: none is lost when many are stored at the same time" do
+      :persistent_term.put(OneAtATime, :atomics.new(1, []))
+      use_backend(OneAtATime)
+      unless Process.whereis(AppendQueue), do: start_supervised!(AppendQueue)
+
+      # Ordinary events go into the same log, so they stand in the same queue.
+      store = fn n ->
+        if rem(n, 2) == 0,
+          do: Historian.persist_security_event(:security, :capability_granted, %{number: n}),
+          else: Historian.persist_durable_event("load:test", "tick", %{number: n})
+      end
+
+      capture_log(fn ->
+        answers = 1..60 |> Task.async_stream(store, max_concurrency: 20) |> Enum.to_list()
+        assert Enum.uniq(answers) == [ok: :ok]
+      end)
+
+      assert {:ok, events} = Historian.read_security_events(type: :capability_granted)
+      assert events |> Enum.map(& &1.data["number"]) |> Enum.sort() == Enum.to_list(2..60//2)
     end
 
     test "an event is stored whatever its data holds" do

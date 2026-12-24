@@ -3,7 +3,7 @@ defmodule Arbor.Historian.DurableSignalSink do
 
   require Logger
 
-  alias Arbor.Historian.{Config, StreamIds}
+  alias Arbor.Historian.{AppendQueue, Config, StreamIds}
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
 
@@ -11,6 +11,7 @@ defmodule Arbor.Historian.DurableSignalSink do
   # caller continues. The default EventLog deadline is 5_000 ms. Exqlite 0.42
   # disconnects on SQLITE_BUSY and the append retries until that deadline, so
   # one locked append stalls the engine before Session can start its commit guard.
+  # The wait for the turn has the same limit.
   @best_effort_append_timeout_ms 250
 
   @spec persist(String.t(), term(), map(), keyword()) ::
@@ -174,7 +175,11 @@ defmodule Arbor.Historian.DurableSignalSink do
   defp commit_durable(stream_id, event, target) do
     opts = Keyword.put_new(target.opts, :append_timeout_ms, @best_effort_append_timeout_ms)
 
-    case EventLogClient.append(target.name, target.backend, stream_id, event, opts) do
+    append = fn ->
+      EventLogClient.append(target.name, target.backend, stream_id, event, opts)
+    end
+
+    case AppendQueue.run(@best_effort_append_timeout_ms, append) do
       {:ok, committed_events} ->
         if valid_committed_reply?(committed_events, stream_id, event) do
           {:ok, committed_events}
@@ -182,6 +187,10 @@ defmodule Arbor.Historian.DurableSignalSink do
           log_gap(stream_id, :durable_append_malformed)
           {:error, :persist_failed}
         end
+
+      {:error, :append_queue_timeout} ->
+        log_gap(stream_id, :append_queue_timeout)
+        {:error, :persist_failed}
 
       _ ->
         log_gap(stream_id, :durable_append_failed)

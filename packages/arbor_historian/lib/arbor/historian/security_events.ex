@@ -14,6 +14,7 @@ defmodule Arbor.Historian.SecurityEvents do
   require Logger
 
   alias Arbor.Historian.{
+    AppendQueue,
     Config,
     DurableSignalSink,
     EventConverter,
@@ -33,7 +34,8 @@ defmodule Arbor.Historian.SecurityEvents do
              identity_verification_failed reflex_warning taint_audited taint_propagated)
 
   # Most callers go on without the record, so they do not wait long for a busy
-  # database. Who refuses without it waits for a real answer.
+  # database. Who refuses without it waits for a real answer. The time counts twice,
+  # for the turn in the queue and for the append.
   @timeout_ms 250
   @required_timeout_ms 5_000
 
@@ -77,7 +79,7 @@ defmodule Arbor.Historian.SecurityEvents do
          event = Event.new(stream, @outer_type, %{}, timestamp: now),
          {:ok, sealed} <- AuditCipher.seal(content(category, type, data, opts), context(event)) do
       timeout = if opts[:required], do: @required_timeout_ms, else: @timeout_ms
-      append(target, %{event | data: sealed}, timeout)
+      AppendQueue.run(timeout, fn -> append(target, %{event | data: sealed}, timeout) end)
     end
   rescue
     _ -> {:error, :raised}
