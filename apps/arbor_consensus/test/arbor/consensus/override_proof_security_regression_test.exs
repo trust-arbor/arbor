@@ -1,9 +1,11 @@
-Code.require_file(
-  Path.expand(
-    "../../../../../packages/arbor_capabilities/test/support/approval_answer_fixture.ex",
-    __DIR__
+for fixture <- ["approval_answer_fixture", "recording_event_log_adapter"] do
+  Code.require_file(
+    Path.expand(
+      "../../../../../packages/arbor_capabilities/test/support/#{fixture}.ex",
+      __DIR__
+    )
   )
-)
+end
 
 defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
   @moduledoc """
@@ -23,6 +25,7 @@ defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Security
   alias Arbor.Security.TestSupport.ApprovalAnswerFixture, as: Fixture
+  alias Arbor.Security.TestSupport.RecordingEventLogAdapter, as: Log
 
   defmodule ApprovalRequests do
     @moduledoc false
@@ -399,6 +402,76 @@ defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
     end
   end
 
+  # The checks inside the Coordinator record nothing. Before, a try to override a vote or
+  # to answer for a person was only a line in the node's log.
+  describe "what is refused" do
+    setup do
+      previous = Application.fetch_env(:arbor_capabilities, :event_log_adapter)
+      Log.setup()
+      Application.put_env(:arbor_capabilities, :event_log_adapter, Log)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, adapter} -> Application.put_env(:arbor_capabilities, :event_log_adapter, adapter)
+          :error -> Application.delete_env(:arbor_capabilities, :event_log_adapter)
+        end
+      end)
+    end
+
+    test "security regression: is stored once, under the name that was given", ctx do
+      stranger = agent!()
+      Fixture.grant!(stranger.agent_id, "arbor://consensus/force_approve")
+      name = ctx.person
+
+      for {attempt, by, uri, reason} <- [
+            {fn -> override(ctx, :approve, name, []) end, name, "arbor://consensus/force_approve",
+             :override_proof_required},
+            {fn -> GenServer.call(ctx.server, {:force_reject, ctx.id, name}) end, name,
+             @admin_uri, :override_proof_required},
+            {fn -> override(ctx, :reject, name, session_token: "forged") end, name, @admin_uri,
+             :override_proof_invalid},
+            {fn ->
+               override(ctx, :approve, stranger, signed(stranger, "approve", ctx.id))
+             end, stranger.agent_id, @admin_uri, :consensus_admin_required}
+          ] do
+        assert attempt.() == {:error, {:unauthorized, reason}}
+        assert refusals() == [{by, uri, inspect(reason)}]
+      end
+
+      assert :ok = override(ctx, :approve, name, session_token: ctx.token)
+      assert refusals() == []
+    end
+
+    test "security regression: is stored once if somebody answers without the right to", ctx do
+      id = ask_for_approval!(ctx)
+      uri = "arbor://approval/answer/agent_x"
+
+      for proof <- [[], [session_token: ctx.token], [session_token: 1, session_token: 2]] do
+        answer = [server: ctx.server] ++ proof
+
+        assert {:error, {:unauthorized, :approval_answer_required}} =
+                 Consensus.answer_authorization_request(id, :approve, ctx.person, answer)
+
+        assert refusals() == [{ctx.person, uri, ":approval_answer_required"}]
+      end
+
+      # Its submitter named no agent. That must not stop the Coordinator.
+      odd = ask_for_approval!(ctx, %{not: "an agent"})
+
+      assert {:error, {:unauthorized, _reason}} =
+               Consensus.answer_authorization_request(odd, :approve, ctx.person,
+                 server: ctx.server
+               )
+
+      assert [{_person, "arbor://approval/answer", _reason}] = refusals()
+
+      Fixture.grant!(ctx.person, "arbor://approval/answer")
+      proven = [server: ctx.server, session_token: ctx.token]
+      assert :ok = Consensus.answer_authorization_request(id, :approve, ctx.person, proven)
+      assert refusals() == []
+    end
+  end
+
   test "a call that fails does not hand the proof to the caller's crash log", ctx do
     assert {:error, :coordinator_unavailable} =
              Consensus.force_approve(
@@ -411,22 +484,7 @@ defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
 
   test "security regression: an administrator named without proof does not answer an approval",
        ctx do
-    Consensus.TopicRegistry.register_topic(%{
-      topic: :authorization_request,
-      min_quorum: :majority,
-      match_patterns: ["authorization_request"]
-    })
-
-    {:ok, id} =
-      Consensus.submit(
-        %{
-          proposer: "agent_x",
-          topic: :authorization_request,
-          description: unique("approval"),
-          metadata: %{principal_id: "agent_x", resource_uri: "arbor://code/write/exact.ex"}
-        },
-        server: ctx.server
-      )
+    id = ask_for_approval!(ctx)
 
     assert {:error, {:unauthorized, :approval_answer_required}} =
              Consensus.answer_authorization_request(id, :approve, ctx.admin.agent_id,
@@ -453,6 +511,37 @@ defmodule Arbor.Consensus.OverrideProofSecurityRegressionTest do
 
   defp override(ctx, :reject, name, proof, id),
     do: Consensus.authorize_force_reject(name, id || ctx.id, name, [server: ctx.server] ++ proof)
+
+  defp ask_for_approval!(ctx, principal_id \\ "agent_x") do
+    Consensus.TopicRegistry.register_topic(%{
+      topic: :authorization_request,
+      min_quorum: :majority,
+      match_patterns: ["authorization_request"]
+    })
+
+    {:ok, id} =
+      Consensus.submit(
+        %{
+          proposer: unique("agent"),
+          topic: :authorization_request,
+          description: unique("approval"),
+          metadata: %{principal_id: principal_id, resource_uri: "arbor://code/write/exact.ex"}
+        },
+        server: ctx.server
+      )
+
+    id
+  end
+
+  # What was refused since the last call.
+  defp refusals do
+    refused =
+      for {:persist_security_event, :authorization_denied, data} <- Log.invocations(),
+          do: {data.principal_id, data.resource_uri, data.reason}
+
+    Log.reset()
+    refused
+  end
 
   defp assert_undecided(ctx, id) do
     assert {:ok, :evaluating} = Consensus.get_status(id, ctx.server)

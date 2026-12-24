@@ -54,6 +54,18 @@ defmodule Arbor.Comms.InteractionRouterTest do
     def channel_kind, do: :dashboard
   end
 
+  defmodule RefusalLog do
+    @behaviour Arbor.Security.Contracts.EventLogAdapter
+
+    def persist_security_event(:authorization_denied, data) do
+      send(:persistent_term.get(__MODULE__), {:refused, data.principal_id, data.resource_uri})
+      :ok
+    end
+
+    def persist_security_event(_type, _data), do: :ok
+    def read_security_events(_opts), do: {:ok, []}
+  end
+
   setup_all do
     # PubSub MUST exist before the tracker can init (the tracker
     # subscribes to its registry on startup). Bootstrap in this order.
@@ -186,6 +198,49 @@ defmodule Arbor.Comms.InteractionRouterTest do
     assert :ok = Arbor.Comms.respond_to_interaction(id, :rejected)
     assert {:ok, evidence} = Arbor.Comms.get_answered_approval(id)
     refute Map.has_key?(evidence, :verified_human_id)
+  end
+
+  test "security regression: an answer without the right to is stored as refused, once" do
+    ctx = ApprovalFixture.setup!()
+    previous = Application.fetch_env(:arbor_capabilities, :event_log_adapter)
+    :persistent_term.put(RefusalLog, self())
+    Application.put_env(:arbor_capabilities, :event_log_adapter, RefusalLog)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, adapter} -> Application.put_env(:arbor_capabilities, :event_log_adapter, adapter)
+        :error -> Application.delete_env(:arbor_capabilities, :event_log_adapter)
+      end
+    end)
+
+    question = %{
+      kind: :approval,
+      agent_id: ctx.agent_id,
+      user_id: ctx.human_id,
+      resource_uri: "arbor://code/write/exact.ex",
+      description: "Review exact write",
+      metadata: %{task_id: "task_refused_answer"}
+    }
+
+    assert {:ok, id} = Arbor.Comms.request_interaction(question, adapter_map: %{})
+
+    answer = fn ->
+      Arbor.Comms.respond_to_interaction_authenticated(
+        id,
+        :approved,
+        %{},
+        ctx.human_id,
+        ctx.token
+      )
+    end
+
+    assert {:error, :approval_answer_required} = answer.()
+    human = ctx.human_id
+    assert_received {:refused, ^human, "arbor://approval/answer/task/task_refused_answer"}
+
+    ApprovalFixture.grant!(human, "arbor://approval/answer")
+    assert :ok = answer.()
+    refute_received {:refused, _, _}
   end
 
   test "security regression: later valid proof cannot classify an already answered legacy request" do

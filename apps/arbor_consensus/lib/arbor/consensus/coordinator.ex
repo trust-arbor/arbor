@@ -651,9 +651,9 @@ defmodule Arbor.Consensus.Coordinator do
 
   # An override without a proof. An unknown message would stop the Coordinator.
   @impl true
-  def handle_call({operation, _proposal_id, _actor_id}, _from, state)
+  def handle_call({operation, proposal_id, actor_id}, _from, state)
       when operation in [:force_approve, :force_reject] do
-    {:reply, {:error, {:unauthorized, :override_proof_required}}, state}
+    {:reply, authorize_override(operation, proposal_id, actor_id, []), state}
   end
 
   @impl true
@@ -667,7 +667,7 @@ defmodule Arbor.Consensus.Coordinator do
          :ok <- ensure_authorization_request(proposal),
          :ok <- ensure_pending_authorization_request(proposal),
          :ok <- ensure_not_blocked_authorization_approval(proposal, normalized_decision),
-         {:ok, verified_human_id} <- check_approval_answer_proof(actor_id, proposal, opts) do
+         {:ok, verified_human_id} <- authorize_answer(actor_id, proposal, opts) do
       {state, status} =
         answer_authorization_request_proposal(
           state,
@@ -874,6 +874,12 @@ defmodule Arbor.Consensus.Coordinator do
   # this process does not get around it. Any failure to check it refuses.
   defp authorize_override(operation, proposal_id, actor_id, proof) do
     operation
+    |> decide_override(proposal_id, actor_id, proof)
+    |> record_refusal(actor_id, "arbor://consensus/admin")
+  end
+
+  defp decide_override(operation, proposal_id, actor_id, proof) do
+    operation
     |> OverrideProof.decide(proposal_id, actor_id, proof)
     |> evaluate_force_authorization(actor_id)
   rescue
@@ -883,6 +889,15 @@ defmodule Arbor.Consensus.Coordinator do
     :exit, _ ->
       {:error, {:unauthorized, :security_unavailable}}
   end
+
+  # The checks of this process record nothing. For an answer it is enough if one of
+  # several of them agrees, so only the result of all is recorded.
+  defp record_refusal({:error, {:unauthorized, reason}} = refused, actor_id, resource_uri) do
+    Arbor.Security.record_authorization(actor_id, resource_uri, {:denied, reason})
+    refused
+  end
+
+  defp record_refusal(result, _actor_id, _resource_uri), do: result
 
   # Map an OverrideProof.decide/4 result into a force-operation outcome. Public
   # for testability (H12 regression) — kept out of the public docs via @doc false.
@@ -914,6 +929,20 @@ defmodule Arbor.Consensus.Coordinator do
   def evaluate_force_authorization({:error, reason}, actor_id) do
     Logger.warning("Unauthorized force operation attempted by #{actor_id}: #{inspect(reason)}")
     {:error, {:unauthorized, :consensus_admin_required}}
+  end
+
+  defp authorize_answer(actor_id, proposal, opts) do
+    actor_id
+    |> check_approval_answer_proof(proposal, opts)
+    |> record_refusal(actor_id, answer_uri(proposal))
+  end
+
+  # Whoever submitted the proposal chose what its metadata holds.
+  defp answer_uri(proposal) do
+    case authorization_principal_id(proposal) do
+      id when is_binary(id) -> "arbor://approval/answer/" <> id
+      _not_an_id -> "arbor://approval/answer"
+    end
   end
 
   defp check_approval_answer_proof(actor_id, proposal, opts) do

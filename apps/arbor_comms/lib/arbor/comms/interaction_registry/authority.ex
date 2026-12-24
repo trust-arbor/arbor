@@ -2879,7 +2879,15 @@ defmodule Arbor.Comms.InteractionRegistry.Authority do
 
     if Enum.any?(Enum.uniq(scopes), fn {uri, opts} ->
          Arbor.Security.authorize_approval_answer(actor_id, uri, token, opts) == :ok
-       end), do: :ok, else: {:error, :approval_answer_required}
+       end) do
+      :ok
+    else
+      # The checks record nothing, because one of them is enough.
+      [{uri, _opts} | _] = scopes
+      denied = {:denied, :approval_answer_required}
+      Arbor.Security.record_authorization(actor_id, uri, denied)
+      {:error, :approval_answer_required}
+    end
   end
 
   defp approval_evidence(request_id, interaction, decision) do

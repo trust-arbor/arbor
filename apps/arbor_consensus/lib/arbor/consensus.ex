@@ -690,11 +690,11 @@ defmodule Arbor.Consensus do
     authorize(caller_id, resource_uri) |> authorization_result()
   end
 
-  defp authorize_override(_caller_id, _recorded_id, [], _resource_uri),
-    do: {:error, {:unauthorized, :override_proof_required}}
-
-  defp authorize_override(_caller_id, _recorded_id, _proof, _resource_uri),
-    do: {:error, {:unauthorized, :override_proof_invalid}}
+  defp authorize_override(caller_id, _recorded_id, proof, resource_uri) do
+    reason = if proof == [], do: :override_proof_required, else: :override_proof_invalid
+    Arbor.Security.record_authorization(caller_id, resource_uri, {:denied, reason})
+    {:error, {:unauthorized, reason}}
+  end
 
   # ============================================================================
   # Event Store
