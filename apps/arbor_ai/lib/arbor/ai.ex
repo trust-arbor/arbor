@@ -307,7 +307,15 @@ defmodule Arbor.AI do
       LLMTrace.finish(trace, result)
       result
     end)
+    |> record_if_too_sensitive(opts)
   end
+
+  defp record_if_too_sensitive({:error, {:sensitivity_blocked, _} = reason} = refused, opts) do
+    record_sensitivity_refusal(Keyword.get(opts, :agent_id), reason)
+    refused
+  end
+
+  defp record_if_too_sensitive(result, _opts), do: result
 
   @doc """
   Stream text generation with optional real-time event callbacks.
@@ -345,6 +353,7 @@ defmodule Arbor.AI do
       opts = snapshot_config(opts)
       UnifiedBridge.generate_text_stream(prompt, opts)
     end)
+    |> record_if_too_sensitive(opts)
   end
 
   @doc """
@@ -373,6 +382,7 @@ defmodule Arbor.AI do
     with_llm_deadline(opts, 600_000, fn opts, _timeout ->
       do_generate_text_with_tools(prompt, opts)
     end)
+    |> record_if_too_sensitive(opts)
   end
 
   defp do_generate_text_with_tools(prompt, opts) do
@@ -830,6 +840,18 @@ defmodule Arbor.AI do
   defdelegate sensitivity_routing_decision(provider, model, sensitivity, opts \\ []),
     to: Arbor.AI.SensitivityRouter,
     as: :decide
+
+  @doc """
+  Record that content was refused because it is too sensitive for its destination.
+
+  For a caller that gets `{:error, {:sensitivity_blocked, _}}` from `Arbor.LLM` and knows
+  the agent. `generate_text/2`, `stream_text/2`, `generate_text_with_tools/2` and
+  `acp_managed_send_message/3` do it by themselves.
+  """
+  @spec record_sensitivity_refusal(String.t() | nil, term()) :: :ok
+  defdelegate record_sensitivity_refusal(agent_id, reason),
+    to: Arbor.AI.SensitivityRouter,
+    as: :record_refusal
 
   @doc """
   Check if a `{provider, model}` pair can handle data at the given sensitivity.

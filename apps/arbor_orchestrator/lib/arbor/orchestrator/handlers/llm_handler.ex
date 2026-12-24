@@ -613,6 +613,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
         # Facade is sole mutation owner; handler is orchestrator-edge invoker.
         # Required write failures get a bounded warning; never change the LLM fail outcome.
         _ = maybe_record_control_plane_failure(error_info, node.id)
+        Arbor.AI.record_sensitivity_refusal(Context.get(context, "session.agent_id"), reason)
 
         Logger.warning(
           "[LlmHandler] #{node.id} for #{agent_id}: " <>

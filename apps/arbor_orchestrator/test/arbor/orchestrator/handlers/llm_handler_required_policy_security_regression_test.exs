@@ -6,6 +6,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
   alias Arbor.LLM.{Client, ContentPart, Response, StreamEvent}
   alias Arbor.Orchestrator.Engine.Context
   alias Arbor.Orchestrator.Handlers.LlmHandler
+  alias Arbor.Orchestrator.TestSupport.RecordedRefusals
 
   defmodule Adapter do
     @behaviour Arbor.LLM.ProviderAdapter
@@ -89,6 +90,9 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
         )
 
         {:ok, %Response{text: "native reply", finish_reason: :stop}}
+      else
+        # The dispatcher in use does not say why either.
+        _refused -> {:error, {:authorization_failed, :denied}}
       end
     end
   end
@@ -143,12 +147,12 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
       Application.delete_env(:arbor_orchestrator, :_policy_fault)
     end)
 
-    :ok
+    RecordedRefusals.install!()
   end
 
   test "security regression: failed actual egress classification refuses before transport" do
     Application.put_env(:arbor_ai, :backend_trust_levels, :malformed_policy)
-    assert_refused(execute(:ordinary))
+    assert_refused(execute(:ordinary), "arbor://egress")
   end
 
   test "security regression: failed actual sensitivity policy refuses before transport" do
@@ -203,6 +207,9 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
       refute_received {:transport_called, "sensitivity_remote", _, _}
       refute_received {:transport_called, _, "unsafe", _}
       assert outcome.status in [:fail, :partial_success], inspect(outcome)
+
+      # Without tools, a chain never reaches another provider: the timeout is the answer.
+      if @mode == :tools or @kind == :model, do: assert_stored_once()
     end
   end
 
@@ -288,11 +295,18 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandlerRequiredPolicySecurityRegression
     refute Keyword.has_key?(opts, :__orchestrator_sensitivity_scope__)
   end
 
-  defp assert_refused(outcome) do
+  defp assert_refused(outcome, uri \\ "arbor://ai/sensitivity") do
     refute_received {:transport_called, _, _, _}
     assert outcome.status in [:fail, :partial_success], inspect(outcome)
     assert is_binary(outcome.failure_reason) and outcome.failure_reason != ""
     refute outcome.failure_reason =~ "private policy failure"
+    assert_stored_once(uri)
+  end
+
+  # Before, nothing in the log of security events said that a call was refused because of
+  # its content.
+  defp assert_stored_once(uri \\ "arbor://ai/sensitivity") do
+    assert [{"agent_sensitivity_probe", ^uri, _reason}] = RecordedRefusals.take()
   end
 
   defp execute(

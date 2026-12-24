@@ -981,6 +981,7 @@ defmodule Arbor.AI.AcpManaged do
   defp safe_send_message(resolved, content, opts) do
     case resolved.session_module.send_message(resolved.session_pid, content, opts) do
       {:error, reason} ->
+        Arbor.AI.SensitivityRouter.record_refusal(Map.get(resolved, :principal_id), reason)
         {:error, Arbor.LLM.sanitize_external_reason(reason)}
 
       result ->

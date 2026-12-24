@@ -60,18 +60,27 @@ defmodule Arbor.Orchestrator.LlmRouting.Sensitivity do
       {:ok, scope} ->
         existing = Keyword.get(dispatch_opts, :route_authorizer)
 
+        # The dispatcher answers `:denied` to whatever this refuses, so the handler of the
+        # call does not learn the reason and cannot record it.
         Keyword.put(dispatch_opts, :route_authorizer, fn route ->
-          with :allow <- existing_admission(existing, route),
-               {:ok, scalar} <- TurnEgress.project_dispatch_route(route) do
-            authorize(scope, scalar.provider, scalar.model)
-          else
-            {:error, :invalid_route} -> {:error, {:sensitivity_blocked, :invalid_route}}
-            refusal -> refusal
+          with {:error, reason} = refused <- admit_route(route, scope, existing) do
+            Arbor.AI.record_sensitivity_refusal(scope.agent_id, reason)
+            refused
           end
         end)
 
       :error ->
         dispatch_opts
+    end
+  end
+
+  defp admit_route(route, scope, existing) do
+    with :allow <- existing_admission(existing, route),
+         {:ok, scalar} <- TurnEgress.project_dispatch_route(route) do
+      authorize(scope, scalar.provider, scalar.model)
+    else
+      {:error, :invalid_route} -> {:error, {:sensitivity_blocked, :invalid_route}}
+      refusal -> refusal
     end
   end
 

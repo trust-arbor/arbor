@@ -362,12 +362,34 @@ defmodule Arbor.AI.SensitivityRouter do
     end
   end
 
+  # URI prefix used for sensitivity routing trust resolution.
+  @sensitivity_uri "arbor://ai/sensitivity"
+
+  @doc """
+  Record that content was refused because it is too sensitive for its destination.
+
+  The gate that refuses knows the destination and not the agent. So whoever gets
+  `{:error, {:sensitivity_blocked, _}}` for an agent calls this, once for each refused
+  call. Any other reason is left alone.
+  """
+  @spec record_refusal(String.t() | nil, term()) :: :ok
+  def record_refusal(agent_id, {:sensitivity_blocked, reason}) do
+    # `decide/4` names the rule that blocks in a sentence, with names out of the request.
+    reason = if is_atom(reason), do: reason, else: :policy_denied
+    denied = {:denied, {:sensitivity_blocked, reason}}
+
+    Arbor.Security.record_authorization(agent_id || "system", @sensitivity_uri, denied)
+  end
+
+  # So the tool loop says it if the person has added something during the turn.
+  def record_refusal(agent_id, {:steering_delivery_ambiguous, reason}),
+    do: record_refusal(agent_id, reason)
+
+  def record_refusal(_agent_id, _reason), do: :ok
+
   # ===========================================================================
   # Private Helpers
   # ===========================================================================
-
-  # URI prefix used for sensitivity routing trust resolution.
-  @sensitivity_uri "arbor://ai/sensitivity"
 
   # Resolve mode from agent trust profile via runtime bridge.
   # Uses effective_mode/3 which resolves via ProfileResolver (URI-prefix rules).
