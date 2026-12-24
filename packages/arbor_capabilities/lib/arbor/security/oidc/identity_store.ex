@@ -85,9 +85,8 @@ defmodule Arbor.Security.OIDC.IdentityStore do
       {:error, :no_signing_key} ->
         create_new(agent_id, claims, admit)
 
-      {:error, :store_unavailable} ->
-        create_new(agent_id, claims, admit)
-
+      # Not even a store that does not answer: the person may have a key in it, and
+      # storing a new one replaces that key.
       {:error, reason} ->
         {:error, reason}
     end

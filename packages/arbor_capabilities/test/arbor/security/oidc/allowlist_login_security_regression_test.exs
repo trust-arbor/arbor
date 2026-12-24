@@ -120,6 +120,31 @@ defmodule Arbor.Security.OIDC.AllowlistLoginSecurityRegressionTest do
     assert {:ok, _identity} = SigningKeyStore.load_public_identity_fixture(human_id)
   end
 
+  test "security regression: a login does not replace a key that cannot be read" do
+    person = a_person()
+    allow(person, [person.claims["sub"]])
+    assert {:ok, human_id, authority} = OIDC.authenticate_token(person.id_token, person.provider)
+    :ok = Security.close_signing_authority(authority)
+    keys = public_keys(human_id)
+
+    # The store stands still until the login has given up reading (after 5 seconds).
+    store = Process.whereis(:arbor_security_signing_keys)
+    :ok = :sys.suspend(store)
+    login = Task.async(fn -> OIDC.authenticate_token(person.id_token, person.provider) end)
+
+    try do
+      wait_for_the_end_or_a_second_request(login, store)
+    after
+      :sys.resume(store)
+    end
+
+    assert {:error, _reason} = Task.await(login, 30_000)
+    assert public_keys(human_id) == keys
+
+    assert {:ok, ^human_id, authority} = OIDC.authenticate_token(person.id_token, person.provider)
+    :ok = Security.close_signing_authority(authority)
+  end
+
   describe "the log after a refusal" do
     test "security regression: it names what the operator has to add" do
       person =
@@ -185,6 +210,21 @@ defmodule Arbor.Security.OIDC.AllowlistLoginSecurityRegressionTest do
     end)
 
     person
+  end
+
+  defp public_keys(human_id) do
+    assert {:ok, identity} = SigningKeyStore.load_public_identity_fixture(human_id)
+    {identity.public_key, identity.encryption_public_key}
+  end
+
+  # The first request is the read. A second one would store a new key.
+  defp wait_for_the_end_or_a_second_request(login, store) do
+    {:message_queue_len, requests} = Process.info(store, :message_queue_len)
+
+    if Process.alive?(login.pid) and requests < 2 do
+      Process.sleep(20)
+      wait_for_the_end_or_a_second_request(login, store)
+    end
   end
 
   defp allow(person, subjects) do

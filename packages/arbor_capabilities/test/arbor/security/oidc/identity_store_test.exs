@@ -37,7 +37,7 @@ defmodule Arbor.Security.OIDC.IdentityStoreTest do
   end
 
   describe "load_or_create_fixture/1" do
-    test "creates new identity when SigningKeyStore unavailable" do
+    test "creates an identity for somebody new, unless the store is unavailable" do
       claims = %{
         iss: "https://test.arbor.dev",
         sub: "test-user-#{System.unique_integer([:positive])}",
