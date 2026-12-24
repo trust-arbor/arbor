@@ -5,10 +5,10 @@
   "source_captured_on": "2026-08-03",
   "admission_cutover": "2026-10-16",
   "archive_root": ".claude/applied-learning-archive",
-  "entry_count": 824,
+  "entry_count": 825,
   "always_loaded_count": 12,
   "original_entry_count": 461,
-  "post_migration_entry_count": 363,
+  "post_migration_entry_count": 364,
   "entries": [
     {
       "source_ordinal": 1,
@@ -17023,6 +17023,29 @@
       "last_confirmed": "2026-12-24",
       "confirmed_by": "security-roadmap-2026-12-22",
       "content_sha256": "0b888dbfdac5942df1ceea42e1b6abf53180131c3c027a8b908892ecfb471680",
+      "always_loaded": false
+    },
+    {
+      "source_ordinal": 830,
+      "source_kind": "post-migration",
+      "slug": "an-id-that-you-pass-on-for-the-log-can-carry-rights",
+      "title": "An ID that you pass on for the log can carry rights.",
+      "topic": "security-gates",
+      "class": "security-invariant",
+      "status": "live",
+      "destination": ".claude/skills/agent-security-gates.md",
+      "anchor": "applied-learning-an-id-that-you-pass-on-for-the-log-can-carry-rights",
+      "created": "2026-12-24",
+      "source_session": "claude-code:079cd768-d3a5-4931-9e95-9a30681722d8",
+      "source_incident": "found 2026-12-24: naming the agent for a refused summary gave a coding CLI the rights of that agent",
+      "scope": [
+        "Arbor.AI.generate_text/2",
+        "Arbor.AI.LLM.Adapter.Acp",
+        "Arbor.Memory.Summarizer.summarize/2"
+      ],
+      "last_confirmed": "2026-12-24",
+      "confirmed_by": "security-roadmap-2026-12-22",
+      "content_sha256": "d27ef742c1eeebbd4d8a1cd8095fb1b53eef9dcd5a1eceaaecb08fe947ed16e5",
       "always_loaded": false
     }
   ]

@@ -2013,3 +2013,15 @@ then require one exact supervised publisher; missing, malformed, duplicate, or
 unsubscribed ownership fails closed before local delivery or relay. Keep this rule
 narrow so unrelated security observability remains available without inventing a
 state owner (found 2026-10-07 while reviewing distributed security-sync admission).
+
+<!-- applied-learning: an-id-that-you-pass-on-for-the-log-can-carry-rights -->
+<a id="applied-learning-an-id-that-you-pass-on-for-the-log-can-carry-rights"></a>
+**An ID that you pass on for the log can carry rights.** A refused model call was stored
+without a name, so a repair passed the agent on as `:agent_id`. Three layers further down
+the ACP adapter takes this option for the owner of the CLI session, and the CLI then works
+with that agent's tools and rights. Whoever may only read the agent's memory could have had
+files changed that way. Before you pass on an option that already exists, look up everybody
+who reads it on the way down. If you only need a name, give it an option of its own, say
+that it gives no rights, and take it out where the inner call begins. In the test, let the
+caller and the named agent be two (found 2026-12-24 by an independent reader of the repair;
+its own test only looked at the name).
