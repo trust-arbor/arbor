@@ -19,14 +19,27 @@ and why, for example `:unauthorized` (no grant), `:policy_denied` (a trust rule)
 ```
 
 `arbor://egress/<tier>` stands for data that may not leave for a model or a service of this
-tier.
+tier, and `arbor://ai/sensitivity` for a model call or prompt with content that is too
+sensitive for its destination (section 43).
 
 `Arbor.Trust.authorize/4`, `Arbor.Trust.authorize_egress/3` and the security kernel record
 their decisions, so whoever passes on their answer records nothing. A gate that decides by
 itself (it asks `FileGuard`, `Trust.denied?/3`, `Trust.frozen?/2` or
 `capability_authorizes?/3`) has to call `Arbor.Security.record_authorization/3`, or
 `Arbor.Security.refuse_egress/3` for data that may not leave. Otherwise nothing says that
-anybody tried.
+anybody tried. Whoever turns an open question (`{:ok, :pending_approval, id}`) into a refusal
+decides by itself too. The gate in `Arbor.LLM` for sensitive content does not know the agent:
+whoever gets `{:error, {:sensitivity_blocked, _}}` for one calls
+`Arbor.AI.record_sensitivity_refusal/2`. Four functions of `Arbor.AI` do that by themselves:
+`generate_text/2`, `stream_text/2` and `generate_text_with_tools/2` under the `:content_owner`
+in their options or else the `:agent_id` (without either, under `system`), and
+`acp_managed_send_message/3` under the owner of the session. The others do not, for example
+`embed/2` and `acp_send_message/3`.
+
+Pass the `:agent_id` only if this agent makes the call itself. With the provider `acp` a coding
+CLI answers, and it works with the tools and the rights of that agent. If somebody else asks,
+for example for a summary of the agent's memory, name the agent as `:content_owner`: that is
+only a name for the record.
 
 A gate that accepts the grant for one task or a general one first calls
 `Arbor.Security.resources_to_ask/2` and then authorizes only what that returns. Otherwise a
@@ -1475,6 +1488,7 @@ Read this when changing capabilities, trust, authorization, identity, URI matchi
   The chat turn returns `{:error, :turn_failed}`, and a test with a stand-in model waits
   in vain for its request. `:destination_disallowed` is the check after that one: the
   provider may not get content of this sensitivity (`:arbor_ai, :backend_capabilities`).
+  Both stand among the stored events as refused, at `arbor://ai/sensitivity`.
 - **Action:** list a new adapter only if it makes that check itself, see
   [sensitivity enforcement](../../docs/sensitivity-enforcement-2026-10-27.md). In a test,
   add the stand-in to the configured list instead of replacing the list, and restore it
