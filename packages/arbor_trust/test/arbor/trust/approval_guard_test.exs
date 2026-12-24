@@ -1,6 +1,8 @@
 defmodule Arbor.Trust.ApprovalGuardTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   @moduletag :fast
 
   alias Arbor.Security.TestApprovalReceipts
@@ -101,6 +103,30 @@ defmodule Arbor.Trust.ApprovalGuardTest do
       Application.put_env(:arbor_trust, :approval_guard_enabled, false)
 
       refute ApprovalGuard.enabled?()
+    end
+  end
+
+  describe "the log" do
+    test "security regression: a decision names the kind of access, not its object" do
+      Application.put_env(:arbor_trust, :approval_guard_enabled, true)
+      uri = "arbor://fs/read/home/someone/private-letter"
+
+      for policy <- [DenyPolicy, RaisingPolicy, ExitingPolicy] do
+        Application.put_env(:arbor_trust, :policy_module, policy)
+        level = Logger.level()
+        Logger.configure(level: :info)
+
+        log =
+          capture_log([level: :info, metadata: :all], fn ->
+            assert {:error, _reason} =
+                     ApprovalGuard.check(make_capability(uri), "agent_test", uri)
+          end)
+
+        Logger.configure(level: level)
+        assert log =~ "agent_test"
+        assert log =~ "arbor://fs/read/..."
+        refute log =~ "private-letter"
+      end
     end
   end
 

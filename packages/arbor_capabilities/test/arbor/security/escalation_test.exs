@@ -55,6 +55,21 @@ defmodule Arbor.Security.EscalationTest do
     @moduledoc false
   end
 
+  # Fails like a call to a process that is gone: the exit carries the request.
+  defmodule GoneRouter do
+    def request(attrs, _opts \\ []),
+      do: GenServer.call(:"no process has this name", {:request, attrs})
+  end
+
+  defmodule RaisingRouter do
+    def request(attrs, _opts \\ []), do: Map.fetch!(attrs, :missing)
+  end
+
+  defmodule GoneConsensus do
+    def submit(proposal, _opts \\ []),
+      do: GenServer.call(:"no process has this name", {:submit, proposal})
+  end
+
   defmodule ExplicitOperatorResolver do
     @behaviour Arbor.Security.Contracts.OperatorResolver
 
@@ -484,6 +499,34 @@ defmodule Arbor.Security.EscalationTest do
       assert interaction.user_id == " operator_test "
       assert interaction.agent_id == "agent_test"
       assert interaction.metadata.capability_id == cap.id
+    end
+
+    test "security regression: a failed question does not write its content into the log",
+         %{capability: cap} do
+      Application.put_env(:arbor_capabilities, :operator_resolver, ExplicitOperatorResolver)
+      uri = "arbor://fs/write/home/someone/private-letter"
+      opts = [params: %{path: "/home/someone/private-letter", content: "between us"}]
+
+      log =
+        ExUnit.CaptureLog.capture_log([metadata: :all], fn ->
+          # The caller may log the error, so it does not carry the content either.
+          for {router, reason} <- [
+                {GoneRouter, {:interaction_router_exit, :noproc}},
+                {RaisingRouter, {:interaction_router_crash, KeyError}}
+              ] do
+            Application.put_env(:arbor_capabilities, :interaction_router, router)
+            assert {:error, reason} == Escalation.submit_via_router(cap, "agent_test", uri, opts)
+          end
+
+          assert {:error, {:consensus_exit, :noproc}} =
+                   Escalation.submit_for_approval(GoneConsensus, cap, "agent_test", uri, opts)
+        end)
+
+      assert log =~ "submit_via_router exited: noproc"
+      assert log =~ "submit_via_router crashed: KeyError"
+      assert log =~ "consensus submit exited for arbor://fs/write/...: noproc"
+      refute log =~ "private-letter"
+      refute log =~ "between us"
     end
   end
 

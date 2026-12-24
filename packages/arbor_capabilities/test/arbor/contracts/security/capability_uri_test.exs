@@ -219,4 +219,13 @@ defmodule Arbor.Contracts.Security.CapabilityUriTest do
              )
     end
   end
+
+  test "outline/1 keeps the kind of access and leaves out its object" do
+    assert CapabilityUri.outline("arbor://fs/read/home/plan.md") == "arbor://fs/read/..."
+    assert CapabilityUri.outline("arbor://fs/read/**") == "arbor://fs/read/..."
+    assert CapabilityUri.outline("arbor://shell/exec") == "arbor://shell/exec"
+
+    for invalid <- ["/home/plan.md", "arbor://fs/../plan.md", nil, %{}],
+        do: assert(CapabilityUri.outline(invalid) == "(invalid address)")
+  end
 end

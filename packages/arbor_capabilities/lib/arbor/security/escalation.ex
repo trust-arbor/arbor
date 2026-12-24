@@ -44,7 +44,7 @@ defmodule Arbor.Security.Escalation do
 
   alias Arbor.Common.SafePath
   alias Arbor.Common.SensitiveData
-  alias Arbor.Contracts.Security.Capability
+  alias Arbor.Contracts.Security.{Capability, CapabilityUri}
   alias Arbor.Security.Config
 
   require Logger
@@ -105,7 +105,7 @@ defmodule Arbor.Security.Escalation do
       not escalation_enabled? ->
         Logger.warning("Escalation required but disabled: consensus_escalation_enabled is false",
           principal_id: principal_id,
-          resource_uri: resource_uri
+          resource_uri: CapabilityUri.outline(resource_uri)
         )
 
         {:error, :escalation_disabled}
@@ -113,7 +113,7 @@ defmodule Arbor.Security.Escalation do
       is_nil(consensus_module) ->
         Logger.warning("Escalation required but no consensus_module configured",
           principal_id: principal_id,
-          resource_uri: resource_uri
+          resource_uri: CapabilityUri.outline(resource_uri)
         )
 
         {:error, :no_consensus_module}
@@ -194,7 +194,8 @@ defmodule Arbor.Security.Escalation do
 
         {:error, reason} = err ->
           Logger.warning(
-            "Escalation: InteractionRouter.request failed for #{resource_uri}: #{inspect(reason)}"
+            "Escalation: InteractionRouter.request failed for " <>
+              "#{CapabilityUri.outline(resource_uri)}: #{inspect(reason)}"
           )
 
           err
@@ -202,13 +203,19 @@ defmodule Arbor.Security.Escalation do
     end
   rescue
     e ->
-      Logger.warning("Escalation: submit_via_router crashed: #{Exception.message(e)}")
-      {:error, {:interaction_router_crash, Exception.message(e)}}
+      Logger.warning("Escalation: submit_via_router crashed: #{inspect(e.__struct__)}")
+      {:error, {:interaction_router_crash, e.__struct__}}
   catch
     :exit, reason ->
-      Logger.warning("Escalation: submit_via_router exited: #{inspect(reason)}")
-      {:error, {:interaction_router_exit, reason}}
+      Logger.warning("Escalation: submit_via_router exited: #{exit_cause(reason)}")
+      {:error, {:interaction_router_exit, exit_cause(reason)}}
   end
+
+  # The exit of a call carries the whole request, what it would send or write included.
+  # Neither the log nor the caller, who may log the error, gets that.
+  defp exit_cause({cause, {GenServer, :call, _arguments}}), do: exit_cause(cause)
+  defp exit_cause(cause) when is_atom(cause), do: cause
+  defp exit_cause(_cause), do: :unexpected_exit
 
   # Cheap availability check used to gate the new path on each call.
   defp interaction_router_available?(router) do
@@ -280,15 +287,19 @@ defmodule Arbor.Security.Escalation do
     end
   catch
     :exit, {:timeout, _} ->
-      Logger.warning("Escalation: consensus submit timed out for #{resource_uri}")
+      Logger.warning(
+        "Escalation: consensus submit timed out for #{CapabilityUri.outline(resource_uri)}"
+      )
+
       {:error, {:consensus_timeout, resource_uri}}
 
     :exit, reason ->
       Logger.warning(
-        "Escalation: consensus submit exited for #{resource_uri}: #{inspect(reason)}"
+        "Escalation: consensus submit exited for #{CapabilityUri.outline(resource_uri)}: " <>
+          to_string(exit_cause(reason))
       )
 
-      {:error, {:consensus_exit, reason}}
+      {:error, {:consensus_exit, exit_cause(reason)}}
   end
 
   # Check if the consensus module is available (process running)

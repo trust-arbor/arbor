@@ -112,6 +112,26 @@ defmodule Arbor.Contracts.Security.CapabilityUri do
   def canonical(%__MODULE__{segments: segments}), do: @scheme_prefix <> Enum.join(segments, "/")
 
   @doc """
+  The kind of access without its object, such as `arbor://fs/read/...`, for the log.
+
+  What follows names the file, the agent or the address in question. The stored security
+  events keep that sealed, so a log line about the same decision leaves it out.
+  """
+  @spec outline(term()) :: String.t()
+  def outline(uri) do
+    case parse(uri) do
+      {:ok, %{segments: [domain, operation, _object | _rest]}} ->
+        "#{@scheme_prefix}#{domain}/#{operation}/..."
+
+      {:ok, parsed} ->
+        canonical(parsed)
+
+      {:error, _reason} ->
+        "(invalid address)"
+    end
+  end
+
+  @doc """
   Return true when a capability URI pattern grants access to a resource URI.
 
   Unlike registry-prefix matching, a concrete capability URI only grants its

@@ -12,7 +12,7 @@ defmodule Arbor.Trust.ApprovalGuard do
   policy denies by now, so that nobody is asked for nothing.
   """
 
-  alias Arbor.Contracts.Security.Capability
+  alias Arbor.Contracts.Security.{Capability, CapabilityUri}
   alias Arbor.Security
   alias Arbor.Security.ApprovalReceipts
   alias Arbor.Trust.ApprovalContext
@@ -219,9 +219,8 @@ defmodule Arbor.Trust.ApprovalGuard do
   end
 
   defp deny(principal_id, resource_uri) do
-    Logger.info("Policy denied access for #{principal_id} to #{resource_uri}",
-      principal_id: principal_id,
-      resource_uri: resource_uri
+    Logger.info(
+      "Policy denied access for #{principal_id} to #{CapabilityUri.outline(resource_uri)}"
     )
 
     safe_emit_signal(:approval_denied, %{
@@ -384,7 +383,7 @@ defmodule Arbor.Trust.ApprovalGuard do
   @spec always_locked?(term()) :: boolean()
   def always_locked?(uri) when is_binary(uri) do
     Enum.any?(@always_locked_uri_classes, fn class ->
-      uri == class or Arbor.Contracts.Security.CapabilityUri.prefix_match?(class, uri)
+      uri == class or CapabilityUri.prefix_match?(class, uri)
     end)
   end
 
@@ -393,9 +392,7 @@ defmodule Arbor.Trust.ApprovalGuard do
   defp warn_trust_unavailable(principal_id, resource_uri, cause) do
     Logger.warning(
       "ApprovalGuard: Trust.Policy unavailable (#{inspect(cause)}) — failing CLOSED to " <>
-        ":gated for #{principal_id} -> #{resource_uri}",
-      principal_id: principal_id,
-      resource_uri: resource_uri
+        ":gated for #{principal_id} -> #{CapabilityUri.outline(resource_uri)}"
     )
   end
 

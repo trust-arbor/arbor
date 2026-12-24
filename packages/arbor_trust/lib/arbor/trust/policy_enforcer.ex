@@ -10,7 +10,7 @@ defmodule Arbor.Trust.PolicyEnforcer do
   points policy -> kernel.
   """
 
-  alias Arbor.Contracts.Security.Capability
+  alias Arbor.Contracts.Security.{Capability, CapabilityUri}
   alias Arbor.Trust.ApprovalGuard
   alias Arbor.Trust.CapabilityProfileRegistry
   alias Arbor.Trust.CapabilityGrantOwner
@@ -403,9 +403,9 @@ defmodule Arbor.Trust.PolicyEnforcer do
 
   defp log_mint_denial(principal_id, resource_uri, mode, reason) do
     Logger.debug(
-      "[Trust.PolicyEnforcer] refused to mint #{resource_uri}: #{inspect(reason)}",
+      "[Trust.PolicyEnforcer] refused to mint #{CapabilityUri.outline(resource_uri)}: " <>
+        inspect(reason),
       principal_id: principal_id,
-      resource_uri: resource_uri,
       mode: mode,
       reason: reason
     )
