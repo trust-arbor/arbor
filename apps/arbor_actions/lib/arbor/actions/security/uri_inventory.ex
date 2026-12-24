@@ -21,11 +21,17 @@ defmodule Arbor.Actions.Security.UriInventory do
   @authz_fns ~w(authorize can? validate authorize_file_op authorize_and_execute)a
   @resource_vars ~w(resource resource_uri uri)a
 
+  # Relative to the repository root. Extracted libraries live under `packages`,
+  # each with an example host that registers its own URIs.
+  @default_roots ["apps", "packages"]
+  @not_sources ["/deps/", "/_build/", "/examples/"]
+
   @type row :: %{
           namespace: String.t(),
           in_registry: boolean(),
           action_backed: boolean(),
           authorized_at_callsite: boolean(),
+          denied_at_callsite: [String.t()],
           uncovered: [String.t()],
           count: non_neg_integer(),
           files: [String.t()],
@@ -37,15 +43,27 @@ defmodule Arbor.Actions.Security.UriInventory do
           recommendation: String.t()
         }
 
-  @doc "Build the inventory rows for `.ex` files under `root`. Gaps sorted first."
-  @spec build(String.t()) :: [row()]
-  def build(root \\ "apps") do
+  @doc """
+  Build the inventory rows for the `.ex` files under `roots`. Gaps sorted first.
+
+  `denied_at_callsite` lists the URIs that reach an authorization call and that
+  no registered prefix covers. Where the registry is enforced, that call refuses
+  everybody.
+  """
+  @spec build(String.t() | [String.t()]) :: [row()]
+  def build(roots \\ @default_roots) do
     prefixes = canonical_prefixes()
     reg_ns = prefixes |> Enum.map(&ns/1) |> MapSet.new()
     action_ns = action_namespaces()
-    authz_ns = authorized_namespaces(root)
+    authorized_uris = authorized_uris(roots)
+    authz_ns = MapSet.new(authorized_uris, &ns/1)
 
-    scan(root)
+    denied =
+      authorized_uris
+      |> Enum.reject(&covered?(&1, prefixes))
+      |> Enum.group_by(&ns/1)
+
+    scan(roots)
     |> Enum.group_by(fn {uri, _file} -> ns(uri) end)
     |> Enum.map(fn {namespace, occ} ->
       uncovered =
@@ -53,38 +71,39 @@ defmodule Arbor.Actions.Security.UriInventory do
 
       in_reg = MapSet.member?(reg_ns, namespace)
       backed = MapSet.member?(action_ns, namespace)
-      authorized = MapSet.member?(authz_ns, namespace)
+      denied_here = Map.get(denied, namespace, [])
 
       %{
         namespace: namespace,
         in_registry: in_reg,
         action_backed: backed,
-        authorized_at_callsite: authorized,
+        authorized_at_callsite: MapSet.member?(authz_ns, namespace),
+        denied_at_callsite: denied_here,
         uncovered: uncovered,
         count: length(occ),
         files: occ |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.take(3),
-        recommendation: recommend(uncovered, in_reg, backed, authorized)
+        recommendation: recommend(uncovered, denied_here, in_reg, backed)
       }
     end)
     |> Enum.sort_by(fn r -> {r.uncovered == [], r.namespace} end)
   end
 
   @doc """
-  Return registered URI prefixes that have no matching code literal under `root`.
+  Return registered URI prefixes that have no matching code literal under `roots`.
 
   This is a triage report rather than a hard failure: some prefixes are
   intentionally reserved for runtime bridges, and action prefixes can be
   generated from action declarations rather than repeated as literals.
   """
-  @spec dead_registry_prefixes(String.t(), [String.t()] | nil, keyword()) :: [
+  @spec dead_registry_prefixes(String.t() | [String.t()], [String.t()] | nil, keyword()) :: [
           dead_registry_prefix()
         ]
-  def dead_registry_prefixes(root \\ "apps", prefixes \\ nil, opts \\ []) do
+  def dead_registry_prefixes(roots \\ @default_roots, prefixes \\ nil, opts \\ []) do
     prefixes = prefixes || canonical_prefixes()
     generated_prefixes = Keyword.get_lazy(opts, :generated_prefixes, &action_uri_prefixes/0)
 
     used_uris =
-      root
+      roots
       |> scan()
       |> Enum.map(fn {uri, _file} -> normalize(uri) end)
       |> Enum.uniq()
@@ -104,14 +123,15 @@ defmodule Arbor.Actions.Security.UriInventory do
     |> Enum.sort_by(& &1.prefix)
   end
 
-  defp recommend([], _reg, _backed, _authz), do: "ok"
-  defp recommend(_unc, _reg, true, _authz), do: "REGISTER (action-backed)"
-  defp recommend(_unc, true, _backed, _authz), do: "REGISTER sub-path (partial gap)"
+  defp recommend([], _denied, _reg, _backed), do: "ok"
 
-  defp recommend(_unc, false, false, true),
+  defp recommend(_unc, [_ | _], _reg, _backed),
     do: "REGISTER (authorized at call-site — denied in dev/prod)"
 
-  defp recommend(_unc, false, false, false),
+  defp recommend(_unc, [], _reg, true), do: "REGISTER (action-backed)"
+  defp recommend(_unc, [], true, false), do: "REGISTER sub-path (partial gap)"
+
+  defp recommend(_unc, [], false, false),
     do: "TRIAGE (grant-only, no call-site — likely stale)"
 
   # ---------------------------------------------------------------------------
@@ -177,35 +197,44 @@ defmodule Arbor.Actions.Security.UriInventory do
     end
   end
 
-  # Namespaces whose URIs appear as an argument to an authz function
+  defp source_files(roots) do
+    roots
+    |> List.wrap()
+    |> Enum.flat_map(&Common.elixir_source_files/1)
+    |> Enum.reject(&String.contains?(&1, @not_sources))
+  end
+
+  # URIs that appear as an argument to an authz function
   # (authorize/can?/validate/...) or as the RHS of an assignment to a
-  # resource-ish variable — i.e. URIs that reach `authorize`/`validate` and so
-  # are subject to enforcement. A positive signal (absence ≠ not-authorized,
-  # since many call sites build the URI through variables).
-  defp authorized_namespaces(root) do
-    root
-    |> Common.elixir_source_files()
+  # resource-ish variable, directly or through a module attribute — i.e. URIs
+  # that reach `authorize`/`validate` and so are subject to enforcement. A
+  # positive signal (absence ≠ not-authorized, since many call sites build the
+  # URI through other functions).
+  defp authorized_uris(roots) do
+    roots
+    |> source_files()
     |> Enum.flat_map(fn file ->
       case Common.parse(file) do
         {:ok, ast} -> authz_uris(ast)
         _ -> []
       end
     end)
-    |> Enum.map(&ns/1)
-    |> MapSet.new()
+    |> Enum.uniq()
   end
 
   defp authz_uris(ast) do
+    attributes = attribute_uris(ast)
+
     {_, uris} =
       Macro.prewalk(ast, [], fn
         {fun, _, args} = node, acc when fun in @authz_fns and is_list(args) ->
-          {node, uris_in(args) ++ acc}
+          {node, uris_in(args, attributes) ++ acc}
 
         {{:., _, [_mod, fun]}, _, args} = node, acc when fun in @authz_fns and is_list(args) ->
-          {node, uris_in(args) ++ acc}
+          {node, uris_in(args, attributes) ++ acc}
 
         {:=, _, [{var, _, ctx}, rhs]} = node, acc when var in @resource_vars and is_atom(ctx) ->
-          {node, uris_in([rhs]) ++ acc}
+          {node, uris_in([rhs], attributes) ++ acc}
 
         node, acc ->
           {node, acc}
@@ -214,11 +243,31 @@ defmodule Arbor.Actions.Security.UriInventory do
     Enum.uniq(uris)
   end
 
-  defp uris_in(ast) do
+  # Module attributes that hold a URI: `@manage_resource "arbor://..."`.
+  defp attribute_uris(ast) do
+    {_, attributes} =
+      Macro.prewalk(ast, %{}, fn
+        {:@, _, [{name, _, [value]}]} = node, acc when is_atom(name) ->
+          {node, Map.update(acc, name, uris_in(value, %{}), &(uris_in(value, %{}) ++ &1))}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    attributes
+  end
+
+  defp uris_in(ast, attributes) do
     {_, found} =
       Macro.prewalk(ast, [], fn
-        s, acc when is_binary(s) -> {s, extract(s) ++ acc}
-        n, acc -> {n, acc}
+        s, acc when is_binary(s) ->
+          {s, extract(s) ++ acc}
+
+        {:@, _, [{name, _, ctx}]} = node, acc when is_atom(name) and is_atom(ctx) ->
+          {node, Map.get(attributes, name, []) ++ acc}
+
+        n, acc ->
+          {n, acc}
       end)
 
     found
@@ -237,9 +286,9 @@ defmodule Arbor.Actions.Security.UriInventory do
   end
 
   # Returns [{uri, file}] for every arbor:// literal in code (doc strings excluded).
-  defp scan(root) do
-    root
-    |> Common.elixir_source_files()
+  defp scan(roots) do
+    roots
+    |> source_files()
     |> Enum.flat_map(&scan_file/1)
   end
 

@@ -73,5 +73,52 @@ defmodule Arbor.Consensus.Authorizers.CapabilityAuthorizerTest do
       assert {:error, {:unauthorized, _reason}} =
                CapabilityAuthorizer.authorize_execution(proposal, decision)
     end
+
+    # Until 2026-12-23 the registry did not know the execute URI, so with the
+    # registry enforced, as in dev and prod, no grant could ever satisfy it.
+    test "a proposer with the capabilities passes both checks while the registry is enforced" do
+      previous = Application.fetch_env(:arbor_capabilities, :uri_registry_enforcement)
+      Application.put_env(:arbor_capabilities, :uri_registry_enforcement, true)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} ->
+            Application.put_env(:arbor_capabilities, :uri_registry_enforcement, value)
+
+          :error ->
+            Application.delete_env(:arbor_capabilities, :uri_registry_enforcement)
+        end
+      end)
+
+      :ok = Arbor.Security.TestBootstrap.start!()
+      {:ok, identity} = Arbor.Contracts.Security.Identity.generate(name: "proposer")
+      :ok = Arbor.Security.register_identity_fixture(identity)
+      on_exit(fn -> _ = Arbor.Security.deregister_identity_fixture(identity.agent_id) end)
+
+      for operation <- ["propose", "execute"] do
+        {:ok, capability} =
+          Arbor.Security.grant_fixture(
+            principal: identity.agent_id,
+            resource: "arbor://consensus/#{operation}/general"
+          )
+
+        on_exit(fn -> _ = Arbor.Security.revoke_fixture(capability.id) end)
+      end
+
+      proposal = build_proposal(proposer: identity.agent_id, topic: :general)
+
+      decision = %CouncilDecision{
+        id: "dec_oq5_5",
+        proposal_id: proposal.id,
+        decision: :approved,
+        required_quorum: 1,
+        quorum_met: true,
+        created_at: DateTime.utc_now(),
+        decided_at: DateTime.utc_now()
+      }
+
+      assert :ok = CapabilityAuthorizer.authorize_proposal(proposal)
+      assert :ok = CapabilityAuthorizer.authorize_execution(proposal, decision)
+    end
   end
 end

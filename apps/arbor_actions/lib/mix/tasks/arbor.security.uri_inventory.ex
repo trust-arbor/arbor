@@ -9,6 +9,7 @@ defmodule Mix.Tasks.Arbor.Security.UriInventory do
       mix arbor.security.uri_inventory          # all namespaces
       mix arbor.security.uri_inventory --gaps   # only namespaces with gaps
       mix arbor.security.uri_inventory --dead   # registered prefixes with no code usage
+      mix arbor.security.uri_inventory --root DIR  # one folder instead of apps and packages
 
   Columns: namespace, in registry?, action-backed?, uncovered URI count, and a
   recommendation (register / register sub-path / triage / ok). Does not start the
@@ -25,17 +26,17 @@ defmodule Mix.Tasks.Arbor.Security.UriInventory do
   def run(argv) do
     Mix.Task.run("compile")
     {opts, _, _} = OptionParser.parse(argv, switches: @switches)
-    root = Keyword.get(opts, :root, "apps")
+    roots = Keyword.get(opts, :root) || ["apps", "packages"]
 
     if opts[:dead] do
-      print_dead_prefixes(root)
+      print_dead_prefixes(roots)
     else
-      print_namespace_inventory(root, opts)
+      print_namespace_inventory(roots, opts)
     end
   end
 
-  defp print_namespace_inventory(root, opts) do
-    rows = UriInventory.build(root)
+  defp print_namespace_inventory(roots, opts) do
+    rows = UriInventory.build(roots)
     rows = if opts[:gaps], do: Enum.reject(rows, &(&1.uncovered == [])), else: rows
 
     Mix.shell().info(header())
@@ -51,8 +52,8 @@ defmodule Mix.Tasks.Arbor.Security.UriInventory do
     Mix.shell().info("\n#{length(rows)} namespaces, #{gaps} with gaps.")
   end
 
-  defp print_dead_prefixes(root) do
-    rows = UriInventory.dead_registry_prefixes(root)
+  defp print_dead_prefixes(roots) do
+    rows = UriInventory.dead_registry_prefixes(roots)
 
     Mix.shell().info(dead_header())
 

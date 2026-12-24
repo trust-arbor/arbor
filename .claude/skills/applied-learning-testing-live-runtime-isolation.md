@@ -299,7 +299,10 @@ council rationale persistence).
 When relocating an app into a package, migrate relative paths, copied fixture
 trees, and source-root markers together. Assert the owning root exists before
 asserting a source file is absent, so an obsolete path cannot make the guard
-pass vacuously (reinforced 2026-10-29 during passive Kernel adoption).
+pass vacuously (reinforced 2026-10-29 during passive Kernel adoption). A guard that
+scans the repository must also assert that it found something it knows is there: the
+URI inventory guard searched for `apps` below its own app, read no file and stayed
+green while two enforced URIs were unregistered (reinforced 2026-12-23).
 
 An existing private database can still predate the candidate migration. Apply
 normal migrations to the verified private database and assert the required

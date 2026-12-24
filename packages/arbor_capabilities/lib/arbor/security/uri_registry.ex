@@ -112,6 +112,7 @@ defmodule Arbor.Security.UriRegistry do
     "arbor://consensus/propose",
     "arbor://consensus/ask",
     "arbor://consensus/decide",
+    "arbor://consensus/execute",
     "arbor://consensus/cancel",
     "arbor://consensus/force_approve",
     "arbor://consensus/force_reject",

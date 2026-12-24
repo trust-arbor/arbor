@@ -313,6 +313,14 @@ another one. It doubles as user documentation — anyone standing up agents need
   failure in the 2026-08-22 heartbeat incident: `PruneStaleIntents` existed in source
   and DOT but was absent from `all_actions/0`, so lookup failed and its derived URI
   was never registered.
+- **The tests do not see it:** enforcement is on in dev and prod and off in
+  `config/test.exs`. A gate that calls `authorize/4` needs one test that switches
+  `:uri_registry_enforcement` on. `uri_inventory_test.exs` in `arbor_actions` (tag
+  `:integration`) lists every URI that reaches an authorization call without being
+  registered, and `mix arbor.security.uri_inventory` prints the same list. From
+  2026-10-07 to 2026-12-23 two were missing and nothing said so, because that guard
+  searched a folder that does not exist: `arbor://security/grant`, which kept the
+  trust grant owner dormant on every install, and `arbor://consensus/execute`.
 - **Feature catalogs:** coding reconciliation prefixes come from
   `Arbor.Orchestrator.CodingUriCatalog`. The host admits fixed providers through
   `:uri_registration_providers` and activates them in full-profile startup through

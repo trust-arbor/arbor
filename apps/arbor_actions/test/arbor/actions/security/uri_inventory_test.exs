@@ -41,6 +41,34 @@ defmodule Arbor.Actions.Security.UriInventoryTest do
     assert row.recommendation =~ "authorized at call-site"
   end
 
+  test "names exactly the authorized URIs that are not registered", %{dir: dir} do
+    File.write!(Path.join(dir, "mixed.ex"), """
+    defmodule Mixed do
+      @manage "arbor://zzzattr/manage"
+      @payload "arbor://zzzattr/only/signed"
+      def manage(id), do: Arbor.Security.authorize(id, @manage, :execute)
+      def read(id), do: Arbor.Security.authorize(id, "arbor://fs/read/docs", :read)
+      def payload, do: @payload
+    end
+    """)
+
+    # A package's fetched dependencies and its example host are not its source.
+    for folder <- ["pkg/deps/dep", "pkg/_build/x", "pkg/examples/host"] do
+      File.mkdir_p!(Path.join(dir, folder))
+
+      File.write!(Path.join([dir, folder, "other.ex"]), """
+      defmodule Other do
+        def go(id), do: Arbor.Security.authorize(id, "arbor://zzzother/x", :execute)
+      end
+      """)
+    end
+
+    rows = UriInventory.build([dir])
+    assert row_for(rows, "zzzattr").denied_at_callsite == ["arbor://zzzattr/manage"]
+    assert row_for(rows, "fs").denied_at_callsite == []
+    refute row_for(rows, "zzzother")
+  end
+
   test "classifies a grant-only URI with no call-site as likely-stale", %{dir: dir} do
     File.write!(Path.join(dir, "grant.ex"), """
     defmodule Grant do
@@ -102,18 +130,23 @@ defmodule Arbor.Actions.Security.UriInventoryDriftTest do
 
   alias Arbor.Actions.Security.UriInventory
 
-  test "drift guard: no action-backed or live authorized URI registry gaps" do
-    actionable_gaps =
-      "apps"
-      |> UriInventory.build()
-      |> Enum.filter(fn row ->
-        row.uncovered != [] and (row.action_backed or row.authorized_at_callsite)
-      end)
+  # Tests run inside the app's folder, so the roots have to be absolute.
+  @repo_root Path.expand("../../../../../..", __DIR__)
 
-    assert actionable_gaps == [],
-           "actionable URI registry gaps:\n" <>
-             Enum.map_join(actionable_gaps, "\n", fn row ->
-               "#{row.namespace}: #{inspect(row.uncovered)} #{row.recommendation}"
-             end)
+  # SystemAuthority decides these itself and does not ask the registry.
+  @kernel_rights ["arbor://security/identity/endorse/"]
+
+  # An unregistered URI is refused wherever the registry is enforced, which is
+  # dev and prod but not the tests. Until 2026-12-23 this guard looked for "apps"
+  # below the app's own folder, found no file and passed.
+  test "security regression: every URI that reaches an authorization call is registered" do
+    rows = UriInventory.build(Enum.map(["apps", "packages"], &Path.join(@repo_root, &1)))
+
+    for {namespace, library} <- [{"consensus", "arbor_consensus"}, {"security", "arbor_trust"}] do
+      row = Enum.find(rows, &(&1.namespace == namespace))
+      assert row.authorized_at_callsite, "#{namespace} is used in #{library}: was it scanned?"
+    end
+
+    assert Enum.flat_map(rows, & &1.denied_at_callsite) -- @kernel_rights == []
   end
 end
