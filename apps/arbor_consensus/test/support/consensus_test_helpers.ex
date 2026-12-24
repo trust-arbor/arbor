@@ -356,6 +356,29 @@ defmodule Arbor.Consensus.TestHelpers do
     end
   end
 
+  defmodule CrashingBackend do
+    @moduledoc false
+    @behaviour Arbor.Contracts.Consensus.Evaluator
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def name, do: :crashing
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def perspectives, do: [:linked]
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def strategy, do: :llm
+
+    @impl Arbor.Contracts.Consensus.Evaluator
+    def evaluate(_proposal, :raises, _opts), do: raise("boom")
+    def evaluate(_proposal, :throws, _opts), do: throw(:boom)
+    def evaluate(_proposal, :exits, _opts), do: exit(:boom)
+
+    # Evaluators ask a model in a linked task of their own.
+    def evaluate(_proposal, :linked, _opts),
+      do: Task.await(Task.async(fn -> raise("boom") end))
+  end
+
   defmodule SlowBackend do
     @moduledoc false
     @behaviour Arbor.Contracts.Consensus.Evaluator

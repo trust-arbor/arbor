@@ -839,6 +839,43 @@ defmodule Arbor.Consensus.CoordinatorTest do
     end
   end
 
+  describe "a council that crashes" do
+    @tag :capture_log
+    test "ends its own proposal, and neither the coordinator nor another question", ctx do
+      coord = ctx.coordinator
+      pid = Process.whereis(coord)
+
+      open = TestHelpers.build_proposal(%{description: "waits for a person"})
+      {:ok, open_id} = Coordinator.submit(open, server: coord, human_approval: true)
+
+      {:ok, id} =
+        Coordinator.submit(TestHelpers.build_proposal(),
+          server: coord,
+          evaluator_backend: TestHelpers.CrashingBackend
+        )
+
+      assert {:ok, :deadlock} = TestHelpers.wait_for_decision(coord, id)
+      assert Process.whereis(coord) == pid
+      assert {:ok, :pending} = Coordinator.get_status(open_id, coord)
+      assert Coordinator.stats(coord).active_councils == 0
+    end
+
+    test "ends with the coordinator", ctx do
+      {:ok, _id} =
+        Coordinator.submit(TestHelpers.build_proposal(),
+          server: ctx.coordinator,
+          evaluator_backend: TestHelpers.SlowBackend
+        )
+
+      [%Task{pid: council}] = Map.values(:sys.get_state(ctx.coordinator).active_councils)
+      monitor = Process.monitor(council)
+
+      Process.unlink(Process.whereis(ctx.coordinator))
+      GenServer.stop(ctx.coordinator, :shutdown)
+      assert_receive {:DOWN, ^monitor, :process, ^council, :shutdown}, 1_000
+    end
+  end
+
   describe "event_sink integration" do
     # This test uses a fixed receiver name that TestEventSink.record/1 expects
     # Run synchronously to avoid conflicts with other tests using the same name

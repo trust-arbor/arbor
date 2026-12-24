@@ -51,6 +51,19 @@ defmodule Arbor.Consensus.CouncilTest do
       end
     end
 
+    @tag :capture_log
+    test "an evaluator that crashes costs its own vote only" do
+      evaluators = %{
+        security: TestHelpers.AlwaysApproveBackend,
+        raises: TestHelpers.CrashingBackend,
+        throws: TestHelpers.CrashingBackend,
+        exits: TestHelpers.CrashingBackend
+      }
+
+      assert {:ok, [%Evaluation{perspective: :security}]} =
+               Council.evaluate(TestHelpers.build_proposal(), evaluators, timeout: 5_000)
+    end
+
     test "respects timeout" do
       proposal = TestHelpers.build_proposal()
       perspectives = [:security]

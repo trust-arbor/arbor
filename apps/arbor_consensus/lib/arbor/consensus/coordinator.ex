@@ -341,6 +341,10 @@ defmodule Arbor.Consensus.Coordinator do
 
   @impl true
   def init(opts) do
+    # The councils are linked to this process, so that they end with it. One that crashes
+    # must not end it in turn: all other open questions are here.
+    Process.flag(:trap_exit, true)
+
     config =
       case Keyword.get(opts, :config) do
         %Config{} = c -> c
@@ -808,11 +812,20 @@ defmodule Arbor.Consensus.Coordinator do
 
   @impl true
   def handle_info({:DOWN, ref, :process, pid, _reason}, state) do
-    # Could be a task monitor OR a waiter monitor
-    # Clean up dead waiters
-    state = cleanup_waiter_by_ref(state, ref, pid)
-    {:noreply, state}
+    case Enum.find(state.active_councils, fn {_proposal_id, task} -> task.ref == ref end) do
+      {proposal_id, _task} ->
+        result = {:council_result, proposal_id, {:error, :council_crashed}}
+        handle_info({ref, result}, state)
+
+      nil ->
+        # Clean up dead waiters
+        {:noreply, cleanup_waiter_by_ref(state, ref, pid)}
+    end
   end
+
+  # A council's result or its monitor has told the same already.
+  @impl true
+  def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
 
   # ============================================================================
   # Private Functions - Validation & Proposal Management

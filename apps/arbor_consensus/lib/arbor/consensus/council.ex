@@ -56,7 +56,7 @@ defmodule Arbor.Consensus.Council do
       Enum.map(evaluators, fn {perspective, evaluator_module} ->
         task =
           Task.async(fn ->
-            evaluator_module.evaluate(proposal, perspective, evaluator_opts)
+            run_evaluator(evaluator_module, proposal, perspective, evaluator_opts)
           end)
 
         {perspective, task}
@@ -143,6 +143,16 @@ defmodule Arbor.Consensus.Council do
   # ============================================================================
   # Private Functions
   # ============================================================================
+
+  # An evaluator that raises has failed. Its task is linked to the council, so the error
+  # would end the council, and with it the votes of the others.
+  defp run_evaluator(evaluator_module, proposal, perspective, opts) do
+    evaluator_module.evaluate(proposal, perspective, opts)
+  rescue
+    exception -> {:error, {:exception, exception}}
+  catch
+    kind, reason -> {:error, {kind, reason}}
+  end
 
   defp collect_with_early_termination(tasks, quorum, timeout) do
     deadline = System.monotonic_time(:millisecond) + timeout
