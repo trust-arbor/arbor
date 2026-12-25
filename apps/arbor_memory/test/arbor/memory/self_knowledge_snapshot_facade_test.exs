@@ -26,7 +26,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
   end
 
   test "an absent self-knowledge row does not create a durable record", %{agent_id: agent_id} do
-    assert nil == Memory.persist_self_knowledge_snapshot(agent_id)
+    assert nil == IdentityOps.persist_self_knowledge_snapshot(agent_id)
     assert {:error, :not_found} = MemoryStore.load("self_knowledge", agent_id)
   end
 
@@ -41,7 +41,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
 
     :ets.insert(:arbor_self_knowledge, {agent_id, sk})
 
-    assert :ok == Memory.persist_self_knowledge_snapshot(agent_id)
+    assert :ok == IdentityOps.persist_self_knowledge_snapshot(agent_id)
     assert {:ok, SelfKnowledge.serialize(sk)} == MemoryStore.load("self_knowledge", agent_id)
   end
 

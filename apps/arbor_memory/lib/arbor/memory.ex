@@ -279,16 +279,6 @@ defmodule Arbor.Memory do
 
   defdelegate get_self_knowledge(agent_id), to: IdentityOps
 
-  @doc """
-  Make a best-effort synchronous snapshot of the current self-knowledge.
-
-  Returns `nil` if no self-knowledge exists. An `:ok` result can also mean the
-  durable store was unavailable; earlier asynchronous writes may still finish
-  after this call.
-  """
-  @spec persist_self_knowledge_snapshot(String.t()) :: :ok | {:error, term()} | nil
-  defdelegate persist_self_knowledge_snapshot(agent_id), to: IdentityOps
-
   defdelegate serialize_self_knowledge(sk), to: IdentityOps
   defdelegate add_insight(agent_id, content, category, opts \\ []), to: IdentityOps
   defdelegate apply_accepted_change(agent_id, metadata), to: IdentityOps

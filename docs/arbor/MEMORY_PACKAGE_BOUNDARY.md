@@ -1,7 +1,8 @@
 # Memory package boundary: adoption design
 
-**Snapshot:** local Main `bbaaa2a81` on 2026-12-19. This is the source-move
-design for `packages/arbor_memory`, not an implemented Boundary declaration.
+**Measured baseline:** Memory Goals `f154bd97f` on 2026-12-22, before the
+Lifecycle snapshot route below. This is the source-move design for
+`packages/arbor_memory`, not an implemented Boundary declaration.
 The existing `apps/arbor_memory` remains the sole owner of these modules until
 the consumer routes, host ports, and package move land together. The archived
 standalone sibling is a move-list reference; its source and startup behavior
@@ -14,16 +15,17 @@ operations remain an adoption design.
 
 ## Measured callers
 
-The current dev BEAM import table has 229 production caller/function rows into
-Memory-owned modules from 61 modules in Actions, Agent, AI, Dashboard, Gateway,
-and Orchestrator. Of those rows, 198 call `Arbor.Memory`: **117 distinct
-function arities** across the six apps. Another 17 call the `Goal`, `Intent`,
-and `Percept` contract constructors; eight Actions/Agent rows call
-`WorkingMemory` value functions; and six AI rows call Memory children,
-including `WorkingMemory.to_prompt_text/1`. The root module itself exports
-186 function names and 256 arities, so exporting it unchanged would leave a
-facade much larger than its observed use. The earlier 112-arity draft in the
-RL-6 follow-up ledger was measured before the December 19 consumer changes.
+The `f154bd97f` dev BEAM import table has 232 production caller/function rows
+into Memory-owned modules from 61 modules in Actions, Agent, AI, Dashboard,
+Gateway, and Orchestrator. Of those rows, 215 target `Arbor.Memory*` modules:
+135 call the `Arbor.Memory` root across **69 distinct arities**, and 80 call
+named children. Another 17 call the `Goal`, `Intent`, and `Percept` contract
+constructors. The root module exports 129 function names and 183 arities, so
+exporting it unchanged would leave a facade much larger than its observed
+use. Of the 69 imported root arities, 62 still need a named route to reach the
+seven-arity root target; the Lifecycle snapshot route below retires one of
+them after this measured baseline. Earlier counts in this design and the RL-6
+follow-up ledger preceded the December consumer routes.
 
 The import audit is a floor. Dynamic calls and non-call references include:
 
@@ -243,12 +245,16 @@ and Trust dependencies. A package cannot carry the host dependencies or live
 compile-only calls. The host must bind services while preserving these
 existing product behaviors:
 
-| Current outbound owner | Measured live caller/MFA pairs | Package treatment |
+| Current outbound owner | Static live caller/MFA pairs at `f154bd97f` | Package treatment |
 | --- | ---: | --- |
-| Persistence Host | 49 | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind vector, legacy embedding, and relationship providers from the host. |
-| AI | 12 before the port route | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
-| Kernel Runtime | 12 at baseline | Memory-owned temporal grouping has moved; LazyLoader and Time are Support-owned; bind model catalog and active-skill manifest services. |
+| Persistence Host | 21 | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind the remaining legacy embedding and relationship providers from the host. |
+| AI | 0 after the port route | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
+| Kernel Runtime | 3 | Memory-owned temporal grouping has moved; LazyLoader and Time are Support-owned; bind model catalog and active-skill manifest services. |
 | Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
+
+These are static BEAM imports; `Memory.Bridge` dynamically dispatches eight
+additional Signals callbacks and private Memory selects its Security module
+through config. Both paths need explicit treatment before a package move.
 
 The twelve Memory-to-AI caller pairs now route through Memory's
 `Ports.AI` contract and `AIProvider.resolve/1`. Product config explicitly
@@ -372,6 +378,10 @@ available to Memory's internal code.
 Agent MaintenanceServer now calls `IdentityOps.deduplicate_self_knowledge/2`
 directly. The Memory root alias is retired. The existing absent-row count,
 stronger-trait selection, and best-effort save result remain unchanged.
+
+Agent Lifecycle now calls `IdentityOps.persist_self_knowledge_snapshot/1`
+directly after seeding. The Memory root alias is retired; the best-effort
+snapshot result and asynchronous-write caveat remain unchanged.
 
 ### `Arbor.Memory.IndexOps` (5 arities)
 
