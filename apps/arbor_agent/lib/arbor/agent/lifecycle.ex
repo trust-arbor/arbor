@@ -2539,7 +2539,7 @@ defmodule Arbor.Agent.Lifecycle do
 
     # Attempt a synchronous snapshot after seeding. Earlier asynchronous
     # writes may still complete later, and an unavailable store can return :ok.
-    Arbor.Memory.persist_self_knowledge_snapshot(agent_id)
+    Arbor.Memory.IdentityOps.persist_self_knowledge_snapshot(agent_id)
   end
 
   defp build_profile(
