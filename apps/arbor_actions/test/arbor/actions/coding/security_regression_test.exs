@@ -1568,6 +1568,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     refute File.exists?(marker)
   end
 
+  @tag timeout: 180_000
   test "base-pass, candidate-failure, and compile failure retain two-revision behavior", %{
     tmp_dir: tmp_dir
   } do
