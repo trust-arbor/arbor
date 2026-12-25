@@ -9,6 +9,7 @@ defmodule Arbor.Agent.SeedTest do
 
   alias Arbor.Memory.{
     GoalStore,
+    Goals,
     IdentityOps,
     KnowledgeGraph,
     Preferences,
@@ -389,7 +390,7 @@ defmodule Arbor.Agent.SeedTest do
       assert {:ok, ^current_working_memory} =
                Memory.export_working_memory_provenance_snapshot(@agent_id)
 
-      assert {:ok, ^current_goals} = Memory.export_goal_provenance_snapshot(@agent_id)
+      assert {:ok, ^current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
     end
 
     test "security regression: corrupt or partial goals cannot partially restore valid working memory" do
@@ -412,7 +413,7 @@ defmodule Arbor.Agent.SeedTest do
         assert {:ok, ^current_working_memory} =
                  Memory.export_working_memory_provenance_snapshot(@agent_id)
 
-        assert {:ok, ^current_goals} = Memory.export_goal_provenance_snapshot(@agent_id)
+        assert {:ok, ^current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
       end
     end
 
@@ -444,7 +445,7 @@ defmodule Arbor.Agent.SeedTest do
       assert {:ok, ^current_working_memory} =
                Memory.export_working_memory_provenance_snapshot(@agent_id)
 
-      assert {:ok, ^current_goals} = Memory.export_goal_provenance_snapshot(@agent_id)
+      assert {:ok, ^current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
     end
 
     test "security regression: corrupt exact goal snapshot fails restore" do
@@ -722,7 +723,7 @@ defmodule Arbor.Agent.SeedTest do
     assert {:ok, current_working_memory} =
              Memory.export_working_memory_provenance_snapshot(@agent_id)
 
-    assert {:ok, current_goals} = Memory.export_goal_provenance_snapshot(@agent_id)
+    assert {:ok, current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
 
     {seed, current_working_memory, current_goals}
   end

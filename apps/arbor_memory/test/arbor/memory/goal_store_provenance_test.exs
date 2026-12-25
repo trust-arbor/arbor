@@ -6,7 +6,7 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
   alias Arbor.Contracts.Memory.Goal
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{Taint, TaintedValue, TaintEnvelope}
-  alias Arbor.Memory.{DistributedSync, GoalStore, MemoryStore, Provenance}
+  alias Arbor.Memory.{DistributedSync, GoalStore, Goals, MemoryStore, Provenance}
   alias Arbor.Memory.TestSupport.PrivateSupervisedChild
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Signals.Taint, as: TaintCodec
@@ -1270,11 +1270,11 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
     projection_before = :ets.lookup(@goals_ets, {agent_id, goal.id})
     assert {:ok, sidecars_before} = Provenance.list_item_ids(:goal, agent_id)
 
-    assert :ok = Arbor.Memory.validate_goal_provenance_snapshot(agent_id, snapshot)
+    assert :ok = Goals.validate_goal_provenance_snapshot(agent_id, snapshot)
     refute GoalStore.goal_provenance_snapshot?([])
 
     assert {:error, :invalid_provenance} =
-             Arbor.Memory.validate_goal_provenance_snapshot("#{agent_id}_other", snapshot)
+             Goals.validate_goal_provenance_snapshot("#{agent_id}_other", snapshot)
 
     for key <- [
           "goal_store",
@@ -1287,7 +1287,7 @@ defmodule Arbor.Memory.GoalStoreProvenanceTest do
           :snapshot_version
         ] do
       assert {:error, :invalid_provenance} =
-               Arbor.Memory.validate_goal_provenance_snapshot(agent_id, %{key => :partial})
+               Goals.validate_goal_provenance_snapshot(agent_id, %{key => :partial})
     end
 
     assert projection_before == :ets.lookup(@goals_ets, {agent_id, goal.id})

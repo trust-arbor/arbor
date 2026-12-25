@@ -36,7 +36,7 @@ defmodule Arbor.Agent.Seed do
   alias Arbor.Common.SafeAtom
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
-  alias Arbor.Memory.IdentityOps
+  alias Arbor.Memory.{Goals, IdentityOps}
 
   @seed_version 1
 
@@ -631,7 +631,7 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp capture_goals(agent_id) do
-    Memory.export_goal_provenance_snapshot(agent_id)
+    Goals.export_goal_provenance_snapshot(agent_id)
   rescue
     _ -> {:error, :store_unavailable}
   catch
@@ -723,11 +723,11 @@ defmodule Arbor.Agent.Seed do
           goals == [] ->
             :ok
 
-          Memory.goal_provenance_snapshot?(goals) ->
-            Memory.validate_goal_provenance_snapshot(agent_id, goals)
+          Goals.goal_provenance_snapshot?(goals) ->
+            Goals.validate_goal_provenance_snapshot(agent_id, goals)
 
           true ->
-            Memory.validate_goal_import(agent_id, goals)
+            Goals.validate_goal_import(agent_id, goals)
         end
 
       case result do
@@ -808,7 +808,7 @@ defmodule Arbor.Agent.Seed do
   defp restore_goals(_agent_id, []), do: :ok
 
   defp restore_goals(agent_id, goals) when is_map(goals) do
-    case Memory.import_goal_provenance_snapshot(agent_id, goals) do
+    case Goals.import_goal_provenance_snapshot(agent_id, goals) do
       :ok -> :ok
       {:error, reason} -> {:error, reason}
       _ -> {:error, :store_unavailable}
@@ -820,7 +820,7 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp restore_goals(agent_id, goals) when is_list(goals) do
-    case Memory.import_goals(agent_id, goals) do
+    case Goals.import_goals(agent_id, goals) do
       :ok -> :ok
       {:error, reason} -> {:error, reason}
       _ -> {:error, :store_unavailable}
