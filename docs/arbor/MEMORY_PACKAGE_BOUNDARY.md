@@ -102,6 +102,10 @@ exports: [
   IndexOps,
   Intents,
   KnowledgeOps,
+  Ports.AI,
+  Ports.LegacyEmbeddingCleanup,
+  Ports.RelationshipPersistence,
+  Ports.VectorPersistence,
   Proposals,
   Relationships,
   SelfKnowledge,
@@ -245,9 +249,9 @@ and Trust dependencies. A package cannot carry the host dependencies or live
 compile-only calls. The host must bind services while preserving these
 existing product behaviors:
 
-| Current outbound owner | Static live caller/MFA pairs at `f154bd97f` | Package treatment |
+| Current outbound owner | Static live caller/MFA pairs (updated route counts where noted) | Package treatment |
 | --- | ---: | --- |
-| Persistence Host | 21 | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind the remaining legacy embedding and relationship providers from the host. |
+| Persistence Host | 10 after the relationship port | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind the remaining legacy embedding provider from the host. |
 | AI | 0 after the port route | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
 | Kernel Runtime | 3 | Memory-owned temporal grouping has moved; LazyLoader and Time are Support-owned; bind model catalog and active-skill manifest services. |
 | Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
@@ -280,8 +284,16 @@ cleanup callbacks use Memory's `Ports.LegacyEmbeddingCleanup` contract. The
 product binds `Arbor.Persistence`; without a valid standalone binding, both
 cleanup calls return `:backend_failure` before Index termination. Deletion
 uses one selected provider for durable destruction and the final authoritative
-absence check. The other legacy embedding and relationship calls still use
-Persistence Host until their separate routes are extracted.
+absence check. Eleven relationship routes use Memory's
+`Ports.RelationshipPersistence` contract. Product config explicitly binds
+`Arbor.Persistence`; a standalone Memory app starts without a provider and
+returns `:backend_failure` for operations that reach the port. Existing
+mutation admission and private-inventory checks retain their precedence.
+Composed operations keep one provider snapshot for their read and write
+steps, while the host continues to validate agent scope and list options.
+Memory retains map conversion, events, and signals. Ten ordinary legacy
+embedding calls still use Persistence Host until their separate route is
+extracted.
 
 The host also keeps the product's `arbor://memory/` authorization/source and
 `arbor://bridge/` source namespaces, the `memory.*` subscription topics, the
@@ -306,7 +318,7 @@ not silently replace product host startup. Then update the Memory
 package and host in the compile-only guard's
 `@hosts` table without adding a known exception. Verify both strict builds,
 forced package recompilation, Memory and dependent app suites, repository
-guards, contract census, source coupling (currently 121 undeclared references),
+guards, contract census, source coupling (currently 107 undeclared references),
 the platform and app-env inventories, and a Grok review of the exact head.
 
 ## Static root arities to route

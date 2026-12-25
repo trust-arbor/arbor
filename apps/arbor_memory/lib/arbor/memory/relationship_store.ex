@@ -3,9 +3,8 @@ defmodule Arbor.Memory.RelationshipStore do
   Memory-owned relationship adapter.
 
   Converts `Arbor.Memory.Relationship` structs to/from closed plain maps and
-  delegates durable effects to the public `Arbor.Persistence` facade. Tracks
-  access, emits signals, and records events. Does not reach into Persistence
-  internals (repo, queries, or relationship schema modules).
+  delegates durable effects through the configured relationship persistence
+  provider. Tracks access, emits signals, and records events.
 
   Synchronous mutations and tracked reads acquire one caller-owned
   `MutationAdmission` root. When admission cannot be proven (including after
@@ -15,9 +14,11 @@ defmodule Arbor.Memory.RelationshipStore do
   """
 
   alias Arbor.Memory.{Events, MutationAdmission, PrivateRelationships, Relationship, Signals}
-  alias Arbor.Persistence
+  alias Arbor.Memory.RelationshipPersistenceProvider, as: Provider
 
   require Logger
+
+  @relationship_list_fields ~w(background values connections key_moments personal_details current_focus uncertainties)a
 
   # ============================================================================
   # CRUD Operations
@@ -32,31 +33,28 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec put(String.t(), Relationship.t()) :: {:ok, Relationship.t()} | {:error, term()}
   def put(agent_id, %Relationship{} = relationship) do
     attrs = relationship_to_attrs(relationship)
-    with_fresh_admission(agent_id, fn -> persist_put(agent_id, attrs) end)
+
+    with_fresh_admission(agent_id, fn ->
+      with {:ok, provider} <- Provider.resolve(), do: persist_put(provider, agent_id, attrs)
+    end)
   end
 
   @doc """
   Get a relationship by ID for an agent.
   """
-  @spec get(String.t(), String.t()) :: {:ok, Relationship.t()} | {:error, :not_found}
+  @spec get(String.t(), String.t()) :: {:ok, Relationship.t()} | {:error, term()}
   def get(agent_id, relationship_id) do
-    case Persistence.fetch_relationship(agent_id, relationship_id) do
-      {:ok, plain} -> {:ok, attrs_to_relationship(plain)}
-      {:error, :not_found} -> {:error, :not_found}
-      {:error, reason} -> {:error, reason}
-    end
+    with {:ok, provider} <- Provider.resolve(),
+         do: get_with_provider(provider, agent_id, relationship_id)
   end
 
   @doc """
   Get a relationship by name for an agent.
   """
-  @spec get_by_name(String.t(), String.t()) :: {:ok, Relationship.t()} | {:error, :not_found}
+  @spec get_by_name(String.t(), String.t()) :: {:ok, Relationship.t()} | {:error, term()}
   def get_by_name(agent_id, name) do
-    case Persistence.fetch_relationship_by_name(agent_id, name) do
-      {:ok, plain} -> {:ok, attrs_to_relationship(plain)}
-      {:error, :not_found} -> {:error, :not_found}
-      {:error, reason} -> {:error, reason}
-    end
+    with {:ok, provider} <- Provider.resolve(),
+         do: get_by_name_with_provider(provider, agent_id, name)
   end
 
   @doc """
@@ -66,14 +64,13 @@ defmodule Arbor.Memory.RelationshipStore do
 
   - `:sort_by` - Sort by field: `:salience` (default), `:last_interaction`, `:name`, `:access_count`
   - `:sort_dir` - Sort direction: `:desc` (default), `:asc`
-  - `:limit` - Maximum relationships to return (default: 100 via Persistence; max 1000)
+  - `:limit` - Maximum relationships to return (default: 100; max 1000)
   """
   @spec list(String.t(), keyword()) :: {:ok, [Relationship.t()]} | {:error, term()}
   def list(agent_id, opts \\ []) do
-    case Persistence.list_relationships(agent_id, opts) do
-      {:ok, plains} -> {:ok, Enum.map(plains, &attrs_to_relationship/1)}
-      {:error, reason} -> {:error, reason}
-    end
+    with {:ok, provider} <- Provider.resolve(),
+         {:ok, plains} <- Provider.call(provider, :list_relationships, [agent_id, opts], :records),
+         do: decode_relationships(plains)
   end
 
   @doc """
@@ -81,7 +78,10 @@ defmodule Arbor.Memory.RelationshipStore do
   """
   @spec delete(String.t(), String.t()) :: :ok | {:error, term()}
   def delete(agent_id, relationship_id) do
-    with_fresh_admission(agent_id, fn -> persist_delete(agent_id, relationship_id) end)
+    with_fresh_admission(agent_id, fn ->
+      with {:ok, provider} <- Provider.resolve(),
+           do: persist_delete(provider, agent_id, relationship_id)
+    end)
   end
 
   @doc """
@@ -94,20 +94,18 @@ defmodule Arbor.Memory.RelationshipStore do
     attrs = prepare_update_attrs(changes)
 
     with_fresh_admission(agent_id, fn ->
-      persist_update(agent_id, relationship_id, attrs)
+      with {:ok, provider} <- Provider.resolve(),
+           do: persist_update(provider, agent_id, relationship_id, attrs)
     end)
   end
 
   @doc """
   Get the primary relationship for an agent (highest salience).
   """
-  @spec get_primary(String.t()) :: {:ok, Relationship.t()} | {:error, :not_found}
+  @spec get_primary(String.t()) :: {:ok, Relationship.t()} | {:error, term()}
   def get_primary(agent_id) do
-    case Persistence.fetch_primary_relationship(agent_id) do
-      {:ok, plain} -> {:ok, attrs_to_relationship(plain)}
-      {:error, :not_found} -> {:error, :not_found}
-      {:error, reason} -> {:error, reason}
-    end
+    with {:ok, provider} <- Provider.resolve(),
+         do: get_primary_with_provider(provider, agent_id)
   end
 
   @doc """
@@ -117,7 +115,10 @@ defmodule Arbor.Memory.RelationshipStore do
   """
   @spec touch(String.t(), String.t()) :: {:ok, Relationship.t()} | {:error, term()}
   def touch(agent_id, relationship_id) do
-    with_fresh_admission(agent_id, fn -> persist_touch(agent_id, relationship_id) end)
+    with_fresh_admission(agent_id, fn ->
+      with {:ok, provider} <- Provider.resolve(),
+           do: persist_touch(provider, agent_id, relationship_id)
+    end)
   end
 
   @doc """
@@ -125,7 +126,8 @@ defmodule Arbor.Memory.RelationshipStore do
   """
   @spec count(String.t()) :: {:ok, non_neg_integer()} | {:error, term()}
   def count(agent_id) do
-    Persistence.count_relationships(agent_id)
+    with {:ok, provider} <- Provider.resolve(),
+         do: Provider.call(provider, :count_relationships, [agent_id], :count)
   end
 
   @doc """
@@ -139,7 +141,8 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec delete_all(String.t()) :: :ok | {:error, term()}
   def delete_all(agent_id) do
     with {:ok, private} <- PrivateRelationships.inventory(agent_id),
-         :ok <- Persistence.delete_all_relationships(agent_id),
+         {:ok, provider} <- Provider.resolve(),
+         :ok <- Provider.call(provider, :delete_all_relationships, [agent_id], :unit),
          do: PrivateRelationships.delete_inventory(private)
   end
 
@@ -149,7 +152,9 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec absent?(String.t()) :: {:ok, true} | {:ok, false} | {:error, term()}
   def absent?(agent_id) do
     with {:ok, private} <- PrivateRelationships.inventory(agent_id),
-         {:ok, legacy_absent} <- Persistence.relationships_absent?(agent_id),
+         {:ok, provider} <- Provider.resolve(),
+         {:ok, legacy_absent} <-
+           Provider.call(provider, :relationships_absent?, [agent_id], :boolean),
          do: {:ok, private == [] and legacy_absent}
   end
 
@@ -163,9 +168,11 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec get_with_tracking(String.t(), String.t()) ::
           {:ok, Relationship.t()} | {:error, term()}
   def get_with_tracking(agent_id, relationship_id) do
-    case get(agent_id, relationship_id) do
-      {:ok, rel} -> track_access(agent_id, rel, relationship_id)
-      error -> error
+    with {:ok, provider} <- Provider.resolve() do
+      case get_with_provider(provider, agent_id, relationship_id) do
+        {:ok, rel} -> track_access(provider, agent_id, rel, relationship_id)
+        error -> error
+      end
     end
   end
 
@@ -175,9 +182,11 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec get_by_name_with_tracking(String.t(), String.t()) ::
           {:ok, Relationship.t()} | {:error, term()}
   def get_by_name_with_tracking(agent_id, name) do
-    case get_by_name(agent_id, name) do
-      {:ok, rel} -> track_access(agent_id, rel, rel.id)
-      error -> error
+    with {:ok, provider} <- Provider.resolve() do
+      case get_by_name_with_provider(provider, agent_id, name) do
+        {:ok, rel} -> track_access(provider, agent_id, rel, rel.id)
+        error -> error
+      end
     end
   end
 
@@ -187,9 +196,11 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec get_primary_with_tracking(String.t()) ::
           {:ok, Relationship.t()} | {:error, term()}
   def get_primary_with_tracking(agent_id) do
-    case get_primary(agent_id) do
-      {:ok, rel} -> track_access(agent_id, rel, rel.id)
-      error -> error
+    with {:ok, provider} <- Provider.resolve() do
+      case get_primary_with_provider(provider, agent_id) do
+        {:ok, rel} -> track_access(provider, agent_id, rel, rel.id)
+        error -> error
+      end
     end
   end
 
@@ -203,22 +214,24 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec save(String.t(), Relationship.t()) ::
           {:ok, Relationship.t()} | {:error, term()}
   def save(agent_id, %Relationship{} = relationship) do
-    case get(agent_id, relationship.id) do
-      {:ok, _} ->
-        attrs = relationship_to_attrs(relationship)
-        with_fresh_admission(agent_id, fn -> put_and_emit(agent_id, attrs, false) end)
+    with {:ok, provider} <- Provider.resolve() do
+      case get_with_provider(provider, agent_id, relationship.id) do
+        {:ok, _} ->
+          attrs = relationship_to_attrs(relationship)
+          with_fresh_admission(agent_id, fn -> put_and_emit(provider, agent_id, attrs, false) end)
 
-      {:error, :not_found} ->
-        attrs = relationship_to_attrs(relationship)
-        with_fresh_admission(agent_id, fn -> put_and_emit(agent_id, attrs, true) end)
+        {:error, :not_found} ->
+          attrs = relationship_to_attrs(relationship)
+          with_fresh_admission(agent_id, fn -> put_and_emit(provider, agent_id, attrs, true) end)
 
-      {:error, reason} ->
-        {:error, reason}
+        {:error, reason} ->
+          {:error, reason}
+      end
     end
   end
 
-  defp put_and_emit(agent_id, attrs, is_new) do
-    case persist_put(agent_id, attrs) do
+  defp put_and_emit(provider, agent_id, attrs, is_new) do
+    case persist_put(provider, agent_id, attrs) do
       {:ok, saved_rel} ->
         if is_new do
           Signals.emit_relationship_created(agent_id, saved_rel.id, saved_rel.name)
@@ -240,31 +253,33 @@ defmodule Arbor.Memory.RelationshipStore do
   @spec add_moment(String.t(), String.t(), String.t(), keyword()) ::
           {:ok, Relationship.t()} | {:error, term()}
   def add_moment(agent_id, relationship_id, summary, opts \\ []) do
-    case get(agent_id, relationship_id) do
-      {:ok, rel} ->
-        updated_rel = Relationship.add_moment(rel, summary, opts)
-        attrs = relationship_to_attrs(updated_rel)
+    with {:ok, provider} <- Provider.resolve() do
+      case get_with_provider(provider, agent_id, relationship_id) do
+        {:ok, rel} ->
+          updated_rel = Relationship.add_moment(rel, summary, opts)
+          attrs = relationship_to_attrs(updated_rel)
 
-        with_fresh_admission(agent_id, fn ->
-          case persist_put(agent_id, attrs) do
-            {:ok, saved_rel} ->
-              Signals.emit_moment_added(agent_id, relationship_id, summary)
+          with_fresh_admission(agent_id, fn ->
+            case persist_put(provider, agent_id, attrs) do
+              {:ok, saved_rel} ->
+                Signals.emit_moment_added(agent_id, relationship_id, summary)
 
-              Events.record_relationship_moment(agent_id, relationship_id, %{
-                summary: summary,
-                emotional_markers: Keyword.get(opts, :emotional_markers, []),
-                salience: Keyword.get(opts, :salience, 0.5)
-              })
+                Events.record_relationship_moment(agent_id, relationship_id, %{
+                  summary: summary,
+                  emotional_markers: Keyword.get(opts, :emotional_markers, []),
+                  salience: Keyword.get(opts, :salience, 0.5)
+                })
 
-              {:ok, saved_rel}
+                {:ok, saved_rel}
 
-            error ->
-              error
-          end
-        end)
+              error ->
+                error
+            end
+          end)
 
-      error ->
-        error
+        error ->
+          error
+      end
     end
   end
 
@@ -286,9 +301,9 @@ defmodule Arbor.Memory.RelationshipStore do
     end
   end
 
-  defp track_access(agent_id, rel, relationship_id) do
+  defp track_access(provider, agent_id, rel, relationship_id) do
     with_fresh_admission(agent_id, fn ->
-      case persist_touch(agent_id, relationship_id) do
+      case persist_touch(provider, agent_id, relationship_id) do
         {:ok, _} ->
           Signals.emit_relationship_accessed(agent_id, relationship_id)
           {:ok, rel}
@@ -299,10 +314,28 @@ defmodule Arbor.Memory.RelationshipStore do
     end)
   end
 
-  defp persist_put(agent_id, attrs) do
-    case Persistence.put_relationship(agent_id, attrs) do
+  defp get_with_provider(provider, agent_id, relationship_id) do
+    provider
+    |> Provider.call(:fetch_relationship, [agent_id, relationship_id], :record)
+    |> decode_relationship()
+  end
+
+  defp get_by_name_with_provider(provider, agent_id, name) do
+    provider
+    |> Provider.call(:fetch_relationship_by_name, [agent_id, name], :record)
+    |> decode_relationship()
+  end
+
+  defp get_primary_with_provider(provider, agent_id) do
+    provider
+    |> Provider.call(:fetch_primary_relationship, [agent_id], :record)
+    |> decode_relationship()
+  end
+
+  defp persist_put(provider, agent_id, attrs) do
+    case Provider.call(provider, :put_relationship, [agent_id, attrs], :record) do
       {:ok, plain} ->
-        {:ok, attrs_to_relationship(plain)}
+        decode_relationship({:ok, plain})
 
       {:error, reason} ->
         Logger.warning("Failed to save relationship: #{inspect(reason)}")
@@ -310,21 +343,60 @@ defmodule Arbor.Memory.RelationshipStore do
     end
   end
 
-  defp persist_update(agent_id, relationship_id, attrs) do
-    case Persistence.update_relationship(agent_id, relationship_id, attrs) do
-      {:ok, plain} -> {:ok, attrs_to_relationship(plain)}
-      {:error, reason} -> {:error, reason}
+  defp persist_update(provider, agent_id, relationship_id, attrs) do
+    provider
+    |> Provider.call(:update_relationship, [agent_id, relationship_id, attrs], :record)
+    |> decode_relationship()
+  end
+
+  defp persist_delete(provider, agent_id, relationship_id) do
+    Provider.call(provider, :delete_relationship, [agent_id, relationship_id], :unit)
+  end
+
+  defp persist_touch(provider, agent_id, relationship_id) do
+    provider
+    |> Provider.call(:touch_relationship, [agent_id, relationship_id], :record)
+    |> decode_relationship()
+  end
+
+  defp decode_relationship({:ok, plain}) do
+    try do
+      if valid_list_fields?(plain) do
+        {:ok, attrs_to_relationship(plain)}
+      else
+        {:error, :backend_failure}
+      end
+    rescue
+      _ -> {:error, :backend_failure}
+    catch
+      _, _ -> {:error, :backend_failure}
     end
   end
 
-  defp persist_delete(agent_id, relationship_id) do
-    Persistence.delete_relationship(agent_id, relationship_id)
+  defp decode_relationship({:error, _} = error), do: error
+
+  defp valid_list_fields?(plain) do
+    Enum.all?(@relationship_list_fields, fn field ->
+      Enum.all?([field, Atom.to_string(field)], fn key ->
+        case Map.fetch(plain, key) do
+          :error -> true
+          {:ok, nil} -> true
+          {:ok, value} -> is_list(value)
+        end
+      end)
+    end)
   end
 
-  defp persist_touch(agent_id, relationship_id) do
-    case Persistence.touch_relationship(agent_id, relationship_id) do
-      {:ok, plain} -> {:ok, attrs_to_relationship(plain)}
-      {:error, reason} -> {:error, reason}
+  defp decode_relationships(plains) do
+    Enum.reduce_while(plains, {:ok, []}, fn plain, {:ok, relationships} ->
+      case decode_relationship({:ok, plain}) do
+        {:ok, relationship} -> {:cont, {:ok, [relationship | relationships]}}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, relationships} -> {:ok, Enum.reverse(relationships)}
+      error -> error
     end
   end
 
