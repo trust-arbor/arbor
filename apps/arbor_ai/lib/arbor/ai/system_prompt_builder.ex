@@ -8,7 +8,7 @@ defmodule Arbor.AI.SystemPromptBuilder do
   if the data isn't available.
   """
 
-  alias Arbor.AI.CatalogSection
+  alias Arbor.AI.{CatalogSection, MemoryPort}
   alias Arbor.Common.{LazyLoader, PromptSanitizer, SkillLibrary}
 
   # Per-section token budgets. {:fixed, N} for static sections,
@@ -235,23 +235,23 @@ defmodule Arbor.AI.SystemPromptBuilder do
 
   defp resolve_section_budgets(opts) do
     context_size = Keyword.get(opts, :context_size, 100_000)
-    token_budget_mod = Arbor.Memory.TokenBudget
 
-    if Code.ensure_loaded?(token_budget_mod) and
-         function_exported?(token_budget_mod, :allocate, 2) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      apply(token_budget_mod, :allocate, [@section_budgets, context_size])
-    else
-      %{
-        identity: 400,
-        self_knowledge: 2000,
-        tool_guidance: 400,
-        goals: 1000,
-        working_memory: 4000,
-        knowledge_graph: 1000,
-        active_skills: 4000,
-        timing: 200
-      }
+    case MemoryPort.provider_for(:budgets, [{:allocate, 2}]) do
+      {:ok, provider} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        apply(provider, :allocate, [@section_budgets, context_size])
+
+      :unavailable ->
+        %{
+          identity: 400,
+          self_knowledge: 2000,
+          tool_guidance: 400,
+          goals: 1000,
+          working_memory: 4000,
+          knowledge_graph: 1000,
+          active_skills: 4000,
+          timing: 200
+        }
     end
   end
 
@@ -318,12 +318,16 @@ defmodule Arbor.AI.SystemPromptBuilder do
   end
 
   defp build_self_knowledge_section(agent_id) do
-    mod = Arbor.Memory.IdentityConsolidator
+    callbacks = [{:get_self_knowledge, 1}, {:summarize_self_knowledge, 1}]
 
-    if LazyLoader.exported?(mod, :get_self_knowledge, 1) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      sk = apply(mod, :get_self_knowledge, [agent_id])
-      format_self_knowledge(sk)
+    case MemoryPort.provider_for(:self_knowledge, callbacks) do
+      {:ok, provider} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        sk = apply(provider, :get_self_knowledge, [agent_id])
+        format_self_knowledge(sk, provider)
+
+      :unavailable ->
+        nil
     end
   rescue
     _ -> nil
@@ -331,22 +335,23 @@ defmodule Arbor.AI.SystemPromptBuilder do
     :exit, _ -> nil
   end
 
-  defp format_self_knowledge(nil), do: nil
+  defp format_self_knowledge(nil, _provider), do: nil
 
-  defp format_self_knowledge(sk) do
-    mod = Arbor.Memory.SelfKnowledge
+  defp format_self_knowledge(sk, provider) do
     # credo:disable-for-next-line Credo.Check.Refactor.Apply
-    summary = if Code.ensure_loaded?(mod), do: apply(mod, :summarize, [sk])
+    summary = apply(provider, :summarize_self_knowledge, [sk])
     if summary not in ["", nil], do: "## Self-Awareness\n#{summary}"
   end
 
   defp build_goals_section(agent_id) do
-    mod = Arbor.Memory
+    case MemoryPort.provider_for(:goals, [{:get_active_goals, 1}]) do
+      {:ok, provider} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        goals = apply(provider, :get_active_goals, [agent_id])
+        format_goals(goals)
 
-    if LazyLoader.exported?(mod, :get_active_goals, 1) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      goals = apply(mod, :get_active_goals, [agent_id])
-      format_goals(goals)
+      :unavailable ->
+        nil
     end
   rescue
     _ -> nil
@@ -407,11 +412,16 @@ defmodule Arbor.AI.SystemPromptBuilder do
   defp same_day_as_today?(_), do: false
 
   defp build_working_memory_section(agent_id) do
-    if Code.ensure_loaded?(Arbor.Memory) and
-         function_exported?(Arbor.Memory, :get_working_memory, 1) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      wm = apply(Arbor.Memory, :get_working_memory, [agent_id])
-      format_working_memory(wm)
+    callbacks = [{:get_working_memory, 1}, {:working_memory_prompt_text, 1}]
+
+    case MemoryPort.provider_for(:working_memory, callbacks) do
+      {:ok, provider} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        wm = apply(provider, :get_working_memory, [agent_id])
+        format_working_memory(wm, provider)
+
+      :unavailable ->
+        nil
     end
   rescue
     _ -> nil
@@ -419,13 +429,12 @@ defmodule Arbor.AI.SystemPromptBuilder do
     :exit, _ -> nil
   end
 
-  defp format_working_memory(nil), do: nil
+  defp format_working_memory(nil, _provider), do: nil
 
-  defp format_working_memory(wm) do
+  defp format_working_memory(wm, provider) do
     filtered_wm = filter_heartbeat_entries(wm)
-    mod = Arbor.Memory.WorkingMemory
     # credo:disable-for-next-line Credo.Check.Refactor.Apply
-    text = if Code.ensure_loaded?(mod), do: apply(mod, :to_prompt_text, [filtered_wm])
+    text = apply(provider, :working_memory_prompt_text, [filtered_wm])
     if text not in ["", nil], do: "## Working Memory\n#{text}"
   end
 
@@ -447,11 +456,14 @@ defmodule Arbor.AI.SystemPromptBuilder do
   end
 
   defp build_active_skills_section(agent_id) do
-    if Code.ensure_loaded?(Arbor.Memory) and
-         function_exported?(Arbor.Memory, :get_working_memory, 1) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      wm = apply(Arbor.Memory, :get_working_memory, [agent_id])
-      format_active_skills(wm, agent_id)
+    case MemoryPort.provider_for(:active_skills, [{:get_working_memory, 1}]) do
+      {:ok, provider} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        wm = apply(provider, :get_working_memory, [agent_id])
+        format_active_skills(wm, agent_id)
+
+      :unavailable ->
+        nil
     end
   rescue
     _ -> nil
@@ -479,18 +491,19 @@ defmodule Arbor.AI.SystemPromptBuilder do
   end
 
   defp build_knowledge_graph_section(agent_id) do
-    mod = Arbor.Memory.Views
+    case MemoryPort.provider_for(:knowledge_graph, [{:cached_graph_prompt, 2}]) do
+      {:ok, provider} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.Apply
+        text = apply(provider, :cached_graph_prompt, [agent_id, [max_nodes: 20]])
 
-    if Code.ensure_loaded?(mod) and
-         function_exported?(mod, :cached_graph_prompt, 2) do
-      # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      text = apply(mod, :cached_graph_prompt, [agent_id, [max_nodes: 20]])
+        case text do
+          nil -> nil
+          "" -> nil
+          text -> "## Knowledge\n#{text}"
+        end
 
-      case text do
-        nil -> nil
-        "" -> nil
-        text -> "## Knowledge\n#{text}"
-      end
+      :unavailable ->
+        nil
     end
   rescue
     _ -> nil

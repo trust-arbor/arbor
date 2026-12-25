@@ -161,6 +161,7 @@ defmodule Arbor.AI do
     Config,
     LLMError,
     LLMTrace,
+    MemoryPort,
     ProviderControlPlane,
     ProviderModelCatalogRefresh,
     ProviderModelCatalogStore,
@@ -181,8 +182,8 @@ defmodule Arbor.AI do
 
   @max_retry_after_ms 86_400_000
 
-  # Note: Arbor.Memory.* and Arbor.Actions are higher in the hierarchy than arbor_ai (L4).
-  # All calls use Code.ensure_loaded?/apply to avoid compile-time dependency.
+  # Optional Memory reads and writes use the configured host port. AI has no
+  # dependency on the higher-level Memory owner.
 
   require Logger
 
@@ -656,8 +657,10 @@ defmodule Arbor.AI do
   @doc """
   Record thinking blocks from a response to the memory system.
 
-  If the response contains thinking blocks (from extended thinking),
-  this records them to `Arbor.Memory.Thinking` for the given agent.
+  If the response contains thinking blocks (from extended thinking), this
+  records them through the configured Memory host provider for the given agent.
+  With no available provider or running Thinking owner, it returns `:ok`
+  without a write.
 
   ## Options
 
@@ -676,21 +679,26 @@ defmodule Arbor.AI do
   def record_thinking(_agent_id, %{thinking: []}, _opts), do: :ok
 
   def record_thinking(agent_id, %{thinking: blocks}, opts) when is_list(blocks) do
-    # Only try to record if arbor_memory is available and Thinking server is running
-    # arbor_ai is Standalone and can't depend on arbor_memory at compile time
-    with true <- Code.ensure_loaded?(Arbor.Memory.Thinking),
-         pid when is_pid(pid) <- Process.whereis(Arbor.Memory.Thinking) do
-      entries =
-        Enum.map(blocks, fn block ->
-          text = block[:text] || block["text"] || ""
-          # credo:disable-for-next-line Credo.Check.Refactor.Apply
-          {:ok, entry} = apply(Arbor.Memory.Thinking, :record_thinking, [agent_id, text, opts])
-          entry
-        end)
+    callbacks = [{:thinking_running?, 0}, {:record_thinking, 3}]
 
-      {:ok, entries}
-    else
-      _ ->
+    case MemoryPort.provider_for(:thinking, callbacks) do
+      {:ok, provider} ->
+        if apply(provider, :thinking_running?, []) == true do
+          entries =
+            Enum.map(blocks, fn block ->
+              text = block[:text] || block["text"] || ""
+              # credo:disable-for-next-line Credo.Check.Refactor.Apply
+              {:ok, entry} = apply(provider, :record_thinking, [agent_id, text, opts])
+              entry
+            end)
+
+          {:ok, entries}
+        else
+          Logger.debug("Thinking server not available, skipping thinking record")
+          :ok
+        end
+
+      :unavailable ->
         Logger.debug("Thinking server not available, skipping thinking record")
         :ok
     end
@@ -745,8 +753,9 @@ defmodule Arbor.AI do
   @doc """
   Import thinking blocks from a session into the memory system.
 
-  Reads thinking blocks from a session file and records them to
-  `Arbor.Memory.Thinking` for the given agent.
+  Reads thinking blocks from a session file and records them through the
+  configured Memory host provider for the given agent. With no available
+  provider or running Thinking owner, it returns `:ok` without a write.
 
   ## Options
 

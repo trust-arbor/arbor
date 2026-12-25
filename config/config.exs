@@ -421,6 +421,8 @@ config :arbor_ai, :acp_providers, %{}
 
 # AI routing defaults
 config :arbor_ai,
+  # Arbor's host explicitly supplies Memory data to AI prompt and thinking paths.
+  memory_provider_module: Arbor.Memory.Host.AIProvider,
   # Default provider/model for API calls (via OpenRouter)
   # gpt-oss-120b:free chosen 2026-06-04 after the previous default
   # (trinity-large-preview:free) was retired April 22. Verified
