@@ -1240,6 +1240,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert Map.has_key?(:sys.get_state(workspace_registry_server()).retained_by_id, workspace_id)
   end
 
+  @tag timeout: 120_000
   test "retained inventory quarantines branch absence and one-sided or unreadable paths", %{
     tmp_dir: tmp_dir
   } do

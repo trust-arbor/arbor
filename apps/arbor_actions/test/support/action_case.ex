@@ -16,12 +16,16 @@ defmodule Arbor.Actions.ActionCase do
   end
 
   setup do
-    # Create a unique temp directory for each test
-    tmp_dir =
-      Path.join(System.tmp_dir!(), "arbor_actions_test_#{System.unique_integer([:positive])}")
+    # A killed prior BEAM may leave a directory behind after OS PID reuse.
+    parent = System.tmp_dir!()
+    pid = System.pid()
 
-    File.rm_rf!(tmp_dir)
-    File.mkdir_p!(tmp_dir)
+    candidates =
+      for _ <- 1..16 do
+        Path.join(parent, "arbor_actions_test_#{pid}_#{System.unique_integer([:positive])}")
+      end
+
+    tmp_dir = create_tmp_dir!(candidates)
 
     on_exit(fn ->
       File.rm_rf!(tmp_dir)
@@ -29,6 +33,18 @@ defmodule Arbor.Actions.ActionCase do
 
     {:ok, tmp_dir: tmp_dir}
   end
+
+  @doc false
+  def create_tmp_dir!([path | rest]) do
+    case File.mkdir(path) do
+      :ok -> path
+      {:error, :eexist} when rest != [] -> create_tmp_dir!(rest)
+      {:error, reason} -> raise File.Error, action: "make directory", path: path, reason: reason
+    end
+  end
+
+  def create_tmp_dir!([]),
+    do: raise(ArgumentError, "at least one candidate directory is required")
 
   @doc """
   Create a test git repository.

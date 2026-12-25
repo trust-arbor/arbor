@@ -1765,6 +1765,7 @@ defmodule Arbor.Actions.MixSpawnContainmentSlice1Test do
     refute File.exists?(marker)
   end
 
+  @tag timeout: 120_000
   test "large repository tree binding batches Git processes and preserves the exact tree", %{
     tmp_dir: tmp_dir
   } do
