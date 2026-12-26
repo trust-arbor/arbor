@@ -2018,60 +2018,16 @@ defmodule Arbor.Actions.Coding.WorkspaceBranchDiscardTest do
     end
 
     test "restart after worktree removal resumes branch retirement", %{tmp_dir: tmp_dir} do
-      repo = create_git_repo(Path.join(tmp_dir, "repo"))
-      branch = "test/expiry-worktree-restart"
-      worktree_base = Path.join(tmp_dir, "worktrees")
-      task_id = "task-expiry-worktree-restart"
-      principal_id = "agent-expiry-worktree-restart"
-      {store_name, backend} = start_journal_store()
-      server = start_registry(retention_journal: {store_name, backend})
-
-      assert {:ok, lease} =
-               WorkspaceLeaseRegistry.acquire(
-                 %{
-                   repo_path: repo,
-                   branch: branch,
-                   worktree_base_dir: worktree_base,
-                   task_id: task_id,
-                   principal_id: principal_id
-                 },
-                 server: server
-               )
-
-      assert {:ok, _retained} =
-               WorkspaceLeaseRegistry.release(lease.workspace_id, :retain, %{
-                 server: server,
-                 task_id: task_id,
-                 principal_id: principal_id
-               })
-
-      retained = retained_record(server)
-      expected_tip = git!(lease.worktree_path, ["rev-parse", "HEAD"])
-
-      assert {:ok, %{hidden_ref: hidden_ref}} =
-               Git.archive_branch_evidence_ref(
-                 repo,
-                 branch,
-                 task_id,
-                 lease.workspace_id,
-                 expected_tip
-               )
-
-      worktree_marker =
-        Map.merge(retained, %{
-          settlement_tip: expected_tip,
-          lifecycle: :discarding,
-          discard_phase: :worktree,
-          retry_count: 0
-        })
-
-      # Durable worktree phase precedes removal. Simulate a crash after the
-      # identity-checked remove but before the branch-phase marker is written.
-      persist_marker!(store_name, backend, worktree_marker)
-      assert :ok = WorkspaceLeaseRegistry.remove_owned_retained_worktree(retained)
-      refute File.dir?(lease.worktree_path)
-      assert branch_exists?(repo, branch)
-      stop_supervised(server)
+      %{
+        repo: repo,
+        branch: branch,
+        store_name: store_name,
+        backend: backend,
+        workspace_id: workspace_id,
+        hidden_ref: hidden_ref,
+        expected_tip: expected_tip
+      } =
+        prepare_worktree_removed_restart(tmp_dir, :journal, 0)
 
       server2 = start_registry(retention_journal: {store_name, backend})
 
@@ -2080,12 +2036,63 @@ defmodule Arbor.Actions.Coding.WorkspaceBranchDiscardTest do
           refute branch_exists?(repo, branch)
           assert :sys.get_state(server2).retained_by_id == %{}
 
-          assert {:ok, key} = Core.record_key(lease.workspace_id)
+          assert {:ok, key} = Core.record_key(workspace_id)
           assert {:error, :not_found} = Persistence.get(store_name, backend, key)
         end,
-        300
+        @archive_settlement_attempts
       )
 
+      assert git!(repo, ["rev-parse", hidden_ref]) == expected_tip
+    end
+
+    test "restart after worktree removal settles a delayed marker-delete retry", %{
+      tmp_dir: tmp_dir
+    } do
+      %{
+        repo: repo,
+        branch: branch,
+        store_name: store_name,
+        backend: backend,
+        workspace_id: workspace_id,
+        hidden_ref: hidden_ref,
+        expected_tip: expected_tip
+      } =
+        prepare_worktree_removed_restart(tmp_dir, :controllable, 4)
+
+      # Four reservations are durable before the crash. Fail marker deletion
+      # on the resumed fifth attempt, then recover on its real 16-second retry.
+      :ok = DiscardFaultStore.set_mode(store_name, :fail_delete)
+      server2 = start_registry(retention_journal: {store_name, backend})
+      assert {:ok, key} = Core.record_key(workspace_id)
+
+      assert_eventually(
+        fn ->
+          assert [{^workspace_id, retained}] =
+                   :sys.get_state(server2, @archive_callback_timeout).retained_by_id
+                   |> Map.to_list()
+
+          assert retained.discard_phase == :branch
+          assert retained.retry_count == 5
+          assert retained.dormant == false
+          assert match?({:marker_delete_failed, _}, retained.cleanup_failure)
+          assert is_reference(retained.expiry_ref)
+          assert {:ok, _marker} = Persistence.get(store_name, backend, key)
+        end,
+        @archive_settlement_attempts
+      )
+
+      refute branch_exists?(repo, branch)
+      :ok = DiscardFaultStore.set_mode(store_name, :ok)
+
+      assert_eventually(
+        fn ->
+          assert :sys.get_state(server2).retained_by_id == %{}
+          assert {:error, :not_found} = Persistence.get(store_name, backend, key)
+        end,
+        @archive_settlement_attempts
+      )
+
+      refute branch_exists?(repo, branch)
       assert git!(repo, ["rev-parse", hidden_ref]) == expected_tip
     end
 
@@ -2159,6 +2166,79 @@ defmodule Arbor.Actions.Coding.WorkspaceBranchDiscardTest do
   end
 
   # -- helpers --------------------------------------------------------
+
+  defp prepare_worktree_removed_restart(tmp_dir, store_kind, retry_count) do
+    repo = create_git_repo(Path.join(tmp_dir, "repo"))
+    branch = "test/expiry-worktree-restart"
+    worktree_base = Path.join(tmp_dir, "worktrees")
+    task_id = "task-expiry-worktree-restart"
+    principal_id = "agent-expiry-worktree-restart"
+
+    {store_name, backend} =
+      case store_kind do
+        :journal -> start_journal_store()
+        :controllable -> start_controllable_store()
+      end
+
+    server = start_registry(retention_journal: {store_name, backend})
+
+    assert {:ok, lease} =
+             WorkspaceLeaseRegistry.acquire(
+               %{
+                 repo_path: repo,
+                 branch: branch,
+                 worktree_base_dir: worktree_base,
+                 task_id: task_id,
+                 principal_id: principal_id
+               },
+               server: server
+             )
+
+    assert {:ok, _retained} =
+             WorkspaceLeaseRegistry.release(lease.workspace_id, :retain, %{
+               server: server,
+               task_id: task_id,
+               principal_id: principal_id
+             })
+
+    retained = retained_record(server)
+    expected_tip = git!(lease.worktree_path, ["rev-parse", "HEAD"])
+
+    assert {:ok, %{hidden_ref: hidden_ref}} =
+             Git.archive_branch_evidence_ref(
+               repo,
+               branch,
+               task_id,
+               lease.workspace_id,
+               expected_tip
+             )
+
+    worktree_marker =
+      Map.merge(retained, %{
+        settlement_tip: expected_tip,
+        lifecycle: :discarding,
+        discard_phase: :worktree,
+        retry_count: retry_count
+      })
+
+    # Durable worktree phase precedes removal. Simulate a crash after the
+    # identity-checked remove but before the branch-phase marker is written.
+    persist_marker!(store_name, backend, worktree_marker)
+    assert :ok = WorkspaceLeaseRegistry.remove_owned_retained_worktree(retained)
+    refute File.dir?(lease.worktree_path)
+    assert branch_exists?(repo, branch)
+    stop_supervised(server)
+
+    %{
+      repo: repo,
+      branch: branch,
+      store_name: store_name,
+      backend: backend,
+      workspace_id: lease.workspace_id,
+      hidden_ref: hidden_ref,
+      expected_tip: expected_tip
+    }
+  end
 
   defp start_journal_store do
     name = String.to_atom("discard_journal_#{System.unique_integer([:positive])}")
