@@ -218,6 +218,7 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     defp await_loop(node, opts, wait) do
       now = System.monotonic_time(:millisecond)
 
+      # The hold tuple has no send timestamp, so a deadline wins once crossed.
       if now >= wait.absolute_deadline or now >= wait.inactivity_deadline do
         deadline_error(wait, now)
       else
@@ -236,6 +237,7 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
             end
 
           {:error, _} = error ->
+            # A hold cannot establish provenance when the configured route failed.
             error
         end
       end
@@ -286,6 +288,7 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     defp fail_or_receive_hold(node, wait, error) do
       now = System.monotonic_time(:millisecond)
 
+      # Drain an exact hold queued during the journal read only while budget remains.
       if now >= wait.absolute_deadline or now >= wait.inactivity_deadline do
         deadline_error(wait, now)
       else
@@ -1363,6 +1366,7 @@ defmodule Arbor.Commands.CodingG3C1CheckpointHoldWaitTest do
 
   test "changing current node without completed progress does not extend a stalled run" do
     Process.put(:g3c1_node_reads, 0)
+    started = System.monotonic_time(:millisecond)
 
     assert {:error, {:stalled, %{completed_count: 1}}} =
              CheckpointHoldWait.await("target",
@@ -1374,11 +1378,71 @@ defmodule Arbor.Commands.CodingG3C1CheckpointHoldWaitTest do
                verify_hold: fn -> :ok end,
                initial_count: 1,
                inactivity_ms: 500,
-               total_ms: 3_000,
+               total_ms: 10_000,
                poll_ms: 20
              )
 
     assert Process.get(:g3c1_node_reads) > 1
+    assert System.monotonic_time(:millisecond) - started < 5_000
+  end
+
+  test "an exact hold queued during route verification cannot cross the absolute cap" do
+    parent = self()
+
+    assert {:error, {:absolute_deadline, _progress}} =
+             CheckpointHoldWait.await("target",
+               progress: fn -> flunk("the expired wait must not read the journal") end,
+               verify_hold: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :late})
+                 Process.sleep(2_300)
+                 :ok
+               end,
+               initial_count: 1,
+               inactivity_ms: 10_000,
+               total_ms: 2_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :persisted, "target", :late}
+  end
+
+  test "an exact hold queued during a journal read cannot cross the absolute cap" do
+    parent = self()
+
+    assert {:error, {:absolute_deadline, _progress}} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :late})
+                 Process.sleep(2_300)
+                 {:ok, %{status: :running, completed_count: 1, current_node: "validate"}}
+               end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 10_000,
+               total_ms: 2_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :persisted, "target", :late}
+  end
+
+  test "an exact hold cannot override a failed route verification" do
+    parent = self()
+
+    assert {:error, {:misrouted, :wrong_store}} =
+             CheckpointHoldWait.await("target",
+               progress: fn -> flunk("wrong route must not read the journal") end,
+               verify_hold: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :wrong_store})
+                 {:error, :wrong_store}
+               end,
+               initial_count: 1,
+               inactivity_ms: 3_000,
+               total_ms: 6_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :persisted, "target", :wrong_store}
   end
 
   test "route verification requires the configured backend, name, parent, mode, and node" do
