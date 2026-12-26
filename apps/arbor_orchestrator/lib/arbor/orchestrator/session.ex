@@ -3522,7 +3522,7 @@ defmodule Arbor.Orchestrator.Session do
                  admission,
                  bound_message.engagement_id
                ) do
-          Arbor.Memory.put_private_goal(admission, goal_id, attrs)
+          Arbor.Memory.Goals.put_private_goal(admission, goal_id, attrs)
         end
       after
         PrivateMemory.close_admission(admission)

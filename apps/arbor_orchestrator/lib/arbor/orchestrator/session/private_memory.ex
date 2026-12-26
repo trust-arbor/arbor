@@ -315,7 +315,7 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
   @doc false
   def goal_context(state, %TurnAuthority{turn_id: turn_id}, model) do
     case Map.fetch(admissions(state), turn_id) do
-      {:ok, admission} -> Arbor.Memory.private_goal_context(admission, model)
+      {:ok, admission} -> Arbor.Memory.Goals.private_goal_context(admission, model)
       :error -> {:error, :private_memory_admission_unavailable}
     end
   end

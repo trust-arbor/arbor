@@ -360,8 +360,11 @@ coverage before the production export list is finalized.
 The six Seed snapshot and import routes now call `Goals` directly, and their
 Memory root aliases are retired. `Goals` delegates to the same authoritative
 `GoalStore` operations, including exact agent-bound provenance validation and
-additive restore. The Seed ETF and goal snapshot formats are unchanged. The
-other listed operations remain target routes.
+additive restore. The two private Session routes also call `Goals` directly;
+their Memory root aliases are retired, while the separate
+`get_private_active_goals/1` root route remains for a later slice. The Seed ETF,
+goal snapshot, and private goal formats are unchanged. The other listed
+operations remain target routes.
 
 ### `Arbor.Memory.IdentityOps` (16 arities)
 

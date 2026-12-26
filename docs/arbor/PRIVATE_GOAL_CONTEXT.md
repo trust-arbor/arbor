@@ -20,10 +20,12 @@ pair. There are at most 50 goals and at most 262,144 canonical JSON bytes per
 snapshot. The unsigned payload is bounded before signing and the complete
 sealed payload is checked before storage.
 
-`Arbor.Memory.put_private_goal/3`, `get_private_active_goals/1`, and
-`private_goal_context/2` require a live exact-caller admission. Security checks
-the current human and agent identities, current human chat authorization, and
-the agent's ordinary self-scoped memory read/write capability on each use.
+`Arbor.Memory.Goals.put_private_goal/3`,
+`Arbor.Memory.get_private_active_goals/1`, and
+`Arbor.Memory.Goals.private_goal_context/2` require a live exact-caller
+admission. Security checks the current human and agent identities, current
+human chat authorization, and the agent's ordinary self-scoped memory read/write
+capability on each use.
 No new grants or caller-selected scope options are introduced. Engagement,
 session and turn remain sealed source provenance, not independent Security
 membership claims.

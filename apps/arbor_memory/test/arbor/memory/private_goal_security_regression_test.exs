@@ -5,6 +5,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
+  alias Arbor.Memory.Goals
   alias Arbor.Memory.{GoalStore, MemoryStore, MutationAdmission}
   alias Arbor.Memory.Test.PrivateSnapshotFixture, as: Fixture
   alias Arbor.Persistence
@@ -72,7 +73,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "private goal security regression: acknowledged goals survive cold storage and root restart but stay out of legacy readers",
        ctx do
-    assert {:ok, "notebook"} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, "notebook"} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     original = stored!(ctx.owner)
     assert original.data["snapshot_revision"] == 1
     assert Memory.get_active_goals(ctx.owner.agent.agent_id) == []
@@ -93,19 +94,19 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              Memory.get_private_active_goals(fresh)
 
     assert stored!(ctx.owner) == original
-    assert {:ok, section} = Memory.private_goal_context(fresh, "unknown-test-model")
+    assert {:ok, section} = Goals.private_goal_context(fresh, "unknown-test-model")
     assert section =~ "Complete the lunar field notebook"
   end
 
   test "private goal security regression: same-agent other-human and forged scope never expose or update an owned snapshot",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     other = Fixture.owner!(ctx.owner.agent)
     other_admission = Fixture.admission!(other)
     assert {:ok, []} = Memory.get_private_active_goals(other_admission)
 
     assert {:error, _} =
-             Memory.put_private_goal(
+             Goals.put_private_goal(
                other_admission,
                "notebook",
                Map.put(goal(), "human_id", ctx.owner.human.agent_id)
@@ -126,7 +127,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "private goal security regression: recomputed unkeyed provenance cannot forge the signed body or owner",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     original = stored!(ctx.owner)
 
     for mutate <- [
@@ -154,7 +155,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "private goal security regression: moving a valid signed body to another pair's physical key fails",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     other = Fixture.owner!(ctx.owner.agent)
     body = stored!(ctx.owner).data
 
@@ -168,7 +169,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "private goal security regression: an authentic body does not authorize a caller-selected public taint",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     original = stored!(ctx.owner)
 
     {:ok, weakened} =
@@ -195,14 +196,14 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "updates replace the one named goal, advance logical revision, and omit completed goals",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     revised = %{goal() | "description" => "Submit the lunar field notebook", "progress" => 0.75}
-    assert {:ok, "notebook"} = Memory.put_private_goal(ctx.admission, "notebook", revised)
+    assert {:ok, "notebook"} = Goals.put_private_goal(ctx.admission, "notebook", revised)
     assert stored!(ctx.owner).data["snapshot_revision"] == 2
     assert {:ok, [^revised]} = Memory.get_private_active_goals(ctx.admission) |> without_ids()
 
     assert {:ok, _} =
-             Memory.put_private_goal(ctx.admission, "notebook", %{
+             Goals.put_private_goal(ctx.admission, "notebook", %{
                revised
                | "status" => "achieved"
              })
@@ -213,12 +214,12 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "private goal security regression: read and write revocation reject valid old admissions",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     original = stored!(ctx.owner)
     assert :ok = Security.revoke_fixture(ctx.owner.write_cap.id)
 
     assert {:error, _} =
-             Memory.put_private_goal(ctx.admission, "notebook", goal("must not persist"))
+             Goals.put_private_goal(ctx.admission, "notebook", goal("must not persist"))
 
     assert stored!(ctx.owner) == original
     assert :ok = Security.revoke_fixture(ctx.owner.read_cap.id)
@@ -232,18 +233,18 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
           Map.put(goal(), "priority", 101),
           Map.put(goal(), "progress", -1)
         ] do
-      assert {:error, _} = Memory.put_private_goal(ctx.admission, "notebook", attrs)
+      assert {:error, _} = Goals.put_private_goal(ctx.admission, "notebook", attrs)
     end
 
     assert {:error, :not_found} =
              Persistence.buffered_store_authoritative_get(@store, physical(ctx.owner))
 
     for index <- 1..50 do
-      assert {:ok, _} = Memory.put_private_goal(ctx.admission, "goal-#{index}", goal())
+      assert {:ok, _} = Goals.put_private_goal(ctx.admission, "goal-#{index}", goal())
     end
 
     original = stored!(ctx.owner)
-    assert {:error, _} = Memory.put_private_goal(ctx.admission, "goal-51", goal())
+    assert {:error, _} = Goals.put_private_goal(ctx.admission, "goal-51", goal())
     assert stored!(ctx.owner) == original
   end
 
@@ -254,24 +255,24 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
     for index <- 1..10 do
       assert {:ok, _} =
-               Memory.put_private_goal(ctx.admission, "escaped-#{index}", goal(description))
+               Goals.put_private_goal(ctx.admission, "escaped-#{index}", goal(description))
     end
 
     original = stored!(ctx.owner)
-    assert {:error, _} = Memory.put_private_goal(ctx.admission, "escaped-11", goal(description))
+    assert {:error, _} = Goals.put_private_goal(ctx.admission, "escaped-11", goal(description))
     assert stored!(ctx.owner) == original
   end
 
   test "storage failures and conflicts cannot claim success or fall back to a warm snapshot",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     original = stored!(ctx.owner)
     Agent.update(FaultBackend, fn _ -> :conflict end)
-    assert {:error, _} = Memory.put_private_goal(ctx.admission, "notebook", goal("conflicting"))
+    assert {:error, _} = Goals.put_private_goal(ctx.admission, "notebook", goal("conflicting"))
     Agent.update(FaultBackend, fn _ -> :write_failure end)
 
     assert {:error, :outcome_unknown} =
-             Memory.put_private_goal(ctx.admission, "notebook", goal("unacknowledged"))
+             Goals.put_private_goal(ctx.admission, "notebook", goal("unacknowledged"))
 
     Agent.update(FaultBackend, fn _ -> :read_failure end)
     assert {:error, _} = Memory.get_private_active_goals(ctx.admission)
@@ -281,7 +282,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
   test "a fresh signed snapshot remains valid after backend delete and reinsert changes its physical incarnation",
        ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     first = stored!(ctx.owner)
     # Fixture-owned storage intervention preserves the backend tombstone. This
     # is not a request to revive an agent whose mutation gate is destroyed.
@@ -289,7 +290,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              Persistence.buffered_store_acknowledged_compare_and_delete(@store, first.key, first)
 
     assert {:ok, _} =
-             Memory.put_private_goal(ctx.admission, "notebook", goal("Fresh incarnation"))
+             Goals.put_private_goal(ctx.admission, "notebook", goal("Fresh incarnation"))
 
     next = stored!(ctx.owner)
     assert next.generation > first.generation
@@ -309,7 +310,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
           {same_agent, Fixture.admission!(same_agent)},
           {other_agent, Fixture.admission!(other_agent)}
         ] do
-      assert {:ok, _} = Memory.put_private_goal(admission, "goal", goal(owner.human.agent_id))
+      assert {:ok, _} = Goals.put_private_goal(admission, "goal", goal(owner.human.agent_id))
     end
 
     assert {:ok, false} = GoalStore.agent_content_absent?(ctx.owner.agent.agent_id)
@@ -317,11 +318,11 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert :ok = GoalStore.delete_agent_content(ctx.owner.agent.agent_id)
     assert {:ok, true} = GoalStore.agent_content_absent?(ctx.owner.agent.agent_id)
     assert {:ok, [_]} = Memory.get_private_active_goals(Fixture.admission!(other_agent))
-    assert {:error, _} = Memory.put_private_goal(ctx.admission, "new", goal())
+    assert {:error, _} = Goals.put_private_goal(ctx.admission, "new", goal())
   end
 
   test "destruction refuses malformed private inventory before deleting verified rows", ctx do
-    assert {:ok, _} = Memory.put_private_goal(ctx.admission, "notebook", goal())
+    assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     other = Fixture.owner!()
 
     assert {:ok, _} =
@@ -349,7 +350,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     writer =
       spawn(fn ->
         admission = Fixture.admission!(ctx.owner)
-        Memory.put_private_goal(admission, "orphan-check", goal())
+        Goals.put_private_goal(admission, "orphan-check", goal())
       end)
 
     assert_receive {:private_cas_blocked, store}, 5_000

@@ -6,6 +6,10 @@ defmodule Arbor.Memory.Goals do
   data may instead contain a list of goal maps. Validate either form before
   restoring it. Imports add or update the supplied goals; they do not delete
   goals missing from the input. An empty input is a no-op.
+
+  Private goal updates and context require a live exact-caller admission for
+  the proven human/agent pair. They never expose those goals through the
+  agent-global goal projection.
   """
 
   alias Arbor.Memory.GoalStore
@@ -46,4 +50,14 @@ defmodule Arbor.Memory.Goals do
   @spec import_goals(String.t(), [map()]) ::
           :ok | {:error, GoalStore.persistence_mutation_error()}
   defdelegate import_goals(agent_id, goal_maps), to: GoalStore
+
+  @doc "Write a private goal for the admitted human/agent pair."
+  @spec put_private_goal(term(), String.t(), map()) ::
+          {:ok, String.t()} | {:error, term()}
+  defdelegate put_private_goal(admission, goal_id, attrs), to: GoalStore
+
+  @doc "Render admitted private goals within the model-relative goal token budget."
+  @spec private_goal_context(term(), String.t()) ::
+          {:ok, String.t()} | {:error, term()}
+  defdelegate private_goal_context(admission, model), to: GoalStore
 end
