@@ -84,6 +84,7 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     end
 
     def drop_held_caller(name), do: GenServer.call(name, :drop_held_caller)
+    def routing(name), do: GenServer.call(name, :routing)
 
     @impl true
     def init(opts) do
@@ -148,6 +149,10 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
 
     def handle_call(:list, _from, state), do: {:reply, {:ok, Map.keys(state.data)}, state}
 
+    def handle_call(:routing, _from, state) do
+      {:reply, Map.take(state, [:parent, :mode, :hold_node]), state}
+    end
+
     def handle_call({:arm, mode, node}, _from, state) do
       {:reply, :ok,
        %{
@@ -173,6 +178,161 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
         end
 
       Map.get(data, "current_node") || Map.get(data, :current_node)
+    end
+  end
+
+  defmodule CheckpointHoldWait do
+    @moduledoc false
+
+    def await(node, opts) do
+      now = System.monotonic_time(:millisecond)
+
+      await_loop(node, opts, %{
+        started: now,
+        absolute_deadline: now + Keyword.get(opts, :total_ms, 55_000),
+        inactivity_deadline: now + Keyword.get(opts, :inactivity_ms, 30_000),
+        completed_count: Keyword.fetch!(opts, :initial_count),
+        last_progress: nil
+      })
+    end
+
+    def verify_route(configured, expected, read_route) when is_function(read_route, 0) do
+      cond do
+        not Keyword.keyword?(configured) or
+          Keyword.get(configured, :store) != expected.backend or
+            Keyword.get(configured, :store_name) != expected.name ->
+          {:error, :checkpoint_store_configuration}
+
+        true ->
+          parent = expected.parent
+          node = expected.node
+          routed = read_route.()
+
+          case routed do
+            %{parent: ^parent, mode: :persist_then_hold, hold_node: ^node} -> :ok
+            other -> {:error, {:hold_store_state, other}}
+          end
+      end
+    end
+
+    defp await_loop(node, opts, wait) do
+      now = System.monotonic_time(:millisecond)
+
+      # The hold tuple has no send timestamp, so a deadline wins once crossed.
+      if now >= wait.absolute_deadline or now >= wait.inactivity_deadline do
+        deadline_error(wait, now)
+      else
+        case verify_hold(opts) do
+          :ok ->
+            verified_at = System.monotonic_time(:millisecond)
+
+            if verified_at >= wait.absolute_deadline or verified_at >= wait.inactivity_deadline do
+              deadline_error(wait, verified_at)
+            else
+              # An exact hold already sent by the store wins over a later terminal update.
+              case receive_hold(node, 0) do
+                :pending -> sample_progress(node, opts, wait)
+                result -> result
+              end
+            end
+
+          {:error, _} = error ->
+            # A hold cannot establish provenance when the configured route failed.
+            error
+        end
+      end
+    end
+
+    defp sample_progress(node, opts, wait) do
+      case Keyword.fetch!(opts, :progress).() do
+        {:ok, %{status: status, completed_count: count, current_node: current_node}}
+        when is_integer(count) and count >= 0 ->
+          now = System.monotonic_time(:millisecond)
+
+          progress = %{
+            status: status,
+            completed_count: count,
+            current_node: current_node,
+            elapsed_ms: now - wait.started
+          }
+
+          cond do
+            status in [:completed, :failed, :abandoned] ->
+              fail_or_receive_hold(node, wait, {:error, {:terminal, progress}})
+
+            count < wait.completed_count ->
+              fail_or_receive_hold(node, wait, {:error, {:regressed, progress}})
+
+            true ->
+              advanced? = count > wait.completed_count
+
+              next_wait = %{
+                wait
+                | completed_count: count,
+                  inactivity_deadline:
+                    if(advanced?,
+                      do: now + Keyword.get(opts, :inactivity_ms, 30_000),
+                      else: wait.inactivity_deadline
+                    ),
+                  last_progress: progress
+              }
+
+              wait_for_hold(node, opts, next_wait, now)
+          end
+
+        other ->
+          fail_or_receive_hold(node, wait, {:error, {:journal_unavailable, other}})
+      end
+    end
+
+    defp fail_or_receive_hold(node, wait, error) do
+      now = System.monotonic_time(:millisecond)
+
+      # Drain an exact hold queued during the journal read only while budget remains.
+      if now >= wait.absolute_deadline or now >= wait.inactivity_deadline do
+        deadline_error(wait, now)
+      else
+        case receive_hold(node, 0) do
+          :pending -> error
+          result -> result
+        end
+      end
+    end
+
+    defp wait_for_hold(node, opts, wait, now) do
+      remaining = min(wait.absolute_deadline, wait.inactivity_deadline) - now
+
+      if remaining <= 0 do
+        deadline_error(wait, now)
+      else
+        poll_ms = Keyword.get(opts, :poll_ms, 250)
+
+        case receive_hold(node, min(poll_ms, remaining)) do
+          :pending -> await_loop(node, opts, wait)
+          result -> result
+        end
+      end
+    end
+
+    defp deadline_error(wait, now) do
+      reason = if wait.inactivity_deadline <= now, do: :stalled, else: :absolute_deadline
+      {:error, {reason, Map.put(wait.last_progress || %{}, :elapsed_ms, now - wait.started)}}
+    end
+
+    defp verify_hold(opts) do
+      case Keyword.fetch!(opts, :verify_hold).() do
+        :ok -> :ok
+        {:error, reason} -> {:error, {:misrouted, reason}}
+      end
+    end
+
+    defp receive_hold(node, timeout_ms) do
+      receive do
+        {:checkpoint_held, :persisted, ^node, key} ->
+          {:ok, key}
+      after
+        timeout_ms -> :pending
+      end
     end
   end
 
@@ -390,7 +550,14 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     install_mix_and_clock!(fixture)
     {store_id, sup_id, store, _sup} = start_ownership()
 
-    assert_receive {:checkpoint_held, :persisted, ^hold_node, _key}, 30_000
+    assert {:ok, _key} =
+             CheckpointHoldWait.await(hold_node,
+               progress: fn -> RunJournal.get_record(fixture.task_id) end,
+               verify_hold: fn -> verify_checkpoint_hold_route(fixture, hold_node) end,
+               initial_count: 1,
+               inactivity_ms: 30_000,
+               total_ms: 55_000
+             )
 
     payload = published_payload!(fixture)
     assert payload["current_node"] == hold_node
@@ -947,6 +1114,27 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
     payload
   end
 
+  defp verify_checkpoint_hold_route(fixture, hold_node) do
+    configured = Application.get_env(:arbor_orchestrator, :engine_checkpoints, [])
+
+    expected = %{
+      backend: CheckpointHoldStore,
+      name: fixture.store_name,
+      node: hold_node,
+      parent: self()
+    }
+
+    try do
+      CheckpointHoldWait.verify_route(
+        configured,
+        expected,
+        fn -> CheckpointHoldStore.routing(fixture.store_name) end
+      )
+    catch
+      :exit, reason -> {:error, {:hold_store_unavailable, reason}}
+    end
+  end
+
   defp context_value(payload, key) do
     values = payload["context_values"] || %{}
     values[key] || get_in(values, String.split(key, "."))
@@ -1107,4 +1295,213 @@ defmodule Arbor.Commands.CodingG3C1DescriptorResourceRestartTest do
 
   defp restore(app, key, nil), do: Application.delete_env(app, key)
   defp restore(app, key, value), do: Application.put_env(app, key, value)
+end
+
+defmodule Arbor.Commands.CodingG3C1CheckpointHoldWaitTest do
+  use ExUnit.Case, async: true
+
+  alias Arbor.Commands.CodingG3C1DescriptorResourceRestartTest.CheckpointHoldWait
+
+  test "exact hold queued during journal sample wins over terminal result" do
+    parent = self()
+
+    assert {:ok, :earned} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :earned})
+                 {:ok, %{status: :failed, completed_count: 1, current_node: "validate"}}
+               end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 3_000,
+               total_ms: 6_000,
+               poll_ms: 20
+             )
+  end
+
+  test "forward checkpoint progress permits a delayed exact persisted hold" do
+    parent = self()
+
+    {:ok, progress} =
+      Agent.start_link(fn -> %{status: :running, completed_count: 1, current_node: "first"} end)
+
+    task =
+      Task.async(fn ->
+        Process.sleep(1_500)
+        Agent.update(progress, &%{&1 | completed_count: 2, current_node: "second"})
+        Process.sleep(1_800)
+        send(parent, {:checkpoint_held, :persisted, "target", :checkpoint})
+      end)
+
+    assert {:ok, :checkpoint} =
+             CheckpointHoldWait.await("target",
+               progress: fn -> {:ok, Agent.get(progress, & &1)} end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 3_000,
+               total_ms: 6_000,
+               poll_ms: 20
+             )
+
+    Task.await(task)
+  end
+
+  test "a terminal run is refused before the inactivity deadline" do
+    started = System.monotonic_time(:millisecond)
+
+    assert {:error, {:terminal, %{status: :failed}}} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 {:ok, %{status: :failed, completed_count: 1, current_node: "validate"}}
+               end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 3_000,
+               total_ms: 6_000,
+               poll_ms: 20
+             )
+
+    assert System.monotonic_time(:millisecond) - started < 2_000
+  end
+
+  test "changing current node without completed progress does not extend a stalled run" do
+    Process.put(:g3c1_node_reads, 0)
+    started = System.monotonic_time(:millisecond)
+
+    assert {:error, {:stalled, %{completed_count: 1}}} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 step = Process.get(:g3c1_node_reads)
+                 Process.put(:g3c1_node_reads, step + 1)
+                 {:ok, %{status: :running, completed_count: 1, current_node: "node_#{step}"}}
+               end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 500,
+               total_ms: 10_000,
+               poll_ms: 20
+             )
+
+    assert Process.get(:g3c1_node_reads) > 1
+    assert System.monotonic_time(:millisecond) - started < 5_000
+  end
+
+  test "an exact hold queued during route verification cannot cross the absolute cap" do
+    parent = self()
+
+    assert {:error, {:absolute_deadline, _progress}} =
+             CheckpointHoldWait.await("target",
+               progress: fn -> flunk("the expired wait must not read the journal") end,
+               verify_hold: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :late})
+                 Process.sleep(2_300)
+                 :ok
+               end,
+               initial_count: 1,
+               inactivity_ms: 10_000,
+               total_ms: 2_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :persisted, "target", :late}
+  end
+
+  test "an exact hold queued during a journal read cannot cross the absolute cap" do
+    parent = self()
+
+    assert {:error, {:absolute_deadline, _progress}} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :late})
+                 Process.sleep(2_300)
+                 {:ok, %{status: :running, completed_count: 1, current_node: "validate"}}
+               end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 10_000,
+               total_ms: 2_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :persisted, "target", :late}
+  end
+
+  test "an exact hold cannot override a failed route verification" do
+    parent = self()
+
+    assert {:error, {:misrouted, :wrong_store}} =
+             CheckpointHoldWait.await("target",
+               progress: fn -> flunk("wrong route must not read the journal") end,
+               verify_hold: fn ->
+                 send(parent, {:checkpoint_held, :persisted, "target", :wrong_store})
+                 {:error, :wrong_store}
+               end,
+               initial_count: 1,
+               inactivity_ms: 3_000,
+               total_ms: 6_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :persisted, "target", :wrong_store}
+  end
+
+  test "route verification requires the configured backend, name, parent, mode, and node" do
+    expected = %{backend: __MODULE__, name: :owned_store, parent: self(), node: "target"}
+    configured = [store: __MODULE__, store_name: :owned_store]
+    routed = %{parent: self(), mode: :persist_then_hold, hold_node: "target"}
+
+    assert :ok = CheckpointHoldWait.verify_route(configured, expected, fn -> routed end)
+
+    for bad_config <- [
+          Keyword.put(configured, :store, :wrong_backend),
+          Keyword.put(configured, :store_name, :wrong_name)
+        ] do
+      assert {:error, :checkpoint_store_configuration} =
+               CheckpointHoldWait.verify_route(bad_config, expected, fn ->
+                 flunk("wrong configuration must fail before calling the store")
+               end)
+    end
+
+    for bad_route <- [
+          %{routed | parent: :wrong_parent},
+          %{routed | mode: :pre_persist},
+          %{routed | hold_node: "wrong_node"}
+        ] do
+      assert {:error, {:hold_store_state, ^bad_route}} =
+               CheckpointHoldWait.verify_route(configured, expected, fn -> bad_route end)
+    end
+  end
+
+  test "a misrouted hold store is refused immediately" do
+    assert {:error, {:misrouted, :wrong_store}} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 {:ok, %{status: :running, completed_count: 1, current_node: "validate"}}
+               end,
+               verify_hold: fn -> {:error, :wrong_store} end,
+               initial_count: 1,
+               inactivity_ms: 100,
+               total_ms: 1_000,
+               poll_ms: 10
+             )
+  end
+
+  test "an unrelated checkpoint hold remains in the mailbox" do
+    send(self(), {:checkpoint_held, :pre_persist, "other", :checkpoint})
+    send(self(), {:checkpoint_held, :persisted, "target", :expected})
+
+    assert {:ok, :expected} =
+             CheckpointHoldWait.await("target",
+               progress: fn ->
+                 {:ok, %{status: :running, completed_count: 1, current_node: "validate"}}
+               end,
+               verify_hold: fn -> :ok end,
+               initial_count: 1,
+               inactivity_ms: 3_000,
+               total_ms: 6_000,
+               poll_ms: 20
+             )
+
+    assert_receive {:checkpoint_held, :pre_persist, "other", :checkpoint}
+  end
 end
