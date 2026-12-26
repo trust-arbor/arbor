@@ -12,7 +12,8 @@ defmodule Arbor.Memory.EmbeddingUnitTest do
   test "persistence authority stays behind the public facade" do
     source = File.read!(Path.expand("../../../lib/arbor/memory/embedding.ex", __DIR__))
 
-    assert source =~ "alias Arbor.Persistence"
+    assert source =~ "alias Arbor.Memory.LegacyEmbeddingProvider"
+    refute source =~ "alias Arbor.Persistence"
     refute source =~ "Arbor.Persistence.Repo"
     refute source =~ "Arbor.Persistence.Schemas"
     refute source =~ "Ecto.Query"

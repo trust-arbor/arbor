@@ -7,11 +7,12 @@ defmodule Arbor.Memory.EmbeddingStrictBoundaryTest do
 
   @moduletag :fast
 
-  test "legacy API exports remain present and facade stays behind Persistence" do
+  test "legacy API exports remain present and facade stays behind the Memory provider" do
     source = File.read!(Path.expand("../../../lib/arbor/memory/embedding.ex", __DIR__))
     Code.ensure_loaded!(Embedding)
 
-    assert source =~ "alias Arbor.Persistence"
+    assert source =~ "alias Arbor.Memory.LegacyEmbeddingProvider"
+    refute source =~ "alias Arbor.Persistence"
     assert source =~ "alias Arbor.Memory.EmbeddingCodec"
     assert source =~ "alias Arbor.Memory.VectorPersistenceProvider"
     refute source =~ "Arbor.Persistence.Repo"

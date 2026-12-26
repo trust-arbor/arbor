@@ -104,6 +104,7 @@ exports: [
   KnowledgeOps,
   Ports.AI,
   Ports.LegacyEmbeddingCleanup,
+  Ports.LegacyEmbeddings,
   Ports.RelationshipPersistence,
   Ports.VectorPersistence,
   Proposals,
@@ -251,7 +252,7 @@ existing product behaviors:
 
 | Current outbound owner | Static live caller/MFA pairs (updated route counts where noted) | Package treatment |
 | --- | ---: | --- |
-| Persistence Host | 10 after the relationship port | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind the remaining legacy embedding provider from the host. |
+| Persistence Host | 0 after the ordinary legacy embedding port | Use Core/Client for generic event-log, buffered-store, and admission operations where behavior matches; bind the ordinary legacy embedding provider from the host. |
 | AI | 0 after the port route | Bind embedding, generation, and egress classification, forwarding taint, sensitivity, agent identity, timeout, and existing fallback/refusal results. |
 | Kernel Runtime | 3 | Memory-owned temporal grouping has moved; LazyLoader and Time are Support-owned; bind model catalog and active-skill manifest services. |
 | Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
@@ -292,8 +293,13 @@ mutation admission and private-inventory checks retain their precedence.
 Composed operations keep one provider snapshot for their read and write
 steps, while the host continues to validate agent scope and list options.
 Memory retains map conversion, events, and signals. Ten ordinary legacy
-embedding calls still use Persistence Host until their separate route is
-extracted.
+embedding routes use Memory's `Ports.LegacyEmbeddings` contract. Product
+config explicitly binds `Arbor.Persistence`; a standalone Memory app starts
+without a provider and returns `:backend_failure` for all ten operations,
+including validation, count, and statistics. Provider availability precedes
+validation on this compatibility route. The host retains the legacy input,
+tenant, and durable row checks. Memory rejects malformed success results and
+never substitutes zero or empty statistics for an unavailable backend.
 
 The host also keeps the product's `arbor://memory/` authorization/source and
 `arbor://bridge/` source namespaces, the `memory.*` subscription topics, the

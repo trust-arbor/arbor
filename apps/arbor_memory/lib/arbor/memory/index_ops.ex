@@ -267,7 +267,7 @@ defmodule Arbor.Memory.IndexOps do
 
   Compatibility path: still uses legacy stats aggregate when available.
   """
-  @spec embedding_stats(String.t()) :: map()
+  @spec embedding_stats(String.t()) :: map() | {:error, term()}
   def embedding_stats(agent_id) do
     Embedding.stats(agent_id)
   end

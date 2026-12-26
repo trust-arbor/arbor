@@ -3,8 +3,8 @@ defmodule Arbor.Memory.Embedding do
   Memory embedding boundary: legacy PostgreSQL/pgvector compatibility API plus
   the strict vector codec and host-supplied persistence operations.
 
-  Strict-vector operations and legacy content cleanup use host-supplied ports.
-  Other legacy operations still use the Persistence facade. This module
+  Strict-vector operations, legacy content cleanup, and ordinary legacy
+  embeddings use separate host-supplied ports. This module
   preserves the established legacy Memory API without importing persistence
   schemas, repositories, query builders, or adapter-specific vector types.
 
@@ -46,8 +46,8 @@ defmodule Arbor.Memory.Embedding do
   alias Arbor.Memory.EmbeddingCodec
   alias Arbor.Memory.IndexSupervisor
   alias Arbor.Memory.LegacyEmbeddingCleanupProvider
+  alias Arbor.Memory.LegacyEmbeddingProvider
   alias Arbor.Memory.VectorPersistenceProvider
-  alias Arbor.Persistence
 
   @behaviour Arbor.Memory.Index.PersistentWriter
 
@@ -69,57 +69,63 @@ defmodule Arbor.Memory.Embedding do
           | :outcome_unknown
 
   @doc "Validate and normalize one durable legacy embedding without dispatching a write."
-  @spec validate(String.t(), String.t(), term(), term()) ::
-          {:ok, [float()]} | {:error, {:invalid_legacy_embedding, atom()}}
+  @spec validate(String.t(), String.t(), term(), term()) :: {:ok, [float()]} | {:error, term()}
   def validate(agent_id, content, embedding, metadata),
-    do: Persistence.validate_legacy_embedding(agent_id, content, embedding, metadata)
+    do: legacy_call(:validate_legacy_embedding, [agent_id, content, embedding, metadata], :vector)
 
   @doc "Store or deduplicate one embedding."
   @impl true
   @spec store(String.t(), String.t(), [float()], map()) ::
           {:ok, String.t()} | {:error, term()}
   def store(agent_id, content, embedding, metadata \\ %{}),
-    do: Persistence.store_legacy_embedding(agent_id, content, embedding, metadata)
+    do: legacy_call(:store_legacy_embedding, [agent_id, content, embedding, metadata], :id)
 
   @doc "Search legacy embeddings using cosine similarity."
   @spec search(String.t(), [float()], keyword()) :: {:ok, [map()]} | {:error, term()}
   def search(agent_id, query_embedding, opts \\ []),
-    do: Persistence.search_legacy_embeddings(agent_id, query_embedding, opts)
+    do: legacy_call(:search_legacy_embeddings, [agent_id, query_embedding, opts], :rows)
 
   @doc "Delete an embedding by its durable row ID."
   @spec delete(String.t(), String.t()) :: :ok | {:error, term()}
   def delete(agent_id, embedding_id),
-    do: Persistence.delete_legacy_embedding(agent_id, embedding_id)
+    do: legacy_call(:delete_legacy_embedding, [agent_id, embedding_id], :unit)
 
   @doc "Count embeddings for an agent."
-  @spec count(String.t()) :: non_neg_integer()
-  def count(agent_id), do: Persistence.count_legacy_embeddings(agent_id)
+  @spec count(String.t()) :: non_neg_integer() | {:error, term()}
+  def count(agent_id), do: legacy_call(:count_legacy_embeddings, [agent_id], :count)
 
   @doc "Return aggregate embedding statistics for an agent."
-  @spec stats(String.t()) :: map()
-  def stats(agent_id), do: Persistence.legacy_embedding_stats(agent_id)
+  @spec stats(String.t()) :: map() | {:error, term()}
+  def stats(agent_id), do: legacy_call(:legacy_embedding_stats, [agent_id], :stats)
 
   @doc "Store or deduplicate a batch of embeddings."
   @spec store_batch(String.t(), [{String.t(), [float()], map()}]) ::
           {:ok, non_neg_integer()} | {:error, term()}
   def store_batch(agent_id, entries),
-    do: Persistence.store_legacy_embedding_batch(agent_id, entries)
+    do: legacy_call(:store_legacy_embedding_batch, [agent_id, entries], :count_result)
 
   @doc false
   @impl true
   @spec store_batch_with_ids(String.t(), [{String.t(), [float()], map()}]) ::
           {:ok, [String.t()]} | {:error, term()}
   def store_batch_with_ids(agent_id, entries),
-    do: Persistence.store_legacy_embedding_batch_with_ids(agent_id, entries)
+    do: legacy_call(:store_legacy_embedding_batch_with_ids, [agent_id, entries], :ids)
 
   @doc "Fetch one embedding by its durable row ID."
-  @spec get(String.t(), String.t()) :: {:ok, map()} | {:error, :not_found}
+  @spec get(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def get(agent_id, embedding_id),
-    do: Persistence.fetch_legacy_embedding(agent_id, embedding_id)
+    do: legacy_call(:fetch_legacy_embedding, [agent_id, embedding_id], :row)
 
   @doc "Delete all legacy embeddings for an agent."
-  @spec delete_all(String.t()) :: {:ok, non_neg_integer()}
-  def delete_all(agent_id), do: Persistence.delete_all_legacy_embeddings(agent_id)
+  @spec delete_all(String.t()) :: {:ok, non_neg_integer()} | {:error, term()}
+  def delete_all(agent_id),
+    do: legacy_call(:delete_all_legacy_embeddings, [agent_id], :count_result)
+
+  defp legacy_call(callback, args, kind) do
+    with {:ok, provider} <- LegacyEmbeddingProvider.resolve() do
+      LegacyEmbeddingProvider.call(provider, callback, args, kind)
+    end
+  end
 
   # ---------------------------------------------------------------
   # Content-only cleanup (VP-05D2C3I0C3)

@@ -595,6 +595,8 @@ config :arbor_memory,
   vector_persistence_provider: Arbor.Persistence,
   # The product host supplies durable legacy embedding cleanup and absence.
   legacy_embedding_cleanup_provider: Arbor.Persistence,
+  # The product host supplies ordinary legacy embedding CRUD and validation.
+  legacy_embedding_provider: Arbor.Persistence,
   # The product host supplies durable relationship persistence; standalone
   # Memory fails these operations closed when no provider is configured.
   relationship_provider: Arbor.Persistence,
