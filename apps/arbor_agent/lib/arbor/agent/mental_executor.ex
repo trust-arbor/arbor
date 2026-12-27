@@ -100,13 +100,13 @@ defmodule Arbor.Agent.MentalExecutor do
     result =
       case filter do
         f when f in ["active", :active] ->
-          with_memory_bridge(:get_active_goals, [agent_id])
+          with_memory_bridge(:get_active_goals, [agent_id], Arbor.Memory.Goals)
 
         f when f in ["all", :all] ->
-          with_memory_bridge(:get_all_goals, [agent_id])
+          with_memory_bridge(:get_all_goals, [agent_id], Arbor.Memory.Goals)
 
         _ ->
-          with_memory_bridge(:get_active_goals, [agent_id])
+          with_memory_bridge(:get_active_goals, [agent_id], Arbor.Memory.Goals)
       end
 
     goals = normalize_list_result(result)
@@ -118,7 +118,10 @@ defmodule Arbor.Agent.MentalExecutor do
 
     if is_nil(goal_id) do
       # Assess all active goals
-      goals = normalize_list_result(with_memory_bridge(:get_active_goals, [agent_id]))
+      goals =
+        normalize_list_result(
+          with_memory_bridge(:get_active_goals, [agent_id], Arbor.Memory.Goals)
+        )
 
       assessments =
         Enum.map(goals, fn goal ->
@@ -133,7 +136,7 @@ defmodule Arbor.Agent.MentalExecutor do
 
       {:ok, %{assessments: assessments, count: length(assessments)}}
     else
-      case with_memory_bridge(:get_goal, [agent_id, goal_id]) do
+      case with_memory_bridge(:get_goal, [agent_id, goal_id], Arbor.Memory.Goals) do
         {:ok, goal} ->
           {:ok,
            %{
@@ -487,7 +490,7 @@ defmodule Arbor.Agent.MentalExecutor do
   end
 
   defp get_goal_tree(agent_id, goal_id) do
-    case with_memory_bridge(:get_goal_tree, [agent_id, goal_id]) do
+    case with_memory_bridge(:get_goal_tree, [agent_id, goal_id], Arbor.Memory.Goals) do
       {:ok, tree} -> tree
       _ -> nil
     end
@@ -558,7 +561,7 @@ defmodule Arbor.Agent.MentalExecutor do
   end
 
   defp get_active_goals_summary(agent_id) do
-    case with_memory_bridge(:get_active_goals, [agent_id]) do
+    case with_memory_bridge(:get_active_goals, [agent_id], Arbor.Memory.Goals) do
       {:ok, goals} -> summarize_goals(goals)
       _ -> []
     end

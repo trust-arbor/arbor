@@ -164,7 +164,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   # being down (degrade to nil/[] context, never crash the turn).
 
   def load_goals_from_memory(agent_id) do
-    case Arbor.Memory.get_active_goals(agent_id) do
+    case Arbor.Memory.Goals.get_active_goals(agent_id) do
       goals when is_list(goals) and goals != [] ->
         Enum.map(goals, fn goal ->
           %{

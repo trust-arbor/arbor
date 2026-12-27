@@ -1,18 +1,37 @@
 defmodule Arbor.Memory.Goals do
   @moduledoc """
-  Capture, validate, and restore an agent's goals.
+  Read, capture, validate, and restore an agent's goals.
 
   An exact provenance snapshot is an agent-bound, versioned map. Legacy Seed
   data may instead contain a list of goal maps. Validate either form before
   restoring it. Imports add or update the supplied goals; they do not delete
   goals missing from the input. An empty input is a no-op.
 
-  Private goal updates and context require a live exact-caller admission for
-  the proven human/agent pair. They never expose those goals through the
-  agent-global goal projection.
+  The four agent-global reads use the authoritative GoalStore and return bare
+  lists for collection reads. Private goal updates and context require a live
+  exact-caller admission for the proven human/agent pair. They never expose
+  those goals through the agent-global goal projection.
   """
 
   alias Arbor.Memory.GoalStore
+
+  @doc "Get active agent-global goals, ordered by priority."
+  @spec get_active_goals(String.t()) :: [Arbor.Contracts.Memory.Goal.t()]
+  defdelegate get_active_goals(agent_id), to: GoalStore
+
+  @doc "Get all agent-global goals, including inactive goals."
+  @spec get_all_goals(String.t()) :: [Arbor.Contracts.Memory.Goal.t()]
+  defdelegate get_all_goals(agent_id), to: GoalStore
+
+  @doc "Get one agent-global goal by its ID."
+  @spec get_goal(String.t(), String.t()) ::
+          {:ok, Arbor.Contracts.Memory.Goal.t()} | {:error, :not_found | :store_unavailable}
+  defdelegate get_goal(agent_id, goal_id), to: GoalStore
+
+  @doc "Get an agent-global goal and its descendants."
+  @spec get_goal_tree(String.t(), String.t()) ::
+          {:ok, map()} | {:error, :not_found | :store_unavailable}
+  defdelegate get_goal_tree(agent_id, goal_id), to: GoalStore
 
   @doc "Export an exact provenance snapshot from the authoritative goal store."
   @spec export_goal_provenance_snapshot(String.t()) ::

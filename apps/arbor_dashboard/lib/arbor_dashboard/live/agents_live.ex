@@ -945,7 +945,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
   end
 
   defp safe_goals(agent_id) do
-    Arbor.Memory.get_active_goals(agent_id)
+    Arbor.Memory.Goals.get_active_goals(agent_id)
   rescue
     _ -> []
   catch

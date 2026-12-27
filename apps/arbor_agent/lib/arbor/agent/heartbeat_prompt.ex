@@ -232,7 +232,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
 
   defp goals_section(state, mode) do
     agent_id = state[:id] || state[:agent_id]
-    goals = safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) || []
+    goals = safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end) || []
 
     cond do
       goals == [] ->
@@ -661,7 +661,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
   defp directive_section(_mode, state) do
     # For reflection/consolidation modes, still nudge toward goals if they exist
     agent_id = state[:id] || state[:agent_id]
-    goals = safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) || []
+    goals = safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end) || []
 
     if goals != [] do
       case load_skill("directive-reflection") do

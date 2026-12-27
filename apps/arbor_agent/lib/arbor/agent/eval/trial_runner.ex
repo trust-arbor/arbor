@@ -162,7 +162,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
   end
 
   defp select_mode(agent_id, beat) do
-    goals = safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) || []
+    goals = safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end) || []
 
     cond do
       rem(beat, 5) == 0 -> :consolidation

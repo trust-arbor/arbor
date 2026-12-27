@@ -921,7 +921,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   defp read_tab(socket, "goals", agent_id) do
     goals =
-      case safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) do
+      case safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end) do
         result when is_list(result) -> to_maps(result)
         _ -> []
       end
@@ -966,7 +966,9 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     kg = get_in(result, [:memory_system, :knowledge_graph]) || %{}
     wm = get_in(result, [:memory_system, :working_memory]) || %{}
     proposals_summary = get_in(result, [:memory_system, :proposals]) || %{}
-    goals = unwrap_list(safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end)) |> to_maps()
+
+    goals =
+      unwrap_list(safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end)) |> to_maps()
 
     direct_wm = unwrap_map(safe_call(fn -> Arbor.Memory.load_working_memory(agent_id) end)) || %{}
 
@@ -1004,7 +1006,9 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp read_section(socket, :goals, agent_id) do
-    goals = unwrap_list(safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end)) |> to_maps()
+    goals =
+      unwrap_list(safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end)) |> to_maps()
+
     update(socket, :tab_data, &Map.put(&1, :goals, goals))
   end
 

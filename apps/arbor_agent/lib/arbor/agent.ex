@@ -1444,7 +1444,7 @@ defmodule Arbor.Agent do
   defp build_summary(agent_id, profile) do
     running? = match?({:ok, _}, lookup(agent_id))
     telemetry = safe_call(fn -> telemetry_summary_for(agent_id) end)
-    goals = safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) || []
+    goals = safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end) || []
 
     %{
       # Identity (who)

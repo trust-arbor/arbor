@@ -89,7 +89,7 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
       render_click(view, unquote(event), %{"id" => proposal.id})
 
       assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(target, proposal.id)
-      assert Arbor.Memory.get_active_goals(target) == []
+      assert Arbor.Memory.Goals.get_active_goals(target) == []
     end
   end
 

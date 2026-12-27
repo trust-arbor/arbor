@@ -164,7 +164,7 @@ defmodule Arbor.Behavioral.HeartbeatCycleTest do
                  Arbor.Contracts.Memory.Goal.new("Heartbeat facade goal")
                )
 
-      assert Enum.any?(Arbor.Memory.get_active_goals(agent_id), &(&1.id == goal.id))
+      assert Enum.any?(Arbor.Memory.Goals.get_active_goals(agent_id), &(&1.id == goal.id))
       assert :ok = GoalStore.clear_goals(agent_id)
     end
 

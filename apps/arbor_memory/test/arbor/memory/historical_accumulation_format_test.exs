@@ -83,7 +83,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     legacy = fixture("goal.json")
     seed_record!("goals:#{ctx.agent_id}:#{legacy["id"]}", legacy)
 
-    assert {:ok, old_goal} = Memory.get_goal(ctx.agent_id, "goal_legacy")
+    assert {:ok, old_goal} = Memory.Goals.get_goal(ctx.agent_id, "goal_legacy")
     assert old_goal.created_at == ~U[2026-07-28 12:00:00Z]
     assert old_goal.deadline == ~U[2026-12-01 00:00:00Z]
     assert old_goal.progress == 0.25
@@ -95,9 +95,9 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     assert {:ok, ^fresh} = Memory.add_goal(ctx.agent_id, fresh)
     restart_owners!(ctx)
 
-    assert {:ok, ^changed} = Memory.get_goal(ctx.agent_id, old_goal.id)
-    assert {:ok, ^fresh} = Memory.get_goal(ctx.agent_id, fresh.id)
-    assert length(Memory.get_all_goals(ctx.agent_id)) == 2
+    assert {:ok, ^changed} = Memory.Goals.get_goal(ctx.agent_id, old_goal.id)
+    assert {:ok, ^fresh} = Memory.Goals.get_goal(ctx.agent_id, fresh.id)
+    assert length(Memory.Goals.get_all_goals(ctx.agent_id)) == 2
     assert_missing_goal_label(ctx.agent_id)
   end
 

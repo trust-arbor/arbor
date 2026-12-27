@@ -70,7 +70,7 @@ defmodule Arbor.Actions.SessionGoals do
 
       memory = Arbor.Memory
       apply_goal_progress_updates(memory, goal_updates, agent_id)
-      existing = fetch_existing_goal_descriptions(memory, agent_id)
+      existing = fetch_existing_goal_descriptions(agent_id)
       add_new_goals(memory, new_goals, existing, agent_id)
 
       {:ok, %{goals_updated: true}}
@@ -92,10 +92,10 @@ defmodule Arbor.Actions.SessionGoals do
       end)
     end
 
-    defp fetch_existing_goal_descriptions(memory, agent_id) do
+    defp fetch_existing_goal_descriptions(agent_id) do
       try do
         case Arbor.Actions.SessionMemory.bridge(
-               memory,
+               Arbor.Memory.Goals,
                :get_active_goals,
                [agent_id],
                []

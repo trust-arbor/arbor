@@ -9,7 +9,7 @@ defmodule Arbor.Memory.Host.AIProvider do
   @behaviour Arbor.Contracts.AI.MemoryProvider
 
   alias Arbor.Memory.{
-    GoalIntentOps,
+    Goals,
     IdentityOps,
     SelfKnowledge,
     SessionOps,
@@ -29,7 +29,7 @@ defmodule Arbor.Memory.Host.AIProvider do
   def summarize_self_knowledge(knowledge), do: SelfKnowledge.summarize(knowledge)
 
   @impl true
-  def get_active_goals(agent_id), do: GoalIntentOps.get_active_goals(agent_id)
+  def get_active_goals(agent_id), do: Goals.get_active_goals(agent_id)
 
   @impl true
   def get_working_memory(agent_id), do: SessionOps.get_working_memory(agent_id)

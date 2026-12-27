@@ -139,9 +139,9 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:ok, "notebook"} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     original = stored!(ctx.owner)
     assert original.data["snapshot_revision"] == 1
-    assert Memory.get_active_goals(ctx.owner.agent.agent_id) == []
-    assert Memory.get_all_goals(ctx.owner.agent.agent_id) == []
-    assert {:error, :not_found} = Memory.get_goal(ctx.owner.agent.agent_id, "notebook")
+    assert Memory.Goals.get_active_goals(ctx.owner.agent.agent_id) == []
+    assert Memory.Goals.get_all_goals(ctx.owner.agent.agent_id) == []
+    assert {:error, :not_found} = Memory.Goals.get_goal(ctx.owner.agent.agent_id, "notebook")
     assert :ok = Security.close_private_memory_admission(ctx.admission)
 
     Fixture.restart_store!(ctx.fixture)

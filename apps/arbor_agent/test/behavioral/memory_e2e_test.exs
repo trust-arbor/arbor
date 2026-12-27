@@ -102,7 +102,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       seed_agent_state(agent_id, seed)
 
       # Capture seeded goal IDs
-      goals = Memory.get_active_goals(agent_id)
+      goals = Memory.Goals.get_active_goals(agent_id)
       goal_ids = Enum.map(goals, & &1.id)
 
       # Capture seeded proposal IDs
@@ -161,12 +161,12 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       {_prompt, _parsed} = run_mock_heartbeat(agent_id, 1, mock_json)
 
       # New goals stored
-      goals = Memory.get_active_goals(agent_id)
+      goals = Memory.Goals.get_active_goals(agent_id)
       descriptions = Enum.map(goals, & &1.description)
       assert "Investigate test isolation patterns" in descriptions
 
       # Goal progress updated
-      {:ok, updated_goal} = Memory.get_goal(agent_id, List.first(goal_ids))
+      {:ok, updated_goal} = Memory.Goals.get_goal(agent_id, List.first(goal_ids))
       assert updated_goal.progress == 0.2
 
       # Working memory updated with thoughts
@@ -207,7 +207,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       {_prompt1, _parsed1} = run_mock_heartbeat(agent_id, 1, mock1)
 
       # Capture the new goal ID for beat 2
-      new_goals_after_1 = Memory.get_active_goals(agent_id)
+      new_goals_after_1 = Memory.Goals.get_active_goals(agent_id)
 
       new_goal =
         Enum.find(new_goals_after_1, fn g ->
@@ -252,7 +252,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         })
 
       {_, _} = run_mock_heartbeat(agent_id, 1, mock1)
-      goals = Memory.get_active_goals(agent_id)
+      goals = Memory.Goals.get_active_goals(agent_id)
       new_goal = Enum.find(goals, &(&1.description == "Master pattern matching in Elixir"))
       assert new_goal
       assert new_goal.progress == 0.0
@@ -269,7 +269,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         })
 
       {_, _} = run_mock_heartbeat(agent_id, 2, mock2)
-      {:ok, updated} = Memory.get_goal(agent_id, new_goal.id)
+      {:ok, updated} = Memory.Goals.get_goal(agent_id, new_goal.id)
       assert updated.progress == 0.6
 
       # Beat 3: Achieve goal (progress = 1.0)
@@ -284,7 +284,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         })
 
       {_, _} = run_mock_heartbeat(agent_id, 3, mock3)
-      {:ok, achieved} = Memory.get_goal(agent_id, new_goal.id)
+      {:ok, achieved} = Memory.Goals.get_goal(agent_id, new_goal.id)
       assert achieved.progress == 1.0
     end
 
@@ -482,7 +482,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       {_, _} = run_mock_heartbeat(agent_id, 1, mock1)
 
       # Beat 2: Progress goal, add decompositions
-      new_goals = Memory.get_active_goals(agent_id)
+      new_goals = Memory.Goals.get_active_goals(agent_id)
       new_goal = Enum.find(new_goals, &(&1.description == "Investigate test isolation patterns"))
       mock2 = mock_beat2_response(new_goal.id)
       {_, _} = run_mock_heartbeat(agent_id, 2, mock2)
@@ -529,7 +529,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       {prompt5, _} = run_mock_heartbeat(agent_id, 5, mock5)
 
       # Final verification: accumulated state is coherent
-      final_goals = Memory.get_active_goals(agent_id)
+      final_goals = Memory.Goals.get_active_goals(agent_id)
       # 2 seeded + 1 created
       assert length(final_goals) >= 3
 
@@ -601,7 +601,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     end
 
     test "agent creates at least 1 goal in 3 beats", %{agent_id: agent_id} do
-      initial_goals = Memory.get_active_goals(agent_id)
+      initial_goals = Memory.Goals.get_active_goals(agent_id)
       initial_count = length(initial_goals)
 
       for beat <- 1..3 do
@@ -609,7 +609,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         apply_outputs_strict(agent_id, parsed)
       end
 
-      final_goals = Memory.get_active_goals(agent_id)
+      final_goals = Memory.Goals.get_active_goals(agent_id)
       # LLM should have created at least one new goal OR kept the existing one
       assert length(final_goals) >= initial_count
     end
@@ -680,7 +680,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
   # ============================================================================
 
   defp build_agent_state(agent_id, beat) do
-    goals = safe_call(fn -> Memory.get_active_goals(agent_id) end) || []
+    goals = safe_call(fn -> Memory.Goals.get_active_goals(agent_id) end) || []
 
     mode =
       cond do

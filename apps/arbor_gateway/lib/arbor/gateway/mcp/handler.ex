@@ -1854,7 +1854,7 @@ defmodule Arbor.Gateway.MCP.Handler do
   defp format_capability(cap), do: "- #{inspect(cap)}"
 
   defp get_goals(agent_id) do
-    case bridge_call(Arbor.Memory, :get_active_goals, [agent_id]) do
+    case bridge_call(Arbor.Memory.Goals, :get_active_goals, [agent_id]) do
       {:ok, goals} when is_list(goals) ->
         format_goals(goals)
 

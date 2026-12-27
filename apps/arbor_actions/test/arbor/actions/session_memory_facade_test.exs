@@ -6,7 +6,7 @@ defmodule Arbor.Actions.SessionMemoryFacadeTest do
   @source Path.expand("../../../lib/arbor/actions/session_memory.ex", __DIR__)
   @goals_source Path.expand("../../../lib/arbor/actions/session_goals.ex", __DIR__)
 
-  test "goals recall bridges through the public Memory facade" do
+  test "goals recall bridges through the named Goals facade" do
     ast = @source |> File.read!() |> Code.string_to_quoted!()
 
     {_ast, targets} =
@@ -20,7 +20,8 @@ defmodule Arbor.Actions.SessionMemoryFacadeTest do
           {node, targets}
       end)
 
-    assert [:Arbor, :Memory] in targets
+    assert targets == [[:Arbor, :Memory, :Goals]]
+    refute [:Arbor, :Memory] in targets
     refute [:Arbor, :Memory, :GoalStore] in targets
   end
 
@@ -49,11 +50,12 @@ defmodule Arbor.Actions.SessionMemoryFacadeTest do
     assert targets == [[:Arbor, :Memory, :KnowledgeOps]]
   end
 
-  test "goal updates, reads, and creation bridge through the public Memory facade" do
+  test "goal reads use Goals while updates and creation retain their current route" do
     routes = bridge_routes(@goals_source)
 
     assert {[:Arbor, :Memory], :update_goal_progress, 3} in routes
-    assert {[:Arbor, :Memory], :get_active_goals, 1} in routes
+    assert {[:Arbor, :Memory, :Goals], :get_active_goals, 1} in routes
+    refute {[:Arbor, :Memory], :get_active_goals, 1} in routes
     assert {[:Arbor, :Memory], :add_goal, 2} in routes
 
     refute Enum.any?(routes, fn {target, _, _} ->

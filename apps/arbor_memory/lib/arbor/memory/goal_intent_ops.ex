@@ -5,8 +5,8 @@ defmodule Arbor.Memory.GoalIntentOps do
   Handles BDI goal store, intent queue with peek-lock-ack pattern,
   percept recording, and Mind-Body bridge communication.
 
-  This module is not intended to be called directly by external consumers.
-  Use `Arbor.Memory` as the public API.
+  This module is internal. External consumers use the named Memory facades
+  for routed operations.
   """
 
   alias Arbor.Contracts.Memory.Goal
@@ -33,24 +33,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   """
   @spec add_goal(String.t(), Goal.t() | String.t()) :: {:ok, Goal.t()} | {:error, term()}
   defdelegate add_goal(agent_id, goal), to: GoalStore
-
-  @doc """
-  Get all active goals for an agent, sorted by priority.
-  """
-  @spec get_active_goals(String.t()) :: [struct()]
-  defdelegate get_active_goals(agent_id), to: GoalStore
-
-  @doc """
-  Get all goals for an agent, regardless of status.
-  """
-  @spec get_all_goals(String.t()) :: [struct()]
-  defdelegate get_all_goals(agent_id), to: GoalStore
-
-  @doc """
-  Get a specific goal by ID.
-  """
-  @spec get_goal(String.t(), String.t()) :: {:ok, struct()} | {:error, :not_found}
-  defdelegate get_goal(agent_id, goal_id), to: GoalStore
 
   @doc """
   Update goal progress (0.0 to 1.0).
@@ -114,12 +96,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   """
   @spec import_goals(String.t(), [map()]) :: :ok
   defdelegate import_goals(agent_id, goal_maps), to: GoalStore
-
-  @doc """
-  Get the goal tree starting from a given goal (with children hierarchy).
-  """
-  @spec get_goal_tree(String.t(), String.t()) :: {:ok, map()} | {:error, :not_found}
-  defdelegate get_goal_tree(agent_id, goal_id), to: GoalStore
 
   # ============================================================================
   # Intents & Percepts

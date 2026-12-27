@@ -365,10 +365,10 @@ defmodule Arbor.Agent.SeedTest do
              end)
 
       assert :ok = GoalStore.clear_goals(@agent_id)
-      assert {:error, :not_found} = Memory.get_goal(@agent_id, goal.id)
+      assert {:error, :not_found} = Memory.Goals.get_goal(@agent_id, goal.id)
 
       assert {:ok, _restored_seed} = Seed.restore(seed)
-      assert {:ok, ^goal} = Memory.get_goal(@agent_id, goal.id)
+      assert {:ok, ^goal} = Memory.Goals.get_goal(@agent_id, goal.id)
 
       assert :ok = GoalStore.clear_goals(@agent_id)
     end
@@ -485,7 +485,7 @@ defmodule Arbor.Agent.SeedTest do
       }
 
       assert {:error, {:restore_failed, :invalid_goal_snapshot}} = Seed.restore(seed)
-      assert {:error, :not_found} = Memory.get_goal(@agent_id, goal.id)
+      assert {:error, :not_found} = Memory.Goals.get_goal(@agent_id, goal.id)
     end
 
     test "security regression: configured goal authority outage fails restore" do
@@ -643,7 +643,7 @@ defmodule Arbor.Agent.SeedTest do
 
       {:ok, _} = Seed.restore(seed)
 
-      {:ok, restored} = Memory.get_goal(@agent_id, "goal_test1")
+      {:ok, restored} = Memory.Goals.get_goal(@agent_id, "goal_test1")
       assert restored.description == "Restored goal"
       assert restored.priority == 75
     end
@@ -675,7 +675,7 @@ defmodule Arbor.Agent.SeedTest do
       {:ok, _} = Seed.restore(seed, skip: [:working_memory, :goals])
 
       assert Arbor.Memory.get_working_memory(@agent_id) == nil
-      assert Memory.get_goal(@agent_id, "goal_skip") == {:error, :not_found}
+      assert Memory.Goals.get_goal(@agent_id, "goal_skip") == {:error, :not_found}
     end
 
     test "handles nil subsystem snapshots gracefully" do

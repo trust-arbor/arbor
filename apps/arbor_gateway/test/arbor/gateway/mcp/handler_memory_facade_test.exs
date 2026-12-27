@@ -5,7 +5,7 @@ defmodule Arbor.Gateway.MCP.HandlerMemoryFacadeTest do
 
   @handler_source Path.expand("../../../../lib/arbor/gateway/mcp/handler.ex", __DIR__)
 
-  test "goals status bridges through the public Memory facade" do
+  test "goals status bridges through the named Goals facade" do
     ast = @handler_source |> File.read!() |> Code.string_to_quoted!()
 
     {_ast, calls} =
@@ -18,7 +18,8 @@ defmodule Arbor.Gateway.MCP.HandlerMemoryFacadeTest do
           {node, calls}
       end)
 
-    assert [:Arbor, :Memory] in calls
+    assert calls == [[:Arbor, :Memory, :Goals]]
+    refute [:Arbor, :Memory] in calls
     refute [:Arbor, :Memory, :GoalStore] in calls
   end
 end

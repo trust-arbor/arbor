@@ -216,7 +216,7 @@ defmodule Arbor.Agent.ReasoningLoop do
 
   defp default_think(agent_id, last_percept) do
     # Default think function: check goals and form a basic intent
-    goals = safe_call(fn -> Arbor.Memory.get_active_goals(agent_id) end) || []
+    goals = safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end) || []
 
     reasoning =
       case {goals, last_percept} do

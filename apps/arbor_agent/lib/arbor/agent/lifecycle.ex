@@ -2411,7 +2411,7 @@ defmodule Arbor.Agent.Lifecycle do
     # Fetch existing goals to avoid duplicates on restart/re-create
     existing_descriptions =
       agent_id
-      |> Arbor.Memory.get_active_goals()
+      |> Arbor.Memory.Goals.get_active_goals()
       |> Enum.map(& &1.description)
       |> MapSet.new()
 

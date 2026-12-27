@@ -10,7 +10,9 @@ have diverged from Main.
 
 The `index_running?/1` route is now owned by `Arbor.Memory.IndexOps`; Actions
 and Memory Lifecycle call it directly, and the root alias is retired. The
-KnowledgeOps routes identified below are also adopted. Other listed target
+KnowledgeOps routes identified below are also adopted. The four agent-global
+goal reads now use `Arbor.Memory.Goals`, including the runtime bridges; the
+private goal admission and reads remain separate. Other listed target
 operations remain an adoption design.
 
 ## Measured callers
@@ -33,6 +35,10 @@ ThinkingOps route moves eight rows across five arities. Its dev BEAM scan has
 88 external root-import rows across 49 arities, leaving 42 arities beyond the
 seven-arity root target. This current count is separate from the `f154bd97f`
 historical baseline above.
+
+After routing Goals reads, the dev BEAM scan has 80 external root-import rows
+across 48 arities, leaving 41 beyond the seven-arity root target. The named
+`Goals` facade exports 12 functions after these four reads are added.
 
 The import audit is a floor. Dynamic calls and non-call references include:
 
@@ -391,6 +397,14 @@ their Memory root aliases are retired, while the separate
 `get_private_active_goals/1` root route remains for a later slice. The Seed ETF,
 goal snapshot, and private goal formats are unchanged. The other listed
 operations remain target routes.
+
+`Goals.get_active_goals/1`, `get_all_goals/1`, `get_goal/2`, and
+`get_goal_tree/2` now delegate directly to `GoalStore`. Agent, Dashboard,
+Orchestrator, the AI host adapter, and the Actions and Gateway runtime bridges
+use these named reads. The four root and `GoalIntentOps` read aliases are
+retired. Bare-list results, lookup errors, Gateway's bridge wrapper, and
+MentalExecutor's existing summary fallback are unchanged. These agent-global
+reads do not expose private goals.
 
 ### `Arbor.Memory.IdentityOps` (16 named operations)
 

@@ -29,7 +29,7 @@ defmodule Arbor.Actions.SessionGoalsPrincipalBindingSecurityRegressionTest do
 
   test "security regression: cross-principal goal creation leaves the real victim store unchanged" do
     victim = "agent_goal_victim_#{System.unique_integer([:positive])}"
-    assert Arbor.Memory.get_active_goals(victim) == []
+    assert Arbor.Memory.Goals.get_active_goals(victim) == []
 
     assert_raise ArgumentError, ~r/principal_mismatch/, fn ->
       SessionGoals.UpdateGoals.run(
@@ -38,7 +38,7 @@ defmodule Arbor.Actions.SessionGoalsPrincipalBindingSecurityRegressionTest do
       )
     end
 
-    assert Arbor.Memory.get_active_goals(victim) == []
+    assert Arbor.Memory.Goals.get_active_goals(victim) == []
   end
 
   test "the real goal store accepts the bound principal's own goal" do
@@ -50,7 +50,7 @@ defmodule Arbor.Actions.SessionGoalsPrincipalBindingSecurityRegressionTest do
                %{agent_id: principal}
              )
 
-    assert [%{description: "Own goal"}] = Arbor.Memory.get_active_goals(principal)
+    assert [%{description: "Own goal"}] = Arbor.Memory.Goals.get_active_goals(principal)
   end
 
   test "a missing params target uses the bound principal" do
