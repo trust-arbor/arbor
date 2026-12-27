@@ -615,7 +615,7 @@ defmodule Arbor.Agent.Seed do
   defp capture_self_knowledge(agent_id) do
     case Memory.get_self_knowledge(agent_id) do
       nil -> nil
-      sk -> Memory.serialize_self_knowledge(sk)
+      sk -> IdentityOps.serialize_self_knowledge(sk)
     end
   rescue
     _ -> nil

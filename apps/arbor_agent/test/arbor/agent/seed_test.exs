@@ -14,6 +14,7 @@ defmodule Arbor.Agent.SeedTest do
     KnowledgeGraph,
     Preferences,
     Provenance,
+    SelfKnowledge,
     WorkingMemory,
     WorkingMemoryStore
   }
@@ -304,6 +305,32 @@ defmodule Arbor.Agent.SeedTest do
 
       assert seed.preferences != nil
       assert is_map(seed.preferences)
+    end
+
+    test "captures and roundtrips non-nil self-knowledge through IdentityOps" do
+      agent_id = "seed_sk_#{System.unique_integer([:positive])}"
+      ensure_ets(:arbor_self_knowledge)
+
+      on_exit(fn ->
+        if :ets.whereis(:arbor_self_knowledge) != :undefined do
+          :ets.delete(:arbor_self_knowledge, agent_id)
+        end
+      end)
+
+      sk =
+        agent_id
+        |> SelfKnowledge.new()
+        |> SelfKnowledge.add_capability("elixir", 0.8, "seed route")
+
+      :ets.insert(:arbor_self_knowledge, {agent_id, sk})
+      expected = IdentityOps.serialize_self_knowledge(sk)
+
+      assert {:ok, seed} = Seed.capture(agent_id)
+      assert seed.self_knowledge == expected
+      assert %{capabilities: [%{name: "elixir", proficiency: 0.8}]} = seed.self_knowledge
+
+      assert {:ok, decoded} = seed |> Seed.serialize() |> Seed.deserialize()
+      assert decoded.self_knowledge == expected
     end
 
     test "passes through name, self_model, and metadata opts" do

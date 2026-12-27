@@ -43,6 +43,21 @@ defmodule Arbor.Agent.MemoryReadFacadeImportsTest do
     refute function_exported?(Arbor.Memory.SessionOps, :model_context_size, 1)
   end
 
+  test "Seed imports the named IdentityOps self-knowledge serializer" do
+    imports = compiled_imports(Arbor.Agent.Seed)
+
+    assert {Arbor.Memory.IdentityOps, :serialize_self_knowledge, 1} in imports
+    refute {Arbor.Memory, :serialize_self_knowledge, 1} in imports
+  end
+
+  test "Memory root no longer exports the self-knowledge serializer" do
+    Code.ensure_loaded!(Arbor.Memory)
+    Code.ensure_loaded!(Arbor.Memory.IdentityOps)
+
+    assert function_exported?(Arbor.Memory.IdentityOps, :serialize_self_knowledge, 1)
+    refute function_exported?(Arbor.Memory, :serialize_self_knowledge, 1)
+  end
+
   defp compiled_imports(consumer) do
     Code.ensure_loaded!(consumer)
     beam_path = :code.which(consumer)
