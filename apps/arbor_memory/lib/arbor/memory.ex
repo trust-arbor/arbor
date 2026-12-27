@@ -284,7 +284,6 @@ defmodule Arbor.Memory do
   defdelegate rollback_identity(agent_id, version \\ :previous), to: IdentityOps
   defdelegate identity_history(agent_id, opts \\ []), to: IdentityOps
   defdelegate periodic_reflection(agent_id), to: IdentityOps
-  defdelegate reflect(agent_id, prompt, opts \\ []), to: IdentityOps
   defdelegate deep_reflect(agent_id, opts \\ []), to: IdentityOps
   defdelegate reflection_history(agent_id, opts \\ []), to: IdentityOps
   defdelegate detect_insights(agent_id, opts \\ []), to: IdentityOps

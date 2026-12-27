@@ -413,6 +413,10 @@ Agent Lifecycle now calls `IdentityOps.persist_self_knowledge_snapshot/1`
 directly after seeding. The Memory root alias is retired; the best-effort
 snapshot result and asynchronous-write caveat remain unchanged.
 
+Actions Reflect now calls `IdentityOps.reflect/2` directly. The Memory root
+aliases for `reflect/2,3` are retired; the reflection processor and its result
+remain unchanged.
+
 ### `Arbor.Memory.IndexOps` (5 arities)
 
 `authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.

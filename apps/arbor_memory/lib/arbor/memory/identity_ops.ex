@@ -304,7 +304,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, reflection} = Arbor.Memory.reflect("agent_001", "What patterns do I see?")
+      {:ok, reflection} = Arbor.Memory.IdentityOps.reflect("agent_001", "What patterns do I see?")
   """
   @spec reflect(String.t(), String.t(), keyword()) ::
           {:ok, ReflectionProcessor.reflection()} | {:error, term()}

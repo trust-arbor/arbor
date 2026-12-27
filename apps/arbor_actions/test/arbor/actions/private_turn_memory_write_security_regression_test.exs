@@ -3,7 +3,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
   alias Arbor.Actions
   alias Arbor.Memory
-  alias Arbor.Memory.IndexOps
+  alias Arbor.Memory.{IdentityOps, IndexOps}
 
   @moduletag :fast
   @moduletag :security_regression
@@ -175,7 +175,11 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
             Map.put(context, :memory_write_policy, :deny)
           )
         end,
-        [{Actions.Memory.Reflect, :run, 2}, {Memory, :reflect, 2}, {LocalReflection, :reflect, 2}]
+        [
+          {Actions.Memory.Reflect, :run, 2},
+          {IdentityOps, :reflect, 2},
+          {LocalReflection, :reflect, 2}
+        ]
       )
 
     assert result == @denied

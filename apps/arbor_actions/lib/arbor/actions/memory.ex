@@ -770,7 +770,7 @@ defmodule Arbor.Actions.Memory do
         # Run reflection if prompt provided
         result =
           if params[:prompt] do
-            case Arbor.Memory.reflect(agent_id, params.prompt) do
+            case Arbor.Memory.IdentityOps.reflect(agent_id, params.prompt) do
               {:ok, reflection} -> Map.put(result, :reflection, reflection)
               {:error, reason} -> Map.put(result, :reflection_error, inspect(reason))
             end
