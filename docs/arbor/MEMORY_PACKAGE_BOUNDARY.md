@@ -438,9 +438,11 @@ IntrospectMemory, Agent Seed, and Memory Retrieval call it directly; the Memory
 root alias is retired. `Retrieval.stats/1` keeps its existing result, and an
 agent without a running index still returns `{:error, :index_not_initialized}`.
 
-`Retrieval.batch_index/3` also calls `IndexOps` directly. The Memory root
-`batch_index/2,3` forwards are retired. `batch_index/2,3` remains internal to
-Memory and is not part of the package's target export list above.
+`Arbor.Memory.Retrieval.batch_index/2,3` now calls
+`Arbor.Memory.IndexOps.batch_index/3` directly. The `Arbor.Memory.batch_index/2,3`
+root forwards are retired. `IndexOps.batch_index/2,3` and
+`Retrieval.batch_index/2,3` remain internal to Memory and outside the target
+package export list above.
 
 ### `Arbor.Memory.Intents` (17 arities)
 

@@ -24,8 +24,14 @@ defmodule Arbor.RepoGuards.MemoryBatchIndexPublicSurfaceTest do
   end
 
   test "no compiled production caller imports root batch indexing" do
+    production = production_imports()
+    assert map_size(production) > 0, "compiled production import scan is empty"
+
+    assert Map.has_key?(production, Arbor.Memory.Retrieval),
+           "compiled production import scan omitted Retrieval"
+
     bypasses =
-      for {module, imports} <- production_imports(),
+      for {module, imports} <- production,
           {Arbor.Memory, function, arity} = import <- imports,
           {function, arity} in @retired_arities,
           do: {module, import}
