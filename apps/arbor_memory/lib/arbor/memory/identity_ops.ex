@@ -218,7 +218,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, updated_sk, result} = Arbor.Memory.consolidate_identity("agent_001")
+      {:ok, updated_sk, result} = Arbor.Memory.IdentityOps.consolidate_identity("agent_001")
   """
   @spec consolidate_identity(String.t(), keyword()) ::
           {:ok, SelfKnowledge.t(), map()} | {:ok, :no_changes} | {:error, term()}
@@ -336,7 +336,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, reflections} = Arbor.Memory.reflection_history("agent_001")
+      {:ok, reflections} = Arbor.Memory.IdentityOps.reflection_history("agent_001")
   """
   @spec reflection_history(String.t(), keyword()) :: {:ok, [ReflectionProcessor.reflection()]}
   defdelegate reflection_history(agent_id, opts \\ []), to: ReflectionProcessor, as: :history

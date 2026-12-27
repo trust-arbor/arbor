@@ -162,7 +162,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
   test "security regression: reflection cannot persist private prompt and absent policy still executes",
        %{agent_id: agent_id, context: context} do
-    before_history = Memory.reflection_history(agent_id)
+    before_history = IdentityOps.reflection_history(agent_id)
     params = %{prompt: "private reflection", include_stats: false}
 
     {result, calls} =
@@ -184,12 +184,12 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
     assert result == @denied
     assert calls == []
-    assert Memory.reflection_history(agent_id) == before_history
+    assert IdentityOps.reflection_history(agent_id) == before_history
 
     assert {:ok, %{reflection: %{prompt: "private reflection"}}} =
              Actions.authorize_and_execute(agent_id, Actions.Memory.Reflect, params, context)
 
-    assert {:ok, reflections} = Memory.reflection_history(agent_id)
+    assert {:ok, reflections} = IdentityOps.reflection_history(agent_id)
     assert Enum.any?(reflections, &(&1.prompt == params.prompt))
   end
 

@@ -4,6 +4,10 @@ defmodule Arbor.Memory.IdentityRootRetirementTest do
   @moduletag :fast
 
   @named_identity_arities [
+    {:consolidate_identity, 1},
+    {:consolidate_identity, 2},
+    {:reflection_history, 1},
+    {:reflection_history, 2},
     {:apply_accepted_change, 2},
     {:identity_history, 1},
     {:identity_history, 2},

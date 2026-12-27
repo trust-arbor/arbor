@@ -24,10 +24,11 @@ defmodule Arbor.Actions.SessionMemoryFacadeTest do
     refute [:Arbor, :Memory, :GoalStore] in targets
   end
 
-  test "identity consolidation bridges through the public Memory facade" do
+  test "identity consolidation bridges through IdentityOps" do
     routes = bridge_routes(@source)
 
-    assert {[:Arbor, :Memory], :consolidate_identity, 2} in routes
+    assert {[:Arbor, :Memory, :IdentityOps], :consolidate_identity, 2} in routes
+    refute {[:Arbor, :Memory], :consolidate_identity, 2} in routes
     refute {[:Arbor, :Memory, :IdentityConsolidator], :consolidate, 2} in routes
   end
 

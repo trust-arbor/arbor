@@ -358,7 +358,7 @@ defmodule Arbor.Actions.SessionMemory do
 
     defp safe_consolidate_identity(agent_id) do
       case Arbor.Actions.SessionMemory.bridge(
-             Arbor.Memory,
+             Arbor.Memory.IdentityOps,
              :consolidate_identity,
              [agent_id, []],
              {:error, :unavailable}

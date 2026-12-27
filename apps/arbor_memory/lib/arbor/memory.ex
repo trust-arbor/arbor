@@ -71,7 +71,6 @@ defmodule Arbor.Memory do
     GraphOps,
     HybridSearch,
     HybridSearchCore,
-    IdentityOps,
     IndexOps,
     IndexSupervisor,
     IntentStore,
@@ -270,13 +269,6 @@ defmodule Arbor.Memory do
   # ============================================================================
 
   defdelegate add_knowledge(agent_id, node_data), to: KnowledgeOps
-
-  # ============================================================================
-  # Identity Operations (delegated to IdentityOps)
-  # ============================================================================
-
-  defdelegate consolidate_identity(agent_id, opts \\ []), to: IdentityOps
-  defdelegate reflection_history(agent_id, opts \\ []), to: IdentityOps
 
   # ============================================================================
   # Goal & Intent Operations (delegated to GoalIntentOps)

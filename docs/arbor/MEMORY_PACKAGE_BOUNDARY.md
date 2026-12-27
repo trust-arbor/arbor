@@ -146,9 +146,14 @@ These required dynamic arities are absent from the 117 static root imports:
 | `Relationships` | `new/2`, `summarize/1,2` | Actions Relationship's constructed-module calls |
 | Configured Actions Skill bridge | `new_working_memory/1`, `activate_working_memory_skill/2` | Actions Skill's injected `memory_module`; preserve its provider selection and fallbacks |
 | `IndexOps` | `recall/2` (the existing default arity) | Actions SessionMemory |
-| `IdentityOps` | `consolidate_identity/2` | Actions SessionMemory |
+| `IdentityOps` | `consolidate_identity/2` | Actions SessionMemory (routed) |
 | `WorkingMemoryOps` | `index_notes/2`, `apply_updates/2` via the current `index_memory_notes/2` and `apply_working_memory_updates/2` | Actions SessionMemory |
 | `BackgroundChecks` | `run/2` via the current `run_background_checks/2` | Actions SessionMemory |
+
+`SessionMemory` now bridges identity consolidation through `IdentityOps`
+directly. The root `consolidate_identity/1,2` and `reflection_history/1,2`
+delegates are retired. The named implementations keep the same results, and
+`SessionMemory.bridge/4` keeps its existing unavailable fallback.
 
 `ContextWindow` already has the seven short operations listed below. Route
 all seven verbose root window names in the static list to those methods,
