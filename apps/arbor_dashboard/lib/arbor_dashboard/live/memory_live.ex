@@ -890,7 +890,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   defp read_tab(socket, "working_memory", agent_id) do
     data =
-      case safe_call(fn -> Arbor.Memory.read_self(agent_id, :all) end) do
+      case safe_call(fn -> Arbor.Memory.IdentityOps.read_self(agent_id, :all) end) do
         {:ok, result} when is_map(result) ->
           build_overview_data(result, agent_id)
 

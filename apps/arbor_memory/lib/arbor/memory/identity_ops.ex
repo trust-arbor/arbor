@@ -5,8 +5,8 @@ defmodule Arbor.Memory.IdentityOps do
   Handles self-knowledge CRUD, identity consolidation, cognitive preferences,
   reflection processing, and insight detection.
 
-  This module exposes the named `query_self/2` route. Other identity operations
-  still have `Arbor.Memory` delegates while their callers migrate.
+  `read_self/2` aggregates live Memory state and returns `{:ok, map()}`.
+  `query_self/2` reads only stored SelfKnowledge and returns a map.
   """
 
   alias Arbor.Common.SafeAtom
@@ -14,6 +14,7 @@ defmodule Arbor.Memory.IdentityOps do
   alias Arbor.Memory.{
     IdentityConsolidator,
     InsightDetector,
+    Introspection,
     KnowledgeOps,
     MemoryStore,
     Preferences,
@@ -192,6 +193,15 @@ defmodule Arbor.Memory.IdentityOps do
       sk -> SelfKnowledge.query(sk, aspect)
     end
   end
+
+  @doc """
+  Read a live aggregate for one aspect of the agent's Memory state.
+
+  Unlike `query_self/2`, this returns `{:ok, map()}` and includes live stores.
+  Unknown aspects return `{:ok, %{error: message}}`.
+  """
+  @spec read_self(String.t(), atom()) :: {:ok, map()}
+  defdelegate read_self(agent_id, aspect), to: Introspection
 
   # ============================================================================
   # Identity Consolidation (Phase 5)

@@ -40,6 +40,12 @@ After routing Goals reads, the dev BEAM scan has 80 external root-import rows
 across 48 arities, leaving 41 beyond the seven-arity root target. The named
 `Goals` facade exports 12 functions after these four reads are added.
 
+The subsequent `read_self/2` route moves Dashboard's one compiled root import
+to `IdentityOps`; the Agent MentalExecutor's two dynamic `:read_self` calls
+also select that facade explicitly. The current dev BEAM scan has 79 external
+root-import rows across 47 arities, leaving 40 beyond the seven-arity root
+target. The 80-row Goals scan is a historical measurement.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -423,6 +429,14 @@ bridge arguments and `{:error, :memory_unavailable}` fallback while targeting
 `query_self/2` now uses `IdentityOps` directly in the Actions ReadSelf call.
 The Memory root alias is retired; the underlying self-knowledge query and
 its result remain unchanged.
+
+`IdentityOps.read_self/2` aggregates live Memory state and returns
+`{:ok, map}`; `query_self/2` reads stored SelfKnowledge alone and returns a
+plain map. Dashboard's overview and Agent MentalExecutor use the named live
+read. The Memory root and `SessionOps` read aliases are retired, while
+`Introspection` keeps its internal aspect and option handling. Unknown aspects
+retain the `{:ok, %{error: message}}` result. Dashboard keeps its access gate
+and empty-map fallback; Agent keeps its introspection error tags.
 
 `unpin_memory/2` now uses `IdentityOps` directly in the Actions UnpinMemory
 call. The Memory root alias is retired; the PreferencesStore mutation and

@@ -412,7 +412,6 @@ defmodule Arbor.Memory do
   defdelegate analyze_and_queue_learnings(agent_id, history, opts \\ []), to: SessionOps
   defdelegate run_preconscious_check(agent_id, opts \\ []), to: SessionOps
   defdelegate configure_preconscious(agent_id, opts), to: SessionOps
-  defdelegate read_self(agent_id, aspect \\ :all, opts \\ []), to: SessionOps
 
   # ============================================================================
   # Exact-agent event content (Voice C4D)

@@ -21,7 +21,8 @@ defmodule Arbor.Memory.IdentityRootRetirementTest do
     {:detect_working_memory_insights, 1},
     {:detect_working_memory_insights, 2},
     {:rollback_identity, 1},
-    {:rollback_identity, 2}
+    {:rollback_identity, 2},
+    {:read_self, 2}
   ]
 
   test "IdentityOps retains every named identity operation" do

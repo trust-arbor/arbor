@@ -1,7 +1,15 @@
 defmodule Arbor.Memory.ReadSelfTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Memory.{GoalStore, KnowledgeGraph, KnowledgeGraphStore, Provenance, WorkingMemory}
+  alias Arbor.Memory.{
+    GoalStore,
+    IdentityOps,
+    KnowledgeGraph,
+    KnowledgeGraphStore,
+    Provenance,
+    WorkingMemory
+  }
+
   alias Arbor.Memory.Test.DurableGraphAuthority
 
   @moduletag :fast
@@ -47,9 +55,9 @@ defmodule Arbor.Memory.ReadSelfTest do
   # :memory_system aspect
   # ============================================================================
 
-  describe "read_self/3 :memory_system" do
+  describe "IdentityOps.read_self/2 :memory_system" do
     test "returns empty stats when no data", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :memory_system)
+      {:ok, result} = IdentityOps.read_self(agent_id, :memory_system)
 
       assert %{memory_system: ms} = result
 
@@ -70,7 +78,7 @@ defmodule Arbor.Memory.ReadSelfTest do
 
       assert :ok = KnowledgeGraphStore.save_graph(agent_id, graph)
 
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :memory_system)
+      {:ok, result} = IdentityOps.read_self(agent_id, :memory_system)
 
       assert result.memory_system.knowledge_graph.node_count == 2
     end
@@ -83,7 +91,7 @@ defmodule Arbor.Memory.ReadSelfTest do
 
       :ets.insert(:arbor_working_memory, {agent_id, wm})
 
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :memory_system)
+      {:ok, result} = IdentityOps.read_self(agent_id, :memory_system)
 
       assert result.memory_system.working_memory.thought_count == 2
     end
@@ -93,9 +101,9 @@ defmodule Arbor.Memory.ReadSelfTest do
   # :identity aspect
   # ============================================================================
 
-  describe "read_self/3 :identity" do
+  describe "IdentityOps.read_self/2 :identity" do
     test "returns empty identity when no self-knowledge", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :identity)
+      {:ok, result} = IdentityOps.read_self(agent_id, :identity)
 
       assert %{identity: id} = result
       assert id.self_knowledge.traits == []
@@ -110,7 +118,7 @@ defmodule Arbor.Memory.ReadSelfTest do
       GoalStore.add_goal(agent_id, "Keep tests passing", type: :maintain)
       GoalStore.add_goal(agent_id, "Learn OTP", type: :learn)
 
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :identity)
+      {:ok, result} = IdentityOps.read_self(agent_id, :identity)
 
       assert result.identity.total_active_goals == 4
       assert result.identity.active_goals[:achieve] == 1
@@ -123,9 +131,9 @@ defmodule Arbor.Memory.ReadSelfTest do
   # :tools aspect
   # ============================================================================
 
-  describe "read_self/3 :tools" do
+  describe "IdentityOps.read_self/2 :tools" do
     test "returns empty capabilities when no self-knowledge", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :tools)
+      {:ok, result} = IdentityOps.read_self(agent_id, :tools)
 
       assert %{tools: tools} = result
       assert tools.capabilities == []
@@ -133,7 +141,7 @@ defmodule Arbor.Memory.ReadSelfTest do
     end
 
     test "includes default cognitive bounds", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :tools)
+      {:ok, result} = IdentityOps.read_self(agent_id, :tools)
 
       assert result.tools.trust_bounds == Arbor.Memory.Preferences.default_bounds()
     end
@@ -143,9 +151,9 @@ defmodule Arbor.Memory.ReadSelfTest do
   # :cognition aspect
   # ============================================================================
 
-  describe "read_self/3 :cognition" do
+  describe "IdentityOps.read_self/2 :cognition" do
     test "returns default cognition when nothing initialized", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :cognition)
+      {:ok, result} = IdentityOps.read_self(agent_id, :cognition)
 
       assert %{cognition: cog} = result
       assert is_map(cog.preferences)
@@ -162,7 +170,7 @@ defmodule Arbor.Memory.ReadSelfTest do
 
       :ets.insert(:arbor_working_memory, {agent_id, wm})
 
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :cognition)
+      {:ok, result} = IdentityOps.read_self(agent_id, :cognition)
 
       assert result.cognition.working_memory.engagement == 0.9
       assert length(result.cognition.working_memory.concerns) == 1
@@ -174,9 +182,9 @@ defmodule Arbor.Memory.ReadSelfTest do
   # :all aspect
   # ============================================================================
 
-  describe "read_self/3 :all" do
+  describe "IdentityOps.read_self/2 :all" do
     test "aggregates all aspects", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :all)
+      {:ok, result} = IdentityOps.read_self(agent_id, :all)
 
       assert Map.has_key?(result, :memory_system)
       assert Map.has_key?(result, :identity)
@@ -184,13 +192,15 @@ defmodule Arbor.Memory.ReadSelfTest do
       assert Map.has_key?(result, :cognition)
     end
 
-    test "default aspect is :all", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id)
-
-      assert Map.has_key?(result, :memory_system)
-      assert Map.has_key?(result, :identity)
-      assert Map.has_key?(result, :tools)
-      assert Map.has_key?(result, :cognition)
+    test "live aggregate and stored self-knowledge have distinct result shapes", %{
+      agent_id: agent_id
+    } do
+      assert IdentityOps.query_self(agent_id, :all) == %{}
+      assert {:ok, live} = IdentityOps.read_self(agent_id, :all)
+      assert Map.has_key?(live, :memory_system)
+      assert Map.has_key?(live, :identity)
+      assert Map.has_key?(live, :tools)
+      assert Map.has_key?(live, :cognition)
     end
   end
 
@@ -198,9 +208,9 @@ defmodule Arbor.Memory.ReadSelfTest do
   # Unknown aspect
   # ============================================================================
 
-  describe "read_self/3 unknown aspect" do
+  describe "IdentityOps.read_self/2 unknown aspect" do
     test "returns error for unknown aspect", %{agent_id: agent_id} do
-      {:ok, result} = Arbor.Memory.read_self(agent_id, :nonexistent)
+      {:ok, result} = IdentityOps.read_self(agent_id, :nonexistent)
 
       assert result.error =~ "Unknown aspect"
     end

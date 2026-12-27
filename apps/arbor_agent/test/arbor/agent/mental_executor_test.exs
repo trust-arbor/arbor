@@ -388,7 +388,7 @@ defmodule Arbor.Agent.MentalExecutorTest do
 
     test "think_describe returns the public Memory identity view" do
       agent_id = introspection_agent!()
-      assert {:ok, identity} = Memory.read_self(agent_id, :identity)
+      assert {:ok, identity} = Memory.IdentityOps.read_self(agent_id, :identity)
       assert %{identity: %{total_active_goals: 0}} = identity
 
       assert {:ok, %{type: :description, aspect: :identity, data: ^identity}} =
@@ -399,7 +399,7 @@ defmodule Arbor.Agent.MentalExecutorTest do
 
     test "think_introspect returns the public Memory all-aspects view" do
       agent_id = introspection_agent!()
-      assert {:ok, self_knowledge} = Memory.read_self(agent_id, :all)
+      assert {:ok, self_knowledge} = Memory.IdentityOps.read_self(agent_id, :all)
 
       assert Enum.sort(Map.keys(self_knowledge)) ==
                [:cognition, :identity, :memory_system, :tools]

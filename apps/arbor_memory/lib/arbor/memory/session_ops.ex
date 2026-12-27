@@ -4,7 +4,7 @@ defmodule Arbor.Memory.SessionOps do
 
   Handles working memory, retrieval,
   chat history, action patterns,
-  background checks, preconscious, and introspection.
+  background checks, and preconscious operations.
 
   This module is not intended to be called directly by external consumers.
   Use `Arbor.Memory` as the public API.
@@ -297,12 +297,4 @@ defmodule Arbor.Memory.SessionOps do
   """
   @spec configure_preconscious(String.t(), keyword()) :: :ok | {:error, term()}
   defdelegate configure_preconscious(agent_id, opts), to: Preconscious, as: :configure
-
-  # ============================================================================
-  # read_self -- Live System Introspection
-  # ============================================================================
-
-  @doc "Aggregate live stats from the memory system for a given aspect."
-  defdelegate read_self(agent_id, aspect \\ :all, opts \\ []),
-    to: Arbor.Memory.Introspection
 end

@@ -347,7 +347,7 @@ defmodule Arbor.Agent.MentalExecutor do
         s when is_binary(s) -> safe_atom(s) || :all
       end
 
-    case with_introspection(:read_self, [agent_id, aspect_atom]) do
+    case with_introspection(:read_self, [agent_id, aspect_atom], Arbor.Memory.IdentityOps) do
       {:ok, data} ->
         {:ok, %{type: :description, aspect: aspect_atom, data: data}}
 
@@ -358,7 +358,7 @@ defmodule Arbor.Agent.MentalExecutor do
 
   def execute_handler(:think_introspect, agent_id, _params) do
     # Deep self-examination: gather all self-knowledge
-    case with_introspection(:read_self, [agent_id, :all]) do
+    case with_introspection(:read_self, [agent_id, :all], Arbor.Memory.IdentityOps) do
       {:ok, data} ->
         recent_thoughts = get_recent_thinking(agent_id, 10)
 
@@ -423,8 +423,8 @@ defmodule Arbor.Agent.MentalExecutor do
     :exit, reason -> {:error, {:proposal_unavailable, reason}}
   end
 
-  defp with_introspection(function, args) do
-    apply(Arbor.Memory, function, args)
+  defp with_introspection(function, args, module) do
+    apply(module, function, args)
   rescue
     e -> {:error, Exception.message(e)}
   catch
