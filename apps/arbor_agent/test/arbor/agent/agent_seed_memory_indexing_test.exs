@@ -11,6 +11,7 @@ defmodule Arbor.Agent.AgentSeedMemoryIndexingTest do
 
   alias Arbor.Agent.AgentSeed
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
 
   @moduletag :fast
   @timeout 5_000
@@ -50,7 +51,7 @@ defmodule Arbor.Agent.AgentSeedMemoryIndexingTest do
 
   test "host finalization does not attempt automatic unowned conversation indexing",
        %{agent_id: agent_id} do
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
 
     # Exercise the real indexing branch without unrelated working-memory,
     # context-window or tenth-query consolidation effects.
@@ -74,12 +75,12 @@ defmodule Arbor.Agent.AgentSeedMemoryIndexingTest do
 
     assert finalized.memory_initialized
     assert finalized.responded_to_last_user_message
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
 
     # A functioning store is not authority for a direct host conversation write.
     assert {:ok, entry_id} = Memory.index(agent_id, "ordinary store control", %{type: :fact})
     assert is_binary(entry_id)
-    assert {:ok, %{entry_count: 1}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 1}} = IndexOps.index_stats(agent_id)
   end
 
   defp observe_finalize_query(prompt, response, state) do

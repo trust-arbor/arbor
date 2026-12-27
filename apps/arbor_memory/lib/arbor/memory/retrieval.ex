@@ -27,6 +27,7 @@ defmodule Arbor.Memory.Retrieval do
     AIProvider,
     EmbeddingEvidence,
     Index.Input,
+    IndexOps,
     RecallAdmissionCore,
     StrictEmbeddingInput,
     StrictVectorSeam,
@@ -379,7 +380,7 @@ defmodule Arbor.Memory.Retrieval do
   @doc "Return true when the agent index has at least one entry."
   @spec has_memories?(String.t()) :: boolean()
   def has_memories?(agent_id) do
-    case Memory.index_stats(agent_id) do
+    case IndexOps.index_stats(agent_id) do
       {:ok, %{entry_count: count}} when is_integer(count) and count > 0 -> true
       _ -> false
     end
@@ -387,7 +388,7 @@ defmodule Arbor.Memory.Retrieval do
 
   @doc "Return index statistics for an agent."
   @spec stats(String.t()) :: {:ok, map()} | {:error, term()}
-  def stats(agent_id), do: Memory.index_stats(agent_id)
+  def stats(agent_id), do: IndexOps.index_stats(agent_id)
 
   defp format_results(results, preamble, include_similarity, max_tokens) do
     formatted_items =

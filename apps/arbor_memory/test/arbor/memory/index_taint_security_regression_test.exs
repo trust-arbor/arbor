@@ -11,6 +11,7 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
   alias Arbor.Memory.IndexSupervisor
 
   @moduletag :fast
@@ -163,7 +164,7 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
     assert {:error, _} =
              Memory.index(agent, "source", %{}, embedding: vector(), taint: %{level: :bogus})
 
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent)
   end
 
   test "security regression: direct persistent search exposes missing-label taint" do

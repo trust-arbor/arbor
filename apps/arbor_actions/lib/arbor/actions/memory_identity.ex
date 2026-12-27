@@ -194,6 +194,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
+    alias Arbor.Memory.IndexOps
     alias Arbor.Memory.KnowledgeOps
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -218,7 +219,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
         # Index stats
         result =
-          case Arbor.Memory.index_stats(agent_id) do
+          case IndexOps.index_stats(agent_id) do
             {:ok, stats} -> Map.put(result, :index, stats)
             _ -> result
           end

@@ -2,7 +2,7 @@ defmodule Arbor.Memory.IntegrationTest do
   use ExUnit.Case
 
   alias Arbor.Memory
-  alias Arbor.Memory.{GraphOps, IndexSupervisor, KnowledgeGraphStore, KnowledgeOps}
+  alias Arbor.Memory.{GraphOps, IndexOps, IndexSupervisor, KnowledgeGraphStore, KnowledgeOps}
   alias Arbor.Memory.Test.{DurableEventLog, DurableGraphAuthority}
 
   @moduletag :integration
@@ -17,13 +17,16 @@ defmodule Arbor.Memory.IntegrationTest do
   describe "facade lifecycle" do
     test "init starts runtime index and cleanup preserves durable graph" do
       agent_id = "integration_#{System.unique_integer([:positive])}"
+      assert {:error, :index_not_initialized} = IndexOps.index_stats(agent_id)
 
       {:ok, pid} = Memory.init_for_agent(agent_id)
       assert is_pid(pid)
       assert Memory.initialized?(agent_id)
+      assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
 
       :ok = Memory.cleanup_for_agent(agent_id)
       refute IndexSupervisor.has_index?(agent_id)
+      assert {:error, :index_not_initialized} = IndexOps.index_stats(agent_id)
       assert {:ok, _graph} = KnowledgeGraphStore.get_graph(agent_id)
     end
 
@@ -53,7 +56,7 @@ defmodule Arbor.Memory.IntegrationTest do
       assert nodes != []
 
       # Stats
-      {:ok, index_stats} = Memory.index_stats(agent_id)
+      {:ok, index_stats} = IndexOps.index_stats(agent_id)
       assert index_stats.entry_count == 1
 
       {:ok, kg_stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)

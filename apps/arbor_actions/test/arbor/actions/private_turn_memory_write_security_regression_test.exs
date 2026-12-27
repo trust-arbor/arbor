@@ -3,6 +3,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
   alias Arbor.Actions
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
 
   @moduletag :fast
   @moduletag :security_regression
@@ -108,7 +109,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
   test "security regression: private fact is refused before KG or index writes, with real absent and nil controls",
        %{agent_id: agent_id, context: context} do
     before_graph = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id)
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
     params = %{content: "The private code is QUARTZ-41", type: "fact"}
 
     {result, calls} =
@@ -132,7 +133,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
     assert result == @denied
     assert calls == []
     assert Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) == before_graph
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
 
     assert {:ok, %{stored: true, indexed: true}} =
              Actions.authorize_and_execute(agent_id, Actions.Memory.Remember, params, context)
@@ -145,7 +146,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
                Map.put(context, :memory_write_policy, nil)
              )
 
-    assert {:ok, %{entry_count: 2}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 2}} = IndexOps.index_stats(agent_id)
     refute Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) == before_graph
 
     assert {:ok, %{results: results}} =
@@ -307,12 +308,12 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
     assert result == @denied
     assert calls == []
     assert Arbor.Memory.KnowledgeOps.knowledge_stats(agent_id) == before_graph
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
 
     assert {:ok, %{stored: true, indexed: true}} =
              Actions.execute_action(Actions.Memory.Remember, params, context)
 
-    assert {:ok, %{entry_count: 1}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 1}} = IndexOps.index_stats(agent_id)
   end
 
   test "security regression: all memory mutators and uncontained launches are refused before action code",
@@ -403,7 +404,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
     assert {:ok, %{read: true}} =
              Actions.authorize_and_execute(agent_id, ReadProbe, %{}, restricted)
 
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent_id)
   end
 
   test "security regression: unknown policies fail closed even for read actions",

@@ -24,6 +24,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
   alias Arbor.Contracts.Session.UserMessage
   alias Arbor.Identifiers
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
   alias Arbor.Orchestrator
   alias Arbor.Orchestrator.ActionsExecutor
   alias Arbor.Orchestrator.Session
@@ -930,7 +931,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
              )
 
     on_exit(fn -> assert :ok = Memory.cleanup_for_agent(ctx.agent_id) end)
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(ctx.agent_id)
 
     assert {:ok, %{stored: true, indexed: true}} =
              ActionsExecutor.execute_structured(
@@ -941,7 +942,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
                signer: ctx.agent_signer
              )
 
-    assert {:ok, %{entry_count: 1}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 1}} = IndexOps.index_stats(ctx.agent_id)
 
     session_id = collision_resistant_session_id()
     root = track_session_log_root!(session_id)
@@ -1004,7 +1005,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
       )
 
     assert {:ok, _stats} = before_stats = Arbor.Memory.KnowledgeOps.knowledge_stats(ctx.agent_id)
-    assert {:ok, %{entry_count: 1}} = before_index = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 1}} = before_index = IndexOps.index_stats(ctx.agent_id)
 
     assert {:ok, _response} =
              Session.send_authenticated_message(
@@ -1019,7 +1020,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
     assert_received {:private_memory_provider_opts, provider_opts}
     refute Keyword.has_key?(provider_opts, :memory_write_policy)
     assert Arbor.Memory.KnowledgeOps.knowledge_stats(ctx.agent_id) == before_stats
-    assert Memory.index_stats(ctx.agent_id) == before_index
+    assert IndexOps.index_stats(ctx.agent_id) == before_index
   end
 
   describe "security regression: signals topology ownership restore" do

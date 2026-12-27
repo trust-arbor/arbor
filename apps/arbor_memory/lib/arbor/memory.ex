@@ -180,7 +180,6 @@ defmodule Arbor.Memory do
   defdelegate index(agent_id, content, metadata \\ %{}, opts \\ []), to: IndexOps
   defdelegate recall(agent_id, query, opts \\ []), to: IndexOps
   defdelegate batch_index(agent_id, items, opts \\ []), to: IndexOps
-  defdelegate index_stats(agent_id), to: IndexOps
 
   defdelegate store_embedding(agent_id, content, embedding, metadata \\ %{}, opts \\ []),
     to: IndexOps

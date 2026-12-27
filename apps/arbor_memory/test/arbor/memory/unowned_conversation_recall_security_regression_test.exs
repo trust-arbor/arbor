@@ -13,7 +13,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
-  alias Arbor.Memory.{Embedding, Index, StrictEmbeddingInput}
+  alias Arbor.Memory.{Embedding, Index, IndexOps, StrictEmbeddingInput}
 
   @moduletag :fast
 
@@ -150,7 +150,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:ok, [%{id: ^control_id}]} =
              Memory.recall(ctx.agent_id, "query", embedding: vector(), threshold: -1.0, limit: 1)
 
-    assert {:ok, %{entry_count: 6}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 6}} = IndexOps.index_stats(ctx.agent_id)
   end
 
   test "security regression: Index.get withholds conversations without removing entries", ctx do
@@ -171,7 +171,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:error, :not_found} = Index.get(pid, hidden_id)
     assert :ets.lookup(table, hidden_id) == hidden_before
     assert {:ok, %{id: ^control_id}} = Index.get(pid, control_id)
-    assert {:ok, %{entry_count: 2}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 2}} = IndexOps.index_stats(ctx.agent_id)
   end
 
   test "security regression: default formatted recall omits conversations", ctx do
@@ -283,7 +283,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
       StrictSeam.configure(:search_error, :unsupported)
       pid = start_index(ctx.agent_id, @backend)
 
-      assert {:ok, %{entry_count: 3}} = Memory.index_stats(ctx.agent_id)
+      assert {:ok, %{entry_count: 3}} = IndexOps.index_stats(ctx.agent_id)
 
       assert {:ok, [%{id: "mem_control"}]} =
                Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
@@ -301,10 +301,10 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     stored = records_for_agent(ctx.agent_id)
     StrictSeam.configure(:search_error, :unsupported)
     pid = start_index(ctx.agent_id, :dual, rehydrate: false)
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(ctx.agent_id)
 
     assert :ok = Memory.warm_index_cache(ctx.agent_id, limit: 10)
-    assert {:ok, %{entry_count: 3}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 3}} = IndexOps.index_stats(ctx.agent_id)
     assert {:error, :not_found} = Index.get(pid, "mem_category_conversation")
 
     assert {:ok, [%{id: "mem_control"}]} =
@@ -333,7 +333,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     pid = start_index(ctx.agent_id, :dual, rehydrate: false)
 
     assert :ok = Memory.warm_index_cache(ctx.agent_id, limit: 10)
-    assert {:ok, %{entry_count: 3}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 3}} = IndexOps.index_stats(ctx.agent_id)
     assert {:error, :not_found} = Index.get(pid, "mem_legacy_alias")
     assert {:error, :not_found} = Index.get(pid, "mem_reverse_alias")
 
@@ -361,7 +361,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert :ok = stop_supervised({Index, ctx.agent_id})
     pid = start_index(ctx.agent_id, :dual)
 
-    assert {:ok, %{entry_count: 3}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 3}} = IndexOps.index_stats(ctx.agent_id)
     assert {:error, :not_found} = Index.get(pid, "mem_category_conversation")
 
     assert {:ok, [%{id: "mem_control"}]} =
@@ -406,7 +406,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     ])
 
     assert {:error, :invalid_durable_provenance} = read(:index, ctx.agent_id)
-    assert {:ok, %{entry_count: 2}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 2}} = IndexOps.index_stats(ctx.agent_id)
   end
 
   test "malformed conversation warm data remains an error and never installs a partial cache",
@@ -425,7 +425,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:error, :unverified_strict_provenance} =
              Memory.warm_index_cache(ctx.agent_id, limit: 10)
 
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(ctx.agent_id)
     assert map_size(records_for_agent(ctx.agent_id)) == 2
   end
 

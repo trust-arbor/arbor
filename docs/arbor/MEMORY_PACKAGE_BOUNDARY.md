@@ -408,6 +408,11 @@ snapshot result and asynchronous-write caveat remain unchanged.
 
 `authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.
 
+`index_stats/1` now has a single public route through `IndexOps`. Actions
+IntrospectMemory, Agent Seed, and Memory Retrieval call it directly; the Memory
+root alias is retired. `Retrieval.stats/1` keeps its existing result, and an
+agent without a running index still returns `{:error, :index_not_initialized}`.
+
 ### `Arbor.Memory.Intents` (17 arities)
 
 `block_intent/3`, `complete_intent/2`, `emit_intent/2`, `emit_percept/2`, `fail_intent/3`,

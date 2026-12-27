@@ -49,6 +49,7 @@ defmodule Arbor.Agent.AgentSeed do
   alias Arbor.Contracts.Pipeline.Response, as: PipelineResponse
   alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
+  alias Arbor.Memory.IndexOps
   alias Arbor.Memory.SelfKnowledge
   alias Arbor.Memory.WorkingMemory
 
@@ -832,7 +833,7 @@ defmodule Arbor.Agent.AgentSeed do
 
   defp get_memory_stats(agent_id) do
     index_stats =
-      case Arbor.Memory.index_stats(agent_id) do
+      case IndexOps.index_stats(agent_id) do
         {:ok, stats} -> stats
         _ -> %{}
       end

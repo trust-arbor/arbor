@@ -17,6 +17,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.LLM.TestSupport.SensitivityFixture
   alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
+  alias Arbor.Memory.IndexOps
   alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.MemoryStore
   alias Arbor.Memory.Thinking
@@ -189,7 +190,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
              [{KnowledgeOps, :should_consolidate?, [ctx.agent_id]}]
 
     refute Enum.any?(calls, &match?({Memory, :index, _}, &1))
-    assert {:ok, %{entry_count: 0}} = Memory.index_stats(ctx.agent_id)
+    assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(ctx.agent_id)
   end
 
   test "security regression: an answer is added to the stored working memory", ctx do

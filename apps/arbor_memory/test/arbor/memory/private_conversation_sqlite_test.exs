@@ -181,7 +181,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
   end
 
   defp assert_general_control(agent_id, ordinary_id, private_id) do
-    assert {:ok, %{entry_count: 1}} = Memory.index_stats(agent_id)
+    assert {:ok, %{entry_count: 1}} = IndexOps.index_stats(agent_id)
 
     assert {:ok, results} =
              Memory.recall(agent_id, "ordinary public control",
