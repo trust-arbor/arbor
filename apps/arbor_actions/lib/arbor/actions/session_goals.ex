@@ -368,7 +368,7 @@ defmodule Arbor.Actions.SessionGoals do
     defp dispatch_proposal_action(action, agent_id, proposal_id, _decision)
          when action in ["accept", :accept] do
       Arbor.Actions.SessionMemory.bridge(
-        Arbor.Memory,
+        Arbor.Memory.Proposals,
         :accept_proposal,
         [agent_id, proposal_id],
         :ok
@@ -380,7 +380,7 @@ defmodule Arbor.Actions.SessionGoals do
       reason = decision["reason"] || decision[:reason]
 
       Arbor.Actions.SessionMemory.bridge(
-        Arbor.Memory,
+        Arbor.Memory.Proposals,
         :reject_proposal,
         [agent_id, proposal_id, [reason: reason]],
         :ok

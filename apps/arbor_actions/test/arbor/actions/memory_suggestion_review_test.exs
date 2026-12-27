@@ -39,7 +39,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
     assert {:ok, %{suggestion_id: ^accepted_id, node_id: node_id, accepted: true}} =
              dispatch(agent_id, AcceptSuggestion, %{suggestion_id: accepted_id}, context)
 
-    assert {:ok, %{status: :accepted}} = Memory.get_proposal(agent_id, accepted_id)
+    assert {:ok, %{status: :accepted}} = Arbor.Memory.Proposal.get(agent_id, accepted_id)
     assert {:ok, graph_after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert %{content: content, type: :insight} = Map.fetch!(graph_after_accept.nodes, node_id)
     assert content == accepted.content
@@ -47,7 +47,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
     assert {:ok, %{suggestion_id: ^rejected_id, rejected: true}} =
              dispatch(agent_id, RejectSuggestion, %{suggestion_id: rejected_id}, context)
 
-    assert {:ok, %{status: :rejected}} = Memory.get_proposal(agent_id, rejected_id)
+    assert {:ok, %{status: :rejected}} = Arbor.Memory.Proposal.get(agent_id, rejected_id)
     assert {:ok, ^graph_after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
 
     assert {:ok, %{suggestions: [], count: 0}} =
@@ -63,7 +63,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
     second = propose(agent_id, :insight, "Check failure paths during code review")
     propose(agent_id, :fact, "The launch date is September ninth")
     deferred = propose(agent_id, :insight, "Research unfamiliar libraries before choosing one")
-    assert :ok = Memory.defer_proposal(agent_id, deferred.id)
+    assert :ok = Arbor.Memory.Proposals.defer_proposal(agent_id, deferred.id)
     propose(foreign_agent_id, :insight, "A different agent prefers detailed progress reports")
     before = snapshot(agent_id)
     foreign_before = snapshot(foreign_agent_id)
@@ -88,7 +88,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
 
     assert snapshot(agent_id) == before
     assert snapshot(foreign_agent_id) == foreign_before
-    assert {:ok, %{status: :deferred}} = Memory.get_proposal(agent_id, deferred.id)
+    assert {:ok, %{status: :deferred}} = Arbor.Memory.Proposal.get(agent_id, deferred.id)
   end
 
   test "security regression: missing and foreign IDs cannot mutate either agent's proposals or graph",
@@ -111,8 +111,8 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
 
     assert snapshot(agent_id) == before
     assert snapshot(foreign_agent_id) == foreign_before
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, own.id)
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(foreign_agent_id, foreign.id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(agent_id, own.id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(foreign_agent_id, foreign.id)
   end
 
   test "security regression: a private turn can list stable IDs but cannot decide them", %{
@@ -139,7 +139,7 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
     end
 
     assert snapshot(agent_id) == before
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, suggestion.id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(agent_id, suggestion.id)
 
     assert {:ok, %{accepted: true}} =
              dispatch(agent_id, AcceptSuggestion, %{suggestion_id: suggestion.id}, context)
@@ -199,7 +199,10 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
 
   defp propose(agent_id, type, content) do
     assert {:ok, %{id: id} = proposal} =
-             Memory.create_proposal(agent_id, type, %{content: content, confidence: 0.7})
+             Arbor.Memory.Proposals.create_proposal(agent_id, type, %{
+               content: content,
+               confidence: 0.7
+             })
 
     assert is_binary(id)
     proposal
@@ -210,8 +213,8 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
   end
 
   defp snapshot(agent_id) do
-    assert {:ok, proposals} = Memory.get_proposals(agent_id)
-    stats = Memory.proposal_stats(agent_id)
+    assert {:ok, proposals} = Arbor.Memory.Proposals.get_proposals(agent_id)
+    stats = Arbor.Memory.Proposals.proposal_stats(agent_id)
     assert is_map(stats)
     assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     %{proposals: proposals, stats: stats, graph: graph}

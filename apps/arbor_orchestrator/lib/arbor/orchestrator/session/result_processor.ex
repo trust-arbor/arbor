@@ -18,7 +18,7 @@ defmodule Arbor.Orchestrator.Session.ResultProcessor do
     # arbor_memory is a hard dep; proposal creation uses its public facade.
     # rescue/catch guard only against the memory store process being down.
     Enum.count(proposals, fn prop ->
-      case Arbor.Memory.create_proposal(agent_id, prop.type, %{
+      case Arbor.Memory.Proposals.create_proposal(agent_id, prop.type, %{
              content: prop.content,
              source: "heartbeat",
              metadata: prop.metadata,

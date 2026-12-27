@@ -363,13 +363,17 @@ defmodule Arbor.Actions.SessionGoalsTest do
       end)
 
       assert {:ok, accepted} =
-               Arbor.Memory.create_proposal(agent_id, :fact, %{content: "Accept #{agent_id}"})
+               Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
+                 content: "Accept #{agent_id}"
+               })
 
       assert {:ok, rejected} =
-               Arbor.Memory.create_proposal(agent_id, :insight, %{content: "Reject #{agent_id}"})
+               Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
+                 content: "Reject #{agent_id}"
+               })
 
       assert {:ok, rejected_without_reason} =
-               Arbor.Memory.create_proposal(agent_id, :pattern, %{
+               Arbor.Memory.Proposals.create_proposal(agent_id, :pattern, %{
                  content: "Reject without reason #{agent_id}"
                })
 
@@ -391,15 +395,15 @@ defmodule Arbor.Actions.SessionGoalsTest do
                  %{}
                )
 
-      assert {:ok, %{status: :accepted}} = Arbor.Memory.get_proposal(agent_id, accepted.id)
+      assert {:ok, %{status: :accepted}} = Arbor.Memory.Proposal.get(agent_id, accepted.id)
 
       assert {:ok, %{status: :rejected, metadata: metadata}} =
-               Arbor.Memory.get_proposal(agent_id, rejected.id)
+               Arbor.Memory.Proposal.get(agent_id, rejected.id)
 
       assert metadata[:rejection_reason] == "insufficient evidence"
 
       assert {:ok, %{status: :rejected, metadata: metadata_without_reason}} =
-               Arbor.Memory.get_proposal(agent_id, rejected_without_reason.id)
+               Arbor.Memory.Proposal.get(agent_id, rejected_without_reason.id)
 
       refute Map.has_key?(metadata_without_reason, :rejection_reason)
     end

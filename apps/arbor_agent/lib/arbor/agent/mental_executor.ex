@@ -244,7 +244,7 @@ defmodule Arbor.Agent.MentalExecutor do
       |> maybe_add(:type, safe_atom(type))
       |> maybe_add(:limit, limit)
 
-    case with_memory_bridge(:get_proposals, [agent_id, opts]) do
+    case with_memory_bridge(:get_proposals, [agent_id, opts], Arbor.Memory.Proposals) do
       {:ok, proposals} ->
         {:ok, %{proposals: summarize_proposals(proposals), count: length(proposals)}}
 
@@ -281,7 +281,7 @@ defmodule Arbor.Agent.MentalExecutor do
     if is_nil(proposal_id) do
       {:error, :missing_proposal_id}
     else
-      with_memory_bridge(:defer_proposal, [agent_id, proposal_id])
+      with_memory_bridge(:defer_proposal, [agent_id, proposal_id], Arbor.Memory.Proposals)
     end
   end
 
@@ -397,8 +397,8 @@ defmodule Arbor.Agent.MentalExecutor do
 
   # ── Runtime Bridge to Arbor.Memory ─────────────────────────────────
 
-  defp with_memory_bridge(function, args) do
-    apply(Arbor.Memory, function, args)
+  defp with_memory_bridge(function, args, module \\ Arbor.Memory) do
+    apply(module, function, args)
   rescue
     e -> {:error, Exception.message(e)}
   catch
@@ -413,7 +413,7 @@ defmodule Arbor.Agent.MentalExecutor do
   defp normalize_list_result(_), do: []
 
   defp with_proposal_bridge(function, args) do
-    apply(Arbor.Memory, function, args)
+    apply(Arbor.Memory.Proposals, function, args)
   rescue
     e -> {:error, Exception.message(e)}
   catch

@@ -9,7 +9,6 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
   @moduletag :fast
 
   alias Arbor.Agent.Eval.TaskEval
-  alias Arbor.Memory
 
   defmodule Owner do
     use GenServer
@@ -66,13 +65,13 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
     on_exit(fn -> assert :ok = Arbor.Memory.Proposal.delete_all(agent_id) end)
 
     assert {:ok, _} =
-             Memory.create_proposal(agent_id, :insight, %{
+             Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
                content: "The orchard harvest includes green pears",
                metadata: %{kind: "plan"}
              })
 
     assert {:ok, _} =
-             Memory.create_proposal(agent_id, :learning, %{
+             Arbor.Memory.Proposals.create_proposal(agent_id, :learning, %{
                content: "Learning with a fix tag for #{agent_id}",
                metadata: %{kind: "fix"}
              })
@@ -80,14 +79,14 @@ defmodule Arbor.Agent.Eval.TaskEvalHeartbeatCountTest do
     refute TaskEval.proposal_submitted?(agent_id, %{})
 
     assert {:ok, fix} =
-             Memory.create_proposal(agent_id, :insight, %{
+             Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
                content: "Repair stale callback authorization after session timeout",
                metadata: %{kind: "fix"}
              })
 
     assert TaskEval.proposal_submitted?(agent_id, %{})
 
-    assert :ok = Memory.reject_proposal(agent_id, fix.id)
+    assert :ok = Arbor.Memory.Proposals.reject_proposal(agent_id, fix.id)
     refute TaskEval.proposal_submitted?(agent_id, %{})
   end
 

@@ -502,10 +502,18 @@ Consolidate action and SessionMemory's dynamic bridge. The Memory root
 The underlying basic consolidation operation and durable `:consolidate` tag
 and codec remain unchanged.
 
-### `Arbor.Memory.Proposals` (8 arities)
+### `Arbor.Memory.Proposals` (9 arities)
 
 `accept_all_proposals/2`, `accept_proposal/2`, `create_proposal/3`, `defer_proposal/2`,
-`get_proposals/1`, `get_proposals/2`, `proposal_stats/1`, `reject_proposal/2`.
+`get_proposals/1`, `get_proposals/2`, `proposal_stats/1`, `reject_proposal/2`,
+`reject_proposal/3`.
+
+Actions, Agent, Dashboard, and Orchestrator now call this named surface for
+proposal review. MentalExecutor keeps its distinct unavailable error tags for
+list/defer and accept/reject; Actions SessionGoals keeps its `:ok` bridge
+fallback and optional rejection reason. The root proposal aliases and redundant
+SessionOps delegates are retired. The stored `Arbor.Memory.Proposal` type and
+store identity remain unchanged.
 
 ### `Arbor.Memory.Relationships` (4 routed generic arities)
 

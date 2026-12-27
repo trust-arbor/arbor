@@ -3,7 +3,7 @@ defmodule Arbor.Memory.SessionOps do
   Sub-facade for session-scoped memory operations.
 
   Handles working memory, retrieval,
-  chat history, thinking, proposals, action patterns,
+  chat history, thinking, action patterns,
   background checks, preconscious, and introspection.
 
   This module is not intended to be called directly by external consumers.
@@ -15,7 +15,6 @@ defmodule Arbor.Memory.SessionOps do
     BackgroundChecks,
     Patterns,
     Preconscious,
-    Proposal,
     Retrieval,
     Thinking,
     TokenBudget,
@@ -221,119 +220,6 @@ defmodule Arbor.Memory.SessionOps do
   """
   @spec analyze_memory_patterns(String.t()) :: Patterns.analysis() | {:error, term()}
   defdelegate analyze_memory_patterns(agent_id), to: Patterns, as: :analyze
-
-  # ============================================================================
-  # Proposals (Phase 4)
-  # ============================================================================
-
-  @doc """
-  Get a specific proposal by ID.
-
-  ## Examples
-
-      {:ok, proposal} = Arbor.Memory.get_proposal("agent_001", "prop_abc123")
-  """
-  @spec get_proposal(String.t(), String.t()) :: {:ok, Proposal.t()} | {:error, :not_found}
-  defdelegate get_proposal(agent_id, proposal_id), to: Proposal, as: :get
-
-  @doc """
-  Create a proposal for agent review.
-
-  ## Types
-
-  - `:fact` - Auto-extracted facts
-  - `:insight` - Behavioral insights
-  - `:learning` - Tool usage patterns
-  - `:pattern` - Recurring sequences
-
-  ## Examples
-
-      {:ok, proposal} = Arbor.Memory.create_proposal("agent_001", :fact, %{
-        content: "User prefers dark mode",
-        confidence: 0.8
-      })
-  """
-  @spec create_proposal(String.t(), Proposal.proposal_type(), map()) ::
-          {:ok, Proposal.t()} | {:error, term()}
-  defdelegate create_proposal(agent_id, type, data), to: Proposal, as: :create
-
-  @doc """
-  List pending proposals for an agent.
-
-  ## Options
-
-  - `:type` - Filter by proposal type
-  - `:limit` - Maximum proposals to return
-  - `:sort_by` - Sort by: `:created_at` (default), `:confidence`
-
-  ## Examples
-
-      {:ok, proposals} = Arbor.Memory.get_proposals("agent_001")
-      {:ok, facts} = Arbor.Memory.get_proposals("agent_001", type: :fact)
-  """
-  @spec get_proposals(String.t(), keyword()) :: {:ok, [Proposal.t()]}
-  defdelegate get_proposals(agent_id, opts \\ []), to: Proposal, as: :list_pending
-
-  @doc """
-  Accept a proposal and integrate it into the knowledge graph.
-
-  The proposal content is added as a knowledge node with a confidence boost.
-
-  ## Examples
-
-      {:ok, node_id} = Arbor.Memory.accept_proposal("agent_001", proposal_id)
-  """
-  @spec accept_proposal(String.t(), String.t()) :: {:ok, String.t()} | {:error, term()}
-  defdelegate accept_proposal(agent_id, proposal_id), to: Proposal, as: :accept
-
-  @doc """
-  Reject a proposal.
-
-  The proposal is marked as rejected for calibration purposes.
-
-  ## Options
-
-  - `:reason` - Why the proposal was rejected
-
-  ## Examples
-
-      :ok = Arbor.Memory.reject_proposal("agent_001", proposal_id)
-      :ok = Arbor.Memory.reject_proposal("agent_001", proposal_id, reason: "Not accurate")
-  """
-  @spec reject_proposal(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
-  defdelegate reject_proposal(agent_id, proposal_id, opts \\ []), to: Proposal, as: :reject
-
-  @doc """
-  Defer a proposal for later review.
-
-  ## Examples
-
-      :ok = Arbor.Memory.defer_proposal("agent_001", proposal_id)
-  """
-  @spec defer_proposal(String.t(), String.t()) :: :ok | {:error, term()}
-  defdelegate defer_proposal(agent_id, proposal_id), to: Proposal, as: :defer
-
-  @doc """
-  Accept all pending proposals, optionally filtered by type.
-
-  ## Examples
-
-      {:ok, results} = Arbor.Memory.accept_all_proposals("agent_001")
-      {:ok, results} = Arbor.Memory.accept_all_proposals("agent_001", :fact)
-  """
-  @spec accept_all_proposals(String.t(), Proposal.proposal_type() | nil) ::
-          {:ok, [{String.t(), String.t()}]} | {:error, term()}
-  defdelegate accept_all_proposals(agent_id, type \\ nil), to: Proposal, as: :accept_all
-
-  @doc """
-  Get proposal statistics for an agent.
-
-  ## Examples
-
-      stats = Arbor.Memory.proposal_stats("agent_001")
-  """
-  @spec proposal_stats(String.t()) :: map()
-  defdelegate proposal_stats(agent_id), to: Proposal, as: :stats
 
   # ============================================================================
   # Action Patterns (Phase 4)

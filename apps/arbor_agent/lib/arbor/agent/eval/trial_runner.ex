@@ -294,7 +294,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
     # Seed proposals
     for prop <- seed.proposals do
       safe_call(fn ->
-        Arbor.Memory.create_proposal(agent_id, prop.type, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, prop.type, %{
           content: prop.content,
           confidence: prop.confidence
         })
@@ -397,8 +397,8 @@ defmodule Arbor.Agent.Eval.TrialRunner do
     for decision <- parsed.proposal_decisions do
       safe_call(fn ->
         case decision.decision do
-          :accept -> Arbor.Memory.accept_proposal(agent_id, decision.proposal_id)
-          :reject -> Arbor.Memory.reject_proposal(agent_id, decision.proposal_id)
+          :accept -> Arbor.Memory.Proposals.accept_proposal(agent_id, decision.proposal_id)
+          :reject -> Arbor.Memory.Proposals.reject_proposal(agent_id, decision.proposal_id)
           _ -> :ok
         end
       end)

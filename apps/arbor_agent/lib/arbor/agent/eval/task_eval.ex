@@ -759,7 +759,7 @@ defmodule Arbor.Agent.Eval.TaskEval do
   defp get_pending_proposals(nil), do: []
 
   defp get_pending_proposals(agent_id) do
-    case safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end) do
+    case safe_call(fn -> Arbor.Memory.Proposals.get_proposals(agent_id) end) do
       {:ok, proposals} -> proposals
       _ -> []
     end

@@ -237,19 +237,19 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
     assert {:ok, ReviewQueue} = Actions.name_to_module("memory_review.review_queue")
 
     assert {:ok, accepted} =
-             Memory.create_proposal(ctx.agent, :insight, %{
+             Arbor.Memory.Proposals.create_proposal(ctx.agent, :insight, %{
                content: "accepted durable fixture",
                confidence: 0.8
              })
 
     assert {:ok, rejected} =
-             Memory.create_proposal(ctx.agent, :insight, %{
+             Arbor.Memory.Proposals.create_proposal(ctx.agent, :insight, %{
                content: "rejected fixture",
                confidence: 0.8
              })
 
     assert {:ok, foreign_proposal} =
-             Memory.create_proposal(foreign, :insight, %{
+             Arbor.Memory.Proposals.create_proposal(foreign, :insight, %{
                content: "foreign fixture",
                confidence: 0.8
              })
@@ -304,8 +304,8 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
     assert {:ok, after_accept} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(ctx.agent)
     assert Enum.any?(after_accept.nodes, fn {_id, node} -> node.content == accepted.content end)
     refute Enum.any?(after_accept.nodes, fn {_id, node} -> node.content == rejected.content end)
-    assert {:ok, %{status: :accepted}} = Memory.get_proposal(ctx.agent, accepted.id)
-    assert {:ok, %{status: :rejected}} = Memory.get_proposal(ctx.agent, rejected.id)
+    assert {:ok, %{status: :accepted}} = Arbor.Memory.Proposal.get(ctx.agent, accepted.id)
+    assert {:ok, %{status: :rejected}} = Arbor.Memory.Proposal.get(ctx.agent, rejected.id)
 
     assert {:ok, %{suggestions: []}} =
              Actions.authorize_and_execute(ctx.agent, ReviewSuggestions, %{}, context)

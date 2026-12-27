@@ -179,17 +179,19 @@ defmodule Arbor.Agent.MentalExecutorTest do
   end
 
   describe "proposal handlers" do
-    test "proposal_list returns proposals" do
-      result = MentalExecutor.execute_handler(:proposal_list, @agent_id, %{})
+    test "proposal_list returns a real pending proposal" do
+      agent_id = proposal_agent!()
 
-      case result do
-        {:ok, %{proposals: proposals, count: count}} ->
-          assert is_list(proposals)
-          assert is_integer(count)
+      assert {:ok, proposal} =
+               Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
+                 content: "Listed by MentalExecutor for #{agent_id}"
+               })
 
-        {:error, _} ->
-          :ok
-      end
+      assert {:ok, %{proposals: proposals, count: count}} =
+               MentalExecutor.execute_handler(:proposal_list, agent_id, %{type: :fact})
+
+      assert count >= 1
+      assert Enum.any?(proposals, &(&1.id == proposal.id))
     end
 
     test "proposal_defer requires proposal_id" do
@@ -197,20 +199,27 @@ defmodule Arbor.Agent.MentalExecutorTest do
       assert {:error, :missing_proposal_id} = result
     end
 
-    test "proposal_defer with id" do
-      result =
-        MentalExecutor.execute_handler(:proposal_defer, @agent_id, %{
-          proposal_id: "p_123"
-        })
+    test "proposal_defer leaves a real proposal deferred" do
+      agent_id = proposal_agent!()
 
-      assert match?({:ok, _}, result) or match?({:error, _}, result)
+      assert {:ok, proposal} =
+               Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
+                 content: "Deferred by MentalExecutor for #{agent_id}"
+               })
+
+      assert :ok =
+               MentalExecutor.execute_handler(:proposal_defer, agent_id, %{
+                 proposal_id: proposal.id
+               })
+
+      assert {:ok, %{status: :deferred}} = Arbor.Memory.Proposal.get(agent_id, proposal.id)
     end
 
     test "proposal_accept dispatches a real proposal and returns the knowledge node id" do
       agent_id = proposal_agent!()
 
       assert {:ok, proposal} =
-               Memory.create_proposal(agent_id, :fact, %{
+               Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
                  content: "Accepted by MentalExecutor for #{agent_id}"
                })
 
@@ -220,14 +229,14 @@ defmodule Arbor.Agent.MentalExecutorTest do
                })
 
       assert is_binary(node_id)
-      assert {:ok, %{status: :accepted}} = Memory.get_proposal(agent_id, proposal.id)
+      assert {:ok, %{status: :accepted}} = Arbor.Memory.Proposal.get(agent_id, proposal.id)
     end
 
     test "proposal_reject forwards its reason and leaves the proposal rejected" do
       agent_id = proposal_agent!()
 
       assert {:ok, proposal} =
-               Memory.create_proposal(agent_id, :insight, %{
+               Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
                  content: "Rejected by MentalExecutor for #{agent_id}"
                })
 
@@ -238,7 +247,7 @@ defmodule Arbor.Agent.MentalExecutorTest do
                })
 
       assert {:ok, %{status: :rejected, metadata: metadata}} =
-               Memory.get_proposal(agent_id, proposal.id)
+               Arbor.Memory.Proposal.get(agent_id, proposal.id)
 
       assert metadata[:rejection_reason] == "Needs stronger evidence"
     end

@@ -78,7 +78,7 @@ defmodule Arbor.Actions.MemoryReview do
           []
         end
 
-      case Arbor.Memory.get_proposals(agent_id, opts) do
+      case Arbor.Memory.Proposals.get_proposals(agent_id, opts) do
         {:ok, proposals} ->
           formatted =
             Enum.map(proposals, fn p ->
@@ -95,7 +95,7 @@ defmodule Arbor.Actions.MemoryReview do
     end
 
     defp execute_action(agent_id, "approve", %{item_id: item_id}) when is_binary(item_id) do
-      case Arbor.Memory.accept_proposal(agent_id, item_id) do
+      case Arbor.Memory.Proposals.accept_proposal(agent_id, item_id) do
         {:ok, node_id} ->
           Actions.emit_completed(__MODULE__, %{approved: item_id})
           {:ok, %{action: :approve, item_id: item_id, node_id: node_id, approved: true}}
@@ -111,7 +111,7 @@ defmodule Arbor.Actions.MemoryReview do
     end
 
     defp execute_action(agent_id, "reject", %{item_id: item_id}) when is_binary(item_id) do
-      case Arbor.Memory.reject_proposal(agent_id, item_id) do
+      case Arbor.Memory.Proposals.reject_proposal(agent_id, item_id) do
         :ok ->
           Actions.emit_completed(__MODULE__, %{rejected: item_id})
           {:ok, %{action: :reject, item_id: item_id, rejected: true}}
@@ -134,7 +134,7 @@ defmodule Arbor.Actions.MemoryReview do
           nil
         end
 
-      case Arbor.Memory.accept_all_proposals(agent_id, type) do
+      case Arbor.Memory.Proposals.accept_all_proposals(agent_id, type) do
         {:ok, results} ->
           Actions.emit_completed(__MODULE__, %{approved_count: length(results)})
           {:ok, %{action: :approve_all, approved: results, count: length(results)}}
@@ -193,7 +193,10 @@ defmodule Arbor.Actions.MemoryReview do
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, suggestions} <-
-             Arbor.Memory.get_proposals(agent_id, type: :insight, limit: params[:limit] || 10) do
+             Arbor.Memory.Proposals.get_proposals(agent_id,
+               type: :insight,
+               limit: params[:limit] || 10
+             ) do
         formatted =
           Enum.map(suggestions, fn s ->
             %{
@@ -253,7 +256,8 @@ defmodule Arbor.Actions.MemoryReview do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
-           {:ok, node_id} <- Arbor.Memory.accept_proposal(agent_id, params.suggestion_id) do
+           {:ok, node_id} <-
+             Arbor.Memory.Proposals.accept_proposal(agent_id, params.suggestion_id) do
         Actions.emit_completed(__MODULE__, %{accepted: params.suggestion_id})
         {:ok, %{suggestion_id: params.suggestion_id, node_id: node_id, accepted: true}}
       else
@@ -305,7 +309,7 @@ defmodule Arbor.Actions.MemoryReview do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
-           :ok <- Arbor.Memory.reject_proposal(agent_id, params.suggestion_id) do
+           :ok <- Arbor.Memory.Proposals.reject_proposal(agent_id, params.suggestion_id) do
         Actions.emit_completed(__MODULE__, %{rejected: params.suggestion_id})
         {:ok, %{suggestion_id: params.suggestion_id, rejected: true}}
       else

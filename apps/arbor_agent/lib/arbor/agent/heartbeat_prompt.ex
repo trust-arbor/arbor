@@ -9,7 +9,6 @@ defmodule Arbor.Agent.HeartbeatPrompt do
 
   alias Arbor.Agent.{CognitivePrompts, TimingContext}
   alias Arbor.Common.{PromptSanitizer, SkillLibrary}
-  alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
   alias Arbor.Memory.SelfKnowledge
 
@@ -355,7 +354,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
 
     proposals =
       safe_call(fn ->
-        case Memory.get_proposals(agent_id) do
+        case Arbor.Memory.Proposals.get_proposals(agent_id) do
           {:ok, list} -> Enum.take(list, 5)
           _ -> []
         end

@@ -135,9 +135,9 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
            ) do
       safe_call(fn ->
         case event do
-          "accept-proposal" -> Arbor.Memory.accept_proposal(agent_id, proposal_id)
-          "reject-proposal" -> Arbor.Memory.reject_proposal(agent_id, proposal_id)
-          "defer-proposal" -> Arbor.Memory.defer_proposal(agent_id, proposal_id)
+          "accept-proposal" -> Arbor.Memory.Proposals.accept_proposal(agent_id, proposal_id)
+          "reject-proposal" -> Arbor.Memory.Proposals.reject_proposal(agent_id, proposal_id)
+          "defer-proposal" -> Arbor.Memory.Proposals.defer_proposal(agent_id, proposal_id)
         end
       end)
 
@@ -944,9 +944,12 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   defp read_tab(socket, "proposals", agent_id) do
     proposals =
-      unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
+      unwrap_list(safe_call(fn -> Arbor.Memory.Proposals.get_proposals(agent_id) end))
+      |> to_maps()
 
-    stats = unwrap_map(safe_call(fn -> Arbor.Memory.proposal_stats(agent_id) end)) || %{}
+    stats =
+      unwrap_map(safe_call(fn -> Arbor.Memory.Proposals.proposal_stats(agent_id) end)) || %{}
+
     assign(socket, tab_data: %{proposals: proposals, stats: stats})
   end
 
@@ -970,7 +973,8 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     metrics = MemoryDashboardCore.overview_metrics(direct_wm)
 
     proposals_list =
-      unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
+      unwrap_list(safe_call(fn -> Arbor.Memory.Proposals.get_proposals(agent_id) end))
+      |> to_maps()
 
     near_threshold =
       unwrap_list(safe_call(fn -> KnowledgeOps.near_threshold_nodes(agent_id, 10) end))
@@ -1006,9 +1010,11 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   defp read_section(socket, :proposals, agent_id) do
     proposals =
-      unwrap_list(safe_call(fn -> Arbor.Memory.get_proposals(agent_id) end)) |> to_maps()
+      unwrap_list(safe_call(fn -> Arbor.Memory.Proposals.get_proposals(agent_id) end))
+      |> to_maps()
 
-    stats = unwrap_map(safe_call(fn -> Arbor.Memory.proposal_stats(agent_id) end)) || %{}
+    stats =
+      unwrap_map(safe_call(fn -> Arbor.Memory.Proposals.proposal_stats(agent_id) end)) || %{}
 
     socket
     |> update(:tab_data, &Map.merge(&1, %{proposals: proposals, proposal_stats: stats}))

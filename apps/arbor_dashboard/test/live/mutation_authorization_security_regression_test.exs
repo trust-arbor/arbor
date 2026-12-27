@@ -82,13 +82,13 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
       target = unique("agent_memory_victim")
 
       {:ok, proposal} =
-        Arbor.Memory.create_proposal(target, :goal, %{content: "Keep private goal"})
+        Arbor.Memory.Proposals.create_proposal(target, :goal, %{content: "Keep private goal"})
 
       {:ok, view, _} = live(conn, "/memory/#{target}")
 
       render_click(view, unquote(event), %{"id" => proposal.id})
 
-      assert {:ok, %{status: :pending}} = Arbor.Memory.get_proposal(target, proposal.id)
+      assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(target, proposal.id)
       assert Arbor.Memory.get_active_goals(target) == []
     end
   end
@@ -109,7 +109,9 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
           %{current_agent_id: @subject, session_token: ""}
         ] do
       target = unique("agent_memory_victim")
-      {:ok, proposal} = Arbor.Memory.create_proposal(target, :goal, %{content: "Keep goal"})
+
+      {:ok, proposal} =
+        Arbor.Memory.Proposals.create_proposal(target, :goal, %{content: "Keep goal"})
 
       socket =
         %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
@@ -122,7 +124,7 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
                  socket
                )
 
-      assert {:ok, %{status: :pending}} = Arbor.Memory.get_proposal(target, proposal.id)
+      assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(target, proposal.id)
     end
   end
 
@@ -140,11 +142,14 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
         ] do
       Application.put_env(:arbor_dashboard, :mutation_test_result, result)
       target = unique("agent_memory_victim")
-      {:ok, proposal} = Arbor.Memory.create_proposal(target, :goal, %{content: "Keep goal"})
+
+      {:ok, proposal} =
+        Arbor.Memory.Proposals.create_proposal(target, :goal, %{content: "Keep goal"})
+
       {:ok, view, _} = live(conn, "/memory/#{target}")
 
       render_click(view, "reject-proposal", %{"id" => proposal.id})
-      assert {:ok, %{status: :pending}} = Arbor.Memory.get_proposal(target, proposal.id)
+      assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(target, proposal.id)
       GenServer.stop(view.pid)
     end
   end
@@ -154,7 +159,10 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
     Application.put_env(:arbor_dashboard, :mutation_security_api, AuthorizationStub)
     Application.put_env(:arbor_dashboard, :mutation_test_result, {:ok, :authorized})
     target = unique("agent_memory_victim")
-    {:ok, proposal} = Arbor.Memory.create_proposal(target, :goal, %{content: "Reviewed goal"})
+
+    {:ok, proposal} =
+      Arbor.Memory.Proposals.create_proposal(target, :goal, %{content: "Reviewed goal"})
+
     {:ok, view, _} = live(conn, "/memory/#{target}")
 
     render_click(view, "reject-proposal", %{"id" => proposal.id, "agent_id" => @subject})
@@ -162,7 +170,7 @@ defmodule Arbor.Dashboard.Live.MutationAuthorizationSecurityRegressionTest do
     assert_receive {:mutation_authorization, @subject, resource, :write, opts}
     assert resource == "arbor://memory/write/#{target}"
     assert opts == [session_token: token]
-    assert {:ok, %{status: :rejected}} = Arbor.Memory.get_proposal(target, proposal.id)
+    assert {:ok, %{status: :rejected}} = Arbor.Memory.Proposal.get(target, proposal.id)
   end
 
   test "a permitted channel creation records the authenticated owner", %{conn: conn, token: token} do

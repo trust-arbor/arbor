@@ -106,7 +106,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       goal_ids = Enum.map(goals, & &1.id)
 
       # Capture seeded proposal IDs
-      {:ok, proposals} = Memory.get_proposals(agent_id)
+      {:ok, proposals} = Arbor.Memory.Proposals.get_proposals(agent_id)
       proposal_ids = Enum.map(proposals, & &1.id)
 
       {:ok, seed: seed, goal_ids: goal_ids, proposal_ids: proposal_ids}
@@ -192,7 +192,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       assert "pattern recognition" in cap_names
 
       # Proposal accepted
-      {:ok, remaining_proposals} = Memory.get_proposals(agent_id)
+      {:ok, remaining_proposals} = Arbor.Memory.Proposals.get_proposals(agent_id)
       remaining_ids = Enum.map(remaining_proposals, & &1.id)
       refute List.first(proposal_ids) in remaining_ids
     end
@@ -388,13 +388,13 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     test "proposal decisions: accept and reject", %{agent_id: agent_id} do
       # Create two proposals
       {:ok, prop1} =
-        Memory.create_proposal(agent_id, :insight, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
           content: "I am good at code review",
           confidence: 0.8
         })
 
       {:ok, prop2} =
-        Memory.create_proposal(agent_id, :insight, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
           content: "I dislike documentation",
           confidence: 0.4
         })
@@ -415,7 +415,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       run_mock_heartbeat(agent_id, 1, mock)
 
       # Verify: accepted proposal removed from pending
-      {:ok, pending} = Memory.get_proposals(agent_id)
+      {:ok, pending} = Arbor.Memory.Proposals.get_proposals(agent_id)
       pending_ids = Enum.map(pending, & &1.id)
       refute prop1.id in pending_ids
       refute prop2.id in pending_ids
@@ -793,8 +793,8 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     # Proposal decisions
     for decision <- parsed.proposal_decisions do
       case decision.decision do
-        :accept -> Memory.accept_proposal(agent_id, decision.proposal_id)
-        :reject -> Memory.reject_proposal(agent_id, decision.proposal_id)
+        :accept -> Arbor.Memory.Proposals.accept_proposal(agent_id, decision.proposal_id)
+        :reject -> Arbor.Memory.Proposals.reject_proposal(agent_id, decision.proposal_id)
         _ -> :ok
       end
     end
@@ -865,7 +865,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
     # Seed proposals
     for prop <- seed.proposals do
-      Memory.create_proposal(agent_id, prop.type, %{
+      Arbor.Memory.Proposals.create_proposal(agent_id, prop.type, %{
         content: prop.content,
         confidence: prop.confidence
       })

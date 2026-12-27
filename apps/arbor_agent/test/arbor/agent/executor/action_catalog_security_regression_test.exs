@@ -111,7 +111,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
       assert %{"suggestions" => [suggestion], "count" => 1} = percept.data
       assert suggestion["id"] == proposal.id
       assert suggestion["content"] == proposal.content
-      assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, proposal.id)
+      assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(agent_id, proposal.id)
     end
   end
 
@@ -133,7 +133,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
       assert_authorized(agent_id, "arbor://memory/write")
       assert percept.outcome == :success
       assert %{"suggestion_id" => ^id, "node_id" => node_id, "accepted" => true} = percept.data
-      assert {:ok, %{status: :accepted}} = Memory.get_proposal(agent_id, id)
+      assert {:ok, %{status: :accepted}} = Arbor.Memory.Proposal.get(agent_id, id)
       assert {:ok, graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
       assert %{content: content, type: :insight} = Map.fetch!(graph.nodes, node_id)
       assert content == proposal.content
@@ -164,8 +164,8 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
       assert percept.error == "not_found"
     end
 
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, own.id)
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(foreign_id, foreign.id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(agent_id, own.id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(foreign_id, foreign.id)
     assert {:ok, ^before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     assert {:ok, ^foreign_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(foreign_id)
   end
@@ -188,7 +188,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
       assert_authorized(agent_id, "arbor://memory/write")
       assert percept.outcome == :success
       assert %{"suggestion_id" => ^id, "rejected" => true} = percept.data
-      assert {:ok, %{status: :rejected}} = Memory.get_proposal(agent_id, id)
+      assert {:ok, %{status: :rejected}} = Arbor.Memory.Proposal.get(agent_id, id)
       assert {:ok, ^before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
     end
   end
@@ -211,7 +211,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     percept = execute(agent_id, :memory_accept_suggestion, %{suggestion_id: id})
     assert_receive {:executor_authorized, ^agent_id, "arbor://memory/write", {:error, _}}
     assert percept.outcome == :blocked
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(agent_id, id)
     assert {:ok, ^before_graph} = Arbor.Memory.KnowledgeOps.export_knowledge_graph(agent_id)
   end
 
@@ -240,7 +240,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     assert {:error, {:unauthorized, :memory_review_suggestions}} =
              ActionDispatch.dispatch(:memory_review_suggestions, %{}, agent_id, context)
 
-    assert {:ok, %{status: :pending}} = Memory.get_proposal(agent_id, id)
+    assert {:ok, %{status: :pending}} = Arbor.Memory.Proposal.get(agent_id, id)
   end
 
   test "legacy convention fallback and inline proposal status remain available" do
@@ -300,7 +300,10 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
 
   defp propose(agent_id, content) do
     assert {:ok, %{status: :pending} = proposal} =
-             Memory.create_proposal(agent_id, :insight, %{content: content, confidence: 0.7})
+             Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
+               content: content,
+               confidence: 0.7
+             })
 
     proposal
   end

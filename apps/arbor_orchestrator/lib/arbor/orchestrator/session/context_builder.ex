@@ -324,7 +324,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   end
 
   def load_pending_proposals(agent_id) do
-    case Arbor.Memory.get_proposals(agent_id) do
+    case Arbor.Memory.Proposals.get_proposals(agent_id) do
       {:ok, proposals} when is_list(proposals) ->
         Enum.map(proposals, fn p ->
           %{

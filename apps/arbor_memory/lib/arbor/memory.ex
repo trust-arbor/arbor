@@ -52,7 +52,8 @@ defmodule Arbor.Memory do
   - `Arbor.Memory.KnowledgeOps` - Knowledge graph and consolidation
   - `Arbor.Memory.IdentityOps` - Self-knowledge, preferences, reflection, insights
   - `Arbor.Memory.GoalIntentOps` - Goals, intents, percepts, bridge
-  - `Arbor.Memory.SessionOps` - Working memory, context, chat, thinking, proposals
+  - `Arbor.Memory.SessionOps` - Working memory, context, chat, thinking
+  - `Arbor.Memory.Proposals` - Proposal review operations
   - `Arbor.Memory.Code` - Learned code patterns
 
   Code pattern operations are available through `Arbor.Memory.Code`.
@@ -410,14 +411,6 @@ defmodule Arbor.Memory do
   defdelegate relationships_absent?(agent_id), to: SessionOps
   defdelegate run_background_checks(agent_id, opts \\ []), to: SessionOps
   defdelegate analyze_memory_patterns(agent_id), to: SessionOps
-  defdelegate get_proposal(agent_id, proposal_id), to: SessionOps
-  defdelegate create_proposal(agent_id, type, data), to: SessionOps
-  defdelegate get_proposals(agent_id, opts \\ []), to: SessionOps
-  defdelegate accept_proposal(agent_id, proposal_id), to: SessionOps
-  defdelegate reject_proposal(agent_id, proposal_id, opts \\ []), to: SessionOps
-  defdelegate defer_proposal(agent_id, proposal_id), to: SessionOps
-  defdelegate accept_all_proposals(agent_id, type \\ nil), to: SessionOps
-  defdelegate proposal_stats(agent_id), to: SessionOps
   defdelegate analyze_action_patterns(action_history, opts \\ []), to: SessionOps
   defdelegate analyze_and_queue_learnings(agent_id, history, opts \\ []), to: SessionOps
   defdelegate run_preconscious_check(agent_id, opts \\ []), to: SessionOps

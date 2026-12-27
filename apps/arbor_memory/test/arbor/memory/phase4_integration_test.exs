@@ -84,7 +84,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
         assert learning != nil
 
         # 5. Accept the proposal
-        {:ok, node_id} = Memory.accept_proposal(agent_id, learning.proposal_id)
+        {:ok, node_id} = Arbor.Memory.Proposals.accept_proposal(agent_id, learning.proposal_id)
 
         # 6. Verify node was added to graph
         {:ok, graph} = get_graph(agent_id)
@@ -100,7 +100,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
     test "proposal workflow: create → defer → undefer → accept", %{agent_id: agent_id} do
       # 1. Create a proposal directly
       {:ok, proposal} =
-        Memory.create_proposal(agent_id, :fact, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
           content: "User prefers dark mode",
           confidence: 0.8
         })
@@ -108,7 +108,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
       assert proposal.status == :pending
 
       # 2. Defer it
-      :ok = Memory.defer_proposal(agent_id, proposal.id)
+      :ok = Arbor.Memory.Proposals.defer_proposal(agent_id, proposal.id)
       {:ok, deferred} = Proposal.get(agent_id, proposal.id)
       assert deferred.status == :deferred
 
@@ -118,7 +118,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
       assert undeferred.status == :pending
 
       # 4. Accept it
-      {:ok, node_id} = Memory.accept_proposal(agent_id, proposal.id)
+      {:ok, node_id} = Arbor.Memory.Proposals.accept_proposal(agent_id, proposal.id)
 
       # 5. Verify in graph
       {:ok, graph} = get_graph(agent_id)
@@ -171,26 +171,26 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
 
     test "proposal statistics track lifecycle", %{agent_id: agent_id} do
       # Create several proposals
-      {:ok, p1} = Memory.create_proposal(agent_id, :fact, %{content: "F1"})
-      {:ok, p2} = Memory.create_proposal(agent_id, :fact, %{content: "F2"})
-      {:ok, p3} = Memory.create_proposal(agent_id, :insight, %{content: "I1"})
+      {:ok, p1} = Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{content: "F1"})
+      {:ok, p2} = Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{content: "F2"})
+      {:ok, p3} = Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{content: "I1"})
 
       # Initial stats
-      stats = Memory.proposal_stats(agent_id)
+      stats = Arbor.Memory.Proposals.proposal_stats(agent_id)
       assert stats.total == 3
       assert stats.pending == 3
 
       # Accept one
-      {:ok, _} = Memory.accept_proposal(agent_id, p1.id)
+      {:ok, _} = Arbor.Memory.Proposals.accept_proposal(agent_id, p1.id)
 
       # Reject one
-      :ok = Memory.reject_proposal(agent_id, p2.id)
+      :ok = Arbor.Memory.Proposals.reject_proposal(agent_id, p2.id)
 
       # Defer one
-      :ok = Memory.defer_proposal(agent_id, p3.id)
+      :ok = Arbor.Memory.Proposals.defer_proposal(agent_id, p3.id)
 
       # Final stats
-      final_stats = Memory.proposal_stats(agent_id)
+      final_stats = Arbor.Memory.Proposals.proposal_stats(agent_id)
       assert final_stats.total == 3
       assert final_stats.pending == 0
       assert final_stats.accepted == 1
@@ -221,29 +221,35 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
   end
 
   describe "facade integration" do
-    test "Memory module exposes all Phase 4 functions", %{agent_id: agent_id} do
+    test "named Proposals facade and Memory root expose their Phase 4 operations", %{
+      agent_id: agent_id
+    } do
       # Create proposal
-      {:ok, proposal} = Memory.create_proposal(agent_id, :fact, %{content: "Test"})
+      {:ok, proposal} =
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{content: "Test"})
+
       assert proposal.id =~ ~r/^prop_/
 
       # List proposals
-      {:ok, proposals} = Memory.get_proposals(agent_id)
+      {:ok, proposals} = Arbor.Memory.Proposals.get_proposals(agent_id)
       assert length(proposals) == 1
 
       # Accept proposal
-      {:ok, node_id} = Memory.accept_proposal(agent_id, proposal.id)
+      {:ok, node_id} = Arbor.Memory.Proposals.accept_proposal(agent_id, proposal.id)
       assert node_id =~ ~r/^node_/
 
       # Create and reject another
-      {:ok, p2} = Memory.create_proposal(agent_id, :insight, %{content: "Test 2"})
-      :ok = Memory.reject_proposal(agent_id, p2.id, reason: "Not relevant")
+      {:ok, p2} = Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{content: "Test 2"})
+      :ok = Arbor.Memory.Proposals.reject_proposal(agent_id, p2.id, reason: "Not relevant")
 
       # Create and defer another
-      {:ok, p3} = Memory.create_proposal(agent_id, :learning, %{content: "Test 3"})
-      :ok = Memory.defer_proposal(agent_id, p3.id)
+      {:ok, p3} =
+        Arbor.Memory.Proposals.create_proposal(agent_id, :learning, %{content: "Test 3"})
+
+      :ok = Arbor.Memory.Proposals.defer_proposal(agent_id, p3.id)
 
       # Stats
-      stats = Memory.proposal_stats(agent_id)
+      stats = Arbor.Memory.Proposals.proposal_stats(agent_id)
       assert stats.total == 3
 
       # Background checks
@@ -261,10 +267,10 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
 
     test "accept_all_proposals works through facade", %{agent_id: agent_id} do
       for i <- 1..3 do
-        Memory.create_proposal(agent_id, :fact, %{content: "Fact #{i}"})
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{content: "Fact #{i}"})
       end
 
-      {:ok, results} = Memory.accept_all_proposals(agent_id)
+      {:ok, results} = Arbor.Memory.Proposals.accept_all_proposals(agent_id, nil)
 
       assert length(results) == 3
       assert Enum.all?(results, fn {_prop_id, node_id} -> node_id =~ ~r/^node_/ end)

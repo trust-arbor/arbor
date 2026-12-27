@@ -64,7 +64,7 @@ defmodule Arbor.Actions.MemoryReviewTest do
 
     test "lists proposals after creating one", %{agent_id: agent_id, context: ctx} do
       {:ok, _proposal} =
-        Arbor.Memory.create_proposal(agent_id, :fact, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
           content: "Test fact",
           confidence: 0.8
         })
@@ -77,10 +77,13 @@ defmodule Arbor.Actions.MemoryReviewTest do
 
     test "filters by type", %{agent_id: agent_id, context: ctx} do
       {:ok, _} =
-        Arbor.Memory.create_proposal(agent_id, :fact, %{content: "A fact", confidence: 0.8})
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
+          content: "A fact",
+          confidence: 0.8
+        })
 
       {:ok, _} =
-        Arbor.Memory.create_proposal(agent_id, :learning, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :learning, %{
           content: "A learning",
           confidence: 0.7
         })
@@ -93,7 +96,10 @@ defmodule Arbor.Actions.MemoryReviewTest do
 
     test "approves a proposal", %{agent_id: agent_id, context: ctx} do
       {:ok, proposal} =
-        Arbor.Memory.create_proposal(agent_id, :fact, %{content: "Approved fact", confidence: 0.9})
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
+          content: "Approved fact",
+          confidence: 0.9
+        })
 
       assert {:ok, result} =
                MemoryReview.ReviewQueue.run(
@@ -106,7 +112,7 @@ defmodule Arbor.Actions.MemoryReviewTest do
 
     test "rejects a proposal", %{agent_id: agent_id, context: ctx} do
       {:ok, proposal} =
-        Arbor.Memory.create_proposal(agent_id, :fact, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :fact, %{
           content: "Rejected fact",
           confidence: 0.3
         })
@@ -184,7 +190,7 @@ defmodule Arbor.Actions.MemoryReviewTest do
   describe "AcceptSuggestion" do
     test "accepts a proposal", %{agent_id: agent_id, context: ctx} do
       {:ok, proposal} =
-        Arbor.Memory.create_proposal(agent_id, :insight, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
           content: "Pattern detected",
           confidence: 0.7
         })
@@ -219,7 +225,7 @@ defmodule Arbor.Actions.MemoryReviewTest do
   describe "RejectSuggestion" do
     test "rejects a proposal", %{agent_id: agent_id, context: ctx} do
       {:ok, proposal} =
-        Arbor.Memory.create_proposal(agent_id, :insight, %{
+        Arbor.Memory.Proposals.create_proposal(agent_id, :insight, %{
           content: "Bad pattern",
           confidence: 0.3
         })
@@ -249,7 +255,7 @@ defmodule Arbor.Actions.MemoryReviewTest do
 
   describe "capability classification (security regression)" do
     test "review_queue is gated on memory/write because approve mutates the graph" do
-      # `action: approve` calls Arbor.Memory.accept_proposal/2, which CREATES a
+      # `action: approve` calls Arbor.Memory.Proposals.accept_proposal/2, which CREATES a
       # knowledge node. The tool was mapped to `arbor://memory/read`, so a
       # read-only capability could mutate the graph through it. A tool's URI has
       # to reflect its MAXIMUM effect, not its default action (found 2026-08-25
