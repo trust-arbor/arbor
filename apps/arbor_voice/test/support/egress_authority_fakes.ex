@@ -17,7 +17,6 @@ defmodule Arbor.Voice.Test.EgressAuthorityFakes do
       events: [],
       modes: Map.new(Keyword.get(opts, :modes, [])),
       claimed_user: Keyword.get(opts, :claimed_user),
-      next_id: 1,
       capabilities: %{}
     })
   end
@@ -42,10 +41,13 @@ defmodule Arbor.Voice.Test.EgressAuthorityFakes do
   end
 
   def next_capability_id do
-    Store.get_and_update(fn state ->
-      id = "cap_" <> (state.next_id |> Integer.to_string(16) |> String.pad_leading(32, "0"))
-      {id, %{state | next_id: state.next_id + 1}}
-    end)
+    suffix =
+      :erlang.unique_integer([:positive, :monotonic])
+      |> Integer.to_string(16)
+      |> String.downcase()
+      |> String.pad_leading(32, "0")
+
+    "cap_" <> suffix
   end
 
   def put_capability(capability) do
@@ -106,10 +108,10 @@ defmodule Arbor.Voice.Test.EgressAuthorityFakes do
     @moduledoc false
     use Agent
 
-    def ensure_started do
-      case Process.whereis(__MODULE__) do
+    def ensure_started(name \\ __MODULE__) do
+      case Process.whereis(name) do
         nil ->
-          case Agent.start_link(fn -> %{} end, name: __MODULE__) do
+          case Agent.start(fn -> %{} end, name: name) do
             {:ok, _pid} -> :ok
             {:error, {:already_started, _pid}} -> :ok
           end
