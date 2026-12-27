@@ -30,7 +30,7 @@ defmodule Arbor.RepoGuards.MemoryIndexStatsPublicSurfaceTest do
     assert bypasses == []
   end
 
-  test "only IndexOps exports index_stats/1" do
+  test "Memory root does not export index_stats/1 and IndexOps does" do
     assert Code.ensure_loaded?(Arbor.Memory)
     assert Code.ensure_loaded?(@index_ops)
     refute function_exported?(Arbor.Memory, :index_stats, 1)
