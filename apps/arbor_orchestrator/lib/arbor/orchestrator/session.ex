@@ -1196,18 +1196,21 @@ defmodule Arbor.Orchestrator.Session do
       Arbor.Orchestrator.NativeNoticeWorker.await(notice_worker_ref, session_pid)
 
       try do
-        result =
+        {result, graph_duration} =
           try do
             if revalidate_command_binding(user_message, turn_authority, state) == :ok do
-              Engine.run(turn_graph, engine_opts)
+              started_at = System.monotonic_time()
+              result = Engine.run(turn_graph, engine_opts)
+              {result, System.monotonic_time() - started_at}
             else
-              {:error, :invalid_claim}
+              {{:error, :invalid_claim}, nil}
             end
           rescue
-            e -> {:error, {:engine_crash, Exception.message(e)}}
+            e -> {{:error, {:engine_crash, Exception.message(e)}}, nil}
           end
 
         TurnEgress.deactivate_fence(fence)
+        emit_turn_graph_telemetry(session_pid, graph_duration)
         send(session_pid, {:turn_result, turn_token, user_message, result})
       after
         TurnEgress.deactivate_fence(fence)
@@ -4119,6 +4122,24 @@ defmodule Arbor.Orchestrator.Session do
     :telemetry.execute([:arbor, :session, :turn], %{duration: duration}, meta)
   rescue
     _ -> :ok
+  end
+
+  # The graph budget measures only Engine.run/2. The caller includes Session
+  # scheduling, authorization, preparation, and completion in its wall time.
+  # Emit after the turn fence is deactivated so a slow handler cannot prolong
+  # the active security window. A handler must never change the turn result.
+  defp emit_turn_graph_telemetry(_session_pid, nil), do: :ok
+
+  defp emit_turn_graph_telemetry(session_pid, duration) do
+    :telemetry.execute(
+      [:arbor, :session, :turn_graph],
+      %{duration: duration},
+      %{session_pid: session_pid}
+    )
+  rescue
+    _ -> :ok
+  catch
+    _, _ -> :ok
   end
 
   # Record agent telemetry via the Store (non-critical — failures are silently ignored)

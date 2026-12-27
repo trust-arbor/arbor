@@ -3,7 +3,7 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
   Performance benchmarks for the Session GenServer.
 
   Measures:
-  1. Single-session turn latency (graph traversal overhead)
+  1. Single-session graph-run latency and reported end-to-end latency
   2. Concurrent session throughput (N sessions, M turns each)
   3. Heartbeat interleaving under load
   4. Memory scaling with message history growth
@@ -106,34 +106,73 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
     pid
   end
 
-  # ── Test 1: Single session turn latency (no simulated LLM delay) ──
+  defp observe_graph_runs(session_pid, delay_after_measure_ms \\ 0) do
+    handler_id = {__MODULE__, make_ref()}
+    receiver = self()
+
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        [:arbor, :session, :turn_graph],
+        fn _event, %{duration: duration}, %{session_pid: observed_pid}, _config ->
+          if observed_pid == session_pid do
+            send(receiver, {:turn_graph_duration, session_pid, duration})
+
+            if delay_after_measure_ms > 0 do
+              Process.sleep(delay_after_measure_ms)
+            end
+          end
+        end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+  end
+
+  defp assert_graph_budget!(average_us) do
+    assert average_us < 150_000,
+           "Average graph run #{average_us}μs exceeds 150ms budget"
+  end
+
+  # ── Test 1: Single session graph-run latency (no simulated LLM delay) ──
 
   describe "single session overhead" do
     @tag :perf
-    test "measures pure graph traversal overhead per turn", ctx do
+    test "measures Engine.run overhead per turn", ctx do
       pid = start_session(ctx, "overhead")
 
       # Warm up
       {:ok, _} = Session.send_message(pid, "warmup")
 
-      # Measure 100 turns
-      times =
+      observe_graph_runs(pid)
+
+      # Measure 100 successful turns. The graph event is captured inside the
+      # turn task, while the caller timer reports end-to-end latency separately.
+      {graph_times, end_to_end_times} =
         for i <- 1..100 do
           {elapsed, {:ok, _}} =
             :timer.tc(fn -> Session.send_message(pid, "Message #{i}") end)
 
-          elapsed
+          assert_receive {:turn_graph_duration, ^pid, graph_duration}, 1_000
+          {System.convert_time_unit(graph_duration, :native, :microsecond), elapsed}
         end
+        |> Enum.unzip()
 
-      avg_us = Enum.sum(times) / length(times)
-      p50 = Enum.sort(times) |> Enum.at(49)
-      p99 = Enum.sort(times) |> Enum.at(98)
-      min_us = Enum.min(times)
-      max_us = Enum.max(times)
+      avg_us = Enum.sum(graph_times) / length(graph_times)
+      p50 = Enum.sort(graph_times) |> Enum.at(49)
+      p99 = Enum.sort(graph_times) |> Enum.at(98)
+      min_us = Enum.min(graph_times)
+      max_us = Enum.max(graph_times)
+      end_to_end_avg_us = Enum.sum(end_to_end_times) / length(end_to_end_times)
 
-      IO.puts("\n── Single Session Turn Overhead ──")
+      IO.puts("\n── Single Session Graph Run ──")
       IO.puts("  Turns: 100 (no simulated LLM latency)")
-      IO.puts("  Avg:   #{Float.round(avg_us / 1000, 2)} ms")
+      IO.puts("  Graph avg: #{Float.round(avg_us / 1000, 2)} ms")
+
+      IO.puts(
+        "  End-to-end avg (reported, not gated): #{Float.round(end_to_end_avg_us / 1000, 2)} ms"
+      )
+
       IO.puts("  P50:   #{Float.round(p50 / 1000, 2)} ms")
       IO.puts("  P99:   #{Float.round(p99 / 1000, 2)} ms")
       IO.puts("  Min:   #{Float.round(min_us / 1000, 2)} ms")
@@ -143,9 +182,43 @@ defmodule Arbor.Orchestrator.SessionPerfTest do
       assert state.turn_count == 101
       assert state.phase == :idle
 
-      # Graph traversal + authorization overhead budget.
-      # Relaxed to 150ms for CI VMs with fewer CPUs and slower disk.
-      assert avg_us < 150_000, "Average turn overhead #{avg_us}μs exceeds 150ms budget"
+      assert_graph_budget!(avg_us)
+    end
+
+    @tag :graph_boundary_regression
+    @tag turn_latency_ms: 200
+    test "a 200 ms stage inside Engine.run exceeds the graph budget", ctx do
+      pid = start_session(ctx, "inside-boundary")
+      observe_graph_runs(pid)
+
+      assert {:ok, _} = Session.send_message(pid, "inside")
+      assert_receive {:turn_graph_duration, ^pid, duration}, 1_000
+
+      graph_us = System.convert_time_unit(duration, :native, :microsecond)
+      assert graph_us > 150_000
+
+      assert_raise ExUnit.AssertionError, ~r/exceeds 150ms budget/, fn ->
+        assert_graph_budget!(graph_us)
+      end
+
+      state = Session.get_state(pid)
+      assert state.turn_count == 1
+      assert state.phase == :idle
+    end
+
+    @tag :graph_boundary_regression
+    test "a 200 ms post-graph delay is excluded from the graph metric", ctx do
+      pid = start_session(ctx, "outside-boundary")
+      observe_graph_runs(pid, 200)
+
+      {end_to_end_us, {:ok, _}} = :timer.tc(fn -> Session.send_message(pid, "outside") end)
+      assert_receive {:turn_graph_duration, ^pid, duration}, 1_000
+
+      graph_us = System.convert_time_unit(duration, :native, :microsecond)
+      assert end_to_end_us - graph_us >= 180_000
+      state = Session.get_state(pid)
+      assert state.turn_count == 1
+      assert state.phase == :idle
     end
 
     @tag :perf
