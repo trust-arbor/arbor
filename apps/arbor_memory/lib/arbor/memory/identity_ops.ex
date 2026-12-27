@@ -34,7 +34,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      sk = Arbor.Memory.get_self_knowledge("agent_001")
+      sk = Arbor.Memory.IdentityOps.get_self_knowledge("agent_001")
   """
   @spec get_self_knowledge(String.t()) :: SelfKnowledge.t() | nil
   defdelegate get_self_knowledge(agent_id), to: IdentityConsolidator
@@ -120,7 +120,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, sk} = Arbor.Memory.add_insight("agent_001", "Good at pattern matching", :capability)
+      {:ok, sk} = Arbor.Memory.IdentityOps.add_insight("agent_001", "Good at pattern matching", :capability)
   """
   @spec add_insight(String.t(), String.t(), atom(), keyword()) ::
           {:ok, SelfKnowledge.t()} | {:ok, String.t()} | {:error, term()}

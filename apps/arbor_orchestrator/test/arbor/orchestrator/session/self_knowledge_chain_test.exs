@@ -184,7 +184,7 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
     assert Jason.encode!(wm_record.data) =~ "The fixture note survives storage reload"
     reopen_storage(ctx)
 
-    assert SelfKnowledge.summarize(Memory.get_self_knowledge(ctx.agent)) =~
+    assert SelfKnowledge.summarize(Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent)) =~
              "can_trace_complete_persistence"
 
     second = start_beat(ctx)
@@ -223,7 +223,7 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
     assert result.final_outcome.failure_reason =~ "identity_store_failed"
     assert result.final_outcome.failure_reason =~ "identity_admitted_count: 0"
     assert result.final_outcome.failure_reason =~ "identity_error_count: 2"
-    assert Memory.get_self_knowledge(ctx.agent) == nil
+    assert Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent) == nil
     assert {:error, :not_found} = persisted("self_knowledge:#{ctx.agent}")
   end
 

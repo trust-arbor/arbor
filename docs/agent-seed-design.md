@@ -317,12 +317,12 @@ The `Adapters` module is a pure factory — zero compile-time dependencies. Ever
 | `:memory_recall` | `Arbor.Memory.recall/3` |
 | `:recall_goals` | `GoalStore.get_active_goals/1` |
 | `:recall_intents` | `Arbor.Memory.pending_intentions/1` |
-| `:recall_beliefs` | `SelfKnowledge` via `Arbor.Memory.get_self_knowledge/1` |
+| `:recall_beliefs` | `SelfKnowledge` via `Arbor.Memory.IdentityOps.get_self_knowledge/1` |
 | `:memory_update` | `Arbor.Memory.index_memory_notes/2` |
 | `:store_decompositions` | `Arbor.Memory.record_intent/2` |
 | `:process_proposal_decisions` | `Proposal.accept/2`, `reject/3` |
 | `:consolidate` | `Arbor.Memory.KnowledgeOps.consolidate/2` + `Arbor.Memory.consolidate_identity/2` |
-| `:apply_identity_insights` | `Arbor.Memory.add_insight/4` |
+| `:apply_identity_insights` | `Arbor.Memory.IdentityOps.add_insight/4` |
 | `:update_goals` | `GoalStore.update_goal/2` + `add_goal/3` |
 | `:background_checks` | `BackgroundChecks.run/2` |
 | `:trust_tier_resolver` | `Arbor.Trust.get_tier/1` |

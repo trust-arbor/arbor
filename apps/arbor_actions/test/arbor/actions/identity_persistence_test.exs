@@ -18,6 +18,7 @@ defmodule Arbor.Actions.IdentityPersistenceTest do
   use Arbor.Actions.ActionCase, async: false
 
   alias Arbor.Actions.SessionGoals.StoreIdentity
+  alias Arbor.Memory.MutationAdmission
 
   @moduletag :fast
 
@@ -41,7 +42,7 @@ defmodule Arbor.Actions.IdentityPersistenceTest do
 
       assert {:ok, _} = StoreIdentity.run(%{agent_id: agent_id, insights: insights}, %{})
 
-      sk = Arbor.Memory.get_self_knowledge(agent_id)
+      sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
 
       assert sk != nil,
              "store_identity ran but nothing reached SelfKnowledge — the write side is " <>
@@ -71,7 +72,7 @@ defmodule Arbor.Actions.IdentityPersistenceTest do
 
       assert {:ok, _} = StoreIdentity.run(params, %{})
 
-      sk = Arbor.Memory.get_self_knowledge(agent_id)
+      sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       assert sk.personality_traits != [], "the session.-prefixed context shape stored nothing"
       assert inspect(sk.personality_traits) =~ "measuring_to_guessing"
     end
@@ -89,10 +90,30 @@ defmodule Arbor.Actions.IdentityPersistenceTest do
 
       assert {:ok, _} = StoreIdentity.run(%{agent_id: agent_id, insights: insights}, %{})
 
-      sk = Arbor.Memory.get_self_knowledge(agent_id)
+      sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
 
       assert inspect(sk.values) =~ "honesty_over_reassurance",
              "the well-formed insight must still be stored despite a malformed sibling"
+    end
+
+    test "a refused identity write reports the existing unavailable error", %{agent_id: agent_id} do
+      assert {:ok, _fence} = MutationAdmission.drain(agent_id, timeout_ms: 1_000)
+
+      assert {:error,
+              {:identity_store_failed,
+               %{
+                 identity_admitted_count: 0,
+                 identity_error_count: 1,
+                 identity_errors: [%{index: 0, reason: ":store_unavailable"}],
+                 identity_persistence: "not_requested"
+               }}} =
+               StoreIdentity.run(
+                 %{
+                   agent_id: agent_id,
+                   insights: [%{"category" => "capability", "content" => "cannot save"}]
+                 },
+                 %{}
+               )
     end
   end
 end

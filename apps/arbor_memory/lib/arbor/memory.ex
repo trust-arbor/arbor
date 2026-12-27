@@ -275,9 +275,6 @@ defmodule Arbor.Memory do
   # Identity Operations (delegated to IdentityOps)
   # ============================================================================
 
-  defdelegate get_self_knowledge(agent_id), to: IdentityOps
-
-  defdelegate add_insight(agent_id, content, category, opts \\ []), to: IdentityOps
   defdelegate consolidate_identity(agent_id, opts \\ []), to: IdentityOps
   defdelegate reflection_history(agent_id, opts \\ []), to: IdentityOps
 

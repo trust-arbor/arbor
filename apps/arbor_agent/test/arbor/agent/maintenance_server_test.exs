@@ -2,7 +2,6 @@ defmodule Arbor.Agent.MaintenanceServerTest do
   use ExUnit.Case, async: false
 
   alias Arbor.Agent.MaintenanceServer
-  alias Arbor.Memory
   alias Arbor.Memory.{IdentityConsolidator, SelfKnowledge}
 
   @moduletag :fast
@@ -210,7 +209,7 @@ defmodule Arbor.Agent.MaintenanceServerTest do
 
       assert length(SelfKnowledge.deduplicate(sk).personality_traits) == 1
       assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
-      assert length(Memory.get_self_knowledge(agent_id).personality_traits) == 2
+      assert length(Arbor.Memory.IdentityOps.get_self_knowledge(agent_id).personality_traits) == 2
 
       on_exit(fn ->
         if :ets.whereis(:arbor_self_knowledge) != :undefined do
@@ -234,7 +233,7 @@ defmodule Arbor.Agent.MaintenanceServerTest do
       assert stats.last_results.deduped_sk == 1
 
       assert [%{trait: :curious, strength: 0.9}] =
-               Memory.get_self_knowledge(agent_id).personality_traits
+               Arbor.Memory.IdentityOps.get_self_knowledge(agent_id).personality_traits
     end
 
     test "results are tracked in stats", %{agent_id: agent_id} do

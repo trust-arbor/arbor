@@ -12,7 +12,7 @@ defmodule Arbor.Actions.SessionGoals do
   | `UpdateGoals` | Apply progress updates + create new goals with case-insensitive dedup |
   | `StoreDecompositions` | Create Intent structs from decomposition JSON |
   | `ProcessProposalDecisions` | Route accept/reject/defer to Memory facade |
-  | `StoreIdentity` | Store identity insights via Memory.add_insight |
+  | `StoreIdentity` | Store identity insights via Memory.IdentityOps.add_insight |
   | `PruneStaleIntents` | Remove pending intents older than max_age_ms (default 30min) |
   """
 
@@ -396,7 +396,7 @@ defmodule Arbor.Actions.SessionGoals do
 
   defmodule StoreIdentity do
     @moduledoc """
-    Store identity insights via Memory.add_insight.
+    Store identity insights via Memory.IdentityOps.add_insight.
 
     ## Parameters
 
@@ -475,7 +475,7 @@ defmodule Arbor.Actions.SessionGoals do
       case validate_insight(insight) do
         {:ok, content, category, confidence} ->
           case SessionMemory.bridge(
-                 Arbor.Memory,
+                 Arbor.Memory.IdentityOps,
                  :add_insight,
                  [agent_id, content, category, [confidence: confidence]],
                  {:error, :memory_unavailable}

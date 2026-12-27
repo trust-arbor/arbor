@@ -2462,7 +2462,7 @@ defmodule Arbor.Agent.Lifecycle do
     seed_knowledge_graph(agent_id, character)
 
     # Skip repeated identity seeding when SelfKnowledge already contains values.
-    sk = Arbor.Memory.get_self_knowledge(agent_id)
+    sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
 
     unless sk && sk.values != [] do
       seed_identity_data(agent_id, character, template_mod, template_data)
@@ -2509,14 +2509,14 @@ defmodule Arbor.Agent.Lifecycle do
       end
 
     for value <- values do
-      Arbor.Memory.add_insight(agent_id, to_string(value), :value, confidence: 0.8)
+      Arbor.Memory.IdentityOps.add_insight(agent_id, to_string(value), :value, confidence: 0.8)
     end
 
     # Seed personality traits from character
     for trait <- character.traits || [] do
       name = trait[:name] || trait["name"] || to_string(trait)
       intensity = trait[:intensity] || trait["intensity"] || 0.7
-      Arbor.Memory.add_insight(agent_id, name, :trait, confidence: intensity)
+      Arbor.Memory.IdentityOps.add_insight(agent_id, name, :trait, confidence: intensity)
     end
 
     # Seed initial thoughts — prefer template data, then module callback

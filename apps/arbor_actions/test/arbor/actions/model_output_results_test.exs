@@ -93,7 +93,7 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
     refute Map.has_key?(result, :identity_stored)
 
     assert Enum.any?(
-             Memory.get_self_knowledge(ctx.agent).capabilities,
+             Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent).capabilities,
              &(&1.name == "can_verify_complete_value" and
                  &1.evidence == "Original: I can verify complete value flows")
            )
@@ -110,12 +110,12 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
               }} = dispatch(ctx, StoreIdentity, %{insights: insights})
     end
 
-    assert Memory.get_self_knowledge(ctx.agent) == nil
+    assert Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent) == nil
   end
 
   test "security regression: truthful write results do not relax private-turn denial", ctx do
     before_wm = Memory.get_working_memory(ctx.agent)
-    before_identity = Memory.get_self_knowledge(ctx.agent)
+    before_identity = Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent)
     restricted = %{ctx | context: Map.put(ctx.context, :memory_write_policy, :deny)}
 
     for {action, params} <- [
@@ -127,7 +127,7 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
     end
 
     assert Memory.get_working_memory(ctx.agent) == before_wm
-    assert Memory.get_self_knowledge(ctx.agent) == before_identity
+    assert Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent) == before_identity
   end
 
   defp writer_pids do

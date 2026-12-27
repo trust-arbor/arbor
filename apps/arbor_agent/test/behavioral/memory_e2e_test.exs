@@ -187,7 +187,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
              end)
 
       # Self-knowledge updated
-      sk = Memory.get_self_knowledge(agent_id)
+      sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       cap_names = Enum.map(sk.capabilities, & &1.name)
       assert "pattern recognition" in cap_names
 
@@ -320,7 +320,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     end
 
     test "self-knowledge grows: capabilities, traits, values", %{agent_id: agent_id} do
-      sk_before = Memory.get_self_knowledge(agent_id)
+      sk_before = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       initial_caps = length(sk_before.capabilities)
       initial_traits = length(sk_before.personality_traits)
       initial_values = length(sk_before.values)
@@ -379,7 +379,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
       run_mock_heartbeat(agent_id, 3, mock3)
 
-      sk = Memory.get_self_knowledge(agent_id)
+      sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       assert length(sk.capabilities) > initial_caps
       assert length(sk.personality_traits) > initial_traits
       assert length(sk.values) > initial_values
@@ -537,7 +537,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       # seed + beats
       assert length(final_wm.recent_thoughts) >= 8
 
-      final_sk = Memory.get_self_knowledge(agent_id)
+      final_sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       # 3 seeded + at least 1 added
       assert length(final_sk.capabilities) >= 4
 
@@ -570,8 +570,11 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
       Memory.add_goal(agent_id, goal)
 
-      Memory.add_insight(agent_id, "code analysis", :capability, confidence: 0.8)
-      Memory.add_insight(agent_id, "curious", :trait, confidence: 0.7)
+      Arbor.Memory.IdentityOps.add_insight(agent_id, "code analysis", :capability,
+        confidence: 0.8
+      )
+
+      Arbor.Memory.IdentityOps.add_insight(agent_id, "curious", :trait, confidence: 0.7)
 
       # Chat history is now stored via SessionStore (persistence layer),
       # not through Memory facade. Seeding chat context is optional for
@@ -642,7 +645,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
       # Over 5 beats, expect at least some identity insights
       # (This is tolerant — LLMs may not always produce insights)
-      final_sk = Memory.get_self_knowledge(agent_id)
+      final_sk = Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       # Either direct insights or proposals should have been created
       assert total_insights > 0 or length(final_sk.capabilities) > 1 or
                length(final_sk.personality_traits) > 1
@@ -779,7 +782,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
     # Identity insights
     for insight <- parsed.identity_insights do
-      Memory.add_insight(
+      Arbor.Memory.IdentityOps.add_insight(
         agent_id,
         insight.content,
         insight.category,
@@ -826,15 +829,15 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
     # Seed self-knowledge
     for cap <- seed.self_knowledge.capabilities do
-      Memory.add_insight(agent_id, cap, :capability, confidence: 0.8)
+      Arbor.Memory.IdentityOps.add_insight(agent_id, cap, :capability, confidence: 0.8)
     end
 
     for trait <- seed.self_knowledge.traits do
-      Memory.add_insight(agent_id, trait, :trait, confidence: 0.7)
+      Arbor.Memory.IdentityOps.add_insight(agent_id, trait, :trait, confidence: 0.7)
     end
 
     for value <- seed.self_knowledge.values do
-      Memory.add_insight(agent_id, value, :value, confidence: 0.75)
+      Arbor.Memory.IdentityOps.add_insight(agent_id, value, :value, confidence: 0.75)
     end
 
     # Chat history is now stored via SessionStore (persistence layer),

@@ -307,7 +307,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   had nothing to load. Producer and reader landed together deliberately.
   """
   def load_self_knowledge(agent_id) do
-    case Arbor.Memory.get_self_knowledge(agent_id) do
+    case Arbor.Memory.IdentityOps.get_self_knowledge(agent_id) do
       nil ->
         nil
 

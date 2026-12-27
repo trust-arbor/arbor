@@ -246,15 +246,15 @@ defmodule Arbor.Agent.Eval.TrialRunner do
     # Seed self-knowledge
     safe_call(fn ->
       for cap <- seed.self_knowledge.capabilities do
-        Arbor.Memory.add_insight(agent_id, cap, :capability, confidence: 0.8)
+        Arbor.Memory.IdentityOps.add_insight(agent_id, cap, :capability, confidence: 0.8)
       end
 
       for trait <- seed.self_knowledge.traits do
-        Arbor.Memory.add_insight(agent_id, trait, :trait, confidence: 0.7)
+        Arbor.Memory.IdentityOps.add_insight(agent_id, trait, :trait, confidence: 0.7)
       end
 
       for value <- seed.self_knowledge.values do
-        Arbor.Memory.add_insight(agent_id, value, :value, confidence: 0.75)
+        Arbor.Memory.IdentityOps.add_insight(agent_id, value, :value, confidence: 0.75)
       end
     end)
 
@@ -383,7 +383,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
   defp apply_identity_insights(agent_id, parsed) do
     for insight <- parsed.identity_insights do
       safe_call(fn ->
-        Arbor.Memory.add_insight(
+        Arbor.Memory.IdentityOps.add_insight(
           agent_id,
           insight.content,
           insight.category,

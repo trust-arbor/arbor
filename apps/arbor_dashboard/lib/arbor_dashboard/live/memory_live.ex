@@ -902,7 +902,7 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
   end
 
   defp read_tab(socket, "identity", agent_id) do
-    sk = safe_call(fn -> Arbor.Memory.get_self_knowledge(agent_id) end)
+    sk = safe_call(fn -> Arbor.Memory.IdentityOps.get_self_knowledge(agent_id) end)
 
     security_caps =
       case safe_call(fn -> Arbor.Security.list_capabilities(agent_id) end) do

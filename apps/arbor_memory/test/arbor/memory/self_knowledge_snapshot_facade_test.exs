@@ -3,7 +3,6 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
 
   @moduletag :fast
 
-  alias Arbor.Memory
   alias Arbor.Memory.{IdentityOps, MemoryStore, MutationAdmission, SelfKnowledge}
   alias Arbor.Memory.Test.DurableGraphAuthority
 
@@ -47,7 +46,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
 
   test "deduplication leaves missing self-knowledge absent", %{agent_id: agent_id} do
     assert 0 == IdentityOps.deduplicate_self_knowledge(agent_id, threshold: 0.9)
-    assert nil == Memory.get_self_knowledge(agent_id)
+    assert nil == Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
   end
 
   test "deduplication counts removed traits and saves the stronger trait", %{agent_id: agent_id} do
@@ -60,7 +59,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
     assert 1 == IdentityOps.deduplicate_self_knowledge(agent_id, threshold: 0.9)
 
     assert [%{trait: :curious, strength: 0.9}] =
-             Memory.get_self_knowledge(agent_id).personality_traits
+             Arbor.Memory.IdentityOps.get_self_knowledge(agent_id).personality_traits
   end
 
   test "deduplication reports candidate removals when save admission is closed", %{
@@ -73,6 +72,6 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
     assert {:ok, _fence} = MutationAdmission.drain(agent_id)
 
     assert 1 == IdentityOps.deduplicate_self_knowledge(agent_id, threshold: 0.9)
-    assert length(Memory.get_self_knowledge(agent_id).personality_traits) == 2
+    assert length(Arbor.Memory.IdentityOps.get_self_knowledge(agent_id).personality_traits) == 2
   end
 end

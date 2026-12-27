@@ -70,7 +70,7 @@ defmodule Arbor.Actions.MemoryIdentity do
           [confidence: params[:confidence] || 0.5]
           |> maybe_add_opt(:evidence, params[:evidence])
 
-        case Arbor.Memory.add_insight(agent_id, params.content, category, opts) do
+        case Arbor.Memory.IdentityOps.add_insight(agent_id, params.content, category, opts) do
           {:ok, %Arbor.Memory.SelfKnowledge{} = sk} ->
             Actions.emit_completed(__MODULE__, %{category: category})
             {:ok, %{category: category, stored: true, type: :self_knowledge, version: sk.version}}

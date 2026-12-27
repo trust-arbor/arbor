@@ -704,7 +704,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
 
     sk =
       safe_call(fn ->
-        Memory.get_self_knowledge(agent_id)
+        Arbor.Memory.IdentityOps.get_self_knowledge(agent_id)
       end)
 
     case sk do

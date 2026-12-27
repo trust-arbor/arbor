@@ -183,9 +183,10 @@ MentalExecutor attempts `add_goal/3` when goal options are present, but the
 current root exports only `add_goal/2`; its bridge catches the resulting
 failure. Treat that as an unresolved existing behavior, not an automatic new
 export or a silent repair during the move.
-Gateway likewise attempts `load_self_knowledge/1`, while the root currently
-exports `get_self_knowledge/1` instead. Preserve or separately repair the
-current unavailable result; do not add a second read name by accident.
+Gateway likewise attempts `load_self_knowledge/1`, while `IdentityOps` exports
+`get_self_knowledge/1` instead and the root exports neither. Preserve or
+separately repair the current unavailable result; do not add a second read name
+by accident.
 
 The eight Actions/Agent `WorkingMemory` value-import rows cover `new/2`,
 `deactivate_skill/2`, `list_active_skills/1`, `add_thought/2,3`,
@@ -375,13 +376,19 @@ their Memory root aliases are retired, while the separate
 goal snapshot, and private goal formats are unchanged. The other listed
 operations remain target routes.
 
-### `Arbor.Memory.IdentityOps` (16 arities)
+### `Arbor.Memory.IdentityOps` (16 named operations)
 
 `add_insight/4`, `adjust_preference/3`, `deduplicate_self_knowledge/2`,
 `deserialize_preferences/1`, `get_preferences/1`, `get_self_knowledge/1`,
 `inspect_preferences/1`, `persist_self_knowledge_snapshot/1`, `pin_memory/2`,
 `query_self/2`, `read_self/2`, `reflect/2`, `save_preferences_for_agent/2`,
 `serialize_preferences/1`, `serialize_self_knowledge/1`, `unpin_memory/2`.
+
+The agent, Actions, Dashboard, and Orchestrator consumers now call
+`IdentityOps.get_self_knowledge/1` and `IdentityOps.add_insight/3,4` directly.
+The Memory root aliases are retired. `StoreIdentity` keeps the same runtime
+bridge arguments and `{:error, :memory_unavailable}` fallback while targeting
+`IdentityOps`; its admitted-write result and refused-write error are unchanged.
 
 `query_self/2` now uses `IdentityOps` directly in the Actions ReadSelf call.
 The Memory root alias is retired; the underlying self-knowledge query and

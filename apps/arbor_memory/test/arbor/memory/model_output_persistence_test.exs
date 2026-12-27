@@ -169,15 +169,15 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
   test "identity save error regression: public insight creation propagates refused admission", %{
     agent_id: agent
   } do
-    assert Memory.get_self_knowledge(agent) == nil
+    assert Arbor.Memory.IdentityOps.get_self_knowledge(agent) == nil
     assert {:ok, _fence} = MutationAdmission.drain(agent, timeout_ms: 1_000)
 
     for category <- [:capability, :skill, :personality, :trait, :value] do
       assert {:error, :store_unavailable} =
-               Memory.add_insight(agent, "must not be accepted", category)
+               Arbor.Memory.IdentityOps.add_insight(agent, "must not be accepted", category)
     end
 
-    assert Memory.get_self_knowledge(agent) == nil
+    assert Arbor.Memory.IdentityOps.get_self_knowledge(agent) == nil
   end
 
   defp set_mode(control, mode),

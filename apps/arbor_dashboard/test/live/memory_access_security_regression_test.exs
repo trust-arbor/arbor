@@ -365,7 +365,7 @@ defmodule Arbor.Dashboard.Live.MemoryAccessSecurityRegressionTest do
     assert {:ok, _} = Memory.add_goal(agent, Goal.new(secrets.goal))
     assert {:ok, _} = Memory.create_proposal(agent, :goal, %{content: secrets.proposal})
     assert {:ok, _} = Memory.add_knowledge(agent, %{type: :fact, content: secrets.knowledge})
-    assert {:ok, _} = Memory.add_insight(agent, secrets.trait, :trait)
+    assert {:ok, _} = Arbor.Memory.IdentityOps.add_insight(agent, secrets.trait, :trait)
     assert {:ok, _} = Memory.record_thinking(agent, secrets.thinking)
 
     assert {:ok, _} =

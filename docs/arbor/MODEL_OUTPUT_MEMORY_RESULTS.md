@@ -37,7 +37,7 @@ the remaining items after a write failure, then returns failure for the batch.
 Successful self-knowledge writes acknowledge local mutation and ownership of
 asynchronous persistence. `identity_persistence: "unconfirmed"` makes that limit
 explicit; an empty batch reports `"not_requested"`. These counts never claim
-confirmed backend completion. The existing `Memory.add_insight/4` facade now
+confirmed backend completion. The `Memory.IdentityOps.add_insight/4` facade
 propagates the saver’s refusal instead of returning a successful updated struct.
 A later asynchronous backend failure remains outside the synchronous admission
 result. This packet does not introduce a strict synchronous identity writer.

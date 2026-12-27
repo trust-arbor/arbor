@@ -47,7 +47,6 @@ defmodule Arbor.Agent.AgentSeed do
   }
 
   alias Arbor.Contracts.Pipeline.Response, as: PipelineResponse
-  alias Arbor.Memory
   alias Arbor.Memory.ContextWindow
   alias Arbor.Memory.IndexOps
   alias Arbor.Memory.SelfKnowledge
@@ -645,7 +644,7 @@ defmodule Arbor.Agent.AgentSeed do
 
   defp fetch_self_knowledge(agent_id) do
     agent_id
-    |> Memory.get_self_knowledge()
+    |> Arbor.Memory.IdentityOps.get_self_knowledge()
     |> format_self_knowledge()
   rescue
     _ -> nil
