@@ -37,11 +37,12 @@ The default manifest is empty; deployments review and pin each replacement they
 actually intend to use.
 
 `SkillLibrary.approval_status/3`, skill search and active-skill listing expose the
-current trust state. `Arbor.Memory.skill_version_manifest/1` reads actual working
-memory and exposes admitted versions, current builtin pin states, a pin manifest
-digest and loaded owner module MD5s for execution qualification. Reading this
-manifest does not grant approval. Source-owned callers must still bind the rest
-of their execution profile and reject qualification drift.
+current trust state. `Arbor.Memory.WorkingMemoryOps.skill_version_manifest/1`
+reads actual working memory and exposes admitted versions, current builtin pin
+states, a pin manifest digest and loaded owner module MD5s for execution
+qualification. Reading this manifest does not grant approval. Source-owned
+callers must still bind the rest of their execution profile and reject
+qualification drift.
 
 Skill compilation requires approval before provider or cache effects and ordinary
 filesystem grants for the cache. The receipt binds approved input version and

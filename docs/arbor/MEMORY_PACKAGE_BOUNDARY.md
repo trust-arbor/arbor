@@ -46,6 +46,14 @@ also select that facade explicitly. The current dev BEAM scan has 79 external
 root-import rows across 47 arities, leaving 40 beyond the seven-arity root
 target. The 80-row Goals scan is a historical measurement.
 
+Routing `skill_version_manifest/1` moves Orchestrator SecurityQualification's
+one compiled root import to `WorkingMemoryOps`. The root method is retired;
+the named method preserves its working-memory read and unavailable result.
+The dev BEAM scan now has 78 external root-import rows across 46 arities,
+leaving 39 beyond the seven-arity root target. The 79-row scan above is a
+historical measurement. This host-level route does not yet resolve the
+`SkillLibrary` call before Memory moves to a standalone package.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -104,12 +112,13 @@ this named child list, with the root module itself limited to the seven
 observed lifecycle and admitted private-conversation arities. These are
 **target** modules, not a request to export today's broad implementation
 modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
-its remaining goal operations still need to move from the root. `Intents`,
-`WorkingMemoryOps`, `Code`, and `Relationships` still need to be created or
-split from existing services. `Proposals` and `ThinkingOps` now route their
-observed consumers through named facades. Existing operation
-modules need their uncalled public functions made internal or placed behind
-these narrow APIs.
+its remaining goal operations still need to move from the root.
+`WorkingMemoryOps` now owns `skill_version_manifest/1`; its other planned
+operations still need to be routed. `Intents`, `Code`, and `Relationships`
+still need to be created or split from existing services. `Proposals` and
+`ThinkingOps` now route their observed consumers through named facades.
+Existing operation modules need their uncalled public functions made internal
+or placed behind these narrow APIs.
 
 ```elixir
 exports: [

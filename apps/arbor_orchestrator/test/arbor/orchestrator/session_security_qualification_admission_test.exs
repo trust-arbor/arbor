@@ -161,7 +161,7 @@ defmodule Arbor.Orchestrator.SessionSecurityQualificationAdmissionTest do
     # profile/gate failure; none substitutes a caller-supplied profile.
     assert {:ok, %{"supported" => true}} = Arbor.Shell.agent_execution_identity()
     assert {:ok, _} = Trust.execution_policy_snapshot(identity.agent_id)
-    assert {:ok, _} = Arbor.Memory.skill_version_manifest(identity.agent_id)
+    assert {:ok, _} = Arbor.Memory.WorkingMemoryOps.skill_version_manifest(identity.agent_id)
     policy = Security.execution_policy_snapshot()
 
     assert policy.identity_verification and policy.capability_signing and
