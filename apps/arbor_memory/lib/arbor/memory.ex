@@ -278,16 +278,8 @@ defmodule Arbor.Memory do
   defdelegate get_self_knowledge(agent_id), to: IdentityOps
 
   defdelegate add_insight(agent_id, content, category, opts \\ []), to: IdentityOps
-  defdelegate apply_accepted_change(agent_id, metadata), to: IdentityOps
   defdelegate consolidate_identity(agent_id, opts \\ []), to: IdentityOps
-  defdelegate rollback_identity(agent_id, version \\ :previous), to: IdentityOps
-  defdelegate identity_history(agent_id, opts \\ []), to: IdentityOps
-  defdelegate periodic_reflection(agent_id), to: IdentityOps
-  defdelegate deep_reflect(agent_id, opts \\ []), to: IdentityOps
   defdelegate reflection_history(agent_id, opts \\ []), to: IdentityOps
-  defdelegate detect_insights(agent_id, opts \\ []), to: IdentityOps
-  defdelegate detect_and_queue_insights(agent_id, opts \\ []), to: IdentityOps
-  defdelegate detect_working_memory_insights(agent_id, opts \\ []), to: IdentityOps
 
   # ============================================================================
   # Goal & Intent Operations (delegated to GoalIntentOps)

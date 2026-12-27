@@ -231,8 +231,8 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, sk} = Arbor.Memory.rollback_identity("agent_001")
-      {:ok, sk} = Arbor.Memory.rollback_identity("agent_001", 3)
+      {:ok, sk} = Arbor.Memory.IdentityOps.rollback_identity("agent_001")
+      {:ok, sk} = Arbor.Memory.IdentityOps.rollback_identity("agent_001", 3)
   """
   @spec rollback_identity(String.t(), :previous | pos_integer()) ::
           {:ok, SelfKnowledge.t()} | {:error, term()}
@@ -245,7 +245,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, history} = Arbor.Memory.identity_history("agent_001")
+      {:ok, history} = Arbor.Memory.IdentityOps.identity_history("agent_001")
   """
   @spec identity_history(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
   defdelegate identity_history(agent_id, opts \\ []), to: IdentityConsolidator, as: :history
@@ -321,7 +321,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, result} = Arbor.Memory.deep_reflect("agent_001")
+      {:ok, result} = Arbor.Memory.IdentityOps.deep_reflect("agent_001")
   """
   @spec deep_reflect(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate deep_reflect(agent_id, opts \\ []), to: ReflectionProcessor
@@ -358,7 +358,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      suggestions = Arbor.Memory.detect_insights("agent_001")
+      suggestions = Arbor.Memory.IdentityOps.detect_insights("agent_001")
   """
   @spec detect_insights(String.t(), keyword()) ::
           [InsightDetector.insight_suggestion()] | {:error, term()}
@@ -369,7 +369,7 @@ defmodule Arbor.Memory.IdentityOps do
 
   ## Examples
 
-      {:ok, proposals} = Arbor.Memory.detect_and_queue_insights("agent_001")
+      {:ok, proposals} = Arbor.Memory.IdentityOps.detect_and_queue_insights("agent_001")
   """
   @spec detect_and_queue_insights(String.t(), keyword()) ::
           {:ok, [Arbor.Memory.Proposal.t()]} | {:error, term()}
