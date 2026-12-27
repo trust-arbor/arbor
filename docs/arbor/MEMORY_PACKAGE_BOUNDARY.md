@@ -434,13 +434,18 @@ agent without a running index still returns `{:error, :index_not_initialized}`.
 `record_percept/2`, `subscribe_to_intents/2`, `subscribe_to_percepts/2`,
 `unlock_stale_intents/2`.
 
-### `Arbor.Memory.KnowledgeOps` (14 arities)
+### `Arbor.Memory.KnowledgeOps` (15 arities)
 
-`add_knowledge/2`, `add_knowledge_with_outcome/2`, `authorize_add_knowledge_with_outcome/4`,
+`add_knowledge/2`, `add_knowledge_with_outcome/2`,
 `cascade_recall/3`, `consolidate/2`, `export_knowledge_graph/1`, `find_knowledge_by_name/2`,
 `import_knowledge_graph/2`, `knowledge_stats/1`, `link_knowledge/4`,
-`near_threshold_nodes/2`, `run_consolidation/1`, `run_consolidation/2`,
-`should_consolidate?/1`.
+`near_threshold_nodes/1`, `near_threshold_nodes/2`, `run_consolidation/1`,
+`run_consolidation/2`, `should_consolidate?/1`, `should_consolidate?/2`.
+
+Actions Remember now always uses the root `authorize_add_knowledge_with_outcome/4`
+route after its authenticated context ID check. The root authorization success path
+calls `KnowledgeOps.add_knowledge_with_outcome/2`; its unscoped root `/2` alias is
+retired. The created/deduplicated result and write authority check are unchanged.
 
 `near_threshold_nodes/2` is the adopted named route for the Actions
 introspection and Dashboard knowledge views. Their four calls use

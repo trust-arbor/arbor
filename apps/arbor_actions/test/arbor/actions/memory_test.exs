@@ -159,11 +159,19 @@ defmodule Arbor.Actions.MemoryTest do
       assert result.stored == true
     end
 
-    test "returns error without agent_id" do
+    test "rejects a model-supplied agent_id without an authenticated context", %{
+      agent_id: agent_id
+    } do
       assert {:error, :missing_agent_id} =
                Memory.Remember.run(
-                 %{content: "test", type: "fact"},
+                 %{content: "test", type: "fact", agent_id: agent_id},
                  %{}
+               )
+
+      assert {:error, :missing_agent_id} =
+               Memory.Remember.run(
+                 %{content: "test", type: "fact", agent_id: agent_id},
+                 %{agent_id: ""}
                )
     end
 

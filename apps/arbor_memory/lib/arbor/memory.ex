@@ -270,7 +270,6 @@ defmodule Arbor.Memory do
   # ============================================================================
 
   defdelegate add_knowledge(agent_id, node_data), to: KnowledgeOps
-  defdelegate add_knowledge_with_outcome(agent_id, node_data), to: KnowledgeOps
 
   # ============================================================================
   # Identity Operations (delegated to IdentityOps)
@@ -668,7 +667,7 @@ defmodule Arbor.Memory do
            agent_id,
            Keyword.take(opts, @auth_scope_keys)
          ) do
-      :ok -> add_knowledge_with_outcome(agent_id, node_data)
+      :ok -> KnowledgeOps.add_knowledge_with_outcome(agent_id, node_data)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end

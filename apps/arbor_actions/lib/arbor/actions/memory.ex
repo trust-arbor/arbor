@@ -141,18 +141,13 @@ defmodule Arbor.Actions.Memory do
           metadata: %{source: :agent_tool}
         }
 
-        # Use facade auth when called through authorize_and_execute
         result =
-          if context[:agent_id] do
-            Arbor.Memory.authorize_add_knowledge_with_outcome(
-              context[:agent_id],
-              agent_id,
-              node_data,
-              Actions.auth_scope(context)
-            )
-          else
-            Arbor.Memory.add_knowledge_with_outcome(agent_id, node_data)
-          end
+          Arbor.Memory.authorize_add_knowledge_with_outcome(
+            context[:agent_id],
+            agent_id,
+            node_data,
+            Actions.auth_scope(context)
+          )
 
         case result do
           {:ok, node_id, outcome} ->
