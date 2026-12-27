@@ -17,7 +17,8 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
     Relationships,
     SelfKnowledge,
     Signals,
-    WorkingMemory
+    WorkingMemory,
+    WorkingMemoryOps
   }
 
   alias Arbor.Memory.Reflection.PromptBuilder
@@ -48,7 +49,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
 
   @doc false
   def add_thought_to_working_memory(agent_id, text) do
-    with {:ok, wm} <- Arbor.Memory.fetch_working_memory(agent_id),
+    with {:ok, wm} <- WorkingMemoryOps.fetch_working_memory(agent_id),
          :ok <- Arbor.Memory.save_working_memory(agent_id, WorkingMemory.add_thought(wm, text)) do
       :ok
     else

@@ -17,7 +17,8 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
     Preferences,
     PreferencesStore,
     SelfKnowledge,
-    WorkingMemory
+    WorkingMemory,
+    WorkingMemoryOps
   }
 
   alias Arbor.Memory.ReflectionProcessor.Integrations
@@ -139,7 +140,9 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       start_store!([record], down?: true)
 
       assert {:error, {:working_memory_store, _reason}} = Memory.load_working_memory(agent_id)
-      assert {:error, {:working_memory_store, _reason}} = Memory.fetch_working_memory(agent_id)
+
+      assert {:error, {:working_memory_store, _reason}} =
+               WorkingMemoryOps.fetch_working_memory(agent_id)
 
       # Without the active skills the list of versions would be wrong.
       assert {:error, :skill_manifest_unavailable} =
@@ -150,6 +153,10 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
 
       Backend.set_down(false)
       assert Backend.record(record.key) == record
+
+      assert {:ok, %WorkingMemory{concerns: ["stored"]}} =
+               WorkingMemoryOps.fetch_working_memory(agent_id)
+
       assert %WorkingMemory{concerns: ["stored"]} = Memory.load_working_memory(agent_id)
     end
 
@@ -163,13 +170,13 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       Backend.set_down(false)
       # An agent without a working memory gets none by reflecting.
       refute capture_log(fn -> assert :ok = add.() end) =~ warning
-      assert {:error, :not_found} = Memory.fetch_working_memory(agent_id)
+      assert {:error, :not_found} = WorkingMemoryOps.fetch_working_memory(agent_id)
     end
 
     test "starts empty for an agent that has none", %{agent_id: agent_id} do
       start_store!([])
 
-      assert {:error, :not_found} = Memory.fetch_working_memory(agent_id)
+      assert {:error, :not_found} = WorkingMemoryOps.fetch_working_memory(agent_id)
       assert capture_log(fn -> refute Memory.get_working_memory(agent_id) end) == ""
       assert %WorkingMemory{recent_thoughts: []} = Memory.load_working_memory(agent_id)
     end

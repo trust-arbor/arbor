@@ -122,6 +122,7 @@ defmodule Arbor.Gateway.Memory.Router do
   alias Arbor.Gateway.Schemas
   alias Arbor.Memory
   alias Arbor.Memory.Summarizer
+  alias Arbor.Memory.WorkingMemoryOps
 
   require Logger
 
@@ -206,7 +207,7 @@ defmodule Arbor.Gateway.Memory.Router do
   get "/working/:agent_id" do
     case authorize_memory_access(conn, agent_id, :read) do
       :ok ->
-        case Memory.fetch_working_memory(agent_id) do
+        case WorkingMemoryOps.fetch_working_memory(agent_id) do
           {:ok, wm} ->
             json_response(conn, 200, %{
               status: "ok",

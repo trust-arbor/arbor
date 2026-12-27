@@ -322,7 +322,7 @@ defmodule Arbor.Actions.Skill do
     end
 
     defp active_skills(agent_id) do
-      case Arbor.Memory.fetch_working_memory(agent_id) do
+      case Arbor.Memory.WorkingMemoryOps.fetch_working_memory(agent_id) do
         {:ok, wm} -> {:ok, WorkingMemory.list_active_skills(wm)}
         {:error, :not_found} -> {:ok, []}
         {:error, _reason} = error -> error

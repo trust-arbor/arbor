@@ -54,6 +54,14 @@ leaving 39 beyond the seven-arity root target. The 79-row scan above is a
 historical measurement. This host-level route does not yet resolve the
 `SkillLibrary` call before Memory moves to a standalone package.
 
+Routing `fetch_working_memory/1` moves the two compiled external root imports
+in Actions and Gateway to `WorkingMemoryOps`; ReflectionProcessor also uses the
+named read. The error-bearing read distinguishes absence from a failed read,
+which the nil-returning `get_working_memory/1` cannot do. The root and
+`SessionOps` aliases retire. The dev BEAM scan now has 76 external root-import
+rows across 45 arities, leaving 38 beyond the seven-arity root target. The
+78-row scan above is a historical measurement.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -113,7 +121,8 @@ observed lifecycle and admitted private-conversation arities. These are
 **target** modules, not a request to export today's broad implementation
 modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
 its remaining goal operations still need to move from the root.
-`WorkingMemoryOps` now owns `skill_version_manifest/1`; its other planned
+`WorkingMemoryOps` now owns `fetch_working_memory/1` and
+`skill_version_manifest/1`; its other planned
 operations still need to be routed. `Intents`, `Code`, and `Relationships`
 still need to be created or split from existing services. `Proposals` and
 `ThinkingOps` now route their observed consumers through named facades.
@@ -602,10 +611,11 @@ durable entry identity, and taint behavior.
 `model_context_size/1` moves off the root; it belongs with the model budget
 operations, not working-memory state.
 
-### `Arbor.Memory.WorkingMemoryOps` (10 arities)
+### `Arbor.Memory.WorkingMemoryOps` (11 arities)
 
 `deserialize_working_memory/1`,
-`export_working_memory_provenance_snapshot/1`, `get_working_memory/1`,
+`export_working_memory_provenance_snapshot/1`, `fetch_working_memory/1`,
+`get_working_memory/1`,
 `import_working_memory_provenance_snapshot/2`, `load_working_memory/1`,
 `save_working_memory/2`, `serialize_working_memory/1`,
 `skill_version_manifest/1`, `validate_working_memory_provenance_snapshot/2`,

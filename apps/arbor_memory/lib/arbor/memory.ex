@@ -324,7 +324,6 @@ defmodule Arbor.Memory do
   # ============================================================================
 
   defdelegate get_working_memory(agent_id), to: SessionOps
-  defdelegate fetch_working_memory(agent_id), to: SessionOps
 
   defdelegate new_working_memory(agent_id), to: Arbor.Memory.WorkingMemory, as: :new
 
