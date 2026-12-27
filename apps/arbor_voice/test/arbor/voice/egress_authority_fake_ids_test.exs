@@ -9,10 +9,27 @@ defmodule Arbor.Voice.EgressAuthorityFakeIdsTest do
   @lifecycle_store :arbor_voice_egress_fake_store_lifecycle_test
 
   test "a delayed revoke from an earlier reset cannot revoke a later grant" do
-    EgressAuthorityFakes.reset()
-    earlier_id = EgressAuthorityFakes.next_capability_id()
+    on_exit(fn -> EgressAuthorityFakes.reset() end)
 
     EgressAuthorityFakes.reset()
+    store = Process.whereis(Store)
+    earlier_id = EgressAuthorityFakes.next_capability_id()
+
+    earlier = %{
+      id: earlier_id,
+      kind: :route,
+      principal_id: "agent_earlier",
+      resource_uri: "arbor://voice/test/earlier",
+      revoked: false
+    }
+
+    EgressAuthorityFakes.put_capability(earlier)
+    assert EgressAuthorityFakes.capability(earlier_id) == earlier
+
+    EgressAuthorityFakes.reset()
+    assert Process.whereis(Store) == store
+    assert EgressAuthorityFakes.capabilities() == %{}
+
     current_id = EgressAuthorityFakes.next_capability_id()
     further_ids = for _ <- 1..16, do: EgressAuthorityFakes.next_capability_id()
 

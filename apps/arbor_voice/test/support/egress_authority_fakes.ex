@@ -41,13 +41,16 @@ defmodule Arbor.Voice.Test.EgressAuthorityFakes do
   end
 
   def next_capability_id do
-    suffix =
+    hex =
       :erlang.unique_integer([:positive, :monotonic])
       |> Integer.to_string(16)
       |> String.downcase()
-      |> String.pad_leading(32, "0")
 
-    "cap_" <> suffix
+    if byte_size(hex) > 32 do
+      raise ArgumentError, "fake capability ID exceeds 32 hex digits"
+    end
+
+    "cap_" <> String.pad_leading(hex, 32, "0")
   end
 
   def put_capability(capability) do
