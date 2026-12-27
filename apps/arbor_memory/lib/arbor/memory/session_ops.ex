@@ -156,13 +156,6 @@ defmodule Arbor.Memory.SessionOps do
   """
   defdelegate estimate_tokens(text), to: TokenBudget
 
-  @doc """
-  Get model context size.
-
-  See `Arbor.Memory.TokenBudget.model_context_size/1` for details.
-  """
-  defdelegate model_context_size(model_id), to: TokenBudget
-
   # ============================================================================
   # Relationship cleanup (Phase 3)
   # ============================================================================

@@ -159,8 +159,9 @@ defmodule Arbor.Memory.IntegrationTest do
       assert Memory.estimate_tokens("Hello, world!") > 0
     end
 
-    test "model_context_size works through facade" do
-      assert Memory.model_context_size("anthropic:claude-3-5-sonnet-20241022") == 200_000
+    test "model_context_size works through TokenBudget" do
+      assert Memory.TokenBudget.model_context_size("anthropic:claude-3-5-sonnet-20241022") ==
+               200_000
     end
   end
 

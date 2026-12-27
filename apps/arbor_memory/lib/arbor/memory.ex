@@ -420,7 +420,6 @@ defmodule Arbor.Memory do
   defdelegate resolve_budget(budget, context_size), to: SessionOps
   defdelegate resolve_budget_for_model(budget, model_id), to: SessionOps
   defdelegate estimate_tokens(text), to: SessionOps
-  defdelegate model_context_size(model_id), to: SessionOps
   @doc "Read the admitted pair's verified private relationship projection and exact update fence."
   defdelegate get_private_relationship(admission), to: Arbor.Memory.PrivateRelationships, as: :get
 
