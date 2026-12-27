@@ -2534,7 +2534,7 @@ defmodule Arbor.Agent.Lifecycle do
       end
 
     for thought <- thoughts do
-      Arbor.Memory.record_thinking(agent_id, thought)
+      Arbor.Memory.ThinkingOps.record_thinking(agent_id, thought)
     end
 
     # Attempt a synchronous snapshot after seeding. Earlier asynchronous

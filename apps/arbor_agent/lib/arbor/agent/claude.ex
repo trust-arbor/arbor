@@ -27,7 +27,7 @@ defmodule Arbor.Agent.Claude do
   alias Arbor.AI.SessionReader
   alias Arbor.LLM.Message
   alias Arbor.LLM.Request
-  alias Arbor.Memory
+  alias Arbor.Memory.ThinkingOps
 
   @type option ::
           {:id, String.t()}
@@ -595,14 +595,14 @@ defmodule Arbor.Agent.Claude do
   end
 
   defp memory_thinking_available? do
-    Memory.thinking_running?()
+    ThinkingOps.thinking_running?()
   end
 
   defp record_single_thinking(agent_id, block) do
     text = block.text || block[:text] || ""
     opts = if block.signature, do: [metadata: %{signature: block.signature}], else: []
 
-    result = Memory.record_thinking(agent_id, text, opts)
+    result = ThinkingOps.record_thinking(agent_id, text, opts)
 
     case result do
       {:ok, _entry} -> :ok

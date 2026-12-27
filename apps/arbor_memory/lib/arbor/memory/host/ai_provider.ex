@@ -13,6 +13,7 @@ defmodule Arbor.Memory.Host.AIProvider do
     IdentityOps,
     SelfKnowledge,
     SessionOps,
+    ThinkingOps,
     TokenBudget,
     Views,
     WorkingMemory
@@ -41,9 +42,9 @@ defmodule Arbor.Memory.Host.AIProvider do
 
   @impl true
   def thinking_running? do
-    Code.ensure_loaded?(Arbor.Memory.Thinking) and SessionOps.thinking_running?()
+    Code.ensure_loaded?(Arbor.Memory.Thinking) and ThinkingOps.thinking_running?()
   end
 
   @impl true
-  def record_thinking(agent_id, text, opts), do: SessionOps.record_thinking(agent_id, text, opts)
+  def record_thinking(agent_id, text, opts), do: ThinkingOps.record_thinking(agent_id, text, opts)
 end

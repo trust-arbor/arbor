@@ -180,7 +180,7 @@ defmodule Arbor.Agent.ReasoningLoop do
 
     # 2. Record thinking (non-fatal if memory unavailable)
     safe_call(fn ->
-      Arbor.Memory.record_thinking(agent_id, intent.reasoning || "Cycle #{iteration}")
+      Arbor.Memory.ThinkingOps.record_thinking(agent_id, intent.reasoning || "Cycle #{iteration}")
     end)
 
     # 3. Record and emit intent

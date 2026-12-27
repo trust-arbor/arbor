@@ -377,7 +377,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   end
 
   def load_recent_thinking(agent_id) do
-    case Arbor.Memory.recent_thinking(agent_id) do
+    case Arbor.Memory.ThinkingOps.recent_thinking(agent_id) do
       thoughts when is_list(thoughts) ->
         thoughts
         |> Enum.take(5)

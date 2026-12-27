@@ -629,7 +629,9 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "includes recent thinking text", %{agent_id: agent_id} do
       on_exit(fn -> Arbor.Memory.Thinking.clear(agent_id) end)
-      {:ok, _} = Arbor.Memory.record_thinking(agent_id, "Deep thought about code")
+
+      {:ok, _} =
+        Arbor.Memory.ThinkingOps.record_thinking(agent_id, "Deep thought about code")
 
       {:ok, context} = ReflectionProcessor.build_deep_context(agent_id, [])
 

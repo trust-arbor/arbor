@@ -27,6 +27,13 @@ seven-arity root target; the Lifecycle snapshot route below retires one of
 them after this measured baseline. Earlier counts in this design and the RL-6
 follow-up ledger preceded the December consumer routes.
 
+After the Proposals route, the `c6ac385d3` dev BEAM scan had 96 external
+production imports of the Memory root across 54 distinct arities. The
+ThinkingOps route moves eight rows across five arities. Its dev BEAM scan has
+88 external root-import rows across 49 arities, leaving 42 arities beyond the
+seven-arity root target. This current count is separate from the `f154bd97f`
+historical baseline above.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -86,8 +93,9 @@ observed lifecycle and admitted private-conversation arities. These are
 **target** modules, not a request to export today's broad implementation
 modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
 its remaining goal operations still need to move from the root. `Intents`,
-`WorkingMemoryOps`, `Proposals`, `ThinkingOps`, `Code`, and `Relationships`
-still need to be created or split from existing services. Existing operation
+`WorkingMemoryOps`, `Code`, and `Relationships` still need to be created or
+split from existing services. `Proposals` and `ThinkingOps` now route their
+observed consumers through named facades. Existing operation
 modules need their uncalled public functions made internal or placed behind
 these narrow APIs.
 
@@ -195,23 +203,22 @@ by accident.
 
 The eight Actions/Agent `WorkingMemory` value-import rows cover `new/2`,
 `deactivate_skill/2`, `list_active_skills/1`, `add_thought/2,3`,
-`add_concern/2`, and `add_curiosity/2`. AI has two root-import rows and
-six child-import rows; the six child routes are
+`add_concern/2`, and `add_curiosity/2`. At the measured baseline, AI had two
+root-import rows and six child-import rows; the six child routes were
 `Thinking.record_thinking/3`, `IdentityConsolidator.get_self_knowledge/1`,
 `KnowledgeGraph.to_prompt_text/2`, `SelfKnowledge.summarize/1`,
 `TokenBudget.allocate/2`, and `WorkingMemory.to_prompt_text/1`.
 `SelfKnowledge` and `WorkingMemory` are named exports for their observed
 struct/value use. `ContextWindow` is likewise observed as a struct and
 holds the window operation group. `Proposal`, `Thinking`, `GoalStore`,
-`IntentStore`, `KnowledgeGraph`, supervisors, stores, and
-registries remain internal after their external routes move. AI's two root
-imports and six child imports need one explicit configured host bridge (or
-equivalent compile-time decoupling), including callback shapes, availability
-checks, and the current section-budget and prompt fallbacks, before this
-export list is implementation-ready. Moving those two root calls to `Goals`
-and `WorkingMemoryOps` without that bridge would retain the AI/Memory cycle.
+`IntentStore`, `KnowledgeGraph`, supervisors, stores, and registries remain
+internal after their external routes move. The configured AI Memory host
+bridge now handles those baseline calls. At the package move, place its
+adapter in `arbor_memory_host` and preserve callback shapes, availability
+checks, section budgets, and prompt fallbacks. Routing AI's root reads to
+`Goals` and `WorkingMemoryOps` directly would recreate the AI/Memory cycle.
 
-| Current AI call | Package target behind the host bridge |
+| AI call at the measured baseline | Package target behind the host bridge |
 | --- | --- |
 | `Arbor.Memory.get_active_goals/1` | `Goals.get_active_goals/1` |
 | `Arbor.Memory.get_working_memory/1` | `WorkingMemoryOps.get_working_memory/1` |
@@ -221,6 +228,10 @@ and `WorkingMemoryOps` without that bridge would retain the AI/Memory cycle.
 | `SelfKnowledge.summarize/1` | `SelfKnowledge.summarize/1` |
 | `TokenBudget.allocate/2` | `TokenBudget.allocate/2` |
 | `WorkingMemory.to_prompt_text/1` | `WorkingMemory.to_prompt_text/1` |
+
+The current `Arbor.Memory.Host.AIProvider` supplies AI's configured Memory
+port. Its thinking callbacks now call `ThinkingOps` while retaining the
+separate loaded-module check before the owner liveness check.
 
 The value and view exports need closed function lists too. The target
 production surface is `WorkingMemory.new/1,2`, `activate_skill/2`,
@@ -541,6 +552,13 @@ counterparts, are retired; `Summarizer` keeps the implementation.
 
 `recent_thinking/1`, `recent_thinking/2`, `record_thinking/2`, `record_thinking/3`,
 `thinking_running?/0`.
+
+Agent, Dashboard, and Orchestrator now call this named surface. The AI host
+adapter uses it for the optional thinking callbacks. `thinking_running?/0`
+preserves the registered-owner check; Claude still checks liveness before its
+write. Root and `SessionOps` thinking aliases, including uncalled extraction
+aliases, retire. `Thinking` retains the owner process, extraction methods,
+durable entry identity, and taint behavior.
 
 ### `Arbor.Memory.TokenBudget` (1 current root arity)
 

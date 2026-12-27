@@ -210,7 +210,7 @@ defmodule Arbor.Agent.MaintenanceServer do
 
     if memory_available?(:recent_thinking, 1) do
       try do
-        case Arbor.Memory.recent_thinking(agent_id) do
+        case Arbor.Memory.ThinkingOps.recent_thinking(agent_id) do
           thoughts when is_list(thoughts) and length(thoughts) > ttl ->
             # Keep only the most recent TTL entries — clear and re-record
             excess = length(thoughts) - ttl

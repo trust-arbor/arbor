@@ -304,8 +304,10 @@ defmodule Arbor.Agent.MentalExecutorTest do
       agent_id = "mental_executor_thinking_#{System.unique_integer([:positive, :monotonic])}"
       on_exit(fn -> assert :ok = Arbor.Memory.Thinking.clear(agent_id) end)
 
-      assert {:ok, _entry} = Memory.record_thinking(agent_id, "Review the facade boundary")
-      expected = Memory.recent_thinking(agent_id, limit: 5)
+      assert {:ok, _entry} =
+               Arbor.Memory.ThinkingOps.record_thinking(agent_id, "Review the facade boundary")
+
+      expected = Arbor.Memory.ThinkingOps.recent_thinking(agent_id, limit: 5)
       assert Enum.any?(expected, &(&1.text == "Review the facade boundary"))
 
       assert {:ok, %{type: :reflection, recent_thoughts: ^expected}} =

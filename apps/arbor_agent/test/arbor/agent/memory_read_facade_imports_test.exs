@@ -13,7 +13,9 @@ defmodule Arbor.Agent.MemoryReadFacadeImportsTest do
   @forbidden_imports [
     {Arbor.Agent.Fitness, Arbor.Memory.GoalStore, :get_all_goals, 1},
     {Arbor.Agent.Lifecycle, Arbor.Memory.GoalStore, :get_active_goals, 1},
-    {Arbor.Agent.MentalExecutor, Arbor.Memory.Thinking, :recent_thinking, 2}
+    {Arbor.Agent.MentalExecutor, Arbor.Memory.Thinking, :recent_thinking, 2},
+    {Arbor.Agent.MentalExecutor, Arbor.Memory, :recent_thinking, 2},
+    {Arbor.Agent.MentalExecutor, Arbor.Memory.SessionOps, :recent_thinking, 2}
   ]
 
   test "compiled Agent consumers do not call these Memory internals" do
@@ -31,6 +33,12 @@ defmodule Arbor.Agent.MemoryReadFacadeImportsTest do
     assert {Arbor.Memory.TokenBudget, :model_context_size, 1} in imports
     refute {Arbor.Memory, :model_context_size, 1} in imports
     refute {Arbor.Memory.SessionOps, :model_context_size, 1} in imports
+  end
+
+  test "MentalExecutor imports the named Thinking read route" do
+    imports = compiled_imports(Arbor.Agent.MentalExecutor)
+
+    assert {Arbor.Memory.ThinkingOps, :recent_thinking, 2} in imports
   end
 
   test "only TokenBudget exports model_context_size/1" do

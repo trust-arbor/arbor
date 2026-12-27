@@ -21,6 +21,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.Memory.KnowledgeOps
   alias Arbor.Memory.MemoryStore
   alias Arbor.Memory.Thinking
+  alias Arbor.Memory.ThinkingOps
   alias Arbor.Memory.WorkingMemory
 
   @moduletag :fast
@@ -30,7 +31,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     {Memory, :index, 3},
     {Memory, :save_working_memory, 2},
     {KnowledgeOps, :should_consolidate?, 1},
-    {Memory, :record_thinking, 3}
+    {ThinkingOps, :record_thinking, 3}
   ]
 
   defmodule LocalEmbedding do
@@ -344,13 +345,13 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   end
 
   test "Claude skips thinking writes without the Memory owner and records after restart", ctx do
-    assert Memory.thinking_running?()
+    assert ThinkingOps.thinking_running?()
     host = start_host(Claude, ctx.agent_id)
 
     assert :ok = Supervisor.terminate_child(Arbor.Memory.Supervisor, Thinking)
 
     try do
-      refute Memory.thinking_running?()
+      refute ThinkingOps.thinking_running?()
 
       {{:ok, response}, calls} =
         traced(host, fn ->
@@ -358,12 +359,12 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
         end)
 
       assert response.thinking == [%{text: "host fixture thought", signature: nil}]
-      refute Enum.any?(calls, &match?({Memory, :record_thinking, _}, &1))
+      refute Enum.any?(calls, &match?({ThinkingOps, :record_thinking, _}, &1))
     after
       assert {:ok, _pid} = Supervisor.restart_child(Arbor.Memory.Supervisor, Thinking)
     end
 
-    assert Memory.thinking_running?()
+    assert ThinkingOps.thinking_running?()
 
     {{:ok, response}, calls} =
       traced(host, fn ->
@@ -371,8 +372,8 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
       end)
 
     assert response.thinking == [%{text: "host fixture thought", signature: nil}]
-    assert Enum.count(calls, &match?({Memory, :record_thinking, _}, &1)) == 1
-    assert [%{text: "host fixture thought"} | _] = Memory.recent_thinking(ctx.agent_id)
+    assert Enum.count(calls, &match?({ThinkingOps, :record_thinking, _}, &1)) == 1
+    assert [%{text: "host fixture thought"} | _] = ThinkingOps.recent_thinking(ctx.agent_id)
   end
 
   defp invoke_claude(:query, host, _observer) do

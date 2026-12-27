@@ -3,7 +3,7 @@ defmodule Arbor.Memory.SessionOps do
   Sub-facade for session-scoped memory operations.
 
   Handles working memory, retrieval,
-  chat history, thinking, action patterns,
+  chat history, action patterns,
   background checks, preconscious, and introspection.
 
   This module is not intended to be called directly by external consumers.
@@ -16,7 +16,6 @@ defmodule Arbor.Memory.SessionOps do
     Patterns,
     Preconscious,
     Retrieval,
-    Thinking,
     TokenBudget,
     WorkingMemory,
     WorkingMemoryStore
@@ -306,76 +305,4 @@ defmodule Arbor.Memory.SessionOps do
   @doc "Aggregate live stats from the memory system for a given aspect."
   defdelegate read_self(agent_id, aspect \\ :all, opts \\ []),
     to: Arbor.Memory.Introspection
-
-  # ============================================================================
-  # Thinking (Seed/Host Phase 3)
-  # ============================================================================
-
-  @doc """
-  True when the registered Thinking owner process is running.
-
-  This is a liveness check for optional callers, not a guarantee that a
-  subsequent write will be admitted or persisted.
-  """
-  @spec thinking_running?() :: boolean()
-  def thinking_running?, do: Process.whereis(Thinking) != nil
-
-  @doc """
-  Record a thinking block for an agent.
-
-  ## Options
-
-  - `:significant` -- flag for reflection (default: false)
-  - `:metadata` -- additional metadata
-  """
-  @spec record_thinking(String.t(), String.t(), keyword()) :: {:ok, map()}
-  defdelegate record_thinking(agent_id, text, opts \\ []), to: Thinking
-
-  @doc """
-  Get recent thinking entries for an agent.
-
-  ## Options
-
-  - `:limit` -- max entries (default: 10)
-  - `:since` -- only entries after this DateTime
-  - `:significant_only` -- only significant entries (default: false)
-  """
-  @spec recent_thinking(String.t(), keyword()) :: [map()]
-  defdelegate recent_thinking(agent_id, opts \\ []), to: Thinking
-
-  @doc """
-  Extract thinking content from an LLM response.
-
-  Supports multiple providers: `:anthropic`, `:deepseek`, `:openai`, `:generic`.
-
-  ## Options
-
-  - `:fallback_to_generic` -- try generic extraction on failure (default: false)
-
-  ## Returns
-
-  - `{:ok, text}` -- extracted thinking text
-  - `{:none, reason}` -- no thinking found (e.g., `:no_thinking_blocks`, `:hidden_reasoning`)
-  """
-  @spec extract_thinking(map(), atom(), keyword()) :: {:ok, String.t()} | {:none, atom()}
-  def extract_thinking(response, provider, opts \\ []) do
-    Thinking.extract(response, provider, opts)
-  end
-
-  @doc """
-  Extract thinking from an LLM response and record it for the agent.
-
-  Combines `extract/3` and `record_thinking/3`. Automatically flags
-  identity-affecting thinking as significant.
-
-  ## Returns
-
-  - `{:ok, thinking_entry}` -- extracted and recorded
-  - `{:none, reason}` -- no thinking found
-  """
-  @spec extract_and_record_thinking(String.t(), map(), atom(), keyword()) ::
-          {:ok, map()} | {:none, atom()}
-  def extract_and_record_thinking(agent_id, response, provider, opts \\ []) do
-    Thinking.extract_and_record(agent_id, response, provider, opts)
-  end
 end

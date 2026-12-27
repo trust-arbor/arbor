@@ -953,7 +953,7 @@ defmodule Arbor.Dashboard.Live.AgentsLive do
   end
 
   defp safe_thinking(agent_id) do
-    Arbor.Memory.recent_thinking(agent_id, limit: 10)
+    Arbor.Memory.ThinkingOps.recent_thinking(agent_id, limit: 10)
   rescue
     _ -> []
   catch

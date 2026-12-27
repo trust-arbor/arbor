@@ -9,6 +9,7 @@ defmodule Arbor.Memory.Host.AIProviderTest do
     KnowledgeGraph,
     SelfKnowledge,
     Thinking,
+    ThinkingOps,
     TokenBudget,
     WorkingMemory,
     WorkingMemoryStore
@@ -93,6 +94,7 @@ defmodule Arbor.Memory.Host.AIProviderTest do
     assert prompt =~ "host adapter graph"
 
     assert AIProvider.thinking_running?()
+    assert AIProvider.thinking_running?() == ThinkingOps.thinking_running?()
 
     assert {:ok, [%{text: "host adapter reasoning"}]} =
              Arbor.AI.record_thinking(agent_id, %{thinking: [%{text: "host adapter reasoning"}]})

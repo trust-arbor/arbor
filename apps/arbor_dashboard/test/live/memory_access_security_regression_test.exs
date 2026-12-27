@@ -369,7 +369,7 @@ defmodule Arbor.Dashboard.Live.MemoryAccessSecurityRegressionTest do
 
     assert {:ok, _} = Memory.add_knowledge(agent, %{type: :fact, content: secrets.knowledge})
     assert {:ok, _} = Arbor.Memory.IdentityOps.add_insight(agent, secrets.trait, :trait)
-    assert {:ok, _} = Memory.record_thinking(agent, secrets.thinking)
+    assert {:ok, _} = Arbor.Memory.ThinkingOps.record_thinking(agent, secrets.thinking)
 
     assert {:ok, _} =
              Memory.IdentityOps.adjust_preference(
