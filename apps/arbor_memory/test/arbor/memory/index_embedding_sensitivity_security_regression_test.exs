@@ -3,7 +3,7 @@ defmodule Arbor.Memory.IndexEmbeddingSensitivitySecurityRegressionTest do
   Security regression: semantic indexing preserves recorded sensitivity at its
   outbound embedding-provider boundary.
 
-  Exercises the public Memory facade and real Index/ETS implementation. Only
+  Exercises the Memory index operations and real Index/ETS implementation. Only
   the embedding provider is injected to record its inputs; these assertions
   prove propagation of source-owned labels, not the provider's policy gate.
   The LLM security regressions separately exercise production egress admission.
@@ -13,6 +13,7 @@ defmodule Arbor.Memory.IndexEmbeddingSensitivitySecurityRegressionTest do
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.Taint
   alias Arbor.Memory
+  alias Arbor.Memory.IndexOps
   alias Arbor.Memory.IndexSupervisor
 
   @moduletag :fast
@@ -79,7 +80,7 @@ defmodule Arbor.Memory.IndexEmbeddingSensitivitySecurityRegressionTest do
     second = "The second unreleased project milestone is under review."
 
     assert {:ok, [_first_id, _second_id]} =
-             Memory.batch_index(agent, [{first, %{}}, {second, %{}}], taint: taint)
+             IndexOps.batch_index(agent, [{first, %{}}, {second, %{}}], taint: taint)
 
     for content <- [first, second] do
       assert_receive {:embedding_input, ^content, opts}

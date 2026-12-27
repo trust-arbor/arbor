@@ -2,7 +2,7 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
   @moduledoc """
   Security regression: semantic indexing and recall preserve producer taint.
 
-  Exercises the public Memory facade and real Index/ETS implementation. Durable
+  Exercises the Memory index operations and real Index/ETS implementation. Durable
   I/O alone is replaced by an in-memory record store; every durable write/read
   uses the production strict codec, including payload-bound taint envelopes.
   """
@@ -142,7 +142,7 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
     taint = hostile_taint()
 
     assert {:ok, ids} =
-             Memory.batch_index(agent, [{"first", %{}}, {"second", %{}}],
+             IndexOps.batch_index(agent, [{"first", %{}}, {"second", %{}}],
                embedding: vector(),
                taint: taint
              )

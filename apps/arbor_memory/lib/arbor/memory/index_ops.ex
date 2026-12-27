@@ -118,7 +118,7 @@ defmodule Arbor.Memory.IndexOps do
   ## Examples
 
       items = [{"Fact one", %{type: :fact}}, {"Fact two", %{type: :fact}}]
-      {:ok, ids} = Arbor.Memory.batch_index("agent_001", items)
+      {:ok, ids} = Arbor.Memory.IndexOps.batch_index("agent_001", items)
   """
   @spec batch_index(String.t(), [{String.t(), map()}], keyword()) ::
           {:ok, [String.t()]} | {:error, term()}
