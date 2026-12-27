@@ -3,7 +3,7 @@ defmodule Arbor.Memory.PrivateGoals do
 
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{TaintedValue, TaintEnvelope}
-  alias Arbor.Memory.{Config, MemoryStore, MutationAdmission, TokenBudget}
+  alias Arbor.Memory.{MemoryStore, MutationAdmission, PrivateAuthority, TokenBudget}
   alias Arbor.Memory.Cores.PrivateGoalCore, as: Core
 
   def put(admission, goal_id, attrs) do
@@ -52,6 +52,7 @@ defmodule Arbor.Memory.PrivateGoals do
          {:ok, body} <- Core.put(goals, scope, goal_id, attrs, Core.next_revision(expected)),
          {:ok, descriptor} <- Core.descriptor(body, key),
          {:ok, stamp} <- security(:attest_private_goal_snapshot, [admission, descriptor]),
+         :ok <- security(:verify_private_goal_snapshot, [descriptor, stamp]),
          body <- Map.put(body, "owner_stamp", stamp),
          :ok <- Core.admit_body(body),
          {:ok, ^scope} <- authorize(admission, :write) do
@@ -122,7 +123,8 @@ defmodule Arbor.Memory.PrivateGoals do
   # for deletion. CAS deletion retains the exact verified Record fence.
   @doc false
   def inventory(agent_id) do
-    with {:ok, rows} <- MemoryStore.load_all_tainted_authoritative(Core.namespace()),
+    with :ok <- require_verifier(),
+         {:ok, rows} <- MemoryStore.load_all_tainted_authoritative(Core.namespace()),
          {:ok, verified} <- verify_inventory(rows) do
       {:ok,
        Enum.filter(verified, fn {_key, record} -> record.data["scope"]["agent_id"] == agent_id end)}
@@ -131,12 +133,20 @@ defmodule Arbor.Memory.PrivateGoals do
 
   @doc false
   def delete_inventory(records) do
-    Enum.reduce_while(records, :ok, fn {key, record}, :ok ->
-      case MemoryStore.compare_and_delete_tainted(Core.namespace(), key, record) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    with :ok <- require_verifier() do
+      Enum.reduce_while(records, :ok, fn {key, record}, :ok ->
+        case verify_record(record) do
+          :ok ->
+            case MemoryStore.compare_and_delete_tainted(Core.namespace(), key, record) do
+              :ok -> {:cont, :ok}
+              error -> {:halt, error}
+            end
+
+          error ->
+            {:halt, error}
+        end
+      end)
+    end
   end
 
   defp verify_inventory(rows) do
@@ -164,10 +174,14 @@ defmodule Arbor.Memory.PrivateGoals do
   end
 
   defp security(function, args) do
-    apply(Config.private_memory_security(), function, args)
-  rescue
-    _ -> {:error, :private_goal_authority_unavailable}
-  catch
-    _, _ -> {:error, :private_goal_authority_unavailable}
+    PrivateAuthority.call(function, args, :private_goal_authority_unavailable)
+  end
+
+  defp require_verifier do
+    PrivateAuthority.require_callback(
+      :verify_private_goal_snapshot,
+      2,
+      :private_goal_authority_unavailable
+    )
   end
 end

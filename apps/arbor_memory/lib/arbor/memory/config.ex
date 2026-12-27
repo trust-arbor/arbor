@@ -29,7 +29,7 @@ defmodule Arbor.Memory.Config do
   # Source-owned configuration only. Private Memory callers cannot select a
   # security provider, persistence seam, or an owner through operation options.
   def private_memory_security do
-    Application.get_env(@app, :private_memory_security, Arbor.Security)
+    Application.get_env(@app, :private_memory_security)
   end
 
   def hybrid_knowledge_search, do: Application.get_env(@app, :hybrid_knowledge_search, false)

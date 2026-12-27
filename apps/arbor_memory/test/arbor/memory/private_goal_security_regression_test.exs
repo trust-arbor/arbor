@@ -58,6 +58,15 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     end
   end
 
+  defmodule AttestWithoutVerify do
+    defdelegate authorize_private_memory_turn(admission, operation), to: Arbor.Security
+    defdelegate attest_private_goal_snapshot(admission, descriptor), to: Arbor.Security
+  end
+
+  defmodule CrashingVerifier do
+    def verify_private_goal_snapshot(_descriptor, _stamp), do: raise("provider failed")
+  end
+
   setup do
     start_supervised!(%{
       id: FaultBackend,
@@ -69,6 +78,60 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     fixture = Fixture.start!(backend: FaultBackend)
     owner = Fixture.owner!()
     %{fixture: fixture, owner: owner, admission: Fixture.admission!(owner)}
+  end
+
+  test "unbound private goal authority refuses reads, writes, and empty cleanup inventories",
+       ctx do
+    previous = Application.fetch_env(:arbor_memory, :private_memory_security)
+    Application.delete_env(:arbor_memory, :private_memory_security)
+    on_exit(fn -> restore_private_authority(previous) end)
+    assert Code.ensure_loaded?(Security)
+
+    assert {:error, :private_goal_authority_unavailable} =
+             Goals.put_private_goal(ctx.admission, "unbound", goal())
+
+    assert {:error, :private_goal_authority_unavailable} =
+             Memory.get_private_active_goals(ctx.admission)
+
+    assert {:error, :private_goal_authority_unavailable} =
+             Arbor.Memory.PrivateGoals.inventory(ctx.owner.agent.agent_id)
+
+    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    assert {:ok, []} = Memory.get_private_active_goals(ctx.admission)
+  end
+
+  test "missing goal verification callback cannot mutate a private snapshot", ctx do
+    previous = Application.fetch_env(:arbor_memory, :private_memory_security)
+    Application.put_env(:arbor_memory, :private_memory_security, AttestWithoutVerify)
+    on_exit(fn -> restore_private_authority(previous) end)
+
+    assert {:error, :private_goal_authority_unavailable} =
+             Goals.put_private_goal(ctx.admission, "unverified", goal())
+
+    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    assert {:ok, []} = Memory.get_private_active_goals(ctx.admission)
+  end
+
+  test "unbound direct private goal deletion cannot consume a verified inventory", ctx do
+    assert {:ok, "saved"} = Goals.put_private_goal(ctx.admission, "saved", goal())
+
+    assert {:ok, [_] = records} =
+             Arbor.Memory.PrivateGoals.inventory(ctx.owner.agent.agent_id)
+
+    previous = Application.fetch_env(:arbor_memory, :private_memory_security)
+    Application.delete_env(:arbor_memory, :private_memory_security)
+    on_exit(fn -> restore_private_authority(previous) end)
+
+    assert {:error, :private_goal_authority_unavailable} =
+             Arbor.Memory.PrivateGoals.delete_inventory(records)
+
+    Application.put_env(:arbor_memory, :private_memory_security, CrashingVerifier)
+
+    assert {:error, :private_goal_authority_unavailable} =
+             Arbor.Memory.PrivateGoals.delete_inventory(records)
+
+    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    assert {:ok, [%{"id" => "saved"}]} = Memory.get_private_active_goals(ctx.admission)
   end
 
   test "private goal security regression: acknowledged goals survive cold storage and root restart but stay out of legacy readers",
@@ -398,4 +461,10 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:ok, record} = Persistence.buffered_store_authoritative_get(@store, physical(owner))
     record
   end
+
+  defp restore_private_authority({:ok, provider}),
+    do: Application.put_env(:arbor_memory, :private_memory_security, provider)
+
+  defp restore_private_authority(:error),
+    do: Application.delete_env(:arbor_memory, :private_memory_security)
 end

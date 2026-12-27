@@ -8,7 +8,7 @@ defmodule Arbor.Memory.PrivateConversations do
 
   alias Arbor.Contracts.Persistence.{VectorMatch, VectorReceipt, VectorRecord}
   alias Arbor.Contracts.Security.TaintEnvelope
-  alias Arbor.Memory.{Config, Embedding, EmbeddingEvidence, IndexOps, StrictVectorSeam}
+  alias Arbor.Memory.{Embedding, EmbeddingEvidence, IndexOps, PrivateAuthority, StrictVectorSeam}
   alias Arbor.Memory.PrivateConversationSource
 
   @scope_keys [:agent_id, :human_id, :engagement_id, :session_id, :turn_id]
@@ -528,11 +528,7 @@ defmodule Arbor.Memory.PrivateConversations do
   defp exact_keys?(_, _), do: false
 
   defp security_call(function, args) do
-    apply(Config.private_memory_security(), function, args)
-  rescue
-    _ -> {:error, :private_memory_security_unavailable}
-  catch
-    _, _ -> {:error, :private_memory_security_unavailable}
+    PrivateAuthority.call(function, args, :private_memory_security_unavailable)
   end
 
   defp vector_call(fun) do

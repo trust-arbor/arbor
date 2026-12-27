@@ -12,6 +12,16 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
   @moduletag :integration
   @moduletag :security_regression
 
+  defmodule AttestWithoutVerify do
+    defdelegate authorize_private_memory_turn(admission, operation), to: Arbor.Security
+    defdelegate verify_private_memory_source(descriptor, stamp), to: Arbor.Security
+    defdelegate attest_private_relationship_snapshot(admission, descriptor), to: Arbor.Security
+  end
+
+  defmodule CrashingVerifier do
+    def verify_private_relationship_snapshot(_descriptor, _stamp), do: raise("provider failed")
+  end
+
   setup do
     for {app, key, value} <- [
           {:arbor_capabilities, :identity_verification, true},
@@ -29,6 +39,69 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
     end
 
     %{fixture: Fixture.start!(), owner: Fixture.owner!()}
+  end
+
+  test "unbound private relationship authority refuses reads, writes, and empty inventories",
+       ctx do
+    admission = Fixture.admission!(ctx.owner)
+    source = source!(admission, "Remember my current focus: unbound attempt")
+    Application.delete_env(:arbor_memory, :private_memory_security)
+    assert Code.ensure_loaded?(Security)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Memory.get_private_relationship(admission)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Memory.apply_private_relationship_source(admission, source, :not_found)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Arbor.Memory.PrivateRelationships.inventory(ctx.owner.agent.agent_id)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Arbor.Memory.RelationshipStore.absent?(ctx.owner.agent.agent_id)
+
+    Application.put_env(:arbor_memory, :private_memory_security, Security)
+
+    assert {:ok, %{fence: :not_found, relationship: %{}}} =
+             Memory.get_private_relationship(admission)
+  end
+
+  test "missing relationship verification callback cannot mutate a private snapshot", ctx do
+    admission = Fixture.admission!(ctx.owner)
+    source = source!(admission, "Remember my current focus: not committed")
+    Application.put_env(:arbor_memory, :private_memory_security, AttestWithoutVerify)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Memory.apply_private_relationship_source(admission, source, :not_found)
+
+    Application.put_env(:arbor_memory, :private_memory_security, Security)
+
+    assert {:ok, %{fence: :not_found, relationship: %{}}} =
+             Memory.get_private_relationship(admission)
+  end
+
+  test "unbound direct private relationship deletion cannot consume a verified inventory", ctx do
+    admission = Fixture.admission!(ctx.owner)
+    source = source!(admission, "Remember my current focus: keep this")
+    assert {:ok, :saved} = Memory.apply_private_relationship_source(admission, source, :not_found)
+
+    assert {:ok, [_] = records} =
+             Arbor.Memory.PrivateRelationships.inventory(ctx.owner.agent.agent_id)
+
+    Application.delete_env(:arbor_memory, :private_memory_security)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Arbor.Memory.PrivateRelationships.delete_inventory(records)
+
+    Application.put_env(:arbor_memory, :private_memory_security, CrashingVerifier)
+
+    assert {:error, :private_relationship_authority_unavailable} =
+             Arbor.Memory.PrivateRelationships.delete_inventory(records)
+
+    Application.put_env(:arbor_memory, :private_memory_security, Security)
+
+    assert {:ok, %{relationship: %{"current_focus" => "keep this"}}} =
+             Memory.get_private_relationship(admission)
   end
 
   test "real root declaration and correction survive cold owners and remain pair scoped", ctx do

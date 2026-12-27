@@ -591,6 +591,9 @@ config :arbor_agent,
 config :arbor_memory,
   # The product host supplies the Memory library's AI port explicitly.
   ai_provider_module: Arbor.AI,
+  # Private admission and provenance use the existing Security facade only
+  # when the product host explicitly binds this Memory-owned authority port.
+  private_memory_security: Arbor.Security,
   # The product host supplies the trusted strict-vector Persistence facade.
   vector_persistence_provider: Arbor.Persistence,
   # The product host supplies durable legacy embedding cleanup and absence.

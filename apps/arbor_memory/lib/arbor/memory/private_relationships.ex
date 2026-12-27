@@ -3,7 +3,7 @@ defmodule Arbor.Memory.PrivateRelationships do
 
   alias Arbor.Contracts.Persistence.Record
   alias Arbor.Contracts.Security.{TaintedValue, TaintEnvelope}
-  alias Arbor.Memory.{Config, MemoryStore, MutationAdmission, PrivateConversationSource}
+  alias Arbor.Memory.{MemoryStore, MutationAdmission, PrivateAuthority, PrivateConversationSource}
   alias Arbor.Memory.Cores.PrivateRelationshipCore, as: Core
 
   def get(admission) do
@@ -79,6 +79,7 @@ defmodule Arbor.Memory.PrivateRelationships do
 
     with {:ok, descriptor} <- Core.descriptor(body, key),
          {:ok, stamp} <- security(:attest_private_relationship_snapshot, [admission, descriptor]),
+         :ok <- security(:verify_private_relationship_snapshot, [descriptor, stamp]),
          body <- Map.put(body, "owner_stamp", stamp),
          :ok <- Core.admit_body(body),
          {:ok, ^scope} <- authorize(admission, :write) do
@@ -153,7 +154,8 @@ defmodule Arbor.Memory.PrivateRelationships do
   # RelationshipStore remains the destruction/absence owner. Verify the whole
   # bounded inventory before selecting an agent, then delete only exact records.
   def inventory(agent_id) do
-    with :ok <- MemoryStore.require_node_restart_authority(),
+    with :ok <- require_verifier(),
+         :ok <- MemoryStore.require_node_restart_authority(),
          {:ok, rows} <- MemoryStore.load_all_tainted_authoritative(Core.namespace()),
          {:ok, verified} <- verify_inventory(rows) do
       {:ok,
@@ -162,12 +164,20 @@ defmodule Arbor.Memory.PrivateRelationships do
   end
 
   def delete_inventory(records) do
-    Enum.reduce_while(records, :ok, fn {key, record}, :ok ->
-      case MemoryStore.compare_and_delete_tainted(Core.namespace(), key, record) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    with :ok <- require_verifier() do
+      Enum.reduce_while(records, :ok, fn {key, record}, :ok ->
+        case verify_record(record) do
+          :ok ->
+            case MemoryStore.compare_and_delete_tainted(Core.namespace(), key, record) do
+              :ok -> {:cont, :ok}
+              error -> {:halt, error}
+            end
+
+          error ->
+            {:halt, error}
+        end
+      end)
+    end
   end
 
   defp verify_inventory(rows) do
@@ -195,10 +205,14 @@ defmodule Arbor.Memory.PrivateRelationships do
     do: security(:authorize_private_memory_turn, [admission, operation])
 
   defp security(function, args) do
-    apply(Config.private_memory_security(), function, args)
-  rescue
-    _ -> {:error, :private_relationship_authority_unavailable}
-  catch
-    _, _ -> {:error, :private_relationship_authority_unavailable}
+    PrivateAuthority.call(function, args, :private_relationship_authority_unavailable)
+  end
+
+  defp require_verifier do
+    PrivateAuthority.require_callback(
+      :verify_private_relationship_snapshot,
+      2,
+      :private_relationship_authority_unavailable
+    )
   end
 end

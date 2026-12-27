@@ -225,6 +225,31 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
     {:ok, owner: owner, admission: admission(owner)}
   end
 
+  test "unbound private conversation authority fails closed even when Security is loaded", ctx do
+    assert Code.ensure_loaded?(Security)
+    Application.delete_env(:arbor_memory, :private_memory_security)
+
+    assert {:error, :private_memory_security_unavailable} =
+             Memory.recall_private_conversations(ctx.admission, embedding(), [])
+
+    assert {:error, :private_memory_security_unavailable} =
+             Memory.index_private_conversation(
+               ctx.admission,
+               "never indexed",
+               embedding(),
+               source_id: "unbound-index"
+             )
+
+    assert {:error, :private_memory_security_unavailable} =
+             Memory.prepare_private_conversation_source(ctx.admission, %{
+               user: "private question",
+               assistant: "private answer"
+             })
+
+    assert StrictSeam.records() == %{}
+    assert StrictSeam.calls() == []
+  end
+
   test "private recall isolates the human/agent pair and reconstructs cold rows after admission closure",
        ctx do
     assert {:ok, id} = write(ctx.admission, "private owner pair", "source-1")

@@ -257,9 +257,18 @@ existing product behaviors:
 | Kernel Runtime | 3 | Memory-owned temporal grouping has moved; LazyLoader and Time are Support-owned; bind model catalog and active-skill manifest services. |
 | Signals, Capabilities, Historian, Trust | 18 combined | Use configured providers or honest normal package dependencies; retain security, event, provenance, and acknowledgement behavior. |
 
-These are static BEAM imports; `Memory.Bridge` dynamically dispatches eight
-additional Signals callbacks and private Memory selects its Security module
-through config. Both paths need explicit treatment before a package move.
+These are static BEAM imports. `Memory.Bridge` dynamically dispatches eight
+additional Signals callbacks. Private Memory's ten admission, attestation,
+and verification calls now use its own `Ports.PrivateAuthority` contract.
+The product explicitly binds `Arbor.Security`; standalone Memory starts
+unbound, and private conversation, goal, and relationship operations fail
+closed with their existing unavailable results. Empty private inventories and
+direct inventory deletion require the relevant verification callback so an
+unbound library cannot claim absence or mutate a private row. A newly signed
+goal or relationship snapshot is verified before its CAS, then rechecked
+afterwards. The binding moves to the Memory host at the package move; the
+ordinary root Memory authorization route is still a separate Capabilities
+edge. The Signals bridge needs explicit treatment before the package move.
 
 The twelve Memory-to-AI caller pairs now route through Memory's
 `Ports.AI` contract and `AIProvider.resolve/1`. Product config explicitly
