@@ -2257,17 +2257,32 @@ defmodule Arbor.Actions.MixSpawnContainmentSlice1Test do
     git!(wt, ["add", "-A"])
     git!(wt, ["commit", "-m", "with symlink"])
 
-    # Inject a deterministic swap between the first target observation and the
-    # second (process-local hook only — no Application env).
+    # Change the target on both capture attempts so a retry cannot observe
+    # the same target after the first swap (process-local hook only).
+    test_pid = self()
+
     MixAction.__test_set_symlink_capture_hook__(fn path ->
       if path == link_abs do
+        {:ok, previous_target} = File.read_link(path)
+
+        next_target =
+          case previous_target do
+            ^target_a_name -> target_b_name
+            ^target_b_name -> target_a_name
+          end
+
         File.rm!(path)
-        File.ln_s!(target_b_name, path)
+        File.ln_s!(next_target, path)
+        send(test_pid, {:symlink_capture_swap, previous_target, next_target})
       end
     end)
 
     try do
-      assert {:error, :worktree_symlink_changed} = MixAction.committable_tree_binding(wt)
+      result = MixAction.committable_tree_binding(wt)
+      assert_receive {:symlink_capture_swap, ^target_a_name, ^target_b_name}
+      assert_receive {:symlink_capture_swap, ^target_b_name, ^target_a_name}
+      refute_receive {:symlink_capture_swap, _, _}
+      assert {:error, :worktree_symlink_changed} = result
     after
       MixAction.__test_set_symlink_capture_hook__(nil)
     end
