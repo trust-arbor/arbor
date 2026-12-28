@@ -1,7 +1,7 @@
 defmodule Arbor.Memory.IntentsTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Contracts.Memory.Intent
+  alias Arbor.Contracts.Memory.{Intent, Percept}
   alias Arbor.Memory.{Intents, IntentStore}
   alias Arbor.Persistence.BufferedStore
 
@@ -51,6 +51,55 @@ defmodule Arbor.Memory.IntentsTest do
     assert {:ok, ^intent, %{status: :completed}} = IntentStore.get_intent(agent_id, intent.id)
   end
 
+  test "the public lifecycle retains retry counts, terminal protection, and linked percepts", %{
+    agent_id: agent_id
+  } do
+    assert {:ok, intent} =
+             Intents.record_intent(
+               agent_id,
+               Intent.action(:file_read, %{"path" => "/tmp/x"}, goal_id: "goal_surface")
+             )
+
+    assert [^intent] = Intents.recent_intents(agent_id, limit: 1)
+    assert [^intent] = Intents.pending_intents_for_goal(agent_id, "goal_surface")
+    assert [{^intent, %{status: :pending, retry_count: 0}}] = Intents.pending_intentions(agent_id)
+    assert Intents.pending_intentions(agent_id, []) == Intents.pending_intentions(agent_id)
+    assert {:error, :not_found} = Intents.get_intent(agent_id <> "_other", intent.id)
+    assert [] = Intents.pending_intents_for_goal(agent_id <> "_other", "goal_surface")
+
+    assert {:ok, ^intent} = Intents.lock_intent(agent_id, intent.id)
+    assert {:error, :not_lockable} = Intents.lock_intent(agent_id, intent.id)
+    assert {:ok, 1} = Intents.fail_intent(agent_id, intent.id, "transient")
+    assert [{^intent, %{status: :pending, retry_count: 1}}] = Intents.pending_intentions(agent_id)
+    assert {:ok, ^intent} = Intents.lock_intent(agent_id, intent.id)
+    assert :ok = Intents.complete_intent(agent_id, intent.id)
+    assert {:error, :intent_terminal} = Intents.fail_intent(agent_id, intent.id, "late")
+    assert [] = Intents.pending_intents_for_goal(agent_id, "goal_surface")
+
+    assert {:ok, ^intent, %{status: :completed, retry_count: 1}} =
+             Intents.get_intent(agent_id, intent.id)
+
+    assert {:ok, percept} =
+             Intents.record_percept(agent_id, Percept.success(intent.id, %{"result" => "done"}))
+
+    assert [^percept] = Intents.recent_percepts(agent_id, limit: 1)
+    assert [] = Intents.recent_percepts(agent_id <> "_other", [])
+  end
+
+  test "stale pruning keeps its count and age validation", %{agent_id: agent_id} do
+    old = %{Intent.action(:file_read, %{}) | created_at: DateTime.add(DateTime.utc_now(), -3600)}
+    assert {:ok, old} = Intents.record_intent(agent_id, old)
+    fresh = record!(agent_id)
+
+    assert {:error, :invalid_request} = Intents.prune_stale_intents(agent_id, 0)
+    assert {:error, :invalid_request} = Intents.unlock_stale_intents(agent_id, -1, :infinity)
+    assert 0 = Intents.unlock_stale_intents(agent_id, 60_000, :infinity)
+    assert 1 = Intents.prune_stale_intents(agent_id, 60_000)
+    assert {:error, :not_found} = Intents.get_intent(agent_id, old.id)
+    assert {:ok, ^fresh, %{status: :pending}} = Intents.get_intent(agent_id, fresh.id)
+    assert 0 = Intents.prune_stale_intents(agent_id, 60_000)
+  end
+
   test "validation and unavailable-store results stay error-bearing", %{agent_id: agent_id} do
     intent = record!(agent_id)
     assert {:error, :invalid_request} = Intents.locked_intents("")
@@ -66,8 +115,32 @@ defmodule Arbor.Memory.IntentsTest do
     try do
       assert {:error, :store_unavailable} = Intents.locked_intents(agent_id)
       assert {:error, :store_unavailable} = Intents.block_intent(agent_id, intent.id, "blocked")
+      assert {:error, :store_unavailable} = Intents.record_intent(agent_id, intent)
+
+      assert {:error, :store_unavailable} =
+               Intents.record_percept(agent_id, Percept.success(intent.id, %{}))
+
+      assert {:error, :store_unavailable} = Intents.get_intent(agent_id, intent.id)
+      assert {:error, :store_unavailable} = Intents.lock_intent(agent_id, intent.id)
+      assert {:error, :store_unavailable} = Intents.complete_intent(agent_id, intent.id)
+      assert {:error, :store_unavailable} = Intents.fail_intent(agent_id, intent.id, "failed")
+      assert {:error, :store_unavailable} = Intents.prune_stale_intents(agent_id, 60_000)
+
+      assert {:error, :store_unavailable} =
+               Intents.unlock_stale_intents(agent_id, 60_000, :infinity)
+
+      assert [] = Intents.recent_intents(agent_id, [])
+      assert [] = Intents.recent_percepts(agent_id, [])
+      assert [] = Intents.pending_intentions(agent_id)
+      assert [] = Intents.pending_intents_for_goal(agent_id, "goal_surface")
       assert {:error, :invalid_request} = Intents.locked_intents("")
       assert {:error, :invalid_request} = Intents.block_intent(agent_id, intent.id, <<255>>)
+      assert {:error, :invalid_request} = Intents.record_intent(agent_id, %{})
+      assert {:error, :invalid_request} = Intents.record_percept(agent_id, %{})
+      assert {:error, :invalid_request} = Intents.get_intent("", intent.id)
+      assert {:error, :invalid_request} = Intents.lock_intent("", intent.id)
+      assert {:error, :invalid_request} = Intents.complete_intent("", intent.id)
+      assert {:error, :invalid_request} = Intents.fail_intent(agent_id, intent.id, <<255>>)
     after
       assert Process.register(store, IntentStore)
     end
