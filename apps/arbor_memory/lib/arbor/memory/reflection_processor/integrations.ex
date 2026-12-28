@@ -300,7 +300,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
   defp get_existing_suggestion_contents(agent_id) do
     prefix = "[Insight Suggestion] "
 
-    case Arbor.Memory.get_working_memory(agent_id) do
+    case Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) do
       nil ->
         MapSet.new()
 

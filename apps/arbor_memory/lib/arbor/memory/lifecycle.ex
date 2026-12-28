@@ -80,7 +80,7 @@ defmodule Arbor.Memory.Lifecycle do
     Logger.debug("Lifecycle: agent #{agent_id} stopping")
 
     # Get current working memory and save it
-    case Memory.get_working_memory(agent_id) do
+    case Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) do
       nil ->
         Logger.debug("Lifecycle: no working memory to persist for agent #{agent_id}")
 

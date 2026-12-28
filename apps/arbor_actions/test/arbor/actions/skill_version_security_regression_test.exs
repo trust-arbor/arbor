@@ -130,7 +130,7 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
              Skill.Activate.run(%{skill_name: name}, %{agent_id: owner})
 
     assert digest == version.digest
-    wm = Memory.get_working_memory(owner)
+    wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(owner)
     assert [entry] = wm.active_skills
     assert entry.taint == :untrusted
     assert entry.approval_id == cap.id
@@ -252,7 +252,7 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
     assert {:ok, %{deactivated: true}} =
              Skill.Deactivate.run(%{skill_name: name}, %{agent_id: owner})
 
-    assert %{active_skills: []} = Memory.get_working_memory(owner)
+    assert %{active_skills: []} = Arbor.Memory.WorkingMemoryOps.get_working_memory(owner)
   end
 
   test "approval does not grant declared tools and a missing approval service refuses", %{
@@ -347,7 +347,8 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
              BuildPrompt.run(
                %{
                  mode: "heartbeat",
-                 working_memory: Map.from_struct(Memory.get_working_memory(owner))
+                 working_memory:
+                   Map.from_struct(Arbor.Memory.WorkingMemoryOps.get_working_memory(owner))
                },
                %{agent_id: owner}
              )

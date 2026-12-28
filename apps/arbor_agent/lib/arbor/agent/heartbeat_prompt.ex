@@ -508,7 +508,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
 
   defp fetch_active_skills(agent_id) do
     safe_call(fn ->
-      case Arbor.Memory.get_working_memory(agent_id) do
+      case Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) do
         %{active_skills: skills} when is_list(skills) -> skills
         _ -> []
       end

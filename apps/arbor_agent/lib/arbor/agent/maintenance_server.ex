@@ -248,7 +248,7 @@ defmodule Arbor.Agent.MaintenanceServer do
 
     if memory_available?(:get_working_memory, 1) do
       try do
-        case Arbor.Memory.get_working_memory(agent_id) do
+        case Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) do
           wm when is_map(wm) ->
             thoughts = Map.get(wm, :thoughts, Map.get(wm, "thoughts", []))
             concerns = Map.get(wm, :concerns, Map.get(wm, "concerns", []))

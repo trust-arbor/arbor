@@ -62,15 +62,25 @@ which the nil-returning `get_working_memory/1` cannot do. The root and
 rows across 45 arities, leaving 38 beyond the seven-arity root target. The
 78-row scan above is a historical measurement.
 
+Routing `get_working_memory/1` moves the three current compiled external root
+imports in Agent and Orchestrator to `WorkingMemoryOps`. Memory's internal
+callers and the configured AI host adapter use the same named read. Agent
+MentalExecutor selects it explicitly through its existing dynamic bridge,
+while keeping that bridge's zero-summary fallback. The raw read still returns
+working memory or nil on absence or unreadable storage; it does not gain the
+error-bearing fetch result. The root and `SessionOps` aliases retire. The fresh
+dev BEAM scan has 73 external root-import rows across 44 arities, leaving 37
+beyond the seven-arity root target. The 76-row scan above is historical.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
-  and cache-only graph prompt paths. AI currently imports two root operations
-  (`get_active_goals/1` and `get_working_memory/1`), reaches six child modules,
-  and reads the `:arbor_memory_graphs` ETS table. All eight calls and the
-  cache view need a configured host bridge that preserves availability and
-  fallback behavior; AI cannot take a cyclic compile-time dependency on
-  Memory.
+  and cache-only graph prompt paths. At the measured baseline, AI imported two
+  root operations (`get_active_goals/1` and `get_working_memory/1`), reached six
+  child modules, and read the `:arbor_memory_graphs` ETS table. The configured
+  host bridge now handles those calls and the cache view while preserving
+  availability and fallback behavior; AI cannot take a cyclic compile-time
+  dependency on Memory.
 - Actions' `Module.concat` relationship constructor and formatter, and its
   session bridge's runtime method names. Relationship construction and
   `summarize/1,2` belong on the relationship surface; the old module identity

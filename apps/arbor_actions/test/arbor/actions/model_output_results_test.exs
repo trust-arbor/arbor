@@ -48,7 +48,8 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
                turn_data: %{"memory_notes" => [false, %{"text" => ""}, "precise note"]}
              })
 
-    assert [%{content: "precise note"}] = Memory.get_working_memory(ctx.agent).recent_thoughts
+    assert [%{content: "precise note"}] =
+             Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent).recent_thoughts
   end
 
   test "heartbeat combined update applies each note once and includes concerns and curiosity",
@@ -61,7 +62,7 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
                curiosity: ["one question"]
              })
 
-    wm = Memory.get_working_memory(ctx.agent)
+    wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent)
     assert [%{content: "one note"}] = wm.recent_thoughts
     assert wm.concerns == ["one concern"]
     assert wm.curiosity == ["one question"]
@@ -114,7 +115,7 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
   end
 
   test "security regression: truthful write results do not relax private-turn denial", ctx do
-    before_wm = Memory.get_working_memory(ctx.agent)
+    before_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent)
     before_identity = Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent)
     restricted = %{ctx | context: Map.put(ctx.context, :memory_write_policy, :deny)}
 
@@ -126,7 +127,7 @@ defmodule Arbor.Actions.ModelOutputResultsTest do
       assert {:error, :private_turn_memory_write_denied} = dispatch(restricted, action, params)
     end
 
-    assert Memory.get_working_memory(ctx.agent) == before_wm
+    assert Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent) == before_wm
     assert Arbor.Memory.IdentityOps.get_self_knowledge(ctx.agent) == before_identity
   end
 

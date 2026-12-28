@@ -515,7 +515,7 @@ defmodule Arbor.Agent.SeedTest do
 
       {:ok, _} = Seed.restore(seed)
 
-      restored = Arbor.Memory.get_working_memory(@agent_id)
+      restored = Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id)
       assert restored != nil
       assert restored.agent_id == @agent_id
     end
@@ -556,7 +556,7 @@ defmodule Arbor.Agent.SeedTest do
       assert {:ok, decoded_seed} = Seed.deserialize(serialized)
 
       assert :ok = Memory.delete_working_memory(@agent_id)
-      assert nil == Memory.get_working_memory(@agent_id)
+      assert nil == Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id)
       assert {:ok, _restored_seed} = Seed.restore(decoded_seed)
 
       assert {:ok, ^captured_snapshot} =
@@ -674,7 +674,7 @@ defmodule Arbor.Agent.SeedTest do
 
       {:ok, _} = Seed.restore(seed, skip: [:working_memory, :goals])
 
-      assert Arbor.Memory.get_working_memory(@agent_id) == nil
+      assert Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id) == nil
       assert Memory.Goals.get_goal(@agent_id, "goal_skip") == {:error, :not_found}
     end
 
@@ -1276,14 +1276,14 @@ defmodule Arbor.Agent.SeedTest do
 
       # Clear state
       assert :ok = Arbor.Memory.delete_working_memory(@agent_id)
-      assert Arbor.Memory.get_working_memory(@agent_id) == nil
+      assert Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id) == nil
 
       # Deserialize and restore
       {:ok, restored_seed} = Seed.deserialize(binary)
       {:ok, _} = Seed.restore(restored_seed)
 
       # Verify state is back
-      assert Arbor.Memory.get_working_memory(@agent_id) != nil
+      assert Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id) != nil
     end
   end
 

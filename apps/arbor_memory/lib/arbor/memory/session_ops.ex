@@ -25,9 +25,6 @@ defmodule Arbor.Memory.SessionOps do
   # Working Memory (Phase 2)
   # ============================================================================
 
-  @doc "Get working memory for an agent."
-  defdelegate get_working_memory(agent_id), to: WorkingMemoryStore
-
   @doc "Save working memory for an agent."
   defdelegate save_working_memory(agent_id, working_memory), to: WorkingMemoryStore
 

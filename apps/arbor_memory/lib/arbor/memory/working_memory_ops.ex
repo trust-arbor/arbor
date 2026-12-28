@@ -1,7 +1,7 @@
 defmodule Arbor.Memory.WorkingMemoryOps do
   @moduledoc """
-  Public working-memory operations. Exposes the error-bearing working-memory
-  read and skill-version manifest; other routes will move here as consumers migrate.
+  Public working-memory operations. Exposes raw and error-bearing working-memory
+  reads and the skill-version manifest; other routes move here as consumers migrate.
 
   The skill-version manifest reflects the agent's stored active skills and
   current skill approval state; reading it does not grant approval.
@@ -9,6 +9,10 @@ defmodule Arbor.Memory.WorkingMemoryOps do
 
   alias Arbor.Common.SkillLibrary
   alias Arbor.Memory.WorkingMemoryStore
+
+  @doc "Read stored working memory, returning nil when absent or unavailable."
+  @spec get_working_memory(String.t()) :: Arbor.Memory.WorkingMemory.t() | nil
+  defdelegate get_working_memory(agent_id), to: WorkingMemoryStore
 
   @doc "Read stored working memory, distinguishing absence from a failed read."
   @spec fetch_working_memory(String.t()) ::

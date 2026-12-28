@@ -28,7 +28,7 @@ defmodule Arbor.AI.SkillPromptSecurityRegressionTest do
       ])
 
     assert :ok = apply(memory, :save_working_memory, [id, wm])
-    assert %{active_skills: [_]} = apply(memory, :get_working_memory, [id])
+    assert %{active_skills: [_]} = apply(Arbor.Memory.WorkingMemoryOps, :get_working_memory, [id])
     on_exit(fn -> apply(memory, :delete_working_memory, [id]) end)
     prompt = Arbor.AI.build_volatile_context(id)
     refute prompt =~ "FORGED_API_SKILL"

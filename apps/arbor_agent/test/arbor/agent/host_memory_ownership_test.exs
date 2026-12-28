@@ -202,7 +202,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     finalized = AgentSeed.finalize_query("question", "answer", state)
 
     assert %{concerns: ["stored"], recent_thoughts: [_answer]} =
-             Memory.get_working_memory(ctx.agent_id)
+             Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
 
     assert finalized.working_memory.concerns == ["stored"]
 
@@ -210,7 +210,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     assert :ok = AgentSeed.seed_terminate(:normal, finalized)
 
     assert %{concerns: ["stored later", "stored"], recent_thoughts: [_answer]} =
-             Memory.get_working_memory(ctx.agent_id)
+             Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
   end
 
   test "security regression: a working memory that cannot be read is not replaced", ctx do

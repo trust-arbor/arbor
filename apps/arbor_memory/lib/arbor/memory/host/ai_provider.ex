@@ -12,11 +12,11 @@ defmodule Arbor.Memory.Host.AIProvider do
     Goals,
     IdentityOps,
     SelfKnowledge,
-    SessionOps,
     ThinkingOps,
     TokenBudget,
     Views,
-    WorkingMemory
+    WorkingMemory,
+    WorkingMemoryOps
   }
 
   @impl true
@@ -32,7 +32,7 @@ defmodule Arbor.Memory.Host.AIProvider do
   def get_active_goals(agent_id), do: Goals.get_active_goals(agent_id)
 
   @impl true
-  def get_working_memory(agent_id), do: SessionOps.get_working_memory(agent_id)
+  def get_working_memory(agent_id), do: WorkingMemoryOps.get_working_memory(agent_id)
 
   @impl true
   def working_memory_prompt_text(memory), do: WorkingMemory.to_prompt_text(memory)

@@ -73,7 +73,7 @@ defmodule Arbor.Memory.LifecycleTest do
       :ok = Lifecycle.on_agent_stop(agent_id)
 
       # Verify working memory is still there (persisted)
-      loaded = Memory.get_working_memory(agent_id)
+      loaded = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
       assert [%{content: "Thought to persist"}] = loaded.recent_thoughts
       assert [%{description: "Goal to persist"}] = loaded.active_goals
     end

@@ -90,7 +90,10 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
     assert {:ok, %{updated: true, applied_count: 2, skipped_count: 4, error_count: 0}} =
              Memory.index_memory_notes(agent, %{"session.memory_notes" => notes})
 
-    assert Enum.map(Memory.get_working_memory(agent).recent_thoughts, & &1.content) ==
+    assert Enum.map(
+             Arbor.Memory.WorkingMemoryOps.get_working_memory(agent).recent_thoughts,
+             & &1.content
+           ) ==
              ["second note", "first note"]
   end
 
@@ -111,7 +114,7 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
     end
 
     refute_received :backend_write
-    assert Memory.get_working_memory(agent) == nil
+    assert Arbor.Memory.WorkingMemoryOps.get_working_memory(agent) == nil
   end
 
   test "combined updates save notes once and restore the same content from the backend", ctx do
@@ -124,7 +127,7 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
     assert {:ok, %{updated: true, applied_count: 4, skipped_count: 2, error_count: 0}} =
              Memory.apply_working_memory_updates(ctx.agent_id, updates)
 
-    before = Memory.get_working_memory(ctx.agent_id)
+    before = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
     assert length(before.recent_thoughts) == 2
     assert before.concerns == ["test concern"]
     assert before.curiosity == ["test question"]
@@ -139,31 +142,31 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
     assert :ok = stop_supervised(BufferedStore)
     :ets.delete(:arbor_working_memory, ctx.agent_id)
     start_supervised!({BufferedStore, ctx.store_opts})
-    assert Memory.get_working_memory(ctx.agent_id) == before
+    assert Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id) == before
   end
 
   test "save error regression: rejected storage never reports applied notes", ctx do
     assert {:ok, _} = Memory.index_memory_notes(ctx.agent_id, ["existing thought"])
-    before = Memory.get_working_memory(ctx.agent_id)
+    before = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
     set_mode(ctx.control, :write_error)
 
     assert {:error, %{updated: false, applied_count: 0, error_count: 1, errors: [_]}} =
              Memory.index_memory_notes(ctx.agent_id, ["rejected thought"])
 
     set_mode(ctx.control, :available)
-    assert Memory.get_working_memory(ctx.agent_id) == before
+    assert Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id) == before
   end
 
   test "failed authoritative read cannot replace an existing memory with fresh content", ctx do
     assert {:ok, _} = Memory.index_memory_notes(ctx.agent_id, ["existing thought"])
-    before = Memory.get_working_memory(ctx.agent_id)
+    before = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
     set_mode(ctx.control, :read_error)
 
     assert {:error, %{updated: false, applied_count: 0, error_count: 1}} =
              Memory.index_memory_notes(ctx.agent_id, ["new thought"])
 
     set_mode(ctx.control, :available)
-    assert Memory.get_working_memory(ctx.agent_id) == before
+    assert Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id) == before
   end
 
   test "identity save error regression: public insight creation propagates refused admission", %{

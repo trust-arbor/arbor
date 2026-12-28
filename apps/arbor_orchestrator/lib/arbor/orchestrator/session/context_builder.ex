@@ -187,7 +187,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   end
 
   def load_working_memory_from_memory(agent_id) do
-    case Arbor.Memory.get_working_memory(agent_id) do
+    case Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) do
       wm when is_map(wm) and map_size(wm) > 0 -> sanitize_working_memory(wm)
       _ -> nil
     end

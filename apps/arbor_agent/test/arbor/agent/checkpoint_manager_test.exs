@@ -339,8 +339,8 @@ defmodule Arbor.Agent.CheckpointManagerTest do
         end)
 
       assert_receive {:applied_state, ^state}
-      assert Memory.get_working_memory(local_agent_id) == nil
-      assert Memory.get_working_memory(foreign_agent_id) == nil
+      assert Arbor.Memory.WorkingMemoryOps.get_working_memory(local_agent_id) == nil
+      assert Arbor.Memory.WorkingMemoryOps.get_working_memory(foreign_agent_id) == nil
       assert log =~ "Checkpoint Seed identity mismatch"
       refute log =~ local_agent_id
       refute log =~ foreign_agent_id

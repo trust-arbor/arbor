@@ -156,10 +156,10 @@ defmodule Arbor.Agent.Behavioral.SkillActivationE2ETest do
       # 3. Confirm the skill landed in working memory. If this assertion
       #    fails the bug is upstream (action layer / memory layer), not
       #    in the prompt builder.
-      wm = Memory.get_working_memory(agent_id)
+      wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
       assert is_struct(wm),
-             "Memory.get_working_memory/1 should return a WorkingMemory struct after init_for_agent"
+             "WorkingMemoryOps.get_working_memory/1 should return a WorkingMemory struct after init_for_agent"
 
       assert Enum.any?(wm.active_skills, &(&1.name == @test_skill_name)),
              "Skill.Activate should have added #{@test_skill_name} to working memory; " <>

@@ -568,7 +568,7 @@ defmodule Arbor.Agent.MentalExecutor do
   end
 
   defp get_working_memory_summary(agent_id) do
-    case with_memory_bridge(:get_working_memory, [agent_id]) do
+    case with_memory_bridge(:get_working_memory, [agent_id], Arbor.Memory.WorkingMemoryOps) do
       {:ok, wm} when is_map(wm) ->
         %{
           thoughts: Map.get(wm, :thoughts, []) |> length(),

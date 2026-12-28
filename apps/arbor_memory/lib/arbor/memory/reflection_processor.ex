@@ -485,7 +485,7 @@ defmodule Arbor.Memory.ReflectionProcessor do
   end
 
   defp get_working_memory_text(agent_id) do
-    case Arbor.Memory.get_working_memory(agent_id) do
+    case Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) do
       nil -> ""
       wm -> WorkingMemory.to_prompt_text(wm)
     end

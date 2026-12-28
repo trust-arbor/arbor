@@ -221,7 +221,7 @@ defmodule Arbor.Gateway.Memory.RouterTest do
       assert response["status"] == "ok"
 
       # Verify it was saved
-      loaded = Memory.get_working_memory(agent_id)
+      loaded = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
       assert loaded.agent_id == agent_id
       assert length(loaded.recent_thoughts) == 1
       assert hd(loaded.recent_thoughts).content == "New thought"

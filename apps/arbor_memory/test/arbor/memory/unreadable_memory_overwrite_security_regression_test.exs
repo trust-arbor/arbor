@@ -148,7 +148,9 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       assert {:error, :skill_manifest_unavailable} =
                Arbor.Memory.WorkingMemoryOps.skill_version_manifest(agent_id)
 
-      assert capture_log(fn -> assert Memory.get_working_memory(agent_id) == nil end) =~
+      assert capture_log(fn ->
+               assert Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) == nil
+             end) =~
                "cannot read the working memory of #{agent_id}"
 
       Backend.set_down(false)
@@ -177,7 +179,11 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       start_store!([])
 
       assert {:error, :not_found} = WorkingMemoryOps.fetch_working_memory(agent_id)
-      assert capture_log(fn -> refute Memory.get_working_memory(agent_id) end) == ""
+
+      assert capture_log(fn ->
+               refute Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
+             end) == ""
+
       assert %WorkingMemory{recent_thoughts: []} = Memory.load_working_memory(agent_id)
     end
   end

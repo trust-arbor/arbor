@@ -323,8 +323,6 @@ defmodule Arbor.Memory do
   # Session Operations (delegated to SessionOps)
   # ============================================================================
 
-  defdelegate get_working_memory(agent_id), to: SessionOps
-
   defdelegate new_working_memory(agent_id), to: Arbor.Memory.WorkingMemory, as: :new
 
   defdelegate activate_working_memory_skill(wm, skill),

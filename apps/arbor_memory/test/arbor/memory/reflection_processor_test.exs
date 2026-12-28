@@ -443,7 +443,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         %{"content" => "Important insight", "importance" => 0.8}
       ])
 
-      updated_wm = Arbor.Memory.get_working_memory(agent_id)
+      updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
       assert Enum.any?(
                updated_wm.recent_thoughts,
@@ -459,7 +459,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         %{"content" => "Low importance", "importance" => 0.3}
       ])
 
-      updated_wm = Arbor.Memory.get_working_memory(agent_id)
+      updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
       assert updated_wm.recent_thoughts == []
     end
 
@@ -484,7 +484,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         %{"content" => "Elixir patterns", "confidence" => 0.8, "category" => "technical"}
       ])
 
-      updated_wm = Arbor.Memory.get_working_memory(agent_id)
+      updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
       assert Enum.any?(
                updated_wm.recent_thoughts,
@@ -500,7 +500,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         %{"content" => "Low confidence", "confidence" => 0.3, "category" => "self"}
       ])
 
-      updated_wm = Arbor.Memory.get_working_memory(agent_id)
+      updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
       assert updated_wm.recent_thoughts == []
     end
   end
@@ -1202,7 +1202,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         %{"content" => "Test learning", "confidence" => 0.8, "category" => "relationship"}
       ])
 
-      updated_wm = Arbor.Memory.get_working_memory(agent_id)
+      updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
       assert Enum.any?(
                updated_wm.recent_thoughts,
@@ -1219,7 +1219,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
         %{"content" => "Mystery learning", "confidence" => 0.8, "category" => "unknown_category"}
       ])
 
-      updated_wm = Arbor.Memory.get_working_memory(agent_id)
+      updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
       assert Enum.any?(
                updated_wm.recent_thoughts,
@@ -1483,7 +1483,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       try do
         {:ok, _} = ReflectionProcessor.deep_reflect(agent_id)
 
-        updated_wm = Arbor.Memory.get_working_memory(agent_id)
+        updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
         suggestion_count =
           updated_wm.recent_thoughts
@@ -1546,7 +1546,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       try do
         {:ok, _} = ReflectionProcessor.deep_reflect(agent_id)
 
-        updated_wm = Arbor.Memory.get_working_memory(agent_id)
+        updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
         suggestion_count =
           updated_wm.recent_thoughts
@@ -1594,7 +1594,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       try do
         {:ok, _} = ReflectionProcessor.deep_reflect(agent_id)
 
-        updated_wm = Arbor.Memory.get_working_memory(agent_id)
+        updated_wm = Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
 
         suggestion_count =
           updated_wm.recent_thoughts
