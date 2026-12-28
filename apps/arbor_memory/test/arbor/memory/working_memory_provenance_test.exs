@@ -8,6 +8,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     MemoryStore,
     Provenance,
     WorkingMemory,
+    WorkingMemoryOps,
     WorkingMemoryStore
   }
 
@@ -108,7 +109,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     wm = %{wm | recent_thoughts: [hostile_thought]}
     assert :ok = WorkingMemoryStore.save_working_memory_tainted(agent_id, wm, hostile)
 
-    assert {:ok, exported} = Arbor.Memory.export_working_memory_provenance_snapshot(agent_id)
+    assert {:ok, exported} = WorkingMemoryOps.export_working_memory_provenance_snapshot(agent_id)
 
     assert %{
              "snapshot_kind" => "arbor_working_memory_provenance",
@@ -126,7 +127,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     assert {:error, {:working_memory_store, :not_found}} =
              WorkingMemoryStore.get_working_memory_tainted(agent_id)
 
-    assert :ok = Arbor.Memory.import_working_memory_provenance_snapshot(agent_id, exported)
+    assert :ok = WorkingMemoryOps.import_working_memory_provenance_snapshot(agent_id, exported)
     assert {:ok, restored} = WorkingMemoryStore.get_working_memory_tainted(agent_id)
 
     assert restored.value.value.recent_thoughts == [hostile_thought]
@@ -142,13 +143,13 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     wm = new_working_memory(agent_id)
 
     assert :ok = WorkingMemoryStore.save_working_memory_tainted(agent_id, wm, trusted)
-    assert {:ok, exported} = Arbor.Memory.export_working_memory_provenance_snapshot(agent_id)
+    assert {:ok, exported} = WorkingMemoryOps.export_working_memory_provenance_snapshot(agent_id)
     assert {:ok, %Record{} = before_record} = durable_record(agent_id)
 
     malformed = put_in(exported, ["outer_envelope", "payload_sha256"], String.duplicate("0", 64))
 
     assert {:error, {:working_memory_store, :invalid_provenance_snapshot}} =
-             Arbor.Memory.import_working_memory_provenance_snapshot(agent_id, malformed)
+             WorkingMemoryOps.import_working_memory_provenance_snapshot(agent_id, malformed)
 
     assert {:ok, ^before_record} = durable_record(agent_id)
     assert {:ok, read} = WorkingMemoryStore.get_working_memory_tainted(agent_id)
@@ -161,23 +162,23 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     wm = %{new_working_memory(agent_id) | recent_thoughts: [thought("validator", "bound")]}
 
     assert :ok = WorkingMemoryStore.save_working_memory_tainted(agent_id, wm, label)
-    assert {:ok, exported} = Arbor.Memory.export_working_memory_provenance_snapshot(agent_id)
+    assert {:ok, exported} = WorkingMemoryOps.export_working_memory_provenance_snapshot(agent_id)
     assert {:ok, %Record{} = before_record} = durable_record(agent_id)
 
     before_projection = :ets.lookup(@working_memory_ets, agent_id)
     before_sidecars = sidecar_inventory(agent_id)
 
     assert :ok =
-             Arbor.Memory.validate_working_memory_provenance_snapshot(agent_id, exported)
+             WorkingMemoryOps.validate_working_memory_provenance_snapshot(agent_id, exported)
 
     assert {:error, {:working_memory_store, :invalid_provenance_snapshot}} =
-             Arbor.Memory.validate_working_memory_provenance_snapshot(
+             WorkingMemoryOps.validate_working_memory_provenance_snapshot(
                "#{agent_id}_other",
                exported
              )
 
     assert {:error, {:working_memory_store, :invalid_provenance_snapshot}} =
-             Arbor.Memory.validate_working_memory_provenance_snapshot(
+             WorkingMemoryOps.validate_working_memory_provenance_snapshot(
                agent_id,
                %{"snapshot_kind" => "arbor_working_memory_provenance"}
              )
@@ -185,7 +186,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     corrupt = put_in(exported, ["outer_envelope", "payload_sha256"], String.duplicate("0", 64))
 
     assert {:error, {:working_memory_store, :invalid_provenance_snapshot}} =
-             Arbor.Memory.validate_working_memory_provenance_snapshot(agent_id, corrupt)
+             WorkingMemoryOps.validate_working_memory_provenance_snapshot(agent_id, corrupt)
 
     assert {:ok, ^before_record} = durable_record(agent_id)
     assert :ets.lookup(@working_memory_ets, agent_id) == before_projection

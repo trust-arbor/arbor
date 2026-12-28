@@ -593,7 +593,7 @@ defmodule Arbor.Agent.Seed do
   # ============================================================================
 
   defp capture_working_memory(agent_id) do
-    case Memory.export_working_memory_provenance_snapshot(agent_id) do
+    case WorkingMemoryOps.export_working_memory_provenance_snapshot(agent_id) do
       {:ok, snapshot} -> {:ok, snapshot}
       {:error, _reason} -> {:error, :working_memory_snapshot_unavailable}
     end
@@ -675,8 +675,8 @@ defmodule Arbor.Agent.Seed do
   defp validate_working_memory_before_restore(_agent_id, nil), do: :ok
 
   defp validate_working_memory_before_restore(agent_id, working_memory) do
-    if Memory.working_memory_provenance_snapshot?(working_memory) do
-      case Memory.validate_working_memory_provenance_snapshot(agent_id, working_memory) do
+    if WorkingMemoryOps.working_memory_provenance_snapshot?(working_memory) do
+      case WorkingMemoryOps.validate_working_memory_provenance_snapshot(agent_id, working_memory) do
         :ok -> :ok
         _ -> {:error, :working_memory_snapshot_invalid}
       end
@@ -709,7 +709,7 @@ defmodule Arbor.Agent.Seed do
     do: {:error, :working_memory_restore_failed}
 
   defp working_memory_preflight_error(working_memory) do
-    if Memory.working_memory_provenance_snapshot?(working_memory),
+    if WorkingMemoryOps.working_memory_provenance_snapshot?(working_memory),
       do: {:error, :working_memory_snapshot_invalid},
       else: {:error, :working_memory_restore_failed}
   end
@@ -755,8 +755,8 @@ defmodule Arbor.Agent.Seed do
 
   defp restore_working_memory(agent_id, wm_map) do
     result =
-      if Memory.working_memory_provenance_snapshot?(wm_map) do
-        Memory.import_working_memory_provenance_snapshot(agent_id, wm_map)
+      if WorkingMemoryOps.working_memory_provenance_snapshot?(wm_map) do
+        WorkingMemoryOps.import_working_memory_provenance_snapshot(agent_id, wm_map)
       else
         wm = WorkingMemoryOps.deserialize_working_memory(wm_map)
         Memory.save_working_memory(agent_id, wm)
@@ -779,7 +779,7 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp restore_working_memory_error(wm_map) do
-    if Memory.working_memory_provenance_snapshot?(wm_map),
+    if WorkingMemoryOps.working_memory_provenance_snapshot?(wm_map),
       do: {:error, :working_memory_snapshot_invalid},
       else: {:error, :working_memory_restore_failed}
   end

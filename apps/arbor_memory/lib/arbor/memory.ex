@@ -361,15 +361,6 @@ defmodule Arbor.Memory do
     as: :apply_updates
 
   defdelegate delete_working_memory(agent_id), to: SessionOps
-  defdelegate export_working_memory_provenance_snapshot(agent_id), to: SessionOps
-
-  defdelegate validate_working_memory_provenance_snapshot(agent_id, snapshot),
-    to: SessionOps
-
-  defdelegate import_working_memory_provenance_snapshot(agent_id, snapshot),
-    to: SessionOps
-
-  defdelegate working_memory_provenance_snapshot?(snapshot), to: SessionOps
   defdelegate let_me_recall(agent_id, query, opts \\ []), to: SessionOps
   defdelegate build_context(working_memory, opts \\ []), to: SessionOps
   defdelegate resolve_budget(budget, context_size), to: SessionOps

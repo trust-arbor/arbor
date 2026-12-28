@@ -1,8 +1,8 @@
 defmodule Arbor.Memory.WorkingMemoryOps do
   @moduledoc """
   Public working-memory operations. Exposes raw and error-bearing working-memory
-  reads, versioned serialization, and the skill-version manifest; other routes
-  move here as consumers migrate.
+  reads, versioned serialization, provenance snapshots, and the skill-version
+  manifest; other routes move here as consumers migrate.
 
   The skill-version manifest reflects the agent's stored active skills and
   current skill approval state; reading it does not grant approval.
@@ -29,6 +29,27 @@ defmodule Arbor.Memory.WorkingMemoryOps do
   @doc "Deserialize a map to working memory, including legacy formats."
   @spec deserialize_working_memory(map()) :: WorkingMemory.t()
   defdelegate deserialize_working_memory(data), to: WorkingMemory, as: :deserialize
+
+  @doc "Export the exact versioned durable working-memory provenance snapshot."
+  @spec export_working_memory_provenance_snapshot(String.t()) ::
+          {:ok, map() | nil} | {:error, term()}
+  defdelegate export_working_memory_provenance_snapshot(agent_id), to: WorkingMemoryStore
+
+  @doc "Identify maps intended for the working-memory provenance snapshot decoder."
+  @spec working_memory_provenance_snapshot?(term()) :: boolean()
+  defdelegate working_memory_provenance_snapshot?(snapshot), to: WorkingMemoryStore
+
+  @doc "Validate an exact provenance snapshot without reading or mutating memory state."
+  @spec validate_working_memory_provenance_snapshot(String.t(), term()) ::
+          :ok | {:error, term()}
+  defdelegate validate_working_memory_provenance_snapshot(agent_id, snapshot),
+    to: WorkingMemoryStore
+
+  @doc "Import a versioned, payload-bound working-memory provenance snapshot."
+  @spec import_working_memory_provenance_snapshot(String.t(), term()) ::
+          :ok | {:error, term()}
+  defdelegate import_working_memory_provenance_snapshot(agent_id, snapshot),
+    to: WorkingMemoryStore
 
   @doc "Current approved active skill versions and builtin pins for execution qualification."
   def skill_version_manifest(agent_id) when is_binary(agent_id) do

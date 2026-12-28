@@ -416,7 +416,7 @@ defmodule Arbor.Agent.SeedTest do
                Seed.restore(%{seed | working_memory: corrupt_working_memory})
 
       assert {:ok, ^current_working_memory} =
-               Memory.export_working_memory_provenance_snapshot(@agent_id)
+               WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
 
       assert {:ok, ^current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
     end
@@ -439,7 +439,7 @@ defmodule Arbor.Agent.SeedTest do
                  Seed.restore(%{seed | goals: malformed_goals})
 
         assert {:ok, ^current_working_memory} =
-                 Memory.export_working_memory_provenance_snapshot(@agent_id)
+                 WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
 
         assert {:ok, ^current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
       end
@@ -471,7 +471,7 @@ defmodule Arbor.Agent.SeedTest do
                Seed.restore(%{seed | working_memory: nil, goals: corrupt_goals}, skip: [:goals])
 
       assert {:ok, ^current_working_memory} =
-               Memory.export_working_memory_provenance_snapshot(@agent_id)
+               WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
 
       assert {:ok, ^current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
     end
@@ -561,7 +561,7 @@ defmodule Arbor.Agent.SeedTest do
       assert {:ok, _restored_seed} = Seed.restore(decoded_seed)
 
       assert {:ok, ^captured_snapshot} =
-               Memory.export_working_memory_provenance_snapshot(@agent_id)
+               WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
 
       assert {:ok, restored} = WorkingMemoryStore.get_working_memory_tainted(@agent_id)
       assert {:ok, expected_aggregate} = Taint.join_many([trusted, hostile])
@@ -584,7 +584,9 @@ defmodule Arbor.Agent.SeedTest do
 
       baseline = WorkingMemory.new(@agent_id, rebuild_from_signals: false)
       assert :ok = WorkingMemoryStore.save_working_memory_tainted(@agent_id, baseline, trusted)
-      assert {:ok, original} = Memory.export_working_memory_provenance_snapshot(@agent_id)
+
+      assert {:ok, original} =
+               WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
 
       corrupt =
         put_in(original, ["outer_envelope", "payload_sha256"], String.duplicate("0", 64))
@@ -602,7 +604,7 @@ defmodule Arbor.Agent.SeedTest do
                  Seed.restore(seed)
 
         assert {:ok, ^original} =
-                 Memory.export_working_memory_provenance_snapshot(@agent_id)
+                 WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
       end
     end
 
@@ -749,7 +751,7 @@ defmodule Arbor.Agent.SeedTest do
     assert {:ok, ^current_goal} = GoalStore.add_goal_tainted(@agent_id, current_goal, trusted)
 
     assert {:ok, current_working_memory} =
-             Memory.export_working_memory_provenance_snapshot(@agent_id)
+             WorkingMemoryOps.export_working_memory_provenance_snapshot(@agent_id)
 
     assert {:ok, current_goals} = Goals.export_goal_provenance_snapshot(@agent_id)
 

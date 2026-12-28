@@ -79,6 +79,14 @@ serialization still emits the version-4 JSON-safe map, and deserialization
 still accepts legacy records. The root and `SessionOps` aliases retire. Seed's
 restore tests also use the named facade to construct legacy payloads.
 
+The exact-head dev BEAM scan after serialization measured 69 external root
+imports across 42 arities. Routing Seed's four working-memory provenance
+snapshot imports through `WorkingMemoryOps` leaves 65 external root imports
+across 38 arities, 31 beyond the seven-arity root target. The named facade
+delegates directly to `WorkingMemoryStore`; Seed's snapshot format, agent
+binding, validation, taint, restore ordering, and error mapping stay the same.
+The root and `SessionOps` provenance aliases retire.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -637,3 +645,7 @@ operations, not working-memory state.
 `save_working_memory/2`, `serialize_working_memory/1`,
 `skill_version_manifest/1`, `validate_working_memory_provenance_snapshot/2`,
 `working_memory_provenance_snapshot?/1`.
+
+The four provenance snapshot routes are now owned by this facade and used by
+Agent Seed. `load_working_memory/1` and `save_working_memory/2` remain on the
+root until their consumers migrate.
