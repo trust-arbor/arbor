@@ -89,7 +89,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     assert old_goal.progress == 0.25
     assert_missing_goal_label(ctx.agent_id)
 
-    assert {:ok, changed} = Memory.update_goal_progress(ctx.agent_id, old_goal.id, 0.75)
+    assert {:ok, changed} = Memory.Goals.update_goal_progress(ctx.agent_id, old_goal.id, 0.75)
     assert changed.progress == 0.75
     fresh = Goal.new("Synthetic newly accumulated goal", id: "goal_new")
     assert {:ok, ^fresh} = Memory.add_goal(ctx.agent_id, fresh)

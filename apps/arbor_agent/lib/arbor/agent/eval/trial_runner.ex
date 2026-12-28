@@ -344,7 +344,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
     for update <- parsed.goal_updates do
       if update.goal_id && update.progress do
         safe_call(fn ->
-          Arbor.Memory.update_goal_progress(agent_id, update.goal_id, update.progress)
+          Arbor.Memory.Goals.update_goal_progress(agent_id, update.goal_id, update.progress)
         end)
       end
     end

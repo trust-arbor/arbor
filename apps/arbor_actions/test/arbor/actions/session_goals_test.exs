@@ -49,6 +49,23 @@ defmodule Arbor.Actions.SessionGoalsTest do
   end
 
   describe "UpdateGoals — run" do
+    test "persists a progress update through Goals" do
+      ensure_goal_store()
+      agent_id = "test_goal_progress_#{System.unique_integer([:positive])}"
+      goal_store = Arbor.Memory.GoalStore
+      on_exit(fn -> goal_store.clear_goals(agent_id) end)
+      assert {:ok, goal} = goal_store.add_goal(agent_id, "Progress through action")
+
+      assert {:ok, %{goals_updated: true}} =
+               SessionGoals.UpdateGoals.run(
+                 %{agent_id: agent_id, goal_updates: [%{id: goal.id, progress: 0.5}]},
+                 %{}
+               )
+
+      assert {:ok, stored} = goal_store.get_goal(agent_id, goal.id)
+      assert stored.progress == 0.5
+    end
+
     test "returns success even when facades unavailable" do
       assert {:ok, %{goals_updated: true}} =
                SessionGoals.UpdateGoals.run(

@@ -460,7 +460,7 @@ defmodule Arbor.Agent.AgentSeed do
     # If no pending intents remain, all were completed or abandoned — goal is a dead letter
     if (is_list(pending) and pending == []) or pending == nil do
       safe_memory_call(fn ->
-        Arbor.Memory.update_goal_metadata(agent_id, goal_id, %{decomposition_failed: true})
+        Arbor.Memory.Goals.update_goal_metadata(agent_id, goal_id, %{decomposition_failed: true})
       end)
 
       seed_emit_signal(:goal_dead_letter, %{

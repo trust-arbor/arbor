@@ -35,13 +35,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate add_goal(agent_id, goal), to: GoalStore
 
   @doc """
-  Update goal progress (0.0 to 1.0).
-  """
-  @spec update_goal_progress(String.t(), String.t(), float()) ::
-          {:ok, struct()} | {:error, :not_found}
-  defdelegate update_goal_progress(agent_id, goal_id, progress), to: GoalStore
-
-  @doc """
   Mark a goal as achieved.
   """
   @spec achieve_goal(String.t(), String.t()) :: {:ok, struct()} | {:error, :not_found}
@@ -60,17 +53,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   @spec fail_goal(String.t(), String.t(), String.t() | nil) ::
           {:ok, struct()} | {:error, :not_found}
   defdelegate fail_goal(agent_id, goal_id, reason \\ nil), to: GoalStore
-
-  @doc """
-  Update metadata for a goal, merging with existing metadata.
-
-  ## Examples
-
-      {:ok, goal} = Arbor.Memory.update_goal_metadata("agent_001", goal_id, %{decomposition_failed: true})
-  """
-  @spec update_goal_metadata(String.t(), String.t(), map()) ::
-          {:ok, struct()} | {:error, :not_found}
-  defdelegate update_goal_metadata(agent_id, goal_id, metadata), to: GoalStore
 
   @doc """
   Add a note to a goal's notes list.

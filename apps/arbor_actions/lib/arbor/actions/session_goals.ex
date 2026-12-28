@@ -69,21 +69,21 @@ defmodule Arbor.Actions.SessionGoals do
         List.wrap(params[:new_goals] || params["new_goals"] || params["session.new_goals"] || [])
 
       memory = Arbor.Memory
-      apply_goal_progress_updates(memory, goal_updates, agent_id)
+      apply_goal_progress_updates(goal_updates, agent_id)
       existing = fetch_existing_goal_descriptions(agent_id)
       add_new_goals(memory, new_goals, existing, agent_id)
 
       {:ok, %{goals_updated: true}}
     end
 
-    defp apply_goal_progress_updates(memory, goal_updates, agent_id) do
+    defp apply_goal_progress_updates(goal_updates, agent_id) do
       Enum.each(goal_updates, fn update ->
         goal_id = update["id"] || update[:id]
         progress = update["progress"] || update[:progress]
 
         if goal_id && progress do
           Arbor.Actions.SessionMemory.bridge(
-            memory,
+            Arbor.Memory.Goals,
             :update_goal_progress,
             [agent_id, goal_id, progress],
             :ok

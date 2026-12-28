@@ -13,7 +13,8 @@ and Memory Lifecycle call it directly, and the root alias is retired. The
 KnowledgeOps routes identified below are also adopted. The four agent-global
 goal reads now use `Arbor.Memory.Goals`, including the runtime bridges; the
 private goal admission and reads remain separate. Other listed target
-operations remain an adoption design.
+operations remain an adoption design. Goal progress and metadata mutations now
+use `Arbor.Memory.Goals` directly; goal creation remains a later route.
 
 ## Measured callers
 
@@ -86,6 +87,13 @@ across 38 arities, 31 beyond the seven-arity root target. The named facade
 delegates directly to `WorkingMemoryStore`; Seed's snapshot format, agent
 binding, validation, taint, restore ordering, and error mapping stay the same.
 The root and `SessionOps` provenance aliases retire.
+
+The next exact-head dev BEAM scan starts at 65 external root imports across 38
+arities. Routing the Agent progress and metadata calls to `Goals` leaves 63
+imports across 36 arities, 29 beyond the seven-arity root target. Agent
+MentalExecutor and Actions SessionGoals select `Goals` explicitly through
+their existing runtime bridges, preserving their error and unavailable
+fallbacks. The root and `GoalIntentOps` mutation aliases retire.
 
 The import audit is a floor. Dynamic calls and non-call references include:
 
@@ -431,9 +439,10 @@ coverage before the production export list is finalized.
 `context_to_prompt_text/1`, `deserialize_context_window/1`, `new_context_window/2`,
 `serialize_context_window/1`.
 
-### `Arbor.Memory.Goals` (13 arities)
+### `Arbor.Memory.Goals` (15 target arities; 14 current)
 
-`add_goal/2`, `export_goal_provenance_snapshot/1`, `get_active_goals/1`, `get_all_goals/1`,
+`add_goal/2` (future), `export_goal_provenance_snapshot/1`, `get_active_goals/1`,
+`get_all_goals/1`, `get_goal/2`, `get_goal_tree/2`,
 `goal_provenance_snapshot?/1`, `import_goal_provenance_snapshot/2`, `import_goals/2`,
 `private_goal_context/2`, `put_private_goal/3`, `update_goal_metadata/3`,
 `update_goal_progress/3`, `validate_goal_import/2`, `validate_goal_provenance_snapshot/2`.
@@ -444,8 +453,11 @@ Memory root aliases are retired. `Goals` delegates to the same authoritative
 additive restore. The two private Session routes also call `Goals` directly;
 their Memory root aliases are retired, while the separate
 `get_private_active_goals/1` root route remains for a later slice. The Seed ETF,
-goal snapshot, and private goal formats are unchanged. The other listed
-operations remain target routes.
+goal snapshot, and private goal formats are unchanged. The progress and
+metadata mutations now delegate directly to `GoalStore`; Agent's compiled
+calls and the Agent and Actions runtime bridges use `Goals`. The old root
+and `GoalIntentOps` mutation aliases are retired. `add_goal/2` remains a
+target route.
 
 `Goals.get_active_goals/1`, `get_all_goals/1`, `get_goal/2`, and
 `get_goal_tree/2` now delegate directly to `GoalStore`. Agent, Dashboard,

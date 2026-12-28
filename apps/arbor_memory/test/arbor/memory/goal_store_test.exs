@@ -3,6 +3,7 @@ defmodule Arbor.Memory.GoalStoreTest do
 
   alias Arbor.Contracts.Memory.Goal
   alias Arbor.Memory.GoalStore
+  alias Arbor.Memory.Goals
   alias Arbor.Persistence.BufferedStore
 
   @moduletag :fast
@@ -116,6 +117,29 @@ defmodule Arbor.Memory.GoalStoreTest do
 
     test "returns error for missing goal", %{agent_id: agent_id} do
       assert {:error, :not_found} = GoalStore.update_goal_progress(agent_id, "missing", 0.5)
+    end
+  end
+
+  describe "Goals mutation facade" do
+    test "updates and persists progress through Goals", %{agent_id: agent_id} do
+      {:ok, goal} = GoalStore.add_goal(agent_id, "Facade progress")
+
+      assert {:ok, updated} = Goals.update_goal_progress(agent_id, goal.id, 0.5)
+      assert updated.progress == 0.5
+      assert {:ok, stored} = GoalStore.get_goal(agent_id, goal.id)
+      assert stored.progress == 0.5
+    end
+
+    test "merges and persists metadata through Goals", %{agent_id: agent_id} do
+      goal = Goal.new("Facade metadata", metadata: %{existing: true})
+      assert {:ok, ^goal} = GoalStore.add_goal(agent_id, goal)
+
+      assert {:ok, updated} =
+               Goals.update_goal_metadata(agent_id, goal.id, %{decomposition_failed: true})
+
+      assert updated.metadata == %{existing: true, decomposition_failed: true}
+      assert {:ok, stored} = GoalStore.get_goal(agent_id, goal.id)
+      assert stored.metadata == updated.metadata
     end
   end
 

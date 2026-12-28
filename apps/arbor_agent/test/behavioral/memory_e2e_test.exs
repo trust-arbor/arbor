@@ -756,7 +756,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     # Goal progress updates
     for update <- parsed.goal_updates do
       if update.goal_id && update.progress do
-        Memory.update_goal_progress(agent_id, update.goal_id, update.progress)
+        Memory.Goals.update_goal_progress(agent_id, update.goal_id, update.progress)
       end
     end
 

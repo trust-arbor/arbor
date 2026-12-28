@@ -275,11 +275,9 @@ defmodule Arbor.Memory do
 
   defdelegate add_goal(agent_id, goal), to: GoalIntentOps
   defdelegate get_private_active_goals(admission), to: GoalStore
-  defdelegate update_goal_progress(agent_id, goal_id, progress), to: GoalIntentOps
   defdelegate achieve_goal(agent_id, goal_id), to: GoalIntentOps
   defdelegate abandon_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps
   defdelegate fail_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps
-  defdelegate update_goal_metadata(agent_id, goal_id, metadata), to: GoalIntentOps
   defdelegate add_goal_note(agent_id, goal_id, note), to: GoalIntentOps
   defdelegate export_all_goals(agent_id), to: GoalIntentOps
   defdelegate export_all_goals_exact(agent_id), to: GoalStore

@@ -81,10 +81,18 @@ defmodule Arbor.Agent.MentalExecutor do
         {:error, :missing_goal_id}
 
       not is_nil(progress) ->
-        with_memory_bridge(:update_goal_progress, [agent_id, goal_id, progress])
+        with_memory_bridge(
+          :update_goal_progress,
+          [agent_id, goal_id, progress],
+          Arbor.Memory.Goals
+        )
 
       not is_nil(metadata) ->
-        with_memory_bridge(:update_goal_metadata, [agent_id, goal_id, metadata])
+        with_memory_bridge(
+          :update_goal_metadata,
+          [agent_id, goal_id, metadata],
+          Arbor.Memory.Goals
+        )
 
       not is_nil(note) ->
         with_memory_bridge(:add_goal_note, [agent_id, goal_id, note])
