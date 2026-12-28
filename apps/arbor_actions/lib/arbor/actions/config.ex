@@ -188,8 +188,15 @@ defmodule Arbor.Actions.Config do
     Application.get_env(:arbor_actions, :security_module, Arbor.Security)
   end
 
-  @doc "Public Memory facade for action-owned skill state; never selected by action parameters."
-  def memory_module, do: Application.get_env(:arbor_actions, :memory_module, Arbor.Memory)
+  @doc """
+  Trusted Skill working-memory provider, never selected by action parameters.
+
+  Implements `load_working_memory/1`, `save_working_memory/2` and
+  `activate_working_memory_skill/2`. Explicit providers retain their existing
+  callback interface; the default adapter calls Memory's named public APIs.
+  """
+  def memory_module,
+    do: Application.get_env(:arbor_actions, :memory_module, Arbor.Actions.SkillMemory)
 
   @doc """
   Public Consensus facade used by pending-approval reconciliation settlement.

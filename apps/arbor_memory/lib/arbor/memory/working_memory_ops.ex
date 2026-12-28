@@ -1,8 +1,12 @@
 defmodule Arbor.Memory.WorkingMemoryOps do
   @moduledoc """
-  Public working-memory operations. Exposes raw and error-bearing working-memory
-  reads, versioned serialization, provenance snapshots, and the skill-version
-  manifest; other routes move here as consumers migrate.
+  Public working-memory storage and update operations. Exposes raw and
+  error-bearing reads, saves, model-authored updates, versioned serialization,
+  provenance snapshots, and the skill-version manifest.
+
+  A load creates a new value only when the authoritative store confirms absence.
+  An unreadable record returns an error; it must never be replaced with a fresh
+  value. Saves retain the existing conservative provenance boundary.
 
   The skill-version manifest reflects the agent's stored active skills and
   current skill approval state; reading it does not grant approval.
@@ -11,6 +15,36 @@ defmodule Arbor.Memory.WorkingMemoryOps do
   alias Arbor.Common.SkillLibrary
   alias Arbor.Memory.WorkingMemory
   alias Arbor.Memory.WorkingMemoryStore
+  alias Arbor.Memory.WorkingMemoryUpdates
+
+  @doc "Load stored working memory, creating a new value only when absent."
+  @spec load_working_memory(String.t()) :: WorkingMemory.t() | {:error, term()}
+  defdelegate load_working_memory(agent_id), to: WorkingMemoryStore
+
+  @doc "Save working memory through the conservative raw provenance boundary."
+  @spec save_working_memory(String.t(), WorkingMemory.t()) :: :ok | {:error, term()}
+  defdelegate save_working_memory(agent_id, working_memory), to: WorkingMemoryStore
+
+  @doc """
+  Apply model-authored notes as working-memory thoughts, not semantic facts.
+
+  Accepts a turn map containing `memory_notes` (including the `session.` prefix),
+  a list of strings/maps, or nil. The report counts actual transformations,
+  skipped inputs and storage errors; retention limits still apply.
+  """
+  @spec index_notes(String.t(), term()) ::
+          {:ok, WorkingMemoryUpdates.report()} | {:error, WorkingMemoryUpdates.report()}
+  defdelegate index_notes(agent_id, turn_data_or_notes), to: WorkingMemoryUpdates
+
+  @doc """
+  Apply validated notes, concerns and curiosity in one working-memory save.
+
+  Empty or wholly invalid inputs perform no read or write. An unreadable record
+  is never replaced with a fresh value, and save failures are returned.
+  """
+  @spec apply_updates(String.t(), map()) ::
+          {:ok, WorkingMemoryUpdates.report()} | {:error, WorkingMemoryUpdates.report()}
+  defdelegate apply_updates(agent_id, updates), to: WorkingMemoryUpdates
 
   @doc "Read stored working memory, returning nil when absent or unavailable."
   @spec get_working_memory(String.t()) :: Arbor.Memory.WorkingMemory.t() | nil

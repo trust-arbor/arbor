@@ -1758,7 +1758,7 @@ defmodule Arbor.Gateway.MCP.Handler do
 
     # Working memory
     wm =
-      case bridge_call(Arbor.Memory, :load_working_memory, [agent_id]) do
+      case bridge_call(Arbor.Memory.WorkingMemoryOps, :load_working_memory, [agent_id]) do
         {:ok, wm} when is_map(wm) ->
           wm
           |> Map.take([:notes, :recent_actions, :context])

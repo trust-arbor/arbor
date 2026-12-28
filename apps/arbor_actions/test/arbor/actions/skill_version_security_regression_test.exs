@@ -89,7 +89,7 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
     def load_working_memory(_), do: {:error, :storage_unavailable}
 
     def activate_working_memory_skill(wm, skill),
-      do: Memory.activate_working_memory_skill(wm, skill)
+      do: Arbor.Memory.WorkingMemory.activate_skill(wm, skill)
 
     def save_working_memory(id, _) do
       send(self(), {:replaced, id})
@@ -98,10 +98,10 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
   end
 
   defmodule FailingMemory do
-    def load_working_memory(id), do: Memory.new_working_memory(id)
+    def load_working_memory(id), do: Arbor.Memory.WorkingMemory.new(id)
 
     def activate_working_memory_skill(wm, skill),
-      do: Memory.activate_working_memory_skill(wm, skill)
+      do: Arbor.Memory.WorkingMemory.activate_skill(wm, skill)
 
     def save_working_memory(_, _), do: {:error, :storage_unavailable}
   end

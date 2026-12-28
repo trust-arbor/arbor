@@ -169,7 +169,7 @@ defmodule Arbor.Gateway.Memory.RouterTest do
         |> WorkingMemory.add_thought("Test thought")
         |> WorkingMemory.set_goals(["Test goal"])
 
-      Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       conn =
         conn(:get, "/working/#{agent_id}")

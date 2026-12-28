@@ -422,8 +422,12 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   end
 
   defp store_concern(agent_id, concern) do
-    wm = agent_id |> Memory.load_working_memory() |> WorkingMemory.add_concern(concern)
-    assert :ok = Memory.save_working_memory(agent_id, wm)
+    wm =
+      agent_id
+      |> Arbor.Memory.WorkingMemoryOps.load_working_memory()
+      |> WorkingMemory.add_concern(concern)
+
+    assert :ok = Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
   end
 
   defp local_state(agent_id, count \\ 0) do

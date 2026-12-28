@@ -156,7 +156,7 @@ defmodule Arbor.Actions.SessionMemory do
         "beliefs" ->
           safe_recall("recall_beliefs", :beliefs, fn ->
             Arbor.Actions.SessionMemory.bridge(
-              Arbor.Memory,
+              Arbor.Memory.WorkingMemoryOps,
               :load_working_memory,
               [agent_id],
               %{}
@@ -252,8 +252,8 @@ defmodule Arbor.Actions.SessionMemory do
       turn_data = params[:turn_data] || params["turn_data"] || params["session.turn_data"] || %{}
 
       case SessionMemory.bridge(
-             Arbor.Memory,
-             :index_memory_notes,
+             Arbor.Memory.WorkingMemoryOps,
+             :index_notes,
              [agent_id, turn_data],
              {:error, :memory_unavailable}
            ) do
@@ -424,8 +424,8 @@ defmodule Arbor.Actions.SessionMemory do
       end
 
       case SessionMemory.bridge(
-             Arbor.Memory,
-             :apply_working_memory_updates,
+             Arbor.Memory.WorkingMemoryOps,
+             :apply_updates,
              [agent_id, params],
              {:error, :memory_unavailable}
            ) do

@@ -33,7 +33,7 @@ defmodule Arbor.Memory.LifecycleTest do
         |> WorkingMemory.add_thought("Previous thought")
         |> WorkingMemory.set_goals(["Previous goal"])
 
-      Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       # Now call on_agent_start
       {:ok, state} = Lifecycle.on_agent_start(agent_id)
@@ -49,11 +49,18 @@ defmodule Arbor.Memory.LifecycleTest do
       assert state.working_memory.active_goals == []
     end
 
-    test "passes options through to init_for_agent", %{agent_id: agent_id} do
-      # Just verify it doesn't crash with options
-      {:ok, state} = Lifecycle.on_agent_start(agent_id, max_entries: 100)
+    test "passes options through to initialization and a newly loaded working memory", %{
+      agent_id: agent_id
+    } do
+      {:ok, state} =
+        Lifecycle.on_agent_start(agent_id,
+          max_entries: 100,
+          name: "retained-option",
+          max_tokens: 321,
+          rebuild_from_signals: false
+        )
 
-      assert %WorkingMemory{} = state.working_memory
+      assert %WorkingMemory{name: "retained-option", max_tokens: 321} = state.working_memory
     end
   end
 
@@ -67,7 +74,7 @@ defmodule Arbor.Memory.LifecycleTest do
         |> WorkingMemory.add_thought("Thought to persist")
         |> WorkingMemory.set_goals(["Goal to persist"])
 
-      Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       # Stop agent
       :ok = Lifecycle.on_agent_stop(agent_id)

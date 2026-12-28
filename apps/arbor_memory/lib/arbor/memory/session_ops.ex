@@ -25,12 +25,6 @@ defmodule Arbor.Memory.SessionOps do
   # Working Memory (Phase 2)
   # ============================================================================
 
-  @doc "Save working memory for an agent."
-  defdelegate save_working_memory(agent_id, working_memory), to: WorkingMemoryStore
-
-  @doc "Load working memory for an agent."
-  defdelegate load_working_memory(agent_id, opts \\ []), to: WorkingMemoryStore
-
   @doc "Delete working memory for an agent."
   defdelegate delete_working_memory(agent_id), to: WorkingMemoryStore
 
@@ -75,7 +69,7 @@ defmodule Arbor.Memory.SessionOps do
 
   ## Examples
 
-      wm = Arbor.Memory.load_working_memory("agent_001")
+      wm = Arbor.Memory.WorkingMemoryOps.load_working_memory("agent_001")
       context = Arbor.Memory.build_context(wm)
       context = Arbor.Memory.build_context(wm, relationship: "Close collaborator...")
   """

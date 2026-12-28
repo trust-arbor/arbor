@@ -206,7 +206,7 @@ defmodule Arbor.Agent.SeedTest do
 
     test "captures working_memory when present" do
       wm = WorkingMemory.new(@agent_id)
-      assert :ok = Arbor.Memory.save_working_memory(@agent_id, wm)
+      assert :ok = Arbor.Memory.WorkingMemoryOps.save_working_memory(@agent_id, wm)
 
       {:ok, seed} = Seed.capture(@agent_id)
 
@@ -1230,7 +1230,7 @@ defmodule Arbor.Agent.SeedTest do
     test "capture → serialize → deserialize preserves state" do
       # Set up some state
       wm = WorkingMemory.new(@agent_id)
-      Arbor.Memory.save_working_memory(@agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(@agent_id, wm)
 
       goal = Goal.new("Lifecycle goal", type: :explore)
       assert {:ok, ^goal} = Memory.Goals.add_goal(@agent_id, goal)
@@ -1256,7 +1256,7 @@ defmodule Arbor.Agent.SeedTest do
 
     test "capture → to_map → from_map preserves state" do
       wm = WorkingMemory.new(@agent_id)
-      Arbor.Memory.save_working_memory(@agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(@agent_id, wm)
 
       {:ok, seed} = Seed.capture(@agent_id, name: "MapBot")
 
@@ -1271,7 +1271,7 @@ defmodule Arbor.Agent.SeedTest do
     test "capture → serialize → deserialize → restore roundtrip" do
       # Set up state
       wm = WorkingMemory.new(@agent_id)
-      Arbor.Memory.save_working_memory(@agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(@agent_id, wm)
 
       # Capture and serialize
       {:ok, seed} = Seed.capture(@agent_id, reason: :shutdown)

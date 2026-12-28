@@ -60,7 +60,7 @@ defmodule Arbor.Memory.ReflectionSensitivitySecurityRegressionTest do
       |> WorkingMemory.new()
       |> WorkingMemory.add_thought("Ordinary private planning notes")
 
-    Arbor.Memory.save_working_memory(agent_id, memory)
+    Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, memory)
 
     assert {:error, :captured_reflection} =
              ReflectionProcessor.deep_reflect(agent_id, sensitivity: :public)

@@ -123,15 +123,15 @@ defmodule Arbor.Behavioral.HeartbeatCycleTest do
       agent_id = "agent_test_wm_#{:erlang.unique_integer([:positive])}"
 
       # Load creates a fresh WorkingMemory if none exists
-      wm = Arbor.Memory.load_working_memory(agent_id)
+      wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
       assert wm != nil
 
       # Modify and save
       updated = %{wm | current_conversation: %{"custom_data" => "test_value"}}
-      assert :ok = Arbor.Memory.save_working_memory(agent_id, updated)
+      assert :ok = Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, updated)
 
       # Read back — should get the updated version
-      loaded = Arbor.Memory.load_working_memory(agent_id)
+      loaded = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
       assert loaded != nil
       assert loaded.current_conversation["custom_data"] == "test_value"
     end
@@ -140,15 +140,18 @@ defmodule Arbor.Behavioral.HeartbeatCycleTest do
       agent_a = "agent_test_wm_iso_a_#{:erlang.unique_integer([:positive])}"
       agent_b = "agent_test_wm_iso_b_#{:erlang.unique_integer([:positive])}"
 
-      wm_a = Arbor.Memory.load_working_memory(agent_a)
-      wm_b = Arbor.Memory.load_working_memory(agent_b)
+      wm_a = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_a)
+      wm_b = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_b)
 
       # Save distinct data for each
-      assert :ok = Arbor.Memory.save_working_memory(agent_a, %{wm_a | name: "alpha"})
-      assert :ok = Arbor.Memory.save_working_memory(agent_b, %{wm_b | name: "beta"})
+      assert :ok =
+               Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_a, %{wm_a | name: "alpha"})
 
-      loaded_a = Arbor.Memory.load_working_memory(agent_a)
-      loaded_b = Arbor.Memory.load_working_memory(agent_b)
+      assert :ok =
+               Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_b, %{wm_b | name: "beta"})
+
+      loaded_a = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_a)
+      loaded_b = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_b)
 
       assert loaded_a.name == "alpha"
       assert loaded_b.name == "beta"

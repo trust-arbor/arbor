@@ -50,7 +50,11 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
   @doc false
   def add_thought_to_working_memory(agent_id, text) do
     with {:ok, wm} <- WorkingMemoryOps.fetch_working_memory(agent_id),
-         :ok <- Arbor.Memory.save_working_memory(agent_id, WorkingMemory.add_thought(wm, text)) do
+         :ok <-
+           Arbor.Memory.WorkingMemoryOps.save_working_memory(
+             agent_id,
+             WorkingMemory.add_thought(wm, text)
+           ) do
       :ok
     else
       {:error, :not_found} ->

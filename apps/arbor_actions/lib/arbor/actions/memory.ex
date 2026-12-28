@@ -636,7 +636,7 @@ defmodule Arbor.Actions.Memory do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
-        case Arbor.Memory.load_working_memory(agent_id) do
+        case Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) do
           {:ok, wm} ->
             Actions.emit_completed(__MODULE__, %{})
             {:ok, %{working_memory: wm}}
@@ -688,7 +688,7 @@ defmodule Arbor.Actions.Memory do
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
-        case Arbor.Memory.save_working_memory(agent_id, params.data) do
+        case Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, params.data) do
           :ok ->
             Actions.emit_completed(__MODULE__, %{})
             {:ok, %{status: "saved"}}

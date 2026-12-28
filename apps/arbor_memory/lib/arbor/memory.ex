@@ -53,7 +53,8 @@ defmodule Arbor.Memory do
   - `Arbor.Memory.IdentityOps` - Self-knowledge, preferences, reflection, insights
   - `Arbor.Memory.Intents` - Interrupted intent reads and blocking
   - `Arbor.Memory.GoalIntentOps` - Goals, intents, percepts, bridge
-  - `Arbor.Memory.SessionOps` - Working memory, context, chat
+  - `Arbor.Memory.WorkingMemoryOps` - Working-memory storage, updates and provenance
+  - `Arbor.Memory.SessionOps` - Context, retrieval and background checks
   - `Arbor.Memory.Proposals` - Proposal review operations
   - `Arbor.Memory.ThinkingOps` - Thinking entry reads and writes
   - `Arbor.Memory.Code` - Learned code patterns
@@ -290,43 +291,6 @@ defmodule Arbor.Memory do
   # Session Operations (delegated to SessionOps)
   # ============================================================================
 
-  defdelegate new_working_memory(agent_id), to: Arbor.Memory.WorkingMemory, as: :new
-
-  defdelegate activate_working_memory_skill(wm, skill),
-    to: Arbor.Memory.WorkingMemory,
-    as: :activate_skill
-
-  defdelegate save_working_memory(agent_id, working_memory), to: SessionOps
-  defdelegate load_working_memory(agent_id, opts \\ []), to: SessionOps
-
-  @doc """
-  Apply model-authored notes to working memory as thoughts, not semantic facts.
-
-  Accepts a turn map containing `memory_notes` (including the `session.` prefix),
-  a list of note strings/maps, or nil. Reports actual applied transformations,
-  skipped invalid/empty inputs, and storage errors. Normal working-memory
-  retention still applies; `applied_count` is not a retained-row count.
-  """
-  @spec index_memory_notes(String.t(), term()) ::
-          {:ok, Arbor.Memory.WorkingMemoryUpdates.report()}
-          | {:error, Arbor.Memory.WorkingMemoryUpdates.report()}
-  defdelegate index_memory_notes(agent_id, turn_data_or_notes),
-    to: Arbor.Memory.WorkingMemoryUpdates,
-    as: :index_notes
-
-  @doc """
-  Apply validated model notes, concerns and curiosity in one working-memory save.
-
-  Empty or wholly invalid inputs perform no read or write. A failed authoritative
-  read is never replaced with a fresh value, and save failures are returned.
-  """
-  @spec apply_working_memory_updates(String.t(), map()) ::
-          {:ok, Arbor.Memory.WorkingMemoryUpdates.report()}
-          | {:error, Arbor.Memory.WorkingMemoryUpdates.report()}
-  defdelegate apply_working_memory_updates(agent_id, updates),
-    to: Arbor.Memory.WorkingMemoryUpdates,
-    as: :apply_updates
-
   defdelegate delete_working_memory(agent_id), to: SessionOps
   defdelegate let_me_recall(agent_id, query, opts \\ []), to: SessionOps
   defdelegate build_context(working_memory, opts \\ []), to: SessionOps
@@ -508,7 +472,7 @@ defmodule Arbor.Memory do
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_read(caller_id, agent_id, opts \\ []) do
     case authorize_self_scoped_memory(caller_id, "read", agent_id) do
-      :ok -> load_working_memory(agent_id, opts)
+      :ok -> WorkingMemoryStore.load_working_memory(agent_id, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end
@@ -522,7 +486,7 @@ defmodule Arbor.Memory do
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_write(caller_id, agent_id, working_memory) do
     case authorize_self_scoped_memory(caller_id, "write", agent_id) do
-      :ok -> save_working_memory(agent_id, working_memory)
+      :ok -> WorkingMemoryStore.save_working_memory(agent_id, working_memory)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end

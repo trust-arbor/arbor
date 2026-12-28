@@ -59,7 +59,7 @@ defmodule Arbor.Memory.Lifecycle do
     end
 
     # Load working memory (creates new if none exists)
-    working_memory = Memory.load_working_memory(agent_id, opts)
+    working_memory = Arbor.Memory.WorkingMemoryStore.load_working_memory(agent_id, opts)
 
     Logger.debug("Lifecycle: agent #{agent_id} started with working memory")
 
@@ -85,7 +85,7 @@ defmodule Arbor.Memory.Lifecycle do
         Logger.debug("Lifecycle: no working memory to persist for agent #{agent_id}")
 
       wm ->
-        Memory.save_working_memory(agent_id, wm)
+        Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
         Logger.debug("Lifecycle: persisted working memory for agent #{agent_id}")
     end
 

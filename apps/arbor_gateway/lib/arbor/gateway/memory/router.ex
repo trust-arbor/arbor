@@ -239,7 +239,7 @@ defmodule Arbor.Gateway.Memory.Router do
             wm_data = Map.put(validated["working_memory"], "agent_id", agent_id)
             wm = WorkingMemoryOps.deserialize_working_memory(wm_data)
 
-            case Memory.save_working_memory(agent_id, wm) do
+            case Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm) do
               :ok -> json_response(conn, 200, %{status: "ok"})
               {:error, reason} -> memory_failed(conn, "save_failed", reason)
             end

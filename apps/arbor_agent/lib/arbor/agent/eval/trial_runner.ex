@@ -271,7 +271,9 @@ defmodule Arbor.Agent.Eval.TrialRunner do
 
     # Seed working memory
     safe_call(fn ->
-      wm = Arbor.Memory.load_working_memory(agent_id) || %Arbor.Memory.WorkingMemory{}
+      wm =
+        Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) ||
+          %Arbor.Memory.WorkingMemory{}
 
       wm =
         Enum.reduce(seed.working_memory.thoughts, wm, fn t, acc ->
@@ -288,7 +290,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
           Arbor.Memory.WorkingMemory.add_curiosity(acc, c)
         end)
 
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
     end)
 
     # Seed proposals
@@ -367,7 +369,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
 
   defp apply_memory_notes(agent_id, parsed) do
     safe_call(fn ->
-      wm = Arbor.Memory.load_working_memory(agent_id)
+      wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
 
       if wm do
         wm =
@@ -375,7 +377,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
             Arbor.Memory.WorkingMemory.add_thought(acc, note)
           end)
 
-        Arbor.Memory.save_working_memory(agent_id, wm)
+        Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
       end
     end)
   end

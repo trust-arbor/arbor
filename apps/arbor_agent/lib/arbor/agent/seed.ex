@@ -35,7 +35,6 @@ defmodule Arbor.Agent.Seed do
 
   alias Arbor.Common.SafeAtom
   alias Arbor.Contracts.Security.TaintEnvelope
-  alias Arbor.Memory
   alias Arbor.Memory.{Goals, IdentityOps, Intents, WorkingMemoryOps}
 
   @seed_version 1
@@ -759,7 +758,7 @@ defmodule Arbor.Agent.Seed do
         WorkingMemoryOps.import_working_memory_provenance_snapshot(agent_id, wm_map)
       else
         wm = WorkingMemoryOps.deserialize_working_memory(wm_map)
-        Memory.save_working_memory(agent_id, wm)
+        Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
       end
 
     case result do

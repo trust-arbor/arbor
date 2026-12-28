@@ -970,7 +970,9 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
     goals =
       unwrap_list(safe_call(fn -> Arbor.Memory.Goals.get_active_goals(agent_id) end)) |> to_maps()
 
-    direct_wm = unwrap_map(safe_call(fn -> Arbor.Memory.load_working_memory(agent_id) end)) || %{}
+    direct_wm =
+      unwrap_map(safe_call(fn -> Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) end)) ||
+        %{}
 
     metrics = MemoryDashboardCore.overview_metrics(direct_wm)
 
@@ -1001,7 +1003,9 @@ defmodule Arbor.Dashboard.Live.MemoryLive do
 
   defp read_section(socket, section, agent_id)
        when section in [:thoughts, :concerns, :curiosity] do
-    direct_wm = unwrap_map(safe_call(fn -> Arbor.Memory.load_working_memory(agent_id) end))
+    direct_wm =
+      unwrap_map(safe_call(fn -> Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) end))
+
     update(socket, :tab_data, &Map.put(&1, :working_memory, direct_wm))
   end
 

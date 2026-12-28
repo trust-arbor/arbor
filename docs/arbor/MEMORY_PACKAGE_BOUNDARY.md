@@ -18,6 +18,13 @@ now use `Arbor.Memory.Goals` directly.
 
 ## Measured callers
 
+The working-memory storage/update route has a fresh dev BEAM measurement of
+22 external Root import rows across 14 arities (31 / 16 before this route).
+WorkingMemoryOps exports exactly 13 names / 13 arities. The supplemental
+compiled runtime-literal audit falls from nine Root references to four;
+that scan does not cover every type, persisted identity or constructed name.
+The Root still exports 56 names / 84 arities; Memory is not yet adopted.
+
 The `f154bd97f` dev BEAM import table has 232 production caller/function rows
 into Memory-owned modules from 61 modules in Actions, Agent, AI, Dashboard,
 Gateway, and Orchestrator. Of those rows, 215 target `Arbor.Memory*` modules:
@@ -244,10 +251,10 @@ These required dynamic arities are absent from the 117 static root imports:
 | `Intents` | `unsubscribe/1` | Agent Executor (closes its Memory-owned subscription) |
 | `Proposals` | `reject_proposal/3` | Agent MentalExecutor and Actions SessionGoals |
 | `Relationships` | `new/2`, `summarize/1,2` | Actions Relationship's constructed-module calls |
-| Configured Actions Skill bridge | `new_working_memory/1`, `activate_working_memory_skill/2` | Actions Skill's injected `memory_module`; preserve its provider selection and fallbacks |
+| Configured Actions Skill bridge | `load_working_memory/1`, `save_working_memory/2`, `activate_working_memory_skill/2` | Actions Skill's injected `memory_module`; default `Arbor.Actions.SkillMemory` adapter preserves its callback interface |
 | `IndexOps` | `recall/2` (the existing default arity) | Actions SessionMemory |
 | `IdentityOps` | `consolidate_identity/2` | Actions SessionMemory (routed) |
-| `WorkingMemoryOps` | `index_notes/2`, `apply_updates/2` via the current `index_memory_notes/2` and `apply_working_memory_updates/2` | Actions SessionMemory |
+| `WorkingMemoryOps` | `load_working_memory/1`, `index_notes/2`, `apply_updates/2` | Actions SessionMemory; Gateway MCP also bridges load |
 | `BackgroundChecks` | `run/2` via the current `run_background_checks/2` | Actions SessionMemory |
 
 `SessionMemory` now bridges identity consolidation through `IdentityOps`
@@ -258,14 +265,17 @@ delegates are retired. The named implementations keep the same results, and
 `ContextWindow` already has the seven short operations listed below. Route
 all seven verbose root window names in the static list to those methods,
 then retire the old names; do not export both. Actions Skill's `Activate`
-module calls its configured Memory provider for `get_working_memory/1` and
-`save_working_memory/2`. `Deactivate` statically calls `Arbor.Memory` for
-both operations; `ListActive` statically calls it for `get_working_memory/1`
-only. `WorkingMemory.new/1` and `activate_skill/2` are the existing short
-value methods, but a direct call
-would bypass Actions' injected provider. Resolve the host adapter or revised
-injected interface before retiring the current root methods, preserving the
-constructor, activation result, fallback, and save behavior.
+and `Deactivate` call the configured provider for `load_working_memory/1` and
+`save_working_memory/2`; `Activate` also calls
+`activate_working_memory_skill/2`. The default `Arbor.Actions.SkillMemory`
+adapter delegates these to `WorkingMemoryOps` and `WorkingMemory.activate_skill/2`.
+Trusted custom providers retain the same callback interface and selection key.
+`ListActive` uses `WorkingMemoryOps.fetch_working_memory/1` directly.
+The Root constructor and activation aliases are retired; pure callers use
+`WorkingMemory.new/1` and `activate_skill/2`. A host explicitly configured with
+the retired `Arbor.Memory` provider must select `Arbor.Actions.SkillMemory` or
+its own adapter. Approval, version pins, failed-read refusal and save errors
+remain in the existing Skill actions, unchanged.
 `BackgroundChecks` currently has other public helpers; keep those internal
 when exposing only `run/2`.
 The Gateway's `/summarize` route calls `Summarizer.summarize/2` directly
@@ -689,16 +699,24 @@ durable entry identity, and taint behavior.
 `model_context_size/1` moves off the root; it belongs with the model budget
 operations, not working-memory state.
 
-### `Arbor.Memory.WorkingMemoryOps` (11 arities)
+### `Arbor.Memory.WorkingMemoryOps` (13 names / 13 arities)
 
-`deserialize_working_memory/1`,
+`apply_updates/2`, `deserialize_working_memory/1`,
 `export_working_memory_provenance_snapshot/1`, `fetch_working_memory/1`,
 `get_working_memory/1`,
-`import_working_memory_provenance_snapshot/2`, `load_working_memory/1`,
+`import_working_memory_provenance_snapshot/2`, `index_notes/2`,
+`load_working_memory/1`,
 `save_working_memory/2`, `serialize_working_memory/1`,
 `skill_version_manifest/1`, `validate_working_memory_provenance_snapshot/2`,
 `working_memory_provenance_snapshot?/1`.
 
 The four provenance snapshot routes are now owned by this facade and used by
-Agent Seed. `load_working_memory/1` and `save_working_memory/2` remain on the
-root until their consumers migrate.
+Agent Seed. Storage calls now use this facade across Actions, Agent,
+Dashboard and Gateway, including the dynamic belief/MCP bridges. Model-authored
+notes and combined updates also use this facade; their old verbose Root
+aliases retire. The facade delegates to the same stores/update implementation;
+bridge argument lists, fallback values, taint, reports and errors stay exact.
+Root and SessionOps load/save aliases retire, including the uncalled public
+load/2 option route. Internal Lifecycle and authorized reads retain all options
+through WorkingMemoryStore; this does not add a second public load name or
+options arity. This slice changes no dependency, level or package owner.

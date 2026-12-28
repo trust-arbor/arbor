@@ -512,7 +512,7 @@ defmodule Arbor.Agent.AgentSeed do
   end
 
   defp load_working_memory(agent_id) do
-    case Arbor.Memory.load_working_memory(agent_id) do
+    case Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) do
       {:error, reason} ->
         Logger.warning("Cannot read the working memory of #{agent_id}: #{inspect(reason)}")
         nil
@@ -528,7 +528,8 @@ defmodule Arbor.Agent.AgentSeed do
   end
 
   defp save_working_memory(agent_id, working_memory) do
-    with {:error, reason} <- Arbor.Memory.save_working_memory(agent_id, working_memory) do
+    with {:error, reason} <-
+           Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, working_memory) do
       Logger.warning("Cannot save the working memory of #{agent_id}: #{inspect(reason)}")
       :error
     end

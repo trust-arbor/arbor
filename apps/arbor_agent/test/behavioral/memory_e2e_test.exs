@@ -170,7 +170,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       assert updated_goal.progress == 0.2
 
       # Working memory updated with thoughts
-      wm = Memory.load_working_memory(agent_id)
+      wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
 
       thought_texts =
         Enum.map(wm.recent_thoughts, fn t ->
@@ -290,7 +290,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
 
     test "working memory accumulation across beats", %{agent_id: agent_id} do
       # Get initial thought count
-      wm_before = Memory.load_working_memory(agent_id)
+      wm_before = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
       initial_count = length(wm_before.recent_thoughts)
 
       for beat <- 1..3 do
@@ -307,7 +307,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         run_mock_heartbeat(agent_id, beat, mock)
       end
 
-      wm = Memory.load_working_memory(agent_id)
+      wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
 
       # Thoughts should have grown by 6 (2 per beat × 3 beats)
       assert length(wm.recent_thoughts) >= initial_count + 6
@@ -533,7 +533,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       # 2 seeded + 1 created
       assert length(final_goals) >= 3
 
-      final_wm = Memory.load_working_memory(agent_id)
+      final_wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
       # seed + beats
       assert length(final_wm.recent_thoughts) >= 8
 
@@ -617,7 +617,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     test "working memory grows across heartbeats", %{agent_id: agent_id} do
       # Initialize working memory
       wm = %WorkingMemory{}
-      Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       total_notes = 0
 
@@ -629,7 +629,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         end)
 
       # Over 3 beats, a real LLM should produce at least some memory notes
-      final_wm = Memory.load_working_memory(agent_id)
+      final_wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
       assert final_wm.recent_thoughts != [] or total_notes > 0
     end
 
@@ -663,7 +663,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       # If beat 1 produced memory notes, they should appear in working memory
       # which feeds into beat 2's prompt
       if parsed1.memory_notes != [] do
-        wm = Memory.load_working_memory(agent_id)
+        wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id)
         assert wm.recent_thoughts != []
       end
 
@@ -761,7 +761,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     end
 
     # Working memory: thoughts, concerns, curiosity
-    wm = Memory.load_working_memory(agent_id) || %WorkingMemory{}
+    wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) || %WorkingMemory{}
 
     wm =
       Enum.reduce(parsed.memory_notes, wm, fn note, acc ->
@@ -778,7 +778,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         WorkingMemory.add_curiosity(acc, item)
       end)
 
-    Memory.save_working_memory(agent_id, wm)
+    Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
     # Identity insights
     for insight <- parsed.identity_insights do
@@ -844,7 +844,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
     # not through Memory facade. Seed chat history is skipped here.
 
     # Seed working memory
-    wm = Memory.load_working_memory(agent_id) || %WorkingMemory{}
+    wm = Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) || %WorkingMemory{}
 
     wm =
       Enum.reduce(seed.working_memory.thoughts, wm, fn t, acc ->
@@ -861,7 +861,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
         WorkingMemory.add_curiosity(acc, c)
       end)
 
-    Memory.save_working_memory(agent_id, wm)
+    Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
     # Seed proposals
     for prop <- seed.proposals do

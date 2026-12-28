@@ -437,7 +437,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
   describe "integrate_insights/2" do
     test "adds high-importance insights to working memory", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_insights(agent_id, [
         %{"content" => "Important insight", "importance" => 0.8}
@@ -453,7 +453,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "skips low-importance insights", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_insights(agent_id, [
         %{"content" => "Low importance", "importance" => 0.3}
@@ -478,7 +478,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
   describe "integrate_learnings/2" do
     test "adds learnings with category prefix to working memory", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_learnings(agent_id, [
         %{"content" => "Elixir patterns", "confidence" => 0.8, "category" => "technical"}
@@ -494,7 +494,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "skips low-confidence learnings", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_learnings(agent_id, [
         %{"content" => "Low confidence", "confidence" => 0.3, "category" => "self"}
@@ -615,7 +615,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
     test "includes working memory when available", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
       wm = WorkingMemory.add_thought(wm, "Testing deep context")
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       {:ok, context} = ReflectionProcessor.build_deep_context(agent_id, [])
 
@@ -1027,7 +1027,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
   describe "insight detection and self-insight suggestions" do
     test "store_self_insight_suggestions adds to working memory", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       # This is testing via deep_reflect indirectly — let's test MockLLM
       # includes self_insight_suggestions field and verify it round-trips
@@ -1164,7 +1164,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "technical learnings are added to KG as skill nodes", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_learnings(agent_id, [
         %{
@@ -1184,7 +1184,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
       IdentityConsolidator.save_self_knowledge(agent_id, sk)
 
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_learnings(agent_id, [
         %{"content" => "I am more patient now", "confidence" => 0.8, "category" => "self"}
@@ -1196,7 +1196,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "all learnings also go to working memory", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       ReflectionProcessor.integrate_learnings(agent_id, [
         %{"content" => "Test learning", "confidence" => 0.8, "category" => "relationship"}
@@ -1212,7 +1212,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "unknown category does not error", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       # Should not raise
       ReflectionProcessor.integrate_learnings(agent_id, [
@@ -1455,7 +1455,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
     test "duplicate suggestions not re-added", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
       wm = WorkingMemory.add_thought(wm, "[Insight Suggestion] I am curious")
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       # Create a mock that returns the same suggestion
       defmodule DedupMock do
@@ -1518,7 +1518,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
           WorkingMemory.add_thought(acc, "[Insight Suggestion] Existing #{i}")
         end)
 
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       defmodule CapMock do
         def generate_text(_prompt, _opts) do
@@ -1567,7 +1567,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "new suggestions added when below cap", %{agent_id: agent_id} do
       wm = WorkingMemory.new(agent_id)
-      Arbor.Memory.save_working_memory(agent_id, wm)
+      Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
       defmodule FreshMock do
         def generate_text(_prompt, _opts) do
