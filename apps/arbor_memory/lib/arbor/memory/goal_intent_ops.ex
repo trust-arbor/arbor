@@ -137,14 +137,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate pending_intentions(agent_id, opts \\ []), to: IntentStore
 
   @doc """
-  The locked intents, each with its status: an Executor took them and has not stored
-  how they ended.
-  """
-  @spec locked_intents(String.t()) ::
-          {:ok, [{struct(), map()}]} | {:error, :store_unavailable | :invalid_request}
-  defdelegate locked_intents(agent_id), to: IntentStore
-
-  @doc """
   Lock an intent for execution (peek-lock-ack pattern).
   """
   @spec lock_intent(String.t(), String.t()) :: {:ok, struct()} | {:error, term()}
@@ -164,13 +156,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   @spec fail_intent(String.t(), String.t(), String.t()) ::
           {:ok, non_neg_integer()} | {:error, term()}
   defdelegate fail_intent(agent_id, intent_id, reason \\ "unknown"), to: IntentStore
-
-  @doc """
-  Mark an intent as blocked: never locked or re-routed again; the mind decides
-  what happens next. Does not reopen a completed intent.
-  """
-  @spec block_intent(String.t(), String.t(), String.t()) :: :ok | {:error, term()}
-  defdelegate block_intent(agent_id, intent_id, reason), to: IntentStore
 
   @doc """
   Unlock intents locked longer than timeout_ms (stale lock recovery), except those

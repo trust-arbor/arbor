@@ -51,6 +51,7 @@ defmodule Arbor.Memory do
   - `Arbor.Memory.IndexOps` - Vector index and embedding operations
   - `Arbor.Memory.KnowledgeOps` - Knowledge graph and consolidation
   - `Arbor.Memory.IdentityOps` - Self-knowledge, preferences, reflection, insights
+  - `Arbor.Memory.Intents` - Interrupted intent reads and blocking
   - `Arbor.Memory.GoalIntentOps` - Goals, intents, percepts, bridge
   - `Arbor.Memory.SessionOps` - Working memory, context, chat
   - `Arbor.Memory.Proposals` - Proposal review operations
@@ -288,11 +289,9 @@ defmodule Arbor.Memory do
   defdelegate pending_intents_for_goal(agent_id, goal_id), to: GoalIntentOps
   defdelegate get_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate pending_intentions(agent_id, opts \\ []), to: GoalIntentOps
-  defdelegate locked_intents(agent_id), to: GoalIntentOps
   defdelegate lock_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate complete_intent(agent_id, intent_id), to: GoalIntentOps
   defdelegate fail_intent(agent_id, intent_id, reason \\ "unknown"), to: GoalIntentOps
-  defdelegate block_intent(agent_id, intent_id, reason), to: GoalIntentOps
 
   defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000, max_age_ms \\ :infinity),
     to: GoalIntentOps

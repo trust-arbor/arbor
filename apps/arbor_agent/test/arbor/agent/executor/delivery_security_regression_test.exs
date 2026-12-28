@@ -384,7 +384,9 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     store_locked_intent!(agent_id, "int_running", minutes_ago(120))
 
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
-    assert {:ok, [{%{id: "int_running"}, _status}]} = Arbor.Memory.locked_intents(agent_id)
+
+    assert {:ok, [{%{id: "int_running"}, _status}]} =
+             Arbor.Memory.Intents.locked_intents(agent_id)
   end
 
   test "security regression: a command whose success could not be stored does not run twice",

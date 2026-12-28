@@ -371,7 +371,7 @@ defmodule Arbor.Agent.Executor do
   # old one must not, but as long as it is locked the mind cannot plan another one like it.
   # So block it and tell the mind.
   defp settle_interrupted(state) do
-    case safe_call(fn -> Arbor.Memory.locked_intents(state.agent_id) end) do
+    case safe_call(fn -> Arbor.Memory.Intents.locked_intents(state.agent_id) end) do
       {:ok, locked} ->
         in_hand = Map.merge(unsaved(state), awaiting_approval(state))
 
@@ -681,7 +681,9 @@ defmodule Arbor.Agent.Executor do
 
   defp tell_store(agent_id, id, :completed), do: Arbor.Memory.complete_intent(agent_id, id)
   defp tell_store(agent_id, id, {:failed, why}), do: Arbor.Memory.fail_intent(agent_id, id, why)
-  defp tell_store(agent_id, id, {:blocked, why}), do: Arbor.Memory.block_intent(agent_id, id, why)
+
+  defp tell_store(agent_id, id, {:blocked, why}),
+    do: Arbor.Memory.Intents.block_intent(agent_id, id, why)
 
   # IntentStore rejects failure reasons over 4 KiB as invalid requests; an
   # oversized inspect/1 must not silently leave the intent locked.

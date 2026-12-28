@@ -103,6 +103,13 @@ for creation through their existing runtime bridges. The Actions `:ok`
 fallback and MentalExecutor's rescued error for unsupported `add_goal/3`
 with options remain. The root and `GoalIntentOps` `add_goal/2` aliases retire.
 
+Routing Executor's `locked_intents/1` and `block_intent/3` calls through
+`Intents` leaves 58 external root imports across 33 arities in the fresh dev
+BEAM scan, 26 beyond the seven-arity root target. The prior 60-row scan is
+historical. The two direct store delegates retain the read/status shape,
+validation, terminal-state protection, and unavailable or unknown-commit
+errors. Executor's retries and outcome handling remain in the caller.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -164,9 +171,10 @@ modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
 its remaining goal operations still need to move from the root.
 `WorkingMemoryOps` now owns `fetch_working_memory/1` and
 `skill_version_manifest/1`; its other planned
-operations still need to be routed. `Intents`, `Code`, and `Relationships`
-still need to be created or split from existing services. `Proposals` and
-`ThinkingOps` now route their observed consumers through named facades.
+operations still need to be routed. `Intents` owns the two interrupted-intent
+operations below; its other operations still need named routes. `Code` and
+`Relationships` still need to be created or split from existing services.
+`Proposals` and `ThinkingOps` now route their observed consumers through named facades.
 Existing operation modules need their uncalled public functions made internal
 or placed behind these narrow APIs.
 
@@ -546,13 +554,21 @@ root forwards are retired. `IndexOps.batch_index/2,3` and
 `Retrieval.batch_index/2,3` remain internal to Memory and outside the target
 package export list above.
 
-### `Arbor.Memory.Intents` (17 arities)
+### `Arbor.Memory.Intents` (18 target arities; 2 routed)
 
 `block_intent/3`, `complete_intent/2`, `emit_intent/2`, `emit_percept/2`, `fail_intent/3`,
-`get_intent/2`, `lock_intent/2`, `pending_intentions/1`, `pending_intentions/2`,
+`get_intent/2`, `lock_intent/2`, `locked_intents/1`, `pending_intentions/1`, `pending_intentions/2`,
 `pending_intents_for_goal/2`, `recent_intents/2`, `recent_percepts/2`, `record_intent/2`,
 `record_percept/2`, `subscribe_to_intents/2`, `subscribe_to_percepts/2`,
-`unlock_stale_intents/2`.
+`unlock_stale_intents/3`.
+
+The routed surface is `locked_intents/1` and `block_intent/3`, both direct
+delegates to the authoritative IntentStore. Executor uses them to settle
+interrupted commands. Locked reads retain their tagged list/status result;
+blocking retains terminal-state protection, validation, taint handling, and
+the store's unavailable or unknown-commit errors. Executor keeps its existing
+retry and outcome handling. The root and `GoalIntentOps` aliases retire.
+The remaining entries are target operations, not current facade exports.
 
 ### `Arbor.Memory.KnowledgeOps` (15 arities)
 
