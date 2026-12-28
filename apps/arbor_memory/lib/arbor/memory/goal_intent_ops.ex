@@ -69,115 +69,11 @@ defmodule Arbor.Memory.GoalIntentOps do
   # ============================================================================
 
   @doc """
-  Record an intent for an agent.
-
-  Intents represent what the Mind has decided to do.
-  """
-  @spec record_intent(String.t(), struct()) :: {:ok, struct()}
-  defdelegate record_intent(agent_id, intent), to: IntentStore
-
-  @doc """
-  Get recent intents for an agent.
-
-  ## Options
-
-  - `:limit` -- max intents (default: 10)
-  - `:type` -- filter by intent type
-  - `:since` -- only intents after this DateTime
-  """
-  @spec recent_intents(String.t(), keyword()) :: [struct()]
-  defdelegate recent_intents(agent_id, opts \\ []), to: IntentStore
-
-  @doc """
-  Record a percept for an agent.
-
-  Percepts represent the Body's observation after executing an intent.
-  """
-  @spec record_percept(String.t(), struct()) :: {:ok, struct()}
-  defdelegate record_percept(agent_id, percept), to: IntentStore
-
-  @doc """
-  Get recent percepts for an agent.
-
-  ## Options
-
-  - `:limit` -- max percepts (default: 10)
-  - `:type` -- filter by percept type
-  - `:since` -- only percepts after this DateTime
-  """
-  @spec recent_percepts(String.t(), keyword()) :: [struct()]
-  defdelegate recent_percepts(agent_id, opts \\ []), to: IntentStore
-
-  @doc """
   Get the percept (outcome) for a specific intent.
   """
   @spec get_percept_for_intent(String.t(), String.t()) ::
           {:ok, struct()} | {:error, :not_found}
   defdelegate get_percept_for_intent(agent_id, intent_id), to: IntentStore
-
-  @doc """
-  Get pending intents linked to a specific goal.
-
-  Returns intents that have the given `goal_id` and are not completed or failed.
-  Used by the BDI loop to determine if a goal needs decomposition.
-  """
-  @spec pending_intents_for_goal(String.t(), String.t()) :: [struct()]
-  defdelegate pending_intents_for_goal(agent_id, goal_id), to: IntentStore
-
-  @doc """
-  Get a specific intent by ID, with its status info.
-  """
-  @spec get_intent(String.t(), String.t()) :: {:ok, struct(), map()} | {:error, :not_found}
-  defdelegate get_intent(agent_id, intent_id), to: IntentStore
-
-  @doc """
-  Get pending intents sorted by urgency (highest first).
-  """
-  @spec pending_intentions(String.t(), keyword()) :: [{struct(), map()}]
-  defdelegate pending_intentions(agent_id, opts \\ []), to: IntentStore
-
-  @doc """
-  Lock an intent for execution (peek-lock-ack pattern).
-  """
-  @spec lock_intent(String.t(), String.t()) :: {:ok, struct()} | {:error, term()}
-  defdelegate lock_intent(agent_id, intent_id), to: IntentStore
-
-  @doc """
-  Mark an intent as completed (terminal state).
-  """
-  @spec complete_intent(String.t(), String.t()) :: :ok | {:error, :not_found}
-  defdelegate complete_intent(agent_id, intent_id), to: IntentStore
-
-  @doc """
-  Mark an intent as failed. Increments retry_count and returns it to pending,
-  or blocks it once automatic retries are exhausted. Never reopens a completed
-  or blocked intent (`{:error, :intent_terminal}`).
-  """
-  @spec fail_intent(String.t(), String.t(), String.t()) ::
-          {:ok, non_neg_integer()} | {:error, term()}
-  defdelegate fail_intent(agent_id, intent_id, reason \\ "unknown"), to: IntentStore
-
-  @doc """
-  Unlock intents locked longer than timeout_ms (stale lock recovery), except those
-  created more than max_age_ms ago: they must not run again.
-  """
-  @spec unlock_stale_intents(String.t(), pos_integer(), pos_integer() | :infinity) ::
-          non_neg_integer()
-          | {:error, :invalid_request | :store_unavailable | :commit_outcome_unknown}
-  defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000, max_age_ms \\ :infinity),
-    to: IntentStore
-
-  @doc """
-  Prune stale intents for an agent.
-
-  Pending age starts at creation; blocked age starts at the block timestamp
-  when present, otherwise creation. Locked intents go when their lock is more
-  than a day old. Returns the number removed or the store's admission/error result.
-  """
-  @spec prune_stale_intents(String.t(), pos_integer()) ::
-          non_neg_integer()
-          | {:error, :invalid_request | :store_unavailable | :commit_outcome_unknown}
-  defdelegate prune_stale_intents(agent_id, max_age_ms), to: IntentStore, as: :prune_stale
 
   @doc """
   Export non-completed intents with payload-bound provenance for explicit portability.
@@ -204,18 +100,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   # ============================================================================
 
   @doc """
-  Emit an intent from Mind to Body via the signal bus.
-  """
-  @spec emit_intent(String.t(), struct()) :: :ok
-  defdelegate emit_intent(agent_id, intent), to: Bridge
-
-  @doc """
-  Emit a percept from Body to Mind via the signal bus.
-  """
-  @spec emit_percept(String.t(), struct()) :: :ok
-  defdelegate emit_percept(agent_id, percept), to: Bridge
-
-  @doc """
   Execute an intent and wait for the percept response.
 
   ## Options
@@ -225,32 +109,4 @@ defmodule Arbor.Memory.GoalIntentOps do
   @spec execute_and_wait(String.t(), struct(), keyword()) ::
           {:ok, struct()} | {:error, :timeout}
   defdelegate execute_and_wait(agent_id, intent, opts \\ []), to: Bridge
-
-  # ============================================================================
-  # Bridge Subscriptions (Seed/Host Phase 4)
-  # ============================================================================
-
-  @doc """
-  Subscribe to intents emitted for a specific agent.
-
-  The handler function receives the full signal when an intent is emitted
-  for the given agent_id.
-
-  Returns `{:ok, subscription_id}` or `{:error, reason}`.
-  """
-  @spec subscribe_to_intents(String.t(), (map() -> :ok)) ::
-          {:ok, String.t()} | {:error, term()}
-  defdelegate subscribe_to_intents(agent_id, handler), to: Bridge
-
-  @doc """
-  Subscribe to percepts emitted for a specific agent.
-
-  The handler function receives the full signal when a percept is emitted
-  for the given agent_id.
-
-  Returns `{:ok, subscription_id}` or `{:error, reason}`.
-  """
-  @spec subscribe_to_percepts(String.t(), (map() -> :ok)) ::
-          {:ok, String.t()} | {:error, term()}
-  defdelegate subscribe_to_percepts(agent_id, handler), to: Bridge
 end

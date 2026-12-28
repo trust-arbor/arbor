@@ -331,7 +331,7 @@ defmodule Arbor.Agent.Executor do
     end)
 
     if state.intent_subscription do
-      safe_call(fn -> Arbor.Signals.unsubscribe(state.intent_subscription) end)
+      safe_call(fn -> Arbor.Memory.Intents.unsubscribe(state.intent_subscription) end)
     end
 
     :ok
@@ -441,7 +441,7 @@ defmodule Arbor.Agent.Executor do
   end
 
   defp store_delivery_verdict(state, intent_id) do
-    case safe_call(fn -> Arbor.Memory.get_intent(state.agent_id, intent_id) end) do
+    case safe_call(fn -> Arbor.Memory.Intents.get_intent(state.agent_id, intent_id) end) do
       {:ok, _stored, %{status: :locked}} ->
         :deliver
 
@@ -570,7 +570,7 @@ defmodule Arbor.Agent.Executor do
         duration_ms: duration_ms
       )
 
-    safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
+    safe_call(fn -> Arbor.Memory.Intents.emit_percept(state.agent_id, percept) end)
 
     # An execution failure still returns the intent to :pending for automatic retry
     # (IntentStore blocks it once retries are exhausted). Replacing automatic retry
@@ -607,7 +607,7 @@ defmodule Arbor.Agent.Executor do
   defp handle_blocked(%Intent{} = intent, reason, state) do
     percept = blocked_percept(intent, reason)
 
-    safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
+    safe_call(fn -> Arbor.Memory.Intents.emit_percept(state.agent_id, percept) end)
     state = block_stored_intent(state, intent, reason, percept)
 
     # Forward blocked percept to ActionCycleServer for Mind awareness
@@ -632,7 +632,7 @@ defmodule Arbor.Agent.Executor do
   # Its percept is stored without the id, or it would count as the result of that intent.
   defp block_stored_intent(state, _intent, {:sender_unauthorized, _reason}, percept) do
     percept = %{percept | intent_id: nil}
-    safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
+    safe_call(fn -> Arbor.Memory.Intents.record_percept(state.agent_id, percept) end)
     state
   end
 
@@ -654,7 +654,7 @@ defmodule Arbor.Agent.Executor do
   # again. Remember the outcome until it is stored, so that the command does not run twice,
   # and the percept, so that the mind hears of it.
   defp store_outcome(state, intent_id, {outcome, percept}) do
-    percept = unless_stored(percept, &Arbor.Memory.record_percept(state.agent_id, &1))
+    percept = unless_stored(percept, &Arbor.Memory.Intents.record_percept(state.agent_id, &1))
     outcome = unless_stored(outcome, &tell_store(state.agent_id, intent_id, &1))
 
     if percept || outcome do
@@ -679,8 +679,11 @@ defmodule Arbor.Agent.Executor do
     end
   end
 
-  defp tell_store(agent_id, id, :completed), do: Arbor.Memory.complete_intent(agent_id, id)
-  defp tell_store(agent_id, id, {:failed, why}), do: Arbor.Memory.fail_intent(agent_id, id, why)
+  defp tell_store(agent_id, id, :completed),
+    do: Arbor.Memory.Intents.complete_intent(agent_id, id)
+
+  defp tell_store(agent_id, id, {:failed, why}),
+    do: Arbor.Memory.Intents.fail_intent(agent_id, id, why)
 
   defp tell_store(agent_id, id, {:blocked, why}),
     do: Arbor.Memory.Intents.block_intent(agent_id, id, why)
@@ -737,8 +740,8 @@ defmodule Arbor.Agent.Executor do
           )
       )
 
-    safe_call(fn -> Arbor.Memory.emit_percept(state.agent_id, percept) end)
-    safe_call(fn -> Arbor.Memory.record_percept(state.agent_id, percept) end)
+    safe_call(fn -> Arbor.Memory.Intents.emit_percept(state.agent_id, percept) end)
+    safe_call(fn -> Arbor.Memory.Intents.record_percept(state.agent_id, percept) end)
     forward_percept_to_action_cycle(state.agent_id, percept)
 
     safe_emit(:agent, :intent_awaiting_approval, %{
@@ -986,7 +989,9 @@ defmodule Arbor.Agent.Executor do
     Logger.debug("[Executor] Subscribing to intents for #{state.agent_id}")
 
     handler = build_intent_handler(executor_pid)
-    result = safe_call(fn -> Arbor.Memory.subscribe_to_intents(state.agent_id, handler) end)
+
+    result =
+      safe_call(fn -> Arbor.Memory.Intents.subscribe_to_intents(state.agent_id, handler) end)
 
     Logger.debug("[Executor] Subscription result: #{inspect(result)}")
 

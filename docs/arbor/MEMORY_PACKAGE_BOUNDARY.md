@@ -110,6 +110,16 @@ historical. The two direct store delegates retain the read/status shape,
 validation, terminal-state protection, and unavailable or unknown-commit
 errors. Executor's retries and outcome handling remain in the caller.
 
+The remaining observed intent/percept calls now use `Intents`: 17 additional
+arities across Agent and Orchestrator, plus all 13 dynamic Actions and
+MentalExecutor bridge sites. Executor also closes its intent subscription
+through `Intents.unsubscribe/1`, retaining its existing safe cleanup. The
+facade has 19 function names and 20 arities, with no unused lower-arity
+conveniences. The corresponding root and `GoalIntentOps` aliases retire.
+The fresh dev BEAM scan measures 31 external root imports across 16 arities,
+down from 58/33: nine arities beyond the seven-arity root target. Fallbacks,
+retries, age limits, and stored checkpoint module names are unchanged.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -171,8 +181,8 @@ modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
 its remaining goal operations still need to move from the root.
 `WorkingMemoryOps` now owns `fetch_working_memory/1` and
 `skill_version_manifest/1`; its other planned
-operations still need to be routed. `Intents` owns the two interrupted-intent
-operations below; its other operations still need named routes. `Code` and
+operations still need to be routed. `Intents` owns the complete observed
+intent/percept surface below, including subscription cleanup. `Code` and
 `Relationships` still need to be created or split from existing services.
 `Proposals` and `ThinkingOps` now route their observed consumers through named facades.
 Existing operation modules need their uncalled public functions made internal
@@ -218,7 +228,9 @@ The exact operation group assignment for all 117 currently imported root
 arities is below. Each group holds at most 17 **static** imported arities;
 the root holds seven. Dynamic calls add `consolidate_identity/2` to
 `IdentityOps` and `prune_stale_intents/2` to `Intents`, making 17 and 18
-observed arities respectively. Before this export list can become
+observed arities respectively in the initial audit. The interruption route
+adds `locked_intents/1`; subscription ownership adds `unsubscribe/1`, making
+the complete current Intents surface 20 arities. Before this export list can become
 code, move callers to these groups and remove the old root aliases. Keep one
 name for each operation, including default-argument arities, with no parallel
 long alias.
@@ -229,6 +241,7 @@ These required dynamic arities are absent from the 117 static root imports:
 | --- | --- | --- |
 | `Goals` | `add_goal_note/3`, `get_goal/2`, `get_goal_tree/2` | Agent MentalExecutor |
 | `Intents` | `prune_stale_intents/2` | Actions SessionGoals |
+| `Intents` | `unsubscribe/1` | Agent Executor (closes its Memory-owned subscription) |
 | `Proposals` | `reject_proposal/3` | Agent MentalExecutor and Actions SessionGoals |
 | `Relationships` | `new/2`, `summarize/1,2` | Actions Relationship's constructed-module calls |
 | Configured Actions Skill bridge | `new_working_memory/1`, `activate_working_memory_skill/2` | Actions Skill's injected `memory_module`; preserve its provider selection and fallbacks |
@@ -554,21 +567,25 @@ root forwards are retired. `IndexOps.batch_index/2,3` and
 `Retrieval.batch_index/2,3` remain internal to Memory and outside the target
 package export list above.
 
-### `Arbor.Memory.Intents` (18 target arities; 2 routed)
+### `Arbor.Memory.Intents` (19 names; 20 routed arities)
 
 `block_intent/3`, `complete_intent/2`, `emit_intent/2`, `emit_percept/2`, `fail_intent/3`,
 `get_intent/2`, `lock_intent/2`, `locked_intents/1`, `pending_intentions/1`, `pending_intentions/2`,
-`pending_intents_for_goal/2`, `recent_intents/2`, `recent_percepts/2`, `record_intent/2`,
+`pending_intents_for_goal/2`, `prune_stale_intents/2`, `recent_intents/2`, `recent_percepts/2`, `record_intent/2`,
 `record_percept/2`, `subscribe_to_intents/2`, `subscribe_to_percepts/2`,
-`unlock_stale_intents/3`.
+`unlock_stale_intents/3`, `unsubscribe/1`.
 
-The routed surface is `locked_intents/1` and `block_intent/3`, both direct
-delegates to the authoritative IntentStore. Executor uses them to settle
-interrupted commands. Locked reads retain their tagged list/status result;
-blocking retains terminal-state protection, validation, taint handling, and
-the store's unavailable or unknown-commit errors. Executor keeps its existing
-retry and outcome handling. The root and `GoalIntentOps` aliases retire.
-The remaining entries are target operations, not current facade exports.
+Storage methods delegate directly to the authoritative IntentStore, with
+`prune_stale_intents/2` selecting its `prune_stale/2` operation. Emission,
+subscription, and cleanup delegate directly to Bridge. Recording and emission
+are distinct operations. Subscriptions receive typed `Intent` or `Percept`
+values filtered by agent, and callers close their IDs through this facade.
+The root and `GoalIntentOps` aliases retire, including unobserved convenience
+arities. Existing list fallbacks, tagged errors, retry/age limits, taint,
+terminal protection, and unavailable/unknown-commit handling remain intact.
+The dynamic bridges keep their exact argument lists, normalization, rescued
+errors, and fallback values. This route does not change other callers'
+subscription lifetime behavior or declare the final package Boundary yet.
 
 ### `Arbor.Memory.KnowledgeOps` (15 arities)
 

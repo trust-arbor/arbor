@@ -214,7 +214,7 @@ defmodule Arbor.Actions.SessionGoals do
 
       existing_pending =
         Arbor.Actions.SessionMemory.bridge(
-          Arbor.Memory,
+          Arbor.Memory.Intents,
           :pending_intents_for_goal,
           [agent_id, goal_id],
           []
@@ -287,7 +287,7 @@ defmodule Arbor.Actions.SessionGoals do
     # The heartbeat goes on without the command, so this is the only trace of its loss.
     defp record_intent(agent_id, intent) do
       case Arbor.Actions.SessionMemory.bridge(
-             Arbor.Memory,
+             Arbor.Memory.Intents,
              :record_intent,
              [agent_id, intent],
              nil
@@ -581,7 +581,7 @@ defmodule Arbor.Actions.SessionGoals do
 
       count =
         Arbor.Actions.SessionMemory.bridge(
-          Arbor.Memory,
+          Arbor.Memory.Intents,
           :prune_stale_intents,
           [agent_id, max_age_ms],
           0

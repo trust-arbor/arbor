@@ -169,7 +169,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilderRuntimeTest do
 
     defp record(ctx, outcome, data, opts) do
       percept = Percept.new(:action_result, outcome, [data: data] ++ opts)
-      assert {:ok, _} = Arbor.Memory.record_percept(ctx.agent_id, percept)
+      assert {:ok, _} = Arbor.Memory.Intents.record_percept(ctx.agent_id, percept)
     end
 
     defp shown(ctx) do

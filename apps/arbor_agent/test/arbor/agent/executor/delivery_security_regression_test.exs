@@ -124,7 +124,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
        %{agent_id: agent_id} do
     :persistent_term.put(@mode_key, :approved)
     intent = store_locked_intent!(agent_id, "int_m0_completed")
-    assert :ok = Arbor.Memory.complete_intent(agent_id, intent.id)
+    assert :ok = Arbor.Memory.Intents.complete_intent(agent_id, intent.id)
 
     {:ok, _pid} = Executor.start(agent_id)
     assert :ok = Executor.execute(agent_id, intent)
@@ -132,7 +132,9 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
     assert status.stats.intents_executed == 0
     assert :persistent_term.get(@calls_key) == 0
-    assert {:ok, _intent, %{status: :completed}} = Arbor.Memory.get_intent(agent_id, intent.id)
+
+    assert {:ok, _intent, %{status: :completed}} =
+             Arbor.Memory.Intents.get_intent(agent_id, intent.id)
   end
 
   test "security regression: an intent dropped from the store while it ran does not run again",
@@ -172,11 +174,13 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert :ok = Executor.execute(agent_id, intent)
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
 
-    assert {:ok, _intent, status} = Arbor.Memory.get_intent(agent_id, intent.id)
+    assert {:ok, _intent, status} = Arbor.Memory.Intents.get_intent(agent_id, intent.id)
     assert status.status == :blocked
     assert status.retry_count == 0
 
-    refute Enum.any?(Arbor.Memory.pending_intentions(agent_id), fn {i, _} -> i.id == intent.id end)
+    refute Enum.any?(Arbor.Memory.Intents.pending_intentions(agent_id), fn {i, _} ->
+             i.id == intent.id
+           end)
   end
 
   test "an oversized refusal reason still blocks the intent", %{agent_id: agent_id} do
@@ -187,13 +191,14 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert :ok = Executor.execute(agent_id, intent)
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
 
-    assert {:ok, _intent, %{status: :blocked}} = Arbor.Memory.get_intent(agent_id, intent.id)
+    assert {:ok, _intent, %{status: :blocked}} =
+             Arbor.Memory.Intents.get_intent(agent_id, intent.id)
   end
 
   test "security regression: an unauthorized sender cannot mutate a stored intent or prompt an approval",
        %{agent_id: agent_id} do
     stored = act_intent("int_m0_victim")
-    assert {:ok, _} = Arbor.Memory.record_intent(agent_id, stored)
+    assert {:ok, _} = Arbor.Memory.Intents.record_intent(agent_id, stored)
 
     forged = %{stored | metadata: %{source_agent: "agent_m0_intruder"}}
 
@@ -201,7 +206,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert :ok = Executor.execute(agent_id, forged)
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
 
-    assert {:ok, _intent, status} = Arbor.Memory.get_intent(agent_id, stored.id)
+    assert {:ok, _intent, status} = Arbor.Memory.Intents.get_intent(agent_id, stored.id)
     assert status.status == :pending
     assert Map.get(status, :retry_count, 0) == 0
     # The forged intent never reached the authorizer (which can open approvals).
@@ -209,7 +214,9 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     refute_received {:waiter, _, _}
 
     # The mind reads the names of commands. This one was chosen by a stranger.
-    assert [%Percept{outcome: :blocked, data: data}] = Arbor.Memory.recent_percepts(agent_id)
+    assert [%Percept{outcome: :blocked, data: data}] =
+             Arbor.Memory.Intents.recent_percepts(agent_id, [])
+
     refute Map.has_key?(data, "action_type")
   end
 
@@ -226,7 +233,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
     # Nor does the refusal count as its result.
     assert [%{outcome: :blocked, intent_id: nil}, _waiting] =
-             Arbor.Memory.recent_percepts(agent_id)
+             Arbor.Memory.Intents.recent_percepts(agent_id, [])
 
     assert {:ok, %{outcome: :partial}} = Arbor.Memory.get_percept_for_intent(agent_id, intent.id)
 
@@ -259,12 +266,15 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
       await_stats(agent_id, &(&1.stats.intents_blocked == n))
 
       reason = inspect({:approval_denied, words})
-      assert [%Percept{outcome: :blocked} = percept | _] = Arbor.Memory.recent_percepts(agent_id)
+
+      assert [%Percept{outcome: :blocked} = percept | _] =
+               Arbor.Memory.Intents.recent_percepts(agent_id, [])
+
       assert percept.data["reason"] == reason
       assert heartbeat_prompt([percept]) =~ "- park_probe_unknown_action: blocked (#{reason})\n"
 
       assert {:ok, _intent, %{status: :blocked, last_failure_reason: "blocked: " <> ^reason}} =
-               Arbor.Memory.get_intent(agent_id, intent.id)
+               Arbor.Memory.Intents.get_intent(agent_id, intent.id)
     end
   end
 
@@ -292,11 +302,11 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
     for {id, created_at} <- [{"int_old", two_hours_ago}, {"int_new", DateTime.utc_now()}] do
       intent = %{act_intent(id) | created_at: created_at}
-      assert {:ok, _} = Arbor.Memory.record_intent(agent_id, intent)
+      assert {:ok, _} = Arbor.Memory.Intents.record_intent(agent_id, intent)
     end
 
     assert ExecutorIntegration.route_pending_intentions(agent_id) == ["int_new"]
-    assert {:error, :not_found} = Arbor.Memory.get_intent(agent_id, "int_old")
+    assert {:error, :not_found} = Arbor.Memory.Intents.get_intent(agent_id, "int_old")
   end
 
   test "security regression: an old command that ran when the agent was stopped does not run again",
@@ -311,8 +321,10 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert ExecutorIntegration.route_pending_intentions(agent_id, opts) == ["int_interrupted"]
 
     # It may still be running, so it stays known: a second delivery must find its result.
-    assert {:ok, _intent, %{status: :locked}} = Arbor.Memory.get_intent(agent_id, "int_old")
-    assert [] = Arbor.Memory.pending_intentions(agent_id)
+    assert {:ok, _intent, %{status: :locked}} =
+             Arbor.Memory.Intents.get_intent(agent_id, "int_old")
+
+    assert [] = Arbor.Memory.Intents.pending_intentions(agent_id)
   end
 
   test "security regression: an old interrupted command does not keep out the next one like it",
@@ -325,7 +337,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
     # The mind hears that the result is unknown and can plan the command again.
     assert [%Percept{intent_id: "int_old", outcome: :blocked} = percept] =
-             Arbor.Memory.recent_percepts(agent_id)
+             Arbor.Memory.Intents.recent_percepts(agent_id, [])
 
     assert %{"action_type" => "park_probe_unknown_action", "reason" => reason} = percept.data
     assert reason =~ "the result is unknown"
@@ -339,11 +351,13 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
     # The young one runs again by itself. Until then it stands for the same command.
     assert {:ok, _} = StoreDecompositions.run(params, %{})
-    assert [%{id: "int_young"}] = Arbor.Memory.pending_intents_for_goal(agent_id, "goal_1")
 
-    assert :ok = Arbor.Memory.complete_intent(agent_id, "int_young")
+    assert [%{id: "int_young"}] =
+             Arbor.Memory.Intents.pending_intents_for_goal(agent_id, "goal_1")
+
+    assert :ok = Arbor.Memory.Intents.complete_intent(agent_id, "int_young")
     assert {:ok, _} = StoreDecompositions.run(params, %{})
-    assert [%{id: new_id}] = Arbor.Memory.pending_intents_for_goal(agent_id, "goal_1")
+    assert [%{id: new_id}] = Arbor.Memory.Intents.pending_intents_for_goal(agent_id, "goal_1")
     refute new_id in ["int_old", "int_young"]
   end
 
@@ -354,7 +368,9 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     without_intent_store(fn -> {:ok, _pid} = Executor.start(agent_id, store_retry_ms: 20) end)
 
     await_stats(agent_id, &(&1.stats.intents_blocked == 1))
-    assert {:ok, _intent, %{status: :blocked}} = Arbor.Memory.get_intent(agent_id, "int_almost")
+
+    assert {:ok, _intent, %{status: :blocked}} =
+             Arbor.Memory.Intents.get_intent(agent_id, "int_almost")
   end
 
   test "security regression: an old command is reported once while the store takes no changes",
@@ -371,10 +387,10 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     end)
 
     await_stats(agent_id, fn _status ->
-      match?({:ok, _, %{status: :blocked}}, Arbor.Memory.get_intent(agent_id, "int_old"))
+      match?({:ok, _, %{status: :blocked}}, Arbor.Memory.Intents.get_intent(agent_id, "int_old"))
     end)
 
-    assert [%Percept{intent_id: "int_old"}] = Arbor.Memory.recent_percepts(agent_id)
+    assert [%Percept{intent_id: "int_old"}] = Arbor.Memory.Intents.recent_percepts(agent_id, [])
   end
 
   test "a command that the running Executor has taken is not called interrupted",
@@ -404,18 +420,23 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     end)
 
     # It is still locked, so the stale-lock sweep delivers it again.
-    assert {:ok, _intent, %{status: :locked}} = Arbor.Memory.get_intent(agent_id, intent.id)
+    assert {:ok, _intent, %{status: :locked}} =
+             Arbor.Memory.Intents.get_intent(agent_id, intent.id)
+
     assert :ok = Executor.execute(agent_id, intent)
     status = await_stats(agent_id, &(&1.stats.intents_dropped == 1))
     assert status.stats.intents_executed == 1
 
     await_stats(agent_id, fn _status ->
-      match?({:ok, _, %{status: :completed}}, Arbor.Memory.get_intent(agent_id, intent.id))
+      match?(
+        {:ok, _, %{status: :completed}},
+        Arbor.Memory.Intents.get_intent(agent_id, intent.id)
+      )
     end)
 
     # The mind hears of it too, and which command it was.
     assert [%Percept{outcome: :success} = done, %Percept{outcome: :partial} = parked] =
-             Arbor.Memory.recent_percepts(agent_id)
+             Arbor.Memory.Intents.recent_percepts(agent_id, [])
 
     assert %{"action_type" => "park_probe_unknown_action"} = done.data
     prompt = heartbeat_prompt([done, parked])
@@ -477,8 +498,8 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
 
   defp store_locked_intent!(agent_id, id, created_at \\ DateTime.utc_now(), goal_id \\ nil) do
     intent = %{act_intent(id) | created_at: created_at, goal_id: goal_id}
-    assert {:ok, _} = Arbor.Memory.record_intent(agent_id, intent)
-    assert {:ok, locked} = Arbor.Memory.lock_intent(agent_id, intent.id)
+    assert {:ok, _} = Arbor.Memory.Intents.record_intent(agent_id, intent)
+    assert {:ok, locked} = Arbor.Memory.Intents.lock_intent(agent_id, intent.id)
     locked
   end
 

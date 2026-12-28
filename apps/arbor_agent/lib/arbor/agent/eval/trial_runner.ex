@@ -354,7 +354,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
     for decomp <- parsed.decompositions do
       for intent <- Map.get(decomp, :intentions, []) do
         safe_call(fn ->
-          Arbor.Memory.record_intent(agent_id, %{
+          Arbor.Memory.Intents.record_intent(agent_id, %{
             action: intent.action,
             params: intent[:params] || %{},
             goal_id: decomp.goal_id,

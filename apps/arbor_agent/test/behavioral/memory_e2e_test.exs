@@ -460,7 +460,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
       run_mock_heartbeat(agent_id, 1, mock)
 
       # Verify intents were recorded with goal linkage
-      intents = Memory.recent_intents(agent_id, limit: 10)
+      intents = Arbor.Memory.Intents.recent_intents(agent_id, limit: 10)
       goal_intents = Enum.filter(intents, &(&1.goal_id == target_goal_id))
       assert length(goal_intents) >= 2
 
@@ -808,7 +808,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
             reasoning: intention[:reasoning]
           )
 
-        Memory.record_intent(agent_id, intent)
+        Arbor.Memory.Intents.record_intent(agent_id, intent)
       end
     end
 

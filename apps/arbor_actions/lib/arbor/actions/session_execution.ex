@@ -212,7 +212,7 @@ defmodule Arbor.Actions.SessionExecution do
   @doc false
   @spec record_percept(String.t(), Percept.t() | map()) :: :ok
   def record_percept(agent_id, percept) do
-    SessionMemory.bridge(Arbor.Memory, :record_percept, [agent_id, percept], :ok)
+    SessionMemory.bridge(Arbor.Memory.Intents, :record_percept, [agent_id, percept], :ok)
     :ok
   end
 

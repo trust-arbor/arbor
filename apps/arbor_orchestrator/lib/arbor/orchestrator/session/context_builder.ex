@@ -345,7 +345,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   end
 
   def load_active_intents(agent_id) do
-    case Arbor.Memory.pending_intentions(agent_id) do
+    case Arbor.Memory.Intents.pending_intentions(agent_id) do
       intents when is_list(intents) ->
         Enum.map(intents, fn
           {intent, status} when is_map(intent) ->
@@ -398,7 +398,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   end
 
   def load_recent_percepts(agent_id) do
-    case Arbor.Memory.recent_percepts(agent_id, limit: 5) do
+    case Arbor.Memory.Intents.recent_percepts(agent_id, limit: 5) do
       percepts when is_list(percepts) ->
         percepts
         |> without_ended_waits()
@@ -462,7 +462,7 @@ defmodule Arbor.Orchestrator.Session.ContextBuilder do
   "something happened".
   """
   def load_new_percepts(agent_id, since) do
-    case Arbor.Memory.recent_percepts(agent_id, limit: 5) do
+    case Arbor.Memory.Intents.recent_percepts(agent_id, limit: 5) do
       percepts when is_list(percepts) ->
         percepts
         |> Enum.filter(&percept_after?(&1, since))

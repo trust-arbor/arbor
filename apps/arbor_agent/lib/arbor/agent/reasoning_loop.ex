@@ -91,7 +91,7 @@ defmodule Arbor.Agent.ReasoningLoop do
     loop_pid = self()
 
     safe_call(fn ->
-      Arbor.Memory.subscribe_to_percepts(agent_id, &forward_percept_signal(&1, loop_pid))
+      Arbor.Memory.Intents.subscribe_to_percepts(agent_id, &forward_percept_signal(&1, loop_pid))
     end)
 
     # Auto-start continuous mode
@@ -184,8 +184,8 @@ defmodule Arbor.Agent.ReasoningLoop do
     end)
 
     # 3. Record and emit intent
-    safe_call(fn -> Arbor.Memory.record_intent(agent_id, intent) end)
-    safe_call(fn -> Arbor.Memory.emit_intent(agent_id, intent) end)
+    safe_call(fn -> Arbor.Memory.Intents.record_intent(agent_id, intent) end)
+    safe_call(fn -> Arbor.Memory.Intents.emit_intent(agent_id, intent) end)
 
     safe_emit(:agent, :loop_iteration, %{
       agent_id: agent_id,

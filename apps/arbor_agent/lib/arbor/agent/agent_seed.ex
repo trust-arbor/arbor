@@ -403,7 +403,7 @@ defmodule Arbor.Agent.AgentSeed do
 
     case percept.outcome do
       :success ->
-        safe_memory_call(fn -> Arbor.Memory.complete_intent(agent_id, intent_id) end)
+        safe_memory_call(fn -> Arbor.Memory.Intents.complete_intent(agent_id, intent_id) end)
 
       outcome when outcome in [:failure, :error] ->
         handle_intent_failure(agent_id, intent_id, percept)
@@ -420,10 +420,10 @@ defmodule Arbor.Agent.AgentSeed do
   defp handle_intent_failure(agent_id, intent_id, percept) do
     reason = inspect(percept.error || percept.outcome)
 
-    case safe_memory_call(fn -> Arbor.Memory.fail_intent(agent_id, intent_id, reason) end) do
+    case safe_memory_call(fn -> Arbor.Memory.Intents.fail_intent(agent_id, intent_id, reason) end) do
       {:ok, retry_count} when retry_count >= @max_intent_retries ->
         # Abandon this intent — too many retries
-        safe_memory_call(fn -> Arbor.Memory.complete_intent(agent_id, intent_id) end)
+        safe_memory_call(fn -> Arbor.Memory.Intents.complete_intent(agent_id, intent_id) end)
 
         # Look up the goal_id for signaling
         goal_id = get_intent_goal_id(agent_id, intent_id)
@@ -454,7 +454,7 @@ defmodule Arbor.Agent.AgentSeed do
   defp maybe_flag_dead_letter_goal(agent_id, goal_id) do
     pending =
       safe_memory_call(fn ->
-        Arbor.Memory.pending_intents_for_goal(agent_id, goal_id)
+        Arbor.Memory.Intents.pending_intents_for_goal(agent_id, goal_id)
       end)
 
     # If no pending intents remain, all were completed or abandoned — goal is a dead letter
@@ -476,7 +476,7 @@ defmodule Arbor.Agent.AgentSeed do
   end
 
   defp get_intent_goal_id(agent_id, intent_id) do
-    case safe_memory_call(fn -> Arbor.Memory.get_intent(agent_id, intent_id) end) do
+    case safe_memory_call(fn -> Arbor.Memory.Intents.get_intent(agent_id, intent_id) end) do
       {:ok, intent, _status} -> intent.goal_id
       _ -> nil
     end

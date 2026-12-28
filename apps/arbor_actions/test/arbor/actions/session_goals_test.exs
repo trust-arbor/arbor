@@ -247,7 +247,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
                )
 
       assert [%Intent{action: :file_read} = first] =
-               Memory.pending_intents_for_goal(agent_id, goal_id)
+               Arbor.Memory.Intents.pending_intents_for_goal(agent_id, goal_id)
 
       assert {:ok, %{decompositions_stored: true}} =
                SessionGoals.StoreDecompositions.run(
@@ -255,7 +255,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
                  %{}
                )
 
-      assert [%Intent{id: id}] = Memory.pending_intents_for_goal(agent_id, goal_id)
+      assert [%Intent{id: id}] = Arbor.Memory.Intents.pending_intents_for_goal(agent_id, goal_id)
       assert id == first.id
     end
 
@@ -294,7 +294,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
         end)
 
       assert [%{target: "/x"}, %{target: ~s(%{"path" => "/x"}), reasoning: ~s(["a", 1])}] =
-               Memory.pending_intents_for_goal(agent_id, "g1")
+               Arbor.Memory.Intents.pending_intents_for_goal(agent_id, "g1")
 
       assert log =~ ~s(cannot store the command "file_write" for #{agent_id}: :invalid_payload)
     end
@@ -314,7 +314,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
           for _n <- 1..2, do: assert({:ok, _} = SessionGoals.StoreDecompositions.run(params, %{}))
         end)
 
-      assert [%{action: action, goal_id: "7"}] = Memory.recent_intents(agent_id)
+      assert [%{action: action, goal_id: "7"}] = Arbor.Memory.Intents.recent_intents(agent_id, [])
       assert to_string(action) == "file_list"
       assert log =~ ~s(a planned step of #{agent_id} names no action: :no_map)
     end
@@ -335,7 +335,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
       log =
         capture_log(fn -> assert {:ok, _} = SessionGoals.StoreDecompositions.run(params, %{}) end)
 
-      assert [] = Memory.recent_intents(agent_id)
+      assert [] = Arbor.Memory.Intents.recent_intents(agent_id, [])
       assert log =~ ~s(of #{agent_id} names no action: ["params", "type"])
       refute log =~ "+15550100"
       assert length(String.split(log, "names no action")) == length(steps) + 1
@@ -544,16 +544,18 @@ defmodule Arbor.Actions.SessionGoalsTest do
 
       fresh = Intent.action(:file_write, %{}, goal_id: goal_id)
 
-      assert {:ok, %Intent{id: stale_id}} = Memory.record_intent(agent_id, stale)
-      assert {:ok, %Intent{id: fresh_id}} = Memory.record_intent(agent_id, fresh)
+      assert {:ok, %Intent{id: stale_id}} = Arbor.Memory.Intents.record_intent(agent_id, stale)
+      assert {:ok, %Intent{id: fresh_id}} = Arbor.Memory.Intents.record_intent(agent_id, fresh)
       assert stale_id == stale.id
       assert fresh_id == fresh.id
 
       assert {:ok, %{intents_pruned: 1}} =
                SessionGoals.PruneStaleIntents.run(%{agent_id: agent_id}, %{})
 
-      assert {:error, :not_found} = Memory.get_intent(agent_id, stale_id)
-      assert {:ok, %Intent{id: ^fresh_id}, _status} = Memory.get_intent(agent_id, fresh_id)
+      assert {:error, :not_found} = Arbor.Memory.Intents.get_intent(agent_id, stale_id)
+
+      assert {:ok, %Intent{id: ^fresh_id}, _status} =
+               Arbor.Memory.Intents.get_intent(agent_id, fresh_id)
     end
   end
 end

@@ -219,7 +219,7 @@ defmodule Arbor.Agent.Executor.ApprovedHeartbeatActionTest do
     assert [%{outcome: :partial}, %{outcome: :partial}] = heartbeat(ctx, [@message, second])
     assert_received {:sent, "somebody@example.com", "report 1"}
 
-    percepts = Arbor.Memory.recent_percepts(ctx.agent_id, limit: 3)
+    percepts = Arbor.Memory.Intents.recent_percepts(ctx.agent_id, limit: 3)
     assert [:partial, :success, :partial] = Enum.map(percepts, & &1.outcome)
 
     assert [other, first, first] = Enum.map(percepts, &stringify(&1.data)["approval_id"])
@@ -266,7 +266,7 @@ defmodule Arbor.Agent.Executor.ApprovedHeartbeatActionTest do
   end
 
   defp last_percept(ctx) do
-    [percept | _older] = Arbor.Memory.recent_percepts(ctx.agent_id, limit: 1)
+    [percept | _older] = Arbor.Memory.Intents.recent_percepts(ctx.agent_id, limit: 1)
     percept
   end
 

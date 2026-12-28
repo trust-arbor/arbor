@@ -179,14 +179,16 @@ defmodule Arbor.Agent.MentalExecutor do
         params: %{goal_id: goal_id, urgency: urgency}
       )
 
-    with_memory_bridge(:record_intent, [agent_id, intent])
+    with_memory_bridge(:record_intent, [agent_id, intent], Arbor.Memory.Intents)
   end
 
   def execute_handler(:plan_list, agent_id, params) do
     limit = Map.get(params, :limit) || Map.get(params, "limit", 20)
 
     intents =
-      normalize_list_result(with_memory_bridge(:recent_intents, [agent_id, [limit: limit]]))
+      normalize_list_result(
+        with_memory_bridge(:recent_intents, [agent_id, [limit: limit]], Arbor.Memory.Intents)
+      )
 
     {:ok, %{intents: summarize_intents(intents), count: length(intents)}}
   end
@@ -200,14 +202,14 @@ defmodule Arbor.Agent.MentalExecutor do
     else
       case action do
         a when a in ["complete", :complete] ->
-          with_memory_bridge(:complete_intent, [agent_id, intent_id])
+          with_memory_bridge(:complete_intent, [agent_id, intent_id], Arbor.Memory.Intents)
 
         a when a in ["fail", :fail] ->
           reason = Map.get(params, :reason) || Map.get(params, "reason", "failed")
-          with_memory_bridge(:fail_intent, [agent_id, intent_id, reason])
+          with_memory_bridge(:fail_intent, [agent_id, intent_id, reason], Arbor.Memory.Intents)
 
         a when a in ["lock", :lock] ->
-          with_memory_bridge(:lock_intent, [agent_id, intent_id])
+          with_memory_bridge(:lock_intent, [agent_id, intent_id], Arbor.Memory.Intents)
 
         _ ->
           {:error, {:unknown_action, action}}
@@ -219,7 +221,11 @@ defmodule Arbor.Agent.MentalExecutor do
     goal_id = Map.get(params, :goal_id) || Map.get(params, "goal_id")
 
     if goal_id do
-      case with_memory_bridge(:pending_intents_for_goal, [agent_id, goal_id]) do
+      case with_memory_bridge(
+             :pending_intents_for_goal,
+             [agent_id, goal_id],
+             Arbor.Memory.Intents
+           ) do
         {:ok, intents} ->
           {:ok,
            %{
@@ -232,7 +238,7 @@ defmodule Arbor.Agent.MentalExecutor do
           error
       end
     else
-      case with_memory_bridge(:pending_intentions, [agent_id, []]) do
+      case with_memory_bridge(:pending_intentions, [agent_id, []], Arbor.Memory.Intents) do
         {:ok, pending} ->
           items =
             Enum.map(pending, fn
@@ -495,7 +501,7 @@ defmodule Arbor.Agent.MentalExecutor do
   defp has_pending_intents?(agent_id, goal) do
     gid = goal_id(goal)
 
-    case with_memory_bridge(:pending_intents_for_goal, [agent_id, gid]) do
+    case with_memory_bridge(:pending_intents_for_goal, [agent_id, gid], Arbor.Memory.Intents) do
       {:ok, [_ | _]} -> true
       _ -> false
     end

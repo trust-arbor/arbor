@@ -105,7 +105,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
        ctx do
     seed_record!("intents:#{ctx.agent_id}", fixture("intents.json"))
 
-    assert {:ok, legacy, status} = Memory.get_intent(ctx.agent_id, "intent_legacy")
+    assert {:ok, legacy, status} = Arbor.Memory.Intents.get_intent(ctx.agent_id, "intent_legacy")
     assert legacy.reasoning == "Synthetic historical reasoning"
     assert legacy.created_at == ~U[2026-07-28 12:00:00Z]
     assert status == %{status: :locked, locked_at: ~U[2026-07-28 12:00:00Z], retry_count: 3}
@@ -113,17 +113,25 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     assert percept.summary == "Synthetic result"
     assert_missing_intent_label(ctx.agent_id, legacy.id)
 
-    assert :ok = Memory.complete_intent(ctx.agent_id, legacy.id)
-    assert {:ok, ^legacy, completed_status} = Memory.get_intent(ctx.agent_id, legacy.id)
+    assert :ok = Arbor.Memory.Intents.complete_intent(ctx.agent_id, legacy.id)
+
+    assert {:ok, ^legacy, completed_status} =
+             Arbor.Memory.Intents.get_intent(ctx.agent_id, legacy.id)
+
     assert completed_status.status == :completed
     fresh = Intent.think("Synthetic newly accumulated intention")
-    assert {:ok, ^fresh} = Memory.record_intent(ctx.agent_id, fresh)
+    assert {:ok, ^fresh} = Arbor.Memory.Intents.record_intent(ctx.agent_id, fresh)
     restart_owners!(ctx)
 
-    assert {:ok, ^legacy, ^completed_status} = Memory.get_intent(ctx.agent_id, legacy.id)
+    assert {:ok, ^legacy, ^completed_status} =
+             Arbor.Memory.Intents.get_intent(ctx.agent_id, legacy.id)
+
     assert {:ok, ^percept} = Memory.get_percept_for_intent(ctx.agent_id, legacy.id)
-    assert {:ok, ^fresh, %{status: :pending}} = Memory.get_intent(ctx.agent_id, fresh.id)
-    assert length(Memory.recent_intents(ctx.agent_id)) == 2
+
+    assert {:ok, ^fresh, %{status: :pending}} =
+             Arbor.Memory.Intents.get_intent(ctx.agent_id, fresh.id)
+
+    assert length(Arbor.Memory.Intents.recent_intents(ctx.agent_id, [])) == 2
     assert_missing_intent_label(ctx.agent_id, legacy.id)
   end
 

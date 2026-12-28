@@ -36,7 +36,7 @@ defmodule Arbor.Agent.Seed do
   alias Arbor.Common.SafeAtom
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
-  alias Arbor.Memory.{Goals, IdentityOps, WorkingMemoryOps}
+  alias Arbor.Memory.{Goals, IdentityOps, Intents, WorkingMemoryOps}
 
   @seed_version 1
 
@@ -639,14 +639,14 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp capture_intents(agent_id, limit) do
-    Memory.recent_intents(agent_id, limit: limit)
+    Intents.recent_intents(agent_id, limit: limit)
     |> Enum.map(&safe_from_struct/1)
   rescue
     _ -> []
   end
 
   defp capture_percepts(agent_id, limit) do
-    Memory.recent_percepts(agent_id, limit: limit)
+    Intents.recent_percepts(agent_id, limit: limit)
     |> Enum.map(&safe_from_struct/1)
   rescue
     _ -> []

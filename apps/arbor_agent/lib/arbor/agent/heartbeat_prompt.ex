@@ -344,7 +344,9 @@ defmodule Arbor.Agent.HeartbeatPrompt do
   defp find_decomposition_target(goals, agent_id) do
     # Find highest-priority goal that has no pending intentions
     Enum.find(goals, fn goal ->
-      pending = safe_call(fn -> Arbor.Memory.pending_intents_for_goal(agent_id, goal.id) end)
+      pending =
+        safe_call(fn -> Arbor.Memory.Intents.pending_intents_for_goal(agent_id, goal.id) end)
+
       pending == [] or pending == nil
     end)
   end
@@ -395,7 +397,7 @@ defmodule Arbor.Agent.HeartbeatPrompt do
     agent_id = state[:id] || state[:agent_id]
 
     percepts =
-      safe_call(fn -> Arbor.Memory.recent_percepts(agent_id, limit: 5) end) || []
+      safe_call(fn -> Arbor.Memory.Intents.recent_percepts(agent_id, limit: 5) end) || []
 
     if percepts == [] do
       nil

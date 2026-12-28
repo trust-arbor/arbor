@@ -281,39 +281,10 @@ defmodule Arbor.Memory do
   defdelegate add_goal_note(agent_id, goal_id, note), to: GoalIntentOps
   defdelegate export_all_goals(agent_id), to: GoalIntentOps
   defdelegate export_all_goals_exact(agent_id), to: GoalStore
-  defdelegate record_intent(agent_id, intent), to: GoalIntentOps
-  defdelegate recent_intents(agent_id, opts \\ []), to: GoalIntentOps
-  defdelegate record_percept(agent_id, percept), to: GoalIntentOps
-  defdelegate recent_percepts(agent_id, opts \\ []), to: GoalIntentOps
   defdelegate get_percept_for_intent(agent_id, intent_id), to: GoalIntentOps
-  defdelegate pending_intents_for_goal(agent_id, goal_id), to: GoalIntentOps
-  defdelegate get_intent(agent_id, intent_id), to: GoalIntentOps
-  defdelegate pending_intentions(agent_id, opts \\ []), to: GoalIntentOps
-  defdelegate lock_intent(agent_id, intent_id), to: GoalIntentOps
-  defdelegate complete_intent(agent_id, intent_id), to: GoalIntentOps
-  defdelegate fail_intent(agent_id, intent_id, reason \\ "unknown"), to: GoalIntentOps
-
-  defdelegate unlock_stale_intents(agent_id, timeout_ms \\ 60_000, max_age_ms \\ :infinity),
-    to: GoalIntentOps
-
-  @doc """
-  Prune stale intents, returning the count or store error.
-
-  Blocked intent age starts at the block timestamp when present, otherwise at
-  creation. Locked intents go when their lock is more than a day old. A
-  nonpositive age is rejected by the store.
-  """
-  @spec prune_stale_intents(String.t(), pos_integer()) ::
-          non_neg_integer()
-          | {:error, :invalid_request | :store_unavailable | :commit_outcome_unknown}
-  defdelegate prune_stale_intents(agent_id, max_age_ms), to: GoalIntentOps
   defdelegate export_pending_intents(agent_id), to: GoalIntentOps
   defdelegate import_intents(agent_id, intent_maps), to: GoalIntentOps
-  defdelegate emit_intent(agent_id, intent), to: GoalIntentOps
-  defdelegate emit_percept(agent_id, percept), to: GoalIntentOps
   defdelegate execute_and_wait(agent_id, intent, opts \\ []), to: GoalIntentOps
-  defdelegate subscribe_to_intents(agent_id, handler), to: GoalIntentOps
-  defdelegate subscribe_to_percepts(agent_id, handler), to: GoalIntentOps
 
   # ============================================================================
   # Session Operations (delegated to SessionOps)

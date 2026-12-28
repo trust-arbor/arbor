@@ -144,7 +144,7 @@ defmodule Arbor.Actions.SessionMemory do
           safe_recall("recall_intents", :active_intents, fn ->
             result =
               Arbor.Actions.SessionMemory.bridge(
-                Arbor.Memory,
+                Arbor.Memory.Intents,
                 :pending_intentions,
                 [agent_id],
                 []

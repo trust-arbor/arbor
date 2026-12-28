@@ -57,10 +57,10 @@ defmodule Arbor.Agent.ExecutorIntegration do
       intent = build_intent(action)
 
       # Record in IntentStore
-      safe_call(fn -> Arbor.Memory.record_intent(agent_id, intent) end)
+      safe_call(fn -> Arbor.Memory.Intents.record_intent(agent_id, intent) end)
 
       # Emit via Bridge — Executor subscribes to these
-      safe_call(fn -> Arbor.Memory.emit_intent(agent_id, intent) end)
+      safe_call(fn -> Arbor.Memory.Intents.emit_intent(agent_id, intent) end)
 
       Logger.debug("Routed action #{action[:type]} as intent #{intent.id}",
         agent_id: agent_id
@@ -79,7 +79,7 @@ defmodule Arbor.Agent.ExecutorIntegration do
   @spec subscribe_to_percepts(String.t(), pid()) :: {:ok, String.t()} | {:error, term()}
   def subscribe_to_percepts(agent_id, agent_pid) do
     safe_call(fn ->
-      Arbor.Memory.subscribe_to_percepts(agent_id, &forward_percept(&1, agent_pid))
+      Arbor.Memory.Intents.subscribe_to_percepts(agent_id, &forward_percept(&1, agent_pid))
     end)
   end
 
@@ -111,7 +111,7 @@ defmodule Arbor.Agent.ExecutorIntegration do
   def route_pending_intentions(agent_id, opts \\ []) do
     max_age_ms = Keyword.get(opts, :max_age_ms, Executor.max_intent_age_ms())
 
-    case safe_call(fn -> Arbor.Memory.prune_stale_intents(agent_id, max_age_ms) end) do
+    case safe_call(fn -> Arbor.Memory.Intents.prune_stale_intents(agent_id, max_age_ms) end) do
       count when is_integer(count) -> do_route_pending_intentions(agent_id, max_age_ms, opts)
       _error -> []
     end
@@ -122,14 +122,16 @@ defmodule Arbor.Agent.ExecutorIntegration do
     limit = Keyword.get(opts, :limit, 3)
 
     unlocked =
-      safe_call(fn -> Arbor.Memory.unlock_stale_intents(agent_id, timeout_ms, max_age_ms) end)
+      safe_call(fn ->
+        Arbor.Memory.Intents.unlock_stale_intents(agent_id, timeout_ms, max_age_ms)
+      end)
 
     if is_integer(unlocked) and unlocked > 0 do
       Logger.debug("Unlocked #{unlocked} stale intents", agent_id: agent_id)
     end
 
     pending =
-      safe_call(fn -> Arbor.Memory.pending_intentions(agent_id, limit: limit) end) || []
+      safe_call(fn -> Arbor.Memory.Intents.pending_intentions(agent_id, limit: limit) end) || []
 
     Enum.flat_map(pending, fn {intent, _status} ->
       lock_and_route_intent(agent_id, intent)
@@ -143,9 +145,9 @@ defmodule Arbor.Agent.ExecutorIntegration do
   defdelegate background_calls(agent_id), to: Executor
 
   defp lock_and_route_intent(agent_id, intent) do
-    case safe_call(fn -> Arbor.Memory.lock_intent(agent_id, intent.id) end) do
+    case safe_call(fn -> Arbor.Memory.Intents.lock_intent(agent_id, intent.id) end) do
       {:ok, locked_intent} ->
-        safe_call(fn -> Arbor.Memory.emit_intent(agent_id, locked_intent) end)
+        safe_call(fn -> Arbor.Memory.Intents.emit_intent(agent_id, locked_intent) end)
 
         Logger.debug("Routed pending intent #{intent.id} (#{intent.action})",
           agent_id: agent_id,

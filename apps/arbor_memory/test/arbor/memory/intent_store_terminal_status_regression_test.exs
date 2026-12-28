@@ -14,7 +14,6 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
   import ExUnit.CaptureLog
 
   alias Arbor.Contracts.Memory.{Intent, Percept}
-  alias Arbor.Memory
   alias Arbor.Memory.IntentStore
   alias Arbor.Persistence.BufferedStore
 
@@ -234,7 +233,7 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
     end
   end
 
-  describe "Memory.prune_stale_intents/2 facade" do
+  describe "Intents.prune_stale_intents/2 facade" do
     test "returns exact counts for stale pending and newly blocked intents", %{
       agent_id: agent_id
     } do
@@ -244,19 +243,19 @@ defmodule Arbor.Memory.IntentStoreTerminalStatusRegressionTest do
       assert :ok = IntentStore.block_intent(agent_id, blocked.id, "blocked just now")
 
       # A fresh block gets its own age window despite an old intent creation.
-      assert Memory.prune_stale_intents(agent_id, 60_000) == 1
+      assert Arbor.Memory.Intents.prune_stale_intents(agent_id, 60_000) == 1
       assert {:error, :not_found} = IntentStore.get_intent(agent_id, pending.id)
       assert status_of(agent_id, blocked.id) == :blocked
 
       Process.sleep(20)
-      assert Memory.prune_stale_intents(agent_id, 5) == 1
+      assert Arbor.Memory.Intents.prune_stale_intents(agent_id, 5) == 1
       assert {:error, :not_found} = IntentStore.get_intent(agent_id, blocked.id)
-      assert Memory.prune_stale_intents(agent_id, 5) == 0
+      assert Arbor.Memory.Intents.prune_stale_intents(agent_id, 5) == 0
     end
 
     test "passes through invalid request errors", %{agent_id: agent_id} do
-      assert {:error, :invalid_request} = Memory.prune_stale_intents("", 5)
-      assert {:error, :invalid_request} = Memory.prune_stale_intents(agent_id, 0)
+      assert {:error, :invalid_request} = Arbor.Memory.Intents.prune_stale_intents("", 5)
+      assert {:error, :invalid_request} = Arbor.Memory.Intents.prune_stale_intents(agent_id, 0)
     end
   end
 

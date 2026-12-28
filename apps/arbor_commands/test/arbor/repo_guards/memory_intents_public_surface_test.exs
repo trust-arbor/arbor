@@ -126,7 +126,8 @@ defmodule Arbor.RepoGuards.MemoryIntentsPublicSurfaceTest do
             collect("apps/arbor_actions/lib/arbor/actions/#{file}.ex", fn
               {{:., _, [{:__aliases__, _, parts}, :bridge]}, _,
                [target, operation, args, fallback]}
-              when parts in [[:SessionMemory], [:Arbor, :Actions, :SessionMemory]] ->
+              when parts in [[:SessionMemory], [:Arbor, :Actions, :SessionMemory]] and
+                     is_atom(operation) ->
                 if Keyword.has_key?(@surface, operation),
                   do:
                     {operation, module(target), Macro.to_string(args), Macro.to_string(fallback)}
