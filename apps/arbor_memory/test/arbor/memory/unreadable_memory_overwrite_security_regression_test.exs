@@ -8,8 +8,6 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
 
   import ExUnit.CaptureLog
 
-  alias Arbor.Memory
-
   alias Arbor.Memory.{
     CodeStore,
     IdentityConsolidator,
@@ -139,7 +137,8 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       record = migrated("working_memory:" <> agent_id, json(WorkingMemory.serialize(stored)))
       start_store!([record], down?: true)
 
-      assert {:error, {:working_memory_store, _reason}} = Memory.load_working_memory(agent_id)
+      assert {:error, {:working_memory_store, _reason}} =
+               WorkingMemoryOps.load_working_memory(agent_id)
 
       assert {:error, {:working_memory_store, _reason}} =
                WorkingMemoryOps.fetch_working_memory(agent_id)
@@ -159,7 +158,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       assert {:ok, %WorkingMemory{concerns: ["stored"]}} =
                WorkingMemoryOps.fetch_working_memory(agent_id)
 
-      assert %WorkingMemory{concerns: ["stored"]} = Memory.load_working_memory(agent_id)
+      assert %WorkingMemory{concerns: ["stored"]} = WorkingMemoryOps.load_working_memory(agent_id)
     end
 
     test "a reflection that cannot be stored is in the log", %{agent_id: agent_id} do
@@ -184,7 +183,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
                refute Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id)
              end) == ""
 
-      assert %WorkingMemory{recent_thoughts: []} = Memory.load_working_memory(agent_id)
+      assert %WorkingMemory{recent_thoughts: []} = WorkingMemoryOps.load_working_memory(agent_id)
     end
   end
 

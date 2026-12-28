@@ -1,7 +1,7 @@
 defmodule Arbor.Memory.ModelOutputPersistenceTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Memory
+  alias Arbor.Memory.WorkingMemoryOps
   alias Arbor.Memory.MutationAdmission
   alias Arbor.Persistence
   alias Arbor.Persistence.{BufferedStore, QueryableStore}
@@ -88,7 +88,7 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
     notes = [nil, "", "   ", %{"text" => 10}, "first note", %{text: "second note"}]
 
     assert {:ok, %{updated: true, applied_count: 2, skipped_count: 4, error_count: 0}} =
-             Memory.index_memory_notes(agent, %{"session.memory_notes" => notes})
+             WorkingMemoryOps.index_notes(agent, %{"session.memory_notes" => notes})
 
     assert Enum.map(
              Arbor.Memory.WorkingMemoryOps.get_working_memory(agent).recent_thoughts,
@@ -102,15 +102,15 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
   } do
     for input <- [nil, [], %{}, %{memory_notes: []}, %{"memory_notes" => nil}] do
       assert {:ok, %{updated: false, applied_count: 0, skipped_count: 0, error_count: 0}} =
-               Memory.index_memory_notes(agent, input)
+               WorkingMemoryOps.index_notes(agent, input)
     end
 
     assert {:ok, %{updated: false, applied_count: 0, skipped_count: 3}} =
-             Memory.index_memory_notes(agent, [false, 42, %{text: nil}])
+             WorkingMemoryOps.index_notes(agent, [false, 42, %{text: nil}])
 
     for key <- [:memory_notes, "memory_notes", "session.memory_notes"] do
       assert {:ok, %{updated: false, applied_count: 0, skipped_count: 1}} =
-               Memory.index_memory_notes(agent, %{key => false})
+               WorkingMemoryOps.index_notes(agent, %{key => false})
     end
 
     refute_received :backend_write
@@ -125,7 +125,7 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
     }
 
     assert {:ok, %{updated: true, applied_count: 4, skipped_count: 2, error_count: 0}} =
-             Memory.apply_working_memory_updates(ctx.agent_id, updates)
+             WorkingMemoryOps.apply_updates(ctx.agent_id, updates)
 
     before = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
     assert length(before.recent_thoughts) == 2
@@ -146,24 +146,24 @@ defmodule Arbor.Memory.ModelOutputPersistenceTest do
   end
 
   test "save error regression: rejected storage never reports applied notes", ctx do
-    assert {:ok, _} = Memory.index_memory_notes(ctx.agent_id, ["existing thought"])
+    assert {:ok, _} = WorkingMemoryOps.index_notes(ctx.agent_id, ["existing thought"])
     before = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
     set_mode(ctx.control, :write_error)
 
     assert {:error, %{updated: false, applied_count: 0, error_count: 1, errors: [_]}} =
-             Memory.index_memory_notes(ctx.agent_id, ["rejected thought"])
+             WorkingMemoryOps.index_notes(ctx.agent_id, ["rejected thought"])
 
     set_mode(ctx.control, :available)
     assert Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id) == before
   end
 
   test "failed authoritative read cannot replace an existing memory with fresh content", ctx do
-    assert {:ok, _} = Memory.index_memory_notes(ctx.agent_id, ["existing thought"])
+    assert {:ok, _} = WorkingMemoryOps.index_notes(ctx.agent_id, ["existing thought"])
     before = Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id)
     set_mode(ctx.control, :read_error)
 
     assert {:error, %{updated: false, applied_count: 0, error_count: 1}} =
-             Memory.index_memory_notes(ctx.agent_id, ["new thought"])
+             WorkingMemoryOps.index_notes(ctx.agent_id, ["new thought"])
 
     set_mode(ctx.control, :available)
     assert Arbor.Memory.WorkingMemoryOps.get_working_memory(ctx.agent_id) == before
