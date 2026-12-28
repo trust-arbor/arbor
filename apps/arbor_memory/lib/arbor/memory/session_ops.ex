@@ -49,22 +49,6 @@ defmodule Arbor.Memory.SessionOps do
   defdelegate working_memory_provenance_snapshot?(snapshot), to: WorkingMemoryStore
 
   # ============================================================================
-  # Working Memory Serialization
-  # ============================================================================
-
-  @doc """
-  Serialize a working memory struct to a JSON-safe map.
-  """
-  @spec serialize_working_memory(WorkingMemory.t()) :: map()
-  defdelegate serialize_working_memory(wm), to: WorkingMemory, as: :serialize
-
-  @doc """
-  Deserialize a map back into a WorkingMemory struct.
-  """
-  @spec deserialize_working_memory(map()) :: WorkingMemory.t()
-  defdelegate deserialize_working_memory(data), to: WorkingMemory, as: :deserialize
-
-  # ============================================================================
   # Retrieval (Phase 2)
   # ============================================================================
 

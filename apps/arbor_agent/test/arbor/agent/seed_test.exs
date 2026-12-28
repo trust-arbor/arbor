@@ -16,6 +16,7 @@ defmodule Arbor.Agent.SeedTest do
     Provenance,
     SelfKnowledge,
     WorkingMemory,
+    WorkingMemoryOps,
     WorkingMemoryStore
   }
 
@@ -503,9 +504,9 @@ defmodule Arbor.Agent.SeedTest do
       assert [] = :ets.lookup(:arbor_memory_goals, {@agent_id, goal.id})
     end
 
-    test "restores working_memory via Memory facade" do
+    test "restores working_memory via WorkingMemoryOps" do
       wm = WorkingMemory.new(@agent_id)
-      wm_map = Memory.serialize_working_memory(wm)
+      wm_map = WorkingMemoryOps.serialize_working_memory(wm)
 
       seed = %Seed{
         id: "seed_test",
@@ -591,7 +592,7 @@ defmodule Arbor.Agent.SeedTest do
       changed_raw =
         baseline
         |> WorkingMemory.add_thought("must not enter through legacy import")
-        |> Memory.serialize_working_memory()
+        |> WorkingMemoryOps.serialize_working_memory()
         |> Map.put("snapshot_version", 1)
 
       for malformed <- [corrupt, changed_raw] do
@@ -650,7 +651,7 @@ defmodule Arbor.Agent.SeedTest do
 
     test "skips subsystems in opts[:skip]" do
       wm = WorkingMemory.new(@agent_id)
-      wm_map = Memory.serialize_working_memory(wm)
+      wm_map = WorkingMemoryOps.serialize_working_memory(wm)
 
       seed = %Seed{
         id: "seed_test",

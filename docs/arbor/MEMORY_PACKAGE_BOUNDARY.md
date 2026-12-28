@@ -72,6 +72,13 @@ error-bearing fetch result. The root and `SessionOps` aliases retire. The fresh
 dev BEAM scan has 73 external root-import rows across 44 arities, leaving 37
 beyond the seven-arity root target. The 76-row scan above is historical.
 
+Routing `serialize_working_memory/1` and `deserialize_working_memory/1` moves
+the four compiled root imports in Agent Seed and Gateway Memory Router to
+`WorkingMemoryOps`. The named facade delegates directly to `WorkingMemory`:
+serialization still emits the version-4 JSON-safe map, and deserialization
+still accepts legacy records. The root and `SessionOps` aliases retire. Seed's
+restore tests also use the named facade to construct legacy payloads.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,

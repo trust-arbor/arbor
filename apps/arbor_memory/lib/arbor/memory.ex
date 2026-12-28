@@ -370,8 +370,6 @@ defmodule Arbor.Memory do
     to: SessionOps
 
   defdelegate working_memory_provenance_snapshot?(snapshot), to: SessionOps
-  defdelegate serialize_working_memory(wm), to: SessionOps
-  defdelegate deserialize_working_memory(data), to: SessionOps
   defdelegate let_me_recall(agent_id, query, opts \\ []), to: SessionOps
   defdelegate build_context(working_memory, opts \\ []), to: SessionOps
   defdelegate resolve_budget(budget, context_size), to: SessionOps

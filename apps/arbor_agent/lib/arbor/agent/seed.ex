@@ -36,7 +36,7 @@ defmodule Arbor.Agent.Seed do
   alias Arbor.Common.SafeAtom
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
-  alias Arbor.Memory.{Goals, IdentityOps}
+  alias Arbor.Memory.{Goals, IdentityOps, WorkingMemoryOps}
 
   @seed_version 1
 
@@ -690,10 +690,10 @@ defmodule Arbor.Agent.Seed do
   end
 
   defp validate_legacy_working_memory(agent_id, working_memory) when is_map(working_memory) do
-    restored = Memory.deserialize_working_memory(working_memory)
+    restored = WorkingMemoryOps.deserialize_working_memory(working_memory)
 
     with ^agent_id <- Map.get(restored, :agent_id),
-         serialized when is_map(serialized) <- Memory.serialize_working_memory(restored),
+         serialized when is_map(serialized) <- WorkingMemoryOps.serialize_working_memory(restored),
          {:ok, _digest} <- TaintEnvelope.payload_sha256(serialized) do
       :ok
     else
@@ -758,7 +758,7 @@ defmodule Arbor.Agent.Seed do
       if Memory.working_memory_provenance_snapshot?(wm_map) do
         Memory.import_working_memory_provenance_snapshot(agent_id, wm_map)
       else
-        wm = Memory.deserialize_working_memory(wm_map)
+        wm = WorkingMemoryOps.deserialize_working_memory(wm_map)
         Memory.save_working_memory(agent_id, wm)
       end
 

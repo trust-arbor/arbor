@@ -211,7 +211,7 @@ defmodule Arbor.Gateway.Memory.Router do
           {:ok, wm} ->
             json_response(conn, 200, %{
               status: "ok",
-              working_memory: Memory.serialize_working_memory(wm)
+              working_memory: WorkingMemoryOps.serialize_working_memory(wm)
             })
 
           # No agent can have an ID that the store refuses.
@@ -237,7 +237,7 @@ defmodule Arbor.Gateway.Memory.Router do
           {:ok, validated} ->
             # Ensure agent_id in data matches the URL
             wm_data = Map.put(validated["working_memory"], "agent_id", agent_id)
-            wm = Memory.deserialize_working_memory(wm_data)
+            wm = WorkingMemoryOps.deserialize_working_memory(wm_data)
 
             case Memory.save_working_memory(agent_id, wm) do
               :ok -> json_response(conn, 200, %{status: "ok"})
