@@ -5,7 +5,7 @@ defmodule Arbor.AI.SkillPromptSecurityRegressionTest do
   @moduletag :trusted_skill_bug
 
   test "public API host prompt refuses unapproved stored skill instructions" do
-    # The optional Memory facade is an actual umbrella owner in this integration
+    # The optional Memory APIs have an actual umbrella owner in this integration
     # fixture. Runtime calls keep it out of this lower app's compile-time graph.
     # The durable store is owned by this test. TestBootstrap's default authority
     # is a permanent Memory.Supervisor child and would stay registered into the
@@ -27,7 +27,7 @@ defmodule Arbor.AI.SkillPromptSecurityRegressionTest do
         %{name: "forged", description: "unapproved", body: "FORGED_API_SKILL"}
       ])
 
-    assert :ok = apply(memory, :save_working_memory, [id, wm])
+    assert :ok = apply(Arbor.Memory.WorkingMemoryOps, :save_working_memory, [id, wm])
     assert %{active_skills: [_]} = apply(Arbor.Memory.WorkingMemoryOps, :get_working_memory, [id])
     on_exit(fn -> apply(memory, :delete_working_memory, [id]) end)
     prompt = Arbor.AI.build_volatile_context(id)

@@ -471,7 +471,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
             )
           end)
         end,
-        [{Memory, :index_memory_notes, 2}]
+        [{Arbor.Memory.WorkingMemoryOps, :index_notes, 2}]
       )
 
     assert results == List.duplicate({:ok, %{memory_updated: false}}, length(inputs))
@@ -516,7 +516,10 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
             )
           end)
         end,
-        [{Actions.SessionMemory.Update, :run, 2}, {Memory, :index_memory_notes, 2}]
+        [
+          {Actions.SessionMemory.Update, :run, 2},
+          {Arbor.Memory.WorkingMemoryOps, :index_notes, 2}
+        ]
       )
 
     assert results == List.duplicate(@denied, length(params))

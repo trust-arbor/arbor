@@ -23,13 +23,14 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   alias Arbor.Memory.Thinking
   alias Arbor.Memory.ThinkingOps
   alias Arbor.Memory.WorkingMemory
+  alias Arbor.Memory.WorkingMemoryOps
 
   @moduletag :fast
   @moduletag :integration
   @memory_calls [
     {Memory, :recall, 3},
     {Memory, :index, 3},
-    {Memory, :save_working_memory, 2},
+    {WorkingMemoryOps, :save_working_memory, 2},
     {KnowledgeOps, :should_consolidate?, 1},
     {ThinkingOps, :record_thinking, 3}
   ]
@@ -185,7 +186,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
                "Assistant: answer"
              ]
 
-    assert Enum.any?(calls, &match?({Memory, :save_working_memory, [_, _]}, &1))
+    assert Enum.any?(calls, &match?({WorkingMemoryOps, :save_working_memory, [_, _]}, &1))
 
     assert Enum.filter(calls, &match?({KnowledgeOps, :should_consolidate?, _}, &1)) ==
              [{KnowledgeOps, :should_consolidate?, [ctx.agent_id]}]
