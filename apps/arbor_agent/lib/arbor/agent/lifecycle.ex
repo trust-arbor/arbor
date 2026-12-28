@@ -2439,7 +2439,7 @@ defmodule Arbor.Agent.Lifecycle do
           end
 
         goal = Goal.new(description, type: type_atom)
-        Arbor.Memory.add_goal(agent_id, goal)
+        Arbor.Memory.Goals.add_goal(agent_id, goal)
       end
     end)
 

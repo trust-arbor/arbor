@@ -17,6 +17,7 @@ defmodule Arbor.Behavioral.HeartbeatCycleTest do
   alias Arbor.Agent.CognitivePrompts
   alias Arbor.Agent.HeartbeatPrompt
   alias Arbor.Memory.GoalStore
+  alias Arbor.Memory.Goals
   alias Arbor.Test.MockLLM
 
   describe "scenario: heartbeat prompt construction" do
@@ -159,7 +160,7 @@ defmodule Arbor.Behavioral.HeartbeatCycleTest do
       agent_id = "agent_test_goal_facade_#{:erlang.unique_integer([:positive])}"
 
       assert {:ok, goal} =
-               Arbor.Memory.add_goal(
+               Goals.add_goal(
                  agent_id,
                  Arbor.Contracts.Memory.Goal.new("Heartbeat facade goal")
                )
@@ -194,8 +195,8 @@ defmodule Arbor.Behavioral.HeartbeatCycleTest do
       agent_a = "agent_test_goal_iso_a_#{:erlang.unique_integer([:positive])}"
       agent_b = "agent_test_goal_iso_b_#{:erlang.unique_integer([:positive])}"
 
-      {:ok, _} = GoalStore.add_goal(agent_a, "Goal for agent A")
-      {:ok, _} = GoalStore.add_goal(agent_b, "Goal for agent B")
+      {:ok, _} = Goals.add_goal(agent_a, "Goal for agent A")
+      {:ok, _} = Goals.add_goal(agent_b, "Goal for agent B")
 
       goals_a = GoalStore.get_active_goals(agent_a)
       goals_b = GoalStore.get_active_goals(agent_b)

@@ -362,7 +362,7 @@ defmodule Arbor.Dashboard.Live.MemoryAccessSecurityRegressionTest do
       |> WorkingMemory.add_curiosity(secrets.curiosity)
 
     assert :ok = Memory.save_working_memory(agent, working_memory)
-    assert {:ok, _} = Memory.add_goal(agent, Goal.new(secrets.goal))
+    assert {:ok, _} = Memory.Goals.add_goal(agent, Goal.new(secrets.goal))
 
     assert {:ok, _} =
              Arbor.Memory.Proposals.create_proposal(agent, :goal, %{content: secrets.proposal})

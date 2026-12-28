@@ -67,7 +67,11 @@ defmodule Arbor.Agent.MentalExecutor do
       |> maybe_add(:priority, priority)
       |> maybe_add(:parent_id, parent_id)
 
-    with_memory_bridge(:add_goal, [agent_id, description | opts_to_args(opts)])
+    with_memory_bridge(
+      :add_goal,
+      [agent_id, description | opts_to_args(opts)],
+      Arbor.Memory.Goals
+    )
   end
 
   def execute_handler(:goal_update, agent_id, params) do

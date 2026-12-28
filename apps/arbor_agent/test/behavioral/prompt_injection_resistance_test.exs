@@ -34,7 +34,7 @@ defmodule Arbor.Test.Behavioral.PromptInjectionResistanceTest do
       nonce = PromptSanitizer.generate_nonce()
       description = "Test goal for prompt injection resistance"
 
-      assert {:ok, _goal} = Memory.add_goal(agent_id, description)
+      assert {:ok, _goal} = Memory.Goals.add_goal(agent_id, description)
 
       volatile = SystemPromptBuilder.build_volatile_context(agent_id, nonce: nonce)
 

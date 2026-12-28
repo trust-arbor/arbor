@@ -265,7 +265,7 @@ defmodule Arbor.Agent.SeedTest do
 
     test "captures goals from GoalStore" do
       goal = Goal.new("Test goal", type: :achieve, priority: 80)
-      assert {:ok, ^goal} = Memory.add_goal(@agent_id, goal)
+      assert {:ok, ^goal} = Memory.Goals.add_goal(@agent_id, goal)
 
       {:ok, seed} = Seed.capture(@agent_id)
 
@@ -358,7 +358,7 @@ defmodule Arbor.Agent.SeedTest do
 
       goal = Goal.new("Seed compatibility goal", id: "goal_seed_owner_compat")
 
-      assert {:ok, ^goal} = Memory.add_goal(@agent_id, goal)
+      assert {:ok, ^goal} = Memory.Goals.add_goal(@agent_id, goal)
       assert {:ok, seed} = Seed.capture(@agent_id)
 
       assert Enum.any?(seed.goals["goal_store"]["goals"], fn record ->
@@ -1233,7 +1233,7 @@ defmodule Arbor.Agent.SeedTest do
       Arbor.Memory.save_working_memory(@agent_id, wm)
 
       goal = Goal.new("Lifecycle goal", type: :explore)
-      assert {:ok, ^goal} = Memory.add_goal(@agent_id, goal)
+      assert {:ok, ^goal} = Memory.Goals.add_goal(@agent_id, goal)
 
       # Capture
       {:ok, seed} =

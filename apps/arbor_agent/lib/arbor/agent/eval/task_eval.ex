@@ -619,7 +619,7 @@ defmodule Arbor.Agent.Eval.TaskEval do
           success_criteria: "Submit a proposal identifying the root cause and fix"
         )
 
-      Arbor.Memory.add_goal(agent_id, goal)
+      Arbor.Memory.Goals.add_goal(agent_id, goal)
     end)
   end
 

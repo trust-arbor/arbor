@@ -49,8 +49,8 @@ defmodule Arbor.Agent.MentalExecutorTest do
   # ── execute_handler/3 direct tests ─────────────────────────────────
 
   describe "goal handlers" do
-    test "goal_add with missing memory returns error" do
-      # If Arbor.Memory is loaded, this will try to call it.
+    test "goal_add returns a graceful result when memory is unavailable" do
+      # If Arbor.Memory.Goals is loaded, this will try to call it.
       # If not, it returns :memory_not_available.
       result =
         MentalExecutor.execute_handler(:goal_add, @agent_id, %{
@@ -59,6 +59,17 @@ defmodule Arbor.Agent.MentalExecutorTest do
 
       # Either succeeds (if memory is running) or graceful error
       assert match?({:ok, _}, result) or match?({:error, _}, result)
+    end
+
+    test "goal_add with options retains the unsupported add_goal/3 result" do
+      result =
+        MentalExecutor.execute_handler(:goal_add, @agent_id, %{
+          description: "Goal with options",
+          priority: 80
+        })
+
+      assert {:error, message} = result
+      assert message =~ "add_goal/3"
     end
 
     test "goal_update requires goal_id" do

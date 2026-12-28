@@ -50,14 +50,15 @@ defmodule Arbor.Actions.SessionMemoryFacadeTest do
     assert targets == [[:Arbor, :Memory, :KnowledgeOps]]
   end
 
-  test "goal reads and progress use Goals while creation retains its current route" do
+  test "goal reads, progress, and creation use Goals" do
     routes = bridge_routes(@goals_source)
 
     assert {[:Arbor, :Memory, :Goals], :update_goal_progress, 3} in routes
     refute {[:Arbor, :Memory], :update_goal_progress, 3} in routes
     assert {[:Arbor, :Memory, :Goals], :get_active_goals, 1} in routes
     refute {[:Arbor, :Memory], :get_active_goals, 1} in routes
-    assert {[:Arbor, :Memory], :add_goal, 2} in routes
+    assert {[:Arbor, :Memory, :Goals], :add_goal, 2} in routes
+    refute {[:Arbor, :Memory], :add_goal, 2} in routes
 
     refute Enum.any?(routes, fn {target, _, _} ->
              target == [:Arbor, :Memory, :GoalStore]

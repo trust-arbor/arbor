@@ -13,8 +13,8 @@ and Memory Lifecycle call it directly, and the root alias is retired. The
 KnowledgeOps routes identified below are also adopted. The four agent-global
 goal reads now use `Arbor.Memory.Goals`, including the runtime bridges; the
 private goal admission and reads remain separate. Other listed target
-operations remain an adoption design. Goal progress and metadata mutations now
-use `Arbor.Memory.Goals` directly; goal creation remains a later route.
+operations remain an adoption design. Goal progress, metadata, and creation
+now use `Arbor.Memory.Goals` directly.
 
 ## Measured callers
 
@@ -95,6 +95,14 @@ MentalExecutor and Actions SessionGoals select `Goals` explicitly through
 their existing runtime bridges, preserving their error and unavailable
 fallbacks. The root and `GoalIntentOps` mutation aliases retire.
 
+The next fresh dev BEAM scan starts at 63 external root imports across 36
+arities. Routing the three compiled Agent `add_goal/2` imports to `Goals`
+leaves 60 imports across 35 arities, 28 beyond the seven-arity root target.
+Actions SessionGoals and Agent MentalExecutor also select `Goals` explicitly
+for creation through their existing runtime bridges. The Actions `:ok`
+fallback and MentalExecutor's rescued error for unsupported `add_goal/3`
+with options remain. The root and `GoalIntentOps` `add_goal/2` aliases retire.
+
 The import audit is a floor. Dynamic calls and non-call references include:
 
 - AI's optional thinking write, token budget, self-knowledge, working-memory,
@@ -109,8 +117,8 @@ The import audit is a floor. Dynamic calls and non-call references include:
   `summarize/1,2` belong on the relationship surface; the old module identity
   can remain internal. The bridge also needs intent pruning with the current
   count/error results.
-- Agent MentalExecutor's runtime root-method dispatch, including `add_goal/2`
-  and an attempted `add_goal/3`,
+- Agent MentalExecutor's runtime method dispatch, including a named
+  `Goals.add_goal/2` route and an attempted unsupported `Goals.add_goal/3`,
   goal reads, intent updates, and proposal decisions; Gateway's `bridge_call`
   root reads (including an attempted `load_self_knowledge/1`); Agent's
   `ContextWindow` and `WorkingMemory` struct patterns;
@@ -255,10 +263,10 @@ different: it gates availability on the goals projection and then reads the
 authoritative GoalStore, returning `[]` when unavailable. These views are new
 operations, so they are not counted in the static root table.
 
-MentalExecutor attempts `add_goal/3` when goal options are present, but the
-current root exports only `add_goal/2`; its bridge catches the resulting
-failure. Treat that as an unresolved existing behavior, not an automatic new
-export or a silent repair during the move.
+MentalExecutor attempts `Goals.add_goal/3` when goal options are present, but
+`Goals` exports only `add_goal/2`; its bridge catches the resulting failure.
+Treat that as an unresolved existing behavior, not an automatic new export or
+a silent repair during the move.
 Gateway likewise attempts `load_self_knowledge/1`, while `IdentityOps` exports
 `get_self_knowledge/1` instead and the root exports neither. Preserve or
 separately repair the current unavailable result; do not add a second read name
@@ -439,9 +447,9 @@ coverage before the production export list is finalized.
 `context_to_prompt_text/1`, `deserialize_context_window/1`, `new_context_window/2`,
 `serialize_context_window/1`.
 
-### `Arbor.Memory.Goals` (15 target arities; 14 current)
+### `Arbor.Memory.Goals` (15 current arities)
 
-`add_goal/2` (future), `export_goal_provenance_snapshot/1`, `get_active_goals/1`,
+`add_goal/2`, `export_goal_provenance_snapshot/1`, `get_active_goals/1`,
 `get_all_goals/1`, `get_goal/2`, `get_goal_tree/2`,
 `goal_provenance_snapshot?/1`, `import_goal_provenance_snapshot/2`, `import_goals/2`,
 `private_goal_context/2`, `put_private_goal/3`, `update_goal_metadata/3`,
@@ -456,8 +464,8 @@ their Memory root aliases are retired, while the separate
 goal snapshot, and private goal formats are unchanged. The progress and
 metadata mutations now delegate directly to `GoalStore`; Agent's compiled
 calls and the Agent and Actions runtime bridges use `Goals`. The old root
-and `GoalIntentOps` mutation aliases are retired. `add_goal/2` remains a
-target route.
+and `GoalIntentOps` mutation aliases are retired. `Goals.add_goal/2` now
+delegates directly to `GoalStore`, and the old creation aliases are retired.
 
 `Goals.get_active_goals/1`, `get_all_goals/1`, `get_goal/2`, and
 `get_goal_tree/2` now delegate directly to `GoalStore`. Agent, Dashboard,

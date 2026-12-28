@@ -239,7 +239,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
             success_criteria: goal_map[:success_criteria]
           )
 
-        Arbor.Memory.add_goal(agent_id, goal)
+        Arbor.Memory.Goals.add_goal(agent_id, goal)
       end)
     end
 
@@ -336,7 +336,7 @@ defmodule Arbor.Agent.Eval.TrialRunner do
             success_criteria: goal_map[:success_criteria]
           )
 
-        Arbor.Memory.add_goal(agent_id, goal)
+        Arbor.Memory.Goals.add_goal(agent_id, goal)
       end)
     end
 

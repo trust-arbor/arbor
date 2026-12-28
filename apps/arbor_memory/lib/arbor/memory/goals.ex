@@ -1,6 +1,6 @@
 defmodule Arbor.Memory.Goals do
   @moduledoc """
-  Read, update, capture, validate, and restore an agent's goals.
+  Create, read, update, capture, validate, and restore an agent's goals.
 
   An exact provenance snapshot is an agent-bound, versioned map. Legacy Seed
   data may instead contain a list of goal maps. Validate either form before
@@ -14,6 +14,13 @@ defmodule Arbor.Memory.Goals do
   """
 
   alias Arbor.Memory.GoalStore
+
+  @doc "Create an agent-global goal from a Goal struct or description."
+  @spec add_goal(String.t(), Arbor.Contracts.Memory.Goal.t() | String.t()) ::
+          {:ok, Arbor.Contracts.Memory.Goal.t()}
+          | {:error,
+             :empty_description | :goal_limit_reached | GoalStore.persistence_mutation_error()}
+  defdelegate add_goal(agent_id, goal), to: GoalStore
 
   @doc "Get active agent-global goals, ordered by priority."
   @spec get_active_goals(String.t()) :: [Arbor.Contracts.Memory.Goal.t()]

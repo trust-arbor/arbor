@@ -121,6 +121,22 @@ defmodule Arbor.Memory.GoalStoreTest do
   end
 
   describe "Goals mutation facade" do
+    test "creates a Goal struct through Goals", %{agent_id: agent_id} do
+      goal = Goal.new("Facade struct creation", metadata: %{source: :test})
+
+      assert {:ok, ^goal} = Goals.add_goal(agent_id, goal)
+      assert {:ok, ^goal} = Goals.get_goal(agent_id, goal.id)
+    end
+
+    test "creates a description through Goals and rejects blank descriptions", %{
+      agent_id: agent_id
+    } do
+      assert {:ok, created} = Goals.add_goal(agent_id, "Facade description creation")
+      assert created.description == "Facade description creation"
+      assert {:ok, ^created} = Goals.get_goal(agent_id, created.id)
+      assert {:error, :empty_description} = Goals.add_goal(agent_id, "   ")
+    end
+
     test "updates and persists progress through Goals", %{agent_id: agent_id} do
       {:ok, goal} = GoalStore.add_goal(agent_id, "Facade progress")
 

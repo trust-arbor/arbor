@@ -34,7 +34,7 @@ defmodule Arbor.Actions.SessionMemoryTest do
       on_exit(fn -> Arbor.Memory.GoalStore.clear_goals(agent_id) end)
 
       goal = Goal.new("Finish the memory facade route", type: :achieve)
-      assert {:ok, ^goal} = Arbor.Memory.add_goal(agent_id, goal)
+      assert {:ok, ^goal} = Arbor.Memory.Goals.add_goal(agent_id, goal)
 
       assert {:ok, %{goals: goals}} =
                SessionMemory.Recall.run(

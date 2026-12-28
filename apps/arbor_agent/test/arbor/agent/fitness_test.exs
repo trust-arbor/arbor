@@ -5,6 +5,7 @@ defmodule Arbor.Agent.FitnessTest do
   alias Arbor.Contracts.Memory.Goal
   alias Arbor.Memory
   alias Arbor.Memory.GoalStore
+  alias Arbor.Memory.Goals
   alias Arbor.Signals
   alias Arbor.Signals.TestSupport.Runtime, as: SignalsRuntime
 
@@ -33,8 +34,8 @@ defmodule Arbor.Agent.FitnessTest do
     completed = Goal.new("Complete the first task")
     pending = Goal.new("Keep the second task active")
 
-    assert {:ok, ^completed} = Memory.add_goal(agent_id, completed)
-    assert {:ok, ^pending} = Memory.add_goal(agent_id, pending)
+    assert {:ok, ^completed} = Goals.add_goal(agent_id, completed)
+    assert {:ok, ^pending} = Goals.add_goal(agent_id, pending)
     assert {:ok, %{status: :achieved}} = Memory.achieve_goal(agent_id, completed.id)
     assert length(Memory.Goals.get_all_goals(agent_id)) == 2
 
@@ -59,9 +60,9 @@ defmodule Arbor.Agent.FitnessTest do
 
     assert Fitness.current_metrics(agent_id).goal_completion_rate == 0.0
 
-    assert {:ok, achieved} = GoalStore.add_goal(agent_id, "Finished goal")
-    assert {:ok, _} = GoalStore.add_goal(agent_id, "Active goal")
-    assert {:ok, failed} = GoalStore.add_goal(agent_id, "Failed goal")
+    assert {:ok, achieved} = Goals.add_goal(agent_id, "Finished goal")
+    assert {:ok, _} = Goals.add_goal(agent_id, "Active goal")
+    assert {:ok, failed} = Goals.add_goal(agent_id, "Failed goal")
     assert {:ok, _} = GoalStore.achieve_goal(agent_id, achieved.id)
     assert {:ok, _} = GoalStore.fail_goal(agent_id, failed.id, "Cannot complete")
 

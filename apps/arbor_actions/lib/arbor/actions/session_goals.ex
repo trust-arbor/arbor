@@ -68,10 +68,9 @@ defmodule Arbor.Actions.SessionGoals do
       new_goals =
         List.wrap(params[:new_goals] || params["new_goals"] || params["session.new_goals"] || [])
 
-      memory = Arbor.Memory
       apply_goal_progress_updates(goal_updates, agent_id)
       existing = fetch_existing_goal_descriptions(agent_id)
-      add_new_goals(memory, new_goals, existing, agent_id)
+      add_new_goals(new_goals, existing, agent_id)
 
       {:ok, %{goals_updated: true}}
     end
@@ -117,12 +116,12 @@ defmodule Arbor.Actions.SessionGoals do
     end
 
     # Iterates `new_goals` while threading the seen-descriptions MapSet through
-    # the loop. Previous version used Enum.each with a snapshot of existing
+    # the loop. A previous implementation used Enum.each with a snapshot of existing
     # descriptions, which meant duplicates WITHIN a single batch (e.g. when
     # the LLM returns the same goal multiple times in one response) all passed
     # the dedup check. Use Enum.reduce so each successful add is reflected in
     # the running MapSet for subsequent iterations.
-    defp add_new_goals(memory, new_goals, existing_descriptions, agent_id) do
+    defp add_new_goals(new_goals, existing_descriptions, agent_id) do
       Enum.reduce(new_goals, existing_descriptions, fn goal_desc, seen ->
         description = extract_goal_description(goal_desc)
         normalized = if description != "", do: String.downcase(description), else: ""
@@ -136,7 +135,7 @@ defmodule Arbor.Actions.SessionGoals do
 
           true ->
             Arbor.Actions.SessionMemory.bridge(
-              memory,
+              Arbor.Memory.Goals,
               :add_goal,
               [agent_id, description],
               :ok

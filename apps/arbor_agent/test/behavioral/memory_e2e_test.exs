@@ -568,7 +568,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
           success_criteria: "Documented at least 2 memory subsystems"
         )
 
-      Memory.add_goal(agent_id, goal)
+      Memory.Goals.add_goal(agent_id, goal)
 
       Arbor.Memory.IdentityOps.add_insight(agent_id, "code analysis", :capability,
         confidence: 0.8
@@ -750,7 +750,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
           success_criteria: goal_map[:success_criteria]
         )
 
-      Memory.add_goal(agent_id, goal)
+      Memory.Goals.add_goal(agent_id, goal)
     end
 
     # Goal progress updates
@@ -824,7 +824,7 @@ defmodule Arbor.Agent.Behavioral.MemoryE2ETest do
           success_criteria: goal_map[:success_criteria]
         )
 
-      Memory.add_goal(agent_id, goal)
+      Memory.Goals.add_goal(agent_id, goal)
     end
 
     # Seed self-knowledge

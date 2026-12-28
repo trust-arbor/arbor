@@ -273,7 +273,6 @@ defmodule Arbor.Memory do
   # Goal & Intent Operations (delegated to GoalIntentOps)
   # ============================================================================
 
-  defdelegate add_goal(agent_id, goal), to: GoalIntentOps
   defdelegate get_private_active_goals(admission), to: GoalStore
   defdelegate achieve_goal(agent_id, goal_id), to: GoalIntentOps
   defdelegate abandon_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps

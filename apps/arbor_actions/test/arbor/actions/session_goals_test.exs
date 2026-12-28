@@ -6,6 +6,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
   alias Arbor.Actions.SessionGoals
   alias Arbor.Contracts.Memory.Intent
   alias Arbor.Memory
+  alias Arbor.Memory.Goals
 
   @moduletag :fast
 
@@ -54,7 +55,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
       agent_id = "test_goal_progress_#{System.unique_integer([:positive])}"
       goal_store = Arbor.Memory.GoalStore
       on_exit(fn -> goal_store.clear_goals(agent_id) end)
-      assert {:ok, goal} = goal_store.add_goal(agent_id, "Progress through action")
+      assert {:ok, goal} = Goals.add_goal(agent_id, "Progress through action")
 
       assert {:ok, %{goals_updated: true}} =
                SessionGoals.UpdateGoals.run(
@@ -101,8 +102,8 @@ defmodule Arbor.Actions.SessionGoalsTest do
     end
 
     test "dedupes duplicate descriptions WITHIN a single new_goals batch (regression)" do
-      # Regression for the diagnostician runaway loop. Previous version of
-      # add_new_goals/4 used Enum.each with a snapshot of existing descriptions,
+      # Regression for the diagnostician runaway loop. The older Enum.each
+      # implementation used a snapshot of existing descriptions,
       # so identical descriptions in the same `new_goals` list all passed the
       # dedup check. Now uses Enum.reduce threading the seen-set, so within-
       # batch duplicates are caught.
@@ -159,7 +160,7 @@ defmodule Arbor.Actions.SessionGoalsTest do
       end)
 
       # Pre-existing goal
-      {:ok, _} = goal_store.add_goal(agent_id, "Diagnose system state")
+      {:ok, _} = Goals.add_goal(agent_id, "Diagnose system state")
 
       # Send "duplicates" with different casing/whitespace
       assert {:ok, _} =

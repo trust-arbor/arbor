@@ -9,8 +9,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   for routed operations.
   """
 
-  alias Arbor.Contracts.Memory.Goal
-
   alias Arbor.Memory.{
     Bridge,
     GoalStore,
@@ -20,19 +18,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   # ============================================================================
   # Goals (Seed/Host Phase 3)
   # ============================================================================
-
-  @doc """
-  Add a goal for an agent.
-
-  Accepts a `Goal` struct or a description string with the default options.
-
-  ## Examples
-
-      goal = Goal.new("Fix the login bug", type: :achieve, priority: 80)
-      {:ok, goal} = Arbor.Memory.add_goal("agent_001", goal)
-  """
-  @spec add_goal(String.t(), Goal.t() | String.t()) :: {:ok, Goal.t()} | {:error, term()}
-  defdelegate add_goal(agent_id, goal), to: GoalStore
 
   @doc """
   Mark a goal as achieved.
