@@ -1,18 +1,17 @@
 defmodule Arbor.Memory do
   @moduledoc """
-  Public API facade for the Arbor memory system.
+  Lifecycle, admitted operations and private-memory coordination.
 
-  Provides a unified interface for all memory operations, including:
-  - Vector-based semantic search (Index)
-  - Semantic knowledge graph (KnowledgeGraph)
-  - Token budget management (TokenBudget)
-  - Signal emissions and event logging
+  This root initializes and cleans up per-agent memory, authorizes reads and
+  mutations, and coordinates private conversations, relationships and event
+  content cleanup. Raw indexing, knowledge, goals, working-memory and budget
+  operations live in the named modules below.
 
-  ## Agent-Agnostic Design
+  ## Identifiers and Admissions
 
-  All functions take `agent_id` as the first parameter. The facade is completely
-  agent-type agnostic — whether the caller is a native Jido agent (direct Elixir
-  call) or a bridged agent (via gateway HTTP), the same functions are used.
+  Lifecycle calls receive opaque agent identifiers. Authorization wrappers
+  receive caller and target identifiers. Private-memory calls receive bound
+  admissions and retain their existing authorization and provenance checks.
 
   ## Quick Start
 
@@ -41,7 +40,7 @@ defmodule Arbor.Memory do
   1. **Index** - ETS-backed vector storage for fast semantic search
   2. **KnowledgeGraph** - Semantic network with decay and reinforcement
   3. **Signals** - Transient operational notifications
-  4. **Events** - Permanent history records
+  4. **Events** - Configured event-log records
   5. **TokenBudget** - Model-agnostic budget allocation
 
   ## Sub-facades
@@ -51,9 +50,10 @@ defmodule Arbor.Memory do
   - `Arbor.Memory.IndexOps` - Vector index and embedding operations
   - `Arbor.Memory.KnowledgeOps` - Knowledge graph and consolidation
   - `Arbor.Memory.IdentityOps` - Self-knowledge, preferences, reflection, insights
-  - `Arbor.Memory.Intents` - Interrupted intent reads and blocking
+  - `Arbor.Memory.Intents` - Intent and percept lifecycle, subscriptions and locking
   - `Arbor.Memory.Goals` - Goals and admitted private-goal operations
   - `Arbor.Memory.WorkingMemoryOps` - Working-memory storage, updates and provenance
+  - `Arbor.Memory.TokenBudget` - Token estimates, allocation and model context sizes
   - `Arbor.Memory.BackgroundChecks` - Background checks
   - `Arbor.Memory.Proposals` - Proposal review operations
   - `Arbor.Memory.ThinkingOps` - Thinking entry reads and writes
@@ -541,19 +541,11 @@ defmodule Arbor.Memory do
     end
   end
 
-  # Public (@doc false) for the H6 regression test. Encapsulates the
-  # "Security is unreachable, what now" decision so the test can exercise
-  # it without having to actually stop the Security GenServer mid-process.
-  #
-  # Fails closed in ALL environments — there is no dev/test permissive mode.
-  # Whenever Arbor.Security is unavailable (not loaded, not exporting
-  # authorize/4, or loaded-but-unhealthy), the Memory facade denies the
-  # operation rather than silently authorizing it. (H6: pre-fix this branch
-  # returned :ok in dev/test, so any partial security outage turned every
-  # Memory operation into an unauthenticated success.)
-  @doc false
+  # Shared fail-closed fallback for unavailable Security. The H6 regression
+  # exercises real authorize_* entrypoints in a cold VM instead of exporting
+  # an internal decision solely for tests.
   @spec when_security_unavailable() :: {:error, :security_unavailable}
-  def when_security_unavailable do
+  defp when_security_unavailable do
     {:error, :security_unavailable}
   end
 

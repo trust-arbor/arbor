@@ -271,10 +271,11 @@ defmodule Arbor.Memory.AuthorizationTest do
       IO.puts("MEMORY_H6_COLD_ADMISSION_OK")
       """
 
+      # Match the pinned wrapper's shebang; its path comes from this test's source root.
       {output, status} =
         System.cmd(
-          Path.join(root, "bin/mix"),
-          ["run", "--no-start", "--no-compile", "-e", script],
+          "/bin/sh",
+          [Path.join(root, "bin/mix"), "run", "--no-start", "--no-compile", "-e", script],
           cd: root,
           env: [{"MIX_ENV", "test"}, {"ERL_FLAGS", "+S 1:1"}],
           stderr_to_stdout: true
