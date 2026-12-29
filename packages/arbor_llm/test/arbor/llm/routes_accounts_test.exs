@@ -77,6 +77,26 @@ defmodule Arbor.LLM.RoutesAccountsTest do
     assert :ets.tab2list(:arbor_provider_catalog) == before
   end
 
+  test "the retired account operations remain absent from Root" do
+    for {function, arity} <- [
+          oauth_health: 1,
+          oauth_external_auth_payload: 1,
+          oauth_model_catalog: 1,
+          oauth_model_catalog: 2,
+          start_openai_login: 0,
+          start_openai_login: 1,
+          complete_openai_login: 3,
+          start_openai_loopback_login: 0,
+          start_openai_loopback_login: 1,
+          await_openai_loopback_login: 1,
+          await_openai_loopback_login: 2,
+          start_xai_device_login: 0,
+          complete_xai_device_login: 1
+        ] do
+      refute function_exported?(Arbor.LLM, function, arity)
+    end
+  end
+
   test "route readiness uses exact catalogue names rather than registry aliases" do
     seed_catalog(%{
       "lm_studio" => entry("lm_studio", true),

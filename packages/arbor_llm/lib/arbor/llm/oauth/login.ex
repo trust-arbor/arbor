@@ -23,7 +23,7 @@ defmodule Arbor.LLM.OAuth.Login do
   credential store directly -- and return `:ok` only; the acquired token
   material is never returned, logged, or stored anywhere else.
 
-  Public entry points are exposed through `Arbor.LLM` as
+  Public entry points are exposed through `Arbor.LLM.Accounts` as
   `start_openai_login/1`, `complete_openai_login/3`,
   `start_openai_loopback_login/1`, `await_openai_loopback_login/2`,
   `start_xai_device_login/0`, and `complete_xai_device_login/1`.

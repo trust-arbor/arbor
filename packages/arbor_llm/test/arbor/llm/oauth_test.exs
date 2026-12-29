@@ -230,10 +230,10 @@ defmodule Arbor.LLM.OAuthTest do
 
   describe "OAuth login facade delegation" do
     test "facade exposes all provider-specific login operations" do
-      assert function_exported?(Arbor.LLM, :start_openai_login, 1)
-      assert function_exported?(Arbor.LLM, :complete_openai_login, 3)
-      assert function_exported?(Arbor.LLM, :start_xai_device_login, 0)
-      assert function_exported?(Arbor.LLM, :complete_xai_device_login, 1)
+      assert function_exported?(Accounts, :start_openai_login, 1)
+      assert function_exported?(Accounts, :complete_openai_login, 3)
+      assert function_exported?(Accounts, :start_xai_device_login, 0)
+      assert function_exported?(Accounts, :complete_xai_device_login, 1)
     end
 
     test "facade delegates option and handle validation behavior from Login module" do

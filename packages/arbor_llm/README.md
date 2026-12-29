@@ -8,7 +8,8 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 ```
 
 The public facades are `Arbor.LLM`, `Arbor.LLM.Payloads`, `Arbor.LLM.ProviderCatalog`,
-`Arbor.LLM.Fallback`, `Arbor.LLM.DirectCompletion`, and
+`Arbor.LLM.ProviderRoutes`, `Arbor.LLM.Accounts`, `Arbor.LLM.Fallback`,
+`Arbor.LLM.DirectCompletion`, and
 `Arbor.LLM.OpenCodeZen.ProbeAuthorization`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
 entry point is `Arbor.LLM.ToolLoop.run/2,3`. Existing

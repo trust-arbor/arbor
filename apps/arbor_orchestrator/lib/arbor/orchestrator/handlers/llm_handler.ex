@@ -2446,8 +2446,9 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
   end
 
   # Host-configured provider fallback (see ProviderFallbackCore). Opt out per
-  # node with `llm_fallback="false"`. Availability is `ProviderRoutes.ready?/1`
-  # unless overridden via `:llm_provider_availability` (tests).
+  # node with `llm_fallback="false"`. Eligibility is `ProviderRoutes.status/1`
+  # != :unavailable, preserving unknown custom routes, unless overridden via
+  # `:llm_provider_availability` (tests).
   defp maybe_route_by_availability(provider, model, node) do
     # Only a provider the graph itself pins (`llm_provider` attr) is eligible:
     # a session's configured default provider is the user's explicit choice and

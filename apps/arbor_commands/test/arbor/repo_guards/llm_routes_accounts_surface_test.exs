@@ -99,6 +99,46 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
     assert Arbor.LLM.__info__(:functions) == @remaining
   end
 
+  test "literal dynamic dispatch and export checks do not retain retired Root names" do
+    {tracked, 0} = System.cmd("git", ["ls-files", "-z", "--", "apps", "packages"], cd: @root)
+
+    hits =
+      tracked
+      |> String.split(<<0>>, trim: true)
+      |> Enum.filter(&String.ends_with?(&1, [".ex", ".exs"]))
+      |> Enum.flat_map(fn path ->
+        ast = source(path)
+
+        aliases =
+          nodes(ast, fn
+            {:alias, _, [{:__aliases__, _, [:Arbor, :LLM]}]} ->
+              :LLM
+
+            {:alias, _, [{:__aliases__, _, [:Arbor, :LLM]}, [as: {:__aliases__, _, [name]}]]} ->
+              name
+
+            _ ->
+              nil
+          end)
+
+        nodes(ast, fn
+          {name, meta, [target, function, _]}
+          when name in [:apply, :function_exported?] and
+                 function in @retired ->
+            if root_target?(target, aliases), do: {path, meta[:line], name, function}
+
+          {{:., _, [_, name]}, meta, [target, function, _]}
+          when name in [:apply, :function_exported?, :capture] and function in @retired ->
+            if root_target?(target, aliases), do: {path, meta[:line], name, function}
+
+          _ ->
+            nil
+        end)
+      end)
+
+    assert hits == [], "retired Root names remain in literal dynamic references: #{inspect(hits)}"
+  end
+
   test "ordinary compiled consumers call the named owners" do
     imports = production_imports()
 
@@ -197,6 +237,10 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
   end
 
   defp source(path), do: @root |> Path.join(path) |> File.read!() |> Code.string_to_quoted!()
+
+  defp root_target?({:__aliases__, _, [:Arbor, :LLM]}, _aliases), do: true
+  defp root_target?({:__aliases__, _, [name]}, aliases), do: name in aliases
+  defp root_target?(_, _aliases), do: false
 
   defp nodes(source, project) do
     {_, found} =

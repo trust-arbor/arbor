@@ -66,7 +66,7 @@ defmodule Arbor.Actions.AI do
   Normalize an action `provider` parameter onto a known LLM provider atom.
 
   Unknown or missing values stay `nil` so routing can decide. Canonical
-  aliases such as `opencode-zen` fold through `Arbor.LLM`.
+  aliases such as `opencode-zen` fold through `Arbor.LLM.ProviderRoutes.normalize/1`.
   `:lm_studio` maps to `:lmstudio`, the atom Arbor.AI expects.
   """
   @spec normalize_provider(term()) :: atom() | nil
