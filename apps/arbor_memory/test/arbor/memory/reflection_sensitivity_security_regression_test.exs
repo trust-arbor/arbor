@@ -34,7 +34,7 @@ defmodule Arbor.Memory.ReflectionSensitivitySecurityRegressionTest do
         :error -> Application.delete_env(:arbor_memory, :reflection_llm_module)
       end
 
-      Arbor.Memory.delete_working_memory(agent_id)
+      Arbor.Memory.SessionOps.delete_working_memory(agent_id)
       Arbor.Memory.cleanup_for_agent(agent_id)
     end)
 

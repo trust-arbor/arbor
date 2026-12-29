@@ -197,6 +197,9 @@ defmodule Arbor.Agent.PromptMemorySensitivitySecurityRegressionTest do
     goal = Goal.new("Review the ordinary synthetic launch plan")
     assert {:ok, _} = Arbor.Memory.Goals.add_goal(agent_id, goal)
     assert Enum.any?(Arbor.Memory.Goals.get_active_goals(agent_id), &(&1.id == goal.id))
-    on_exit(fn -> Arbor.Memory.abandon_goal(agent_id, goal.id, "fixture complete") end)
+
+    on_exit(fn ->
+      Arbor.Memory.GoalIntentOps.abandon_goal(agent_id, goal.id, "fixture complete")
+    end)
   end
 end

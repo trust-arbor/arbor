@@ -12,7 +12,6 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
 
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
-  alias Arbor.Memory
   alias Arbor.Memory.{Embedding, Index, IndexOps, StrictEmbeddingInput}
 
   @moduletag :fast
@@ -198,7 +197,9 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
                embedding: vector()
              )
 
-    assert {:ok, text} = Memory.let_me_recall(ctx.agent_id, "query", embedding: vector())
+    assert {:ok, text} =
+             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query", embedding: vector())
+
     assert text =~ "VISIBLE_CONTROL"
     refute text =~ "HIDDEN_TRANSCRIPT"
   end
@@ -230,7 +231,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     seed_pair(ctx.agent_id)
 
     assert {:ok, text} =
-             Memory.let_me_recall(ctx.agent_id, "query",
+             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
                backend: :persistent,
                embedding: vector()
              )
@@ -279,14 +280,14 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
              )
 
     assert {:ok, ""} =
-             Memory.let_me_recall(ctx.agent_id, "query",
+             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
                backend: :persistent,
                embedding: vector(),
                type: :conversation
              )
 
     assert {:ok, text} =
-             Memory.let_me_recall(ctx.agent_id, "query",
+             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
                backend: :persistent,
                embedding: vector(),
                types: [:conversation, :fact]
@@ -463,7 +464,11 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     do: Arbor.Memory.IndexOps.Core.search_embeddings(agent_id, vector(), limit: 10)
 
   defp read(:formatted, agent_id),
-    do: Memory.let_me_recall(agent_id, "query", backend: :persistent, embedding: vector())
+    do:
+      Arbor.Memory.SessionOps.let_me_recall(agent_id, "query",
+        backend: :persistent,
+        embedding: vector()
+      )
 
   defp start_index(agent_id, backend, opts \\ []) do
     defaults = [agent_id: agent_id, backend: backend, strict_vector_seam: StrictSeam]

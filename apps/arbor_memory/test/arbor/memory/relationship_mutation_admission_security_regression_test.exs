@@ -9,7 +9,6 @@ defmodule Arbor.Memory.RelationshipMutationAdmissionSecurityRegressionTest do
 
   use Arbor.Persistence.DatabaseCase, async: false
 
-  alias Arbor.Memory
   alias Arbor.Memory.Config
   alias Arbor.Memory.Events
   alias Arbor.Memory.MutationAdmission
@@ -330,12 +329,12 @@ defmodule Arbor.Memory.RelationshipMutationAdmissionSecurityRegressionTest do
     other_row = seed_row(other_id, "CleanupB1")
 
     assert {:ok, _fence} = MutationAdmission.drain(agent_id)
-    assert {:ok, false} = Memory.relationships_absent?(agent_id)
+    assert {:ok, false} = Arbor.Memory.SessionOps.relationships_absent?(agent_id)
     assert {:ok, %{active_roots: 0, gate: :draining}} = MutationAdmission.status(agent_id)
 
-    assert :ok = Memory.delete_all_relationships(agent_id)
-    assert :ok = Memory.delete_all_relationships(agent_id)
-    assert {:ok, true} = Memory.relationships_absent?(agent_id)
+    assert :ok = Arbor.Memory.SessionOps.delete_all_relationships(agent_id)
+    assert :ok = Arbor.Memory.SessionOps.delete_all_relationships(agent_id)
+    assert {:ok, true} = Arbor.Memory.SessionOps.relationships_absent?(agent_id)
     assert {:ok, still} = Persistence.fetch_relationship(other_id, other_row.id)
     assert still.id == other_row.id
     assert still.name == "CleanupB1"

@@ -235,7 +235,8 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
     assert [%{outcome: :blocked, intent_id: nil}, _waiting] =
              Arbor.Memory.Intents.recent_percepts(agent_id, [])
 
-    assert {:ok, %{outcome: :partial}} = Arbor.Memory.get_percept_for_intent(agent_id, intent.id)
+    assert {:ok, %{outcome: :partial}} =
+             Arbor.Memory.GoalIntentOps.get_percept_for_intent(agent_id, intent.id)
 
     :persistent_term.put(@mode_key, :approved)
     send(waiter, {:release, {:ok, :approved, %{}}})

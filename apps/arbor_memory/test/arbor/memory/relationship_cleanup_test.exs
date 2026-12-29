@@ -6,7 +6,6 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
   use Arbor.Persistence.DatabaseCase, async: false
 
   alias Arbor.Contracts.Security.Taint
-  alias Arbor.Memory
   alias Arbor.Memory.{Provenance, Relationship, Relationships}
   alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
@@ -33,7 +32,7 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
              Persistence.buffered_store_authority_mode(:arbor_memory_durable)
 
     for agent <- ~w(cleanup_agent_a cleanup_agent_b) do
-      :ok = Memory.delete_all_relationships(agent)
+      :ok = Arbor.Memory.SessionOps.delete_all_relationships(agent)
       :ok = Provenance.delete_agent(agent)
     end
 
@@ -51,14 +50,14 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
     assert {:ok, _} = Relationships.save_relationship(agent, Relationship.new("A2"))
     assert {:ok, _} = Relationships.save_relationship(other, Relationship.new("B1"))
 
-    assert {:ok, false} = Memory.relationships_absent?(agent)
-    assert :ok = Memory.delete_all_relationships(agent)
-    assert {:ok, true} = Memory.relationships_absent?(agent)
-    assert :ok = Memory.delete_all_relationships(agent)
+    assert {:ok, false} = Arbor.Memory.SessionOps.relationships_absent?(agent)
+    assert :ok = Arbor.Memory.SessionOps.delete_all_relationships(agent)
+    assert {:ok, true} = Arbor.Memory.SessionOps.relationships_absent?(agent)
+    assert :ok = Arbor.Memory.SessionOps.delete_all_relationships(agent)
 
     assert {:ok, [only]} = Relationships.list_relationships(other, [])
     assert only.name == "B1"
-    assert {:ok, false} = Memory.relationships_absent?(other)
+    assert {:ok, false} = Arbor.Memory.SessionOps.relationships_absent?(other)
   end
 
   test "content-only cleanup retains live Provenance for other domains", %{agent: agent} do
@@ -79,10 +78,10 @@ defmodule Arbor.Memory.RelationshipCleanupTest do
     assert {:ok, ["goal-keep"]} = Provenance.list_item_ids(:goal, agent)
 
     assert {:ok, _} = Relationships.save_relationship(agent, Relationship.new("WillDelete"))
-    assert {:ok, false} = Memory.relationships_absent?(agent)
+    assert {:ok, false} = Arbor.Memory.SessionOps.relationships_absent?(agent)
 
-    assert :ok = Memory.delete_all_relationships(agent)
-    assert {:ok, true} = Memory.relationships_absent?(agent)
+    assert :ok = Arbor.Memory.SessionOps.delete_all_relationships(agent)
+    assert {:ok, true} = Arbor.Memory.SessionOps.relationships_absent?(agent)
 
     # Behavioral proof: provenance entry for a non-relationship domain remains.
     assert {:ok, ["goal-keep"]} = Provenance.list_item_ids(:goal, agent)

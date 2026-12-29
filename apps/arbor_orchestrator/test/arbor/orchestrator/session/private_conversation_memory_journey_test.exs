@@ -786,9 +786,9 @@ defmodule Arbor.Orchestrator.Session.PrivateConversationMemoryJourneyTest do
       assert :ok = GenServer.stop(foreign)
     end
 
-    assert {:ok, false} = Arbor.Memory.relationships_absent?(ctx.owner.agent.agent_id)
-    assert :ok = Arbor.Memory.delete_all_relationships(ctx.owner.agent.agent_id)
-    assert {:ok, true} = Arbor.Memory.relationships_absent?(ctx.owner.agent.agent_id)
+    assert {:ok, false} = Arbor.Memory.SessionOps.relationships_absent?(ctx.owner.agent.agent_id)
+    assert :ok = Arbor.Memory.SessionOps.delete_all_relationships(ctx.owner.agent.agent_id)
+    assert {:ok, true} = Arbor.Memory.SessionOps.relationships_absent?(ctx.owner.agent.agent_id)
     admission = SnapshotFixture.admission!(ctx.owner)
 
     assert {:ok, %{relationship: %{}, fence: :not_found}} =

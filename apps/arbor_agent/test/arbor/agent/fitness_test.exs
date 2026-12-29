@@ -36,7 +36,10 @@ defmodule Arbor.Agent.FitnessTest do
 
     assert {:ok, ^completed} = Goals.add_goal(agent_id, completed)
     assert {:ok, ^pending} = Goals.add_goal(agent_id, pending)
-    assert {:ok, %{status: :achieved}} = Memory.achieve_goal(agent_id, completed.id)
+
+    assert {:ok, %{status: :achieved}} =
+             Arbor.Memory.GoalIntentOps.achieve_goal(agent_id, completed.id)
+
     assert length(Memory.Goals.get_all_goals(agent_id)) == 2
 
     assert %{goal_completion_rate: 0.5} = Fitness.current_metrics(agent_id)

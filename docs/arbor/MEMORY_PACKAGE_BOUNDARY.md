@@ -28,7 +28,7 @@ Goals has 16 names / 16 arities. `BackgroundChecks` exports only `run/2`,
 with its implementation moved once into the private `BackgroundChecks.Core`.
 Actions supplies the same history and keeps the same unavailable results.
 The old Root, GoalIntentOps and SessionOps aliases for these routes retire.
-The Root now exports 47 names / 67 arities; Memory is not yet adopted.
+The Root now exports 23 names / 35 arities; Memory is not yet adopted.
 
 The value surfaces are now closed to the operation lists below:
 `WorkingMemory` has eight operation names / ten arities, `SelfKnowledge`
@@ -489,11 +489,26 @@ The groups below are assignments of **current** `Arbor.Memory` imports, not
 additional public aliases. Dynamic paths above need separate route and parity
 coverage before the production export list is finalized.
 
-### `Arbor.Memory` (7 arities)
+### `Arbor.Memory` (23 current names / 35 arities)
 
-`cleanup_for_agent/1`, `index_private_conversation_source/3`, `init_for_agent/1`,
-`init_for_agent/2`, `prepare_private_conversation_index/2`,
-`prepare_private_conversation_source/2`, `recall_private_conversations/3`.
+`agent_event_content_absent?/1,2`, `apply_private_relationship_source/3`, `authorize_add_knowledge/3`, `authorize_add_knowledge_with_outcome/3,4`, `authorize_cleanup/2`, `authorize_hybrid_search/3,4`, `authorize_index/3,4,5`, `authorize_init/2,3`, `authorize_read/2,3`, `authorize_recall/3,4`, `authorize_search/3,4`, `authorize_write/3`, `cleanup_for_agent/1`, `delete_agent_event_content/1,2`, `get_private_relationship/1`, `index_private_conversation/4`, `index_private_conversation_source/3`, `init_for_agent/1,2`, `initialized?/1`, `prepare_private_conversation_index/2`, `prepare_private_conversation_source/2`, `recall_private_conversations/2,3`, `when_security_unavailable/0`.
+
+The 24 unused forwarding names (32 arities) are retired. Existing internal
+GoalIntentOps, SessionOps and GoalStore implementations stay unchanged and
+unexported. Deep fixtures call those same owners directly, preserving all
+private admission, deletion/absence, taint/provenance, checkpoint, cancellation,
+budget, event and result assertions. The guard pins this complete current
+Root surface, rejects retired compiled imports and retains GoalStore reload
+and the two observed private-relationship owner calls.
+
+Every retained Root body, guard, default and authorization branch stays the
+same. This includes all existing admitted operations and their scope/error
+semantics. The GoalStore binding remains needed by reload_for_agent/1.
+The public @doc-false when_security_unavailable/0 H6 seam is included in the
+current count; its separate internalization still needs equivalent admission
+behavior coverage before final package adoption. It is not silently removed
+or promoted as a new supported operation. The test-only restore fixture hooks
+are excluded from the dev API count.
 
 ### `Arbor.Memory.Code` (6 arities)
 

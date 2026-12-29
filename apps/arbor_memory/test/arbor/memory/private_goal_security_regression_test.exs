@@ -91,13 +91,13 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              Goals.put_private_goal(ctx.admission, "unbound", goal())
 
     assert {:error, :private_goal_authority_unavailable} =
-             Memory.get_private_active_goals(ctx.admission)
+             Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
 
     assert {:error, :private_goal_authority_unavailable} =
              Arbor.Memory.PrivateGoals.inventory(ctx.owner.agent.agent_id)
 
     Application.put_env(:arbor_memory, :private_memory_security, Security)
-    assert {:ok, []} = Memory.get_private_active_goals(ctx.admission)
+    assert {:ok, []} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "missing goal verification callback cannot mutate a private snapshot", ctx do
@@ -109,7 +109,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              Goals.put_private_goal(ctx.admission, "unverified", goal())
 
     Application.put_env(:arbor_memory, :private_memory_security, Security)
-    assert {:ok, []} = Memory.get_private_active_goals(ctx.admission)
+    assert {:ok, []} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "unbound direct private goal deletion cannot consume a verified inventory", ctx do
@@ -131,7 +131,9 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              Arbor.Memory.PrivateGoals.delete_inventory(records)
 
     Application.put_env(:arbor_memory, :private_memory_security, Security)
-    assert {:ok, [%{"id" => "saved"}]} = Memory.get_private_active_goals(ctx.admission)
+
+    assert {:ok, [%{"id" => "saved"}]} =
+             Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "private goal security regression: acknowledged goals survive cold storage and root restart but stay out of legacy readers",
@@ -154,7 +156,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
       )
 
     assert {:ok, [%{"id" => "notebook", "description" => "Complete the lunar field notebook"}]} =
-             Memory.get_private_active_goals(fresh)
+             Arbor.Memory.GoalStore.get_private_active_goals(fresh)
 
     assert stored!(ctx.owner) == original
     assert {:ok, section} = Goals.private_goal_context(fresh, "unknown-test-model")
@@ -166,7 +168,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:ok, _} = Goals.put_private_goal(ctx.admission, "notebook", goal())
     other = Fixture.owner!(ctx.owner.agent)
     other_admission = Fixture.admission!(other)
-    assert {:ok, []} = Memory.get_private_active_goals(other_admission)
+    assert {:ok, []} = Arbor.Memory.GoalStore.get_private_active_goals(other_admission)
 
     assert {:error, _} =
              Goals.put_private_goal(
@@ -176,16 +178,17 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              )
 
     assert {:error, _} =
-             Memory.get_private_active_goals(%{
+             Arbor.Memory.GoalStore.get_private_active_goals(%{
                agent_id: ctx.owner.agent.agent_id,
                human_id: ctx.owner.human.agent_id
              })
 
     assert {:error, _} =
-             Task.async(fn -> Memory.get_private_active_goals(ctx.admission) end) |> Task.await()
+             Task.async(fn -> Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission) end)
+             |> Task.await()
 
     assert {:ok, [%{"description" => "Complete the lunar field notebook"}]} =
-             Memory.get_private_active_goals(ctx.admission)
+             Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "private goal security regression: recomputed unkeyed provenance cannot forge the signed body or owner",
@@ -212,7 +215,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
                  taint: TaintEnvelope.missing_fallback()
                )
 
-      assert {:error, _} = Memory.get_private_active_goals(ctx.admission)
+      assert {:error, _} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
     end
   end
 
@@ -227,7 +230,8 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
                taint: TaintEnvelope.missing_fallback()
              )
 
-    assert {:error, _} = Memory.get_private_active_goals(Fixture.admission!(other))
+    assert {:error, _} =
+             Arbor.Memory.GoalStore.get_private_active_goals(Fixture.admission!(other))
   end
 
   test "private goal security regression: an authentic body does not authorize a caller-selected public taint",
@@ -254,7 +258,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
                taint: weakened
              )
 
-    assert {:error, _} = Memory.get_private_active_goals(ctx.admission)
+    assert {:error, _} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "updates replace the one named goal, advance logical revision, and omit completed goals",
@@ -263,7 +267,9 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     revised = %{goal() | "description" => "Submit the lunar field notebook", "progress" => 0.75}
     assert {:ok, "notebook"} = Goals.put_private_goal(ctx.admission, "notebook", revised)
     assert stored!(ctx.owner).data["snapshot_revision"] == 2
-    assert {:ok, [^revised]} = Memory.get_private_active_goals(ctx.admission) |> without_ids()
+
+    assert {:ok, [^revised]} =
+             Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission) |> without_ids()
 
     assert {:ok, _} =
              Goals.put_private_goal(ctx.admission, "notebook", %{
@@ -271,7 +277,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
                | "status" => "achieved"
              })
 
-    assert {:ok, []} = Memory.get_private_active_goals(ctx.admission)
+    assert {:ok, []} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
     assert length(stored!(ctx.owner).data["goals"]) == 1
   end
 
@@ -286,7 +292,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
 
     assert stored!(ctx.owner) == original
     assert :ok = Security.revoke_fixture(ctx.owner.read_cap.id)
-    assert {:error, _} = Memory.get_private_active_goals(ctx.admission)
+    assert {:error, _} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "payload bounds and closed attributes reject before any snapshot mutation", ctx do
@@ -338,7 +344,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
              Goals.put_private_goal(ctx.admission, "notebook", goal("unacknowledged"))
 
     Agent.update(FaultBackend, fn _ -> :read_failure end)
-    assert {:error, _} = Memory.get_private_active_goals(ctx.admission)
+    assert {:error, _} = Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
     Agent.update(FaultBackend, fn _ -> :ok end)
     assert stored!(ctx.owner) == original
   end
@@ -360,7 +366,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert next.data["snapshot_revision"] == 1
 
     assert {:ok, [%{"description" => "Fresh incarnation"}]} =
-             Memory.get_private_active_goals(ctx.admission)
+             Arbor.Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
   test "private goal destruction includes all verified pairs of the drained agent and preserves another agent",
@@ -380,7 +386,10 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:ok, _fence} = MutationAdmission.drain(ctx.owner.agent.agent_id)
     assert :ok = GoalStore.delete_agent_content(ctx.owner.agent.agent_id)
     assert {:ok, true} = GoalStore.agent_content_absent?(ctx.owner.agent.agent_id)
-    assert {:ok, [_]} = Memory.get_private_active_goals(Fixture.admission!(other_agent))
+
+    assert {:ok, [_]} =
+             Arbor.Memory.GoalStore.get_private_active_goals(Fixture.admission!(other_agent))
+
     assert {:error, _} = Goals.put_private_goal(ctx.admission, "new", goal())
   end
 

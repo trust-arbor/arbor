@@ -48,7 +48,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       # Clean up working memory
       try do
-        Arbor.Memory.delete_working_memory(agent_id)
+        Arbor.Memory.SessionOps.delete_working_memory(agent_id)
       rescue
         _ -> :ok
       end

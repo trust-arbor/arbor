@@ -52,9 +52,9 @@ defmodule Arbor.Memory do
   - `Arbor.Memory.KnowledgeOps` - Knowledge graph and consolidation
   - `Arbor.Memory.IdentityOps` - Self-knowledge, preferences, reflection, insights
   - `Arbor.Memory.Intents` - Interrupted intent reads and blocking
-  - `Arbor.Memory.GoalIntentOps` - Goals, intents, percepts, bridge
+  - `Arbor.Memory.Goals` - Goals and admitted private-goal operations
   - `Arbor.Memory.WorkingMemoryOps` - Working-memory storage, updates and provenance
-  - `Arbor.Memory.SessionOps` - Context, retrieval and background checks
+  - `Arbor.Memory.BackgroundChecks` - Background checks
   - `Arbor.Memory.Proposals` - Proposal review operations
   - `Arbor.Memory.ThinkingOps` - Thinking entry reads and writes
   - `Arbor.Memory.Code` - Learned code patterns
@@ -68,7 +68,6 @@ defmodule Arbor.Memory do
 
   alias Arbor.Memory.{
     Events,
-    GoalIntentOps,
     GoalStore,
     GraphOps,
     HybridSearch,
@@ -80,7 +79,6 @@ defmodule Arbor.Memory do
     KnowledgeOps,
     PrivateConversations,
     Provenance,
-    SessionOps,
     Signals,
     WorkingMemoryStore
   }
@@ -260,30 +258,9 @@ defmodule Arbor.Memory do
   # ============================================================================
 
   # ============================================================================
-  # Goal & Intent Operations (delegated to GoalIntentOps)
+  # Admitted private relationship operations
   # ============================================================================
 
-  defdelegate get_private_active_goals(admission), to: GoalStore
-  defdelegate achieve_goal(agent_id, goal_id), to: GoalIntentOps
-  defdelegate abandon_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps
-  defdelegate fail_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps
-  defdelegate export_all_goals(agent_id), to: GoalIntentOps
-  defdelegate export_all_goals_exact(agent_id), to: GoalStore
-  defdelegate get_percept_for_intent(agent_id, intent_id), to: GoalIntentOps
-  defdelegate export_pending_intents(agent_id), to: GoalIntentOps
-  defdelegate import_intents(agent_id, intent_maps), to: GoalIntentOps
-  defdelegate execute_and_wait(agent_id, intent, opts \\ []), to: GoalIntentOps
-
-  # ============================================================================
-  # Session Operations (delegated to SessionOps)
-  # ============================================================================
-
-  defdelegate delete_working_memory(agent_id), to: SessionOps
-  defdelegate let_me_recall(agent_id, query, opts \\ []), to: SessionOps
-  defdelegate build_context(working_memory, opts \\ []), to: SessionOps
-  defdelegate resolve_budget(budget, context_size), to: SessionOps
-  defdelegate resolve_budget_for_model(budget, model_id), to: SessionOps
-  defdelegate estimate_tokens(text), to: SessionOps
   @doc "Read the admitted pair's verified private relationship projection and exact update fence."
   defdelegate get_private_relationship(admission), to: Arbor.Memory.PrivateRelationships, as: :get
 
@@ -291,15 +268,6 @@ defmodule Arbor.Memory do
   defdelegate apply_private_relationship_source(admission, source, expected_fence),
     to: Arbor.Memory.PrivateRelationships,
     as: :apply_source
-
-  defdelegate delete_relationship(agent_id, relationship_id), to: SessionOps
-  defdelegate delete_all_relationships(agent_id), to: SessionOps
-  defdelegate relationships_absent?(agent_id), to: SessionOps
-  defdelegate analyze_memory_patterns(agent_id), to: SessionOps
-  defdelegate analyze_action_patterns(action_history, opts \\ []), to: SessionOps
-  defdelegate analyze_and_queue_learnings(agent_id, history, opts \\ []), to: SessionOps
-  defdelegate run_preconscious_check(agent_id, opts \\ []), to: SessionOps
-  defdelegate configure_preconscious(agent_id, opts), to: SessionOps
 
   # ============================================================================
   # Exact-agent event content (Voice C4D)

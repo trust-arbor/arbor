@@ -272,7 +272,9 @@ defmodule Arbor.Orchestrator.Session.PrivateGoalPromptSecurityRegressionTest do
 
       send(provider, :continue_private_goal_provider)
       assert {:ok, _} = Task.await(turn_task, 15_000)
-      assert {:ok, []} = Arbor.Memory.get_private_active_goals(Fixture.admission!(ctx.owner))
+
+      assert {:ok, []} =
+               Arbor.Memory.GoalStore.get_private_active_goals(Fixture.admission!(ctx.owner))
     after
       send(provider, :continue_private_goal_provider)
     end
