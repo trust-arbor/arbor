@@ -6,10 +6,10 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Identifiers
   alias Arbor.Security
-  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Crypto
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.SigningKeyStore
   alias Arbor.Security.SystemAuthority
   alias Arbor.Security.TestBootstrap

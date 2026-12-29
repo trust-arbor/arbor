@@ -38,7 +38,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
       do: Agent.start_link(fn -> :crypto.generate_key(:eddsa, :ed25519) end, name: __MODULE__)
 
     def authorize_private_memory_turn(token, operation),
-      do: Arbor.Security.MemoryAccess.authorize_private_memory_turn(token, operation)
+      do: MemoryAccess.authorize_private_memory_turn(token, operation)
 
     def attest_private_memory_record(token, descriptor) do
       with {:ok, scope} <- authorize_private_memory_turn(token, :write),

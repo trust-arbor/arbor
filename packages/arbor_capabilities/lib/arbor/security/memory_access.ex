@@ -18,6 +18,7 @@ defmodule Arbor.Security.MemoryAccess do
   """
 
   alias Arbor.Security
+  alias Arbor.Security.Contracts.PrivateMemoryAdmission
   alias Arbor.Security.DeliveryReceiptBroker
 
   @type error_result :: {:error, term()}
@@ -111,7 +112,7 @@ defmodule Arbor.Security.MemoryAccess do
   @doc "Return the live admission binding after checking its current canonical conversation owner."
   @spec private_memory_owner_binding(term()) :: {:ok, map()} | error_result()
   def private_memory_owner_binding(admission) do
-    with {:ok, token} <- Arbor.Security.Contracts.PrivateMemoryAdmission.token(admission),
+    with {:ok, token} <- PrivateMemoryAdmission.token(admission),
          {:ok, binding} <- DeliveryReceiptBroker.memory_binding(token),
          {:ok, owner} <- Security.resolve_conversation_owner(binding.authenticated_principal_id),
          true <- owner == binding.canonical_owner_id do

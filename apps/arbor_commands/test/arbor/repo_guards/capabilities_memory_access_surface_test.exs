@@ -2,6 +2,8 @@ defmodule Arbor.RepoGuards.CapabilitiesMemoryAccessSurfaceTest do
   use ExUnit.Case, async: true
 
   @moduletag :fast
+
+  alias Arbor.Memory.Ports.PrivateAuthority
   @root Path.expand("../../../../..", __DIR__)
   @retired ~w(exchange_private_memory_receipt activate_private_memory_admission
               check_private_memory_engagement authorize_private_memory_turn
@@ -61,7 +63,7 @@ defmodule Arbor.RepoGuards.CapabilitiesMemoryAccessSurfaceTest do
     assert [{:__aliases__, _, [:Arbor, :Security, :MemoryAccess]}] = targets
     assert Code.ensure_loaded?(Arbor.Security.MemoryAccess)
 
-    callbacks = Arbor.Memory.Ports.PrivateAuthority.behaviour_info(:callbacks)
+    callbacks = PrivateAuthority.behaviour_info(:callbacks)
     assert length(callbacks) == 10
 
     for {name, arity} <- callbacks do

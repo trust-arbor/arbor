@@ -5,8 +5,8 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Identifiers
   alias Arbor.Security
-  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.DeliveryReceiptBroker
+  alias Arbor.Security.MemoryAccess
 
   @moduletag :fast
 

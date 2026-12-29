@@ -5,8 +5,8 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
   @moduletag :conversation_ingress
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Security
-  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.DeliveryReceiptBroker
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.OIDCTestHelper
   alias Arbor.Security.SessionToken
 

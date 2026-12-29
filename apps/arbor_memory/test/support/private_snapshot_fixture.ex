@@ -20,8 +20,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Security
-  alias Arbor.Security.MemoryAccess
-  alias Arbor.Security.{AuthorityStore, SystemAuthority}
+  alias Arbor.Security.{AuthorityStore, MemoryAccess, SystemAuthority}
 
   @memory_name :arbor_memory_durable
   @root_name :arbor_security_signing_keys
