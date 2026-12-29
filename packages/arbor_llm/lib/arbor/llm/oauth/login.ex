@@ -126,7 +126,7 @@ defmodule Arbor.LLM.OAuth.Login do
 
   Accepts the `LoopbackPrompt` returned by `start_openai_loopback_login/1` or
   its opaque `flow` handle. Success is this flow's own completion — never
-  inferred from global `oauth_health/1` while the flow is still pending.
+  inferred from global `Arbor.LLM.Accounts.health/1` while the flow is still pending.
   """
   @spec await_openai_loopback_login(LoopbackPrompt.t() | LoopbackFlow.t(), keyword()) ::
           {:ok, Arbor.Contracts.LLM.OAuthHealth.t()} | {:error, term()}

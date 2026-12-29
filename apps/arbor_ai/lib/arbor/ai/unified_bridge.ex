@@ -23,6 +23,7 @@ defmodule Arbor.AI.UnifiedBridge do
 
   alias Arbor.LLM.Client
   alias Arbor.LLM.Message
+  alias Arbor.LLM.ProviderRoutes
   alias Arbor.LLM.Request
 
   # Boundary translation between arbor_ai's backend atoms and
@@ -348,12 +349,12 @@ defmodule Arbor.AI.UnifiedBridge do
       is_binary(provider) ->
         # Fold any spelling onto the canonical arbor_llm provider string
         # so e.g. "lmstudio" and "lm_studio" both resolve identically.
-        Arbor.LLM.normalize_provider(provider)
+        ProviderRoutes.normalize(provider)
 
       is_atom(provider) ->
         # `:lm_studio` (orchestrator spelling) and any other atom fold
         # through the registry too; `:lmstudio` is already handled above.
-        Arbor.LLM.normalize_provider(provider)
+        ProviderRoutes.normalize(provider)
     end
   end
 

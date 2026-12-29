@@ -1,6 +1,7 @@
 defmodule Arbor.LLM.OAuthTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.TestSupport.TransportContract
   @moduletag :fast
 
@@ -153,7 +154,7 @@ defmodule Arbor.LLM.OAuthTest do
                OAuth.health(:openai_oauth)
 
       assert {:ok, %OAuthHealth{status: "login_required", owner: nil}} =
-               Arbor.LLM.oauth_health(:openai_oauth)
+               Accounts.health(:openai_oauth)
 
       assert {:error, {:unknown_oauth_route, "openai"}} = OAuth.health(:openai)
 
@@ -240,19 +241,22 @@ defmodule Arbor.LLM.OAuthTest do
                Login.start_openai_login(%{"redirect_uri" => :port_1457})
 
       assert {:error, :keyword_options_required} =
-               Arbor.LLM.start_openai_login(%{"redirect_uri" => :port_1457})
+               Accounts.start_openai_login(%{"redirect_uri" => :port_1457})
 
       assert {:error, :improper_openai_options} =
-               Arbor.LLM.start_openai_login([{"redirect_uri", :port_1457}])
+               Accounts.start_openai_login([{"redirect_uri", :port_1457}])
 
       assert {:error, :duplicate_login_option} =
-               Arbor.LLM.start_openai_login(redirect_uri: :port_1455, redirect_uri: :port_1457)
+               Accounts.start_openai_login(
+                 redirect_uri: :port_1455,
+                 redirect_uri: :port_1457
+               )
 
       assert {:error, :oauth_handle_invalid} =
-               Arbor.LLM.complete_openai_login("never-issued-handle", "code", "state")
+               Accounts.complete_openai_login("never-issued-handle", "code", "state")
 
       assert {:error, :oauth_handle_invalid} =
-               Arbor.LLM.complete_xai_device_login("never-issued-handle")
+               Accounts.complete_xai_device_login("never-issued-handle")
     end
   end
 

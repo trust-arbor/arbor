@@ -6,7 +6,7 @@ defmodule Arbor.LLM.OAuth.Login.DevicePrompt do
   to be shown to the human completing the flow, but none of them should leak
   through incidental `inspect/1` or logging -- use the explicit accessors
   below from a CLI or UI instead of the raw struct fields. Pass the prompt
-  itself to `Arbor.LLM.complete_xai_device_login/1`.
+  itself to `Arbor.LLM.Accounts.complete_xai_device_login/1`.
   """
 
   @enforce_keys [:user_code, :verification_uri, :verification_uri_complete, :handle]

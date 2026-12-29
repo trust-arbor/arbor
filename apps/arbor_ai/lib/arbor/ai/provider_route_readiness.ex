@@ -18,6 +18,7 @@ defmodule Arbor.AI.ProviderRouteReadiness do
   alias Arbor.AI.Runtime.ProviderModelCatalogEvidence
   alias Arbor.AI.Runtime.RouteInputAssembler
   alias Arbor.Contracts.LLM.OAuthHealth
+  alias Arbor.LLM.Accounts
 
   @name __MODULE__
   @task_supervisor Arbor.AI.ProviderRouteReadiness.TaskSupervisor
@@ -44,7 +45,7 @@ defmodule Arbor.AI.ProviderRouteReadiness do
             requirements_reader: &RouteInputAssembler.production_requirements/0,
             evidence_reader: &ProviderRouteEvidence.status/0,
             catalog_reader: &ProviderModelCatalogStore.snapshot_sync/0,
-            health_reader: &Arbor.LLM.oauth_health/1,
+            health_reader: &Accounts.health/1,
             refresh_fun: &ProviderModelCatalogRefresh.refresh/2,
             task_supervisor: @task_supervisor
 
@@ -139,7 +140,7 @@ defmodule Arbor.AI.ProviderRouteReadiness do
       evidence_reader: option_fun(opts, :evidence_reader, &ProviderRouteEvidence.status/0, 0),
       catalog_reader:
         option_fun(opts, :catalog_reader, &ProviderModelCatalogStore.snapshot_sync/0, 0),
-      health_reader: option_fun(opts, :health_reader, &Arbor.LLM.oauth_health/1, 1),
+      health_reader: option_fun(opts, :health_reader, &Accounts.health/1, 1),
       refresh_fun: option_fun(opts, :refresh_fun, &ProviderModelCatalogRefresh.refresh/2, 2),
       task_supervisor: Keyword.get(opts, :task_supervisor, @task_supervisor),
       status: startup_status()

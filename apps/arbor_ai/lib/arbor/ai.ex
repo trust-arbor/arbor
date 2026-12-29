@@ -1144,7 +1144,7 @@ defmodule Arbor.AI do
   @doc """
   Refresh one exact OAuth route's provider-reported model catalog.
 
-  Production-owned write path: fetches through `Arbor.LLM.oauth_model_catalog/2`
+  Production-owned write path: fetches through `Arbor.LLM.Accounts.subscription_catalog/2`
   (network + credentials live there) and publishes only a contract-valid
   `ProviderModelCatalog` into the supervised exact-route cache. Rejected
   publishes leave the last valid catalog untouched.

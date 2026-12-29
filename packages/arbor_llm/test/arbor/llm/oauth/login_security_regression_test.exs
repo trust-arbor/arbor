@@ -17,6 +17,7 @@ defmodule Arbor.LLM.OAuth.LoginSecurityRegressionTest do
   @moduletag :fast
   @moduletag :security_regression
 
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth
   alias Arbor.LLM.OAuth.Login
   alias Arbor.LLM.OAuth.Login.{AuthorizationPrompt, DevicePrompt, PendingStore}
@@ -190,11 +191,11 @@ defmodule Arbor.LLM.OAuth.LoginSecurityRegressionTest do
       StubClient.stub([response(200, openai_token_response())])
       {:ok, prompt} = Login.start_openai_login()
 
-      assert :ok = Arbor.LLM.complete_openai_login(prompt, "code-1", state_of(prompt))
+      assert :ok = Accounts.complete_openai_login(prompt, "code-1", state_of(prompt))
       assert StubClient.called_count() == 1
 
       assert {:error, :oauth_handle_invalid} =
-               Arbor.LLM.complete_openai_login(prompt.handle, "code-1", state_of(prompt))
+               Accounts.complete_openai_login(prompt.handle, "code-1", state_of(prompt))
 
       assert StubClient.called_count() == 1
     end
@@ -207,9 +208,12 @@ defmodule Arbor.LLM.OAuth.LoginSecurityRegressionTest do
 
       {:ok, prompt} = Login.start_xai_device_login()
 
-      assert :ok = Arbor.LLM.complete_xai_device_login(prompt)
+      assert :ok = Accounts.complete_xai_device_login(prompt)
       assert StubClient.called_count() == 2
-      assert {:error, :oauth_handle_invalid} = Arbor.LLM.complete_xai_device_login(prompt.handle)
+
+      assert {:error, :oauth_handle_invalid} =
+               Accounts.complete_xai_device_login(prompt.handle)
+
       assert StubClient.called_count() == 2
     end
 

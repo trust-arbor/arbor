@@ -417,7 +417,7 @@ flow in a browser **first** — the verification URL is one line in the rpc
 output, so copy it out deliberately. Then:
 
 ```elixir
-{:ok, prompt} = Arbor.LLM.start_xai_device_login()
+{:ok, prompt} = Arbor.LLM.Accounts.start_xai_device_login()
 
 Arbor.LLM.OAuth.Login.DevicePrompt.verification_uri_complete(prompt) ||
   Arbor.LLM.OAuth.Login.DevicePrompt.verification_uri(prompt)
@@ -425,12 +425,12 @@ Arbor.LLM.OAuth.Login.DevicePrompt.verification_uri_complete(prompt) ||
 Arbor.LLM.OAuth.Login.DevicePrompt.user_code(prompt)
 # inspect(prompt) is intentionally redacted — keep prompt.handle yourself.
 
-Arbor.LLM.complete_xai_device_login(prompt.handle)
+Arbor.LLM.Accounts.complete_xai_device_login(prompt.handle)
 ```
 
 `complete_xai_device_login/1` polls xAI until the browser step is done; called
 early it blocks the mix task instead of returning an error. Confirm with
-`Arbor.LLM.oauth_health(:xai_oauth)` → `status: "ready"`.
+`Arbor.LLM.Accounts.health(:xai_oauth)` → `status: "ready"`.
 
 A SuperGrok Heavy subscription can still be rejected as
 `xai_oauth_tier_denied` on some accounts. That is terminal for the current

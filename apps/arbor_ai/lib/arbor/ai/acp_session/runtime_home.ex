@@ -5,6 +5,7 @@ defmodule Arbor.AI.AcpSession.RuntimeHome do
 
   alias Arbor.AI.AcpSession.GrokAgentProfileCore
   alias Arbor.Common.SafePath
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.Payloads
 
   @create_attempts 4
@@ -414,7 +415,7 @@ defmodule Arbor.AI.AcpSession.RuntimeHome do
     with :ok <- verify_private_directory(grok_home),
          :ok <- refuse_legacy_grok_auth(grok_home),
          :ok <- verify_grok_auth_payload_presence(payload_path, grok_home, presence),
-         {:ok, payload} <- Arbor.LLM.oauth_external_auth_payload(:xai_oauth),
+         {:ok, payload} <- Accounts.external_auth_payload(:xai_oauth),
          :ok <- publish_grok_auth_payload(payload_path, payload),
          :ok <- verify_grok_auth_payload(payload_path, grok_home) do
       :ok

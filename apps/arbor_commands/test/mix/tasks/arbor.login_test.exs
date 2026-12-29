@@ -48,7 +48,7 @@ defmodule Mix.Tasks.Arbor.LoginTest do
     # Facade functions are captured by name (locally or as RPCs to the node).
     assert src =~ ":start_openai_loopback_login"
     assert src =~ ":await_openai_loopback_login"
-    assert src =~ "Function.capture(LLM"
+    assert src =~ "Function.capture(Accounts"
     assert Code.ensure_loaded?(Mix.Tasks.Arbor.Oauth.Login)
     assert function_exported?(Mix.Tasks.Arbor.Oauth.Login, :run, 1)
   end

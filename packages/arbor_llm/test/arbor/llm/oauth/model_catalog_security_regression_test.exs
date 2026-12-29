@@ -12,7 +12,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
   @moduletag :security_regression
 
   alias Arbor.Contracts.LLM.ProviderModelCatalog
-  alias Arbor.LLM
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth.{CredentialReceipt, ModelCatalogFailure}
 
   @now ~U[2026-07-29 12:00:00Z]
@@ -48,7 +48,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
           :xai,
           :grok
         ] do
-      assert {:error, _reason} = LLM.oauth_model_catalog(route, injectors)
+      assert {:error, _reason} = Accounts.subscription_catalog(route, injectors)
     end
 
     assert :counters.get(cred, 1) == 0
@@ -80,7 +80,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
           [ttl_ms: 60_000]
         ] do
       assert {:error, %ModelCatalogFailure{code: :forbidden_option}} =
-               LLM.oauth_model_catalog(:openai_oauth, forbidden ++ base)
+               Accounts.subscription_catalog(:openai_oauth, forbidden ++ base)
     end
 
     assert :counters.get(cred, 1) == 0
@@ -92,7 +92,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
     req = :counters.new(1, [])
 
     assert {:ok, %ProviderModelCatalog{route: "openai_oauth", model_ids: ["m1"]}} =
-             LLM.oauth_model_catalog(:openai_oauth,
+             Accounts.subscription_catalog(:openai_oauth,
                now_fn: fn -> @now end,
                credential_receipt_fun: fn backend ->
                  :counters.add(cred, 1, 1)
@@ -133,7 +133,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
     req = :counters.new(1, [])
 
     assert {:error, %ModelCatalogFailure{code: :invalid_credential_receipt}} =
-             LLM.oauth_model_catalog(:openai_oauth,
+             Accounts.subscription_catalog(:openai_oauth,
                now_fn: fn -> @now end,
                credential_receipt_fun: fn _ ->
                  {:ok,
@@ -169,7 +169,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
     body = Jason.encode!(%{"models" => [%{"slug" => "m", "supported_in_api" => true}]})
 
     assert {:error, %ModelCatalogFailure{code: :invalid_response_headers}} =
-             LLM.oauth_model_catalog(:openai_oauth,
+             Accounts.subscription_catalog(:openai_oauth,
                now_fn: fn -> @now end,
                credential_receipt_fun: fn _ -> base_cred.() end,
                request_fun: fn _ ->
@@ -178,7 +178,7 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
              )
 
     assert {:error, %ModelCatalogFailure{code: :invalid_response_headers}} =
-             LLM.oauth_model_catalog(:openai_oauth,
+             Accounts.subscription_catalog(:openai_oauth,
                now_fn: fn -> @now end,
                credential_receipt_fun: fn _ -> base_cred.() end,
                request_fun: fn _ ->
@@ -193,7 +193,10 @@ defmodule Arbor.LLM.OAuth.ModelCatalogSecurityRegressionTest do
   end
 
   test "security regression: non-keyword options fail closed without I/O" do
-    assert {:error, :keyword_options_required} = LLM.oauth_model_catalog(:openai_oauth, %{})
-    assert {:error, :keyword_options_required} = LLM.oauth_model_catalog(:openai_oauth, "nope")
+    assert {:error, :keyword_options_required} =
+             Accounts.subscription_catalog(:openai_oauth, %{})
+
+    assert {:error, :keyword_options_required} =
+             Accounts.subscription_catalog(:openai_oauth, "nope")
   end
 end

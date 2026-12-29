@@ -1,6 +1,10 @@
 defmodule Arbor.LLM.ProviderCatalog do
   @moduledoc """
-  Single source of truth for available LLM providers.
+  Cached provider catalogue, capabilities and local model inventory.
+
+  This catalogue includes registry providers and configured external adapters,
+  but not subscription OAuth routes. `Arbor.LLM.ProviderRoutes` combines its
+  availability observations with local subscription health.
 
   Driven by `Arbor.LLM.ProviderRegistry`, which itself derives provider
   identity / env keys / base URLs from req_llm and per-provider

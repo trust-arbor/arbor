@@ -4,6 +4,7 @@ defmodule Arbor.Agent.ContextSummarizerTest do
 
   alias Arbor.Agent.ContextSummarizer
   alias Arbor.LLM.Client
+  alias Arbor.LLM.ProviderRoutes
 
   defmodule OfflineAdapter do
     @moduledoc false
@@ -25,7 +26,7 @@ defmodule Arbor.Agent.ContextSummarizerTest do
     # These tests exercise summary fallback, so shared provider credentials
     # must not turn their synthetic prose into a live model request. Replace
     # only the transport; keep the production scanner and policy enabled.
-    providers = Arbor.LLM.known_providers() ++ ~w(acp openai_oauth xai_oauth)
+    providers = ProviderRoutes.registry_names() ++ ~w(acp openai_oauth xai_oauth)
 
     client =
       Client.new(

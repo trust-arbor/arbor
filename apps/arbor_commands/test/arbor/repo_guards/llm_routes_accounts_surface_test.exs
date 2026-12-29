@@ -136,10 +136,19 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
 
     source = source("apps/arbor_ai/lib/arbor/ai/runtime/route_input_assembler.ex")
 
+    aliases =
+      source
+      |> nodes(fn
+        {:alias, _, [{:__aliases__, _, parts}]} -> {List.last(parts), parts}
+        _ -> nil
+      end)
+      |> Map.new()
+
     captures =
       nodes(source, fn
-        {:&, _, [{:/, _, [{{:., _, [{:__aliases__, _, parts}, function]}, _, []}, arity]}]} ->
-          {Module.concat(parts), function, arity}
+        {:&, _,
+         [{:/, _, [{{:., _, [{:__aliases__, _, [first | rest]}, function]}, _, []}, arity]}]} ->
+          {Module.concat(Map.get(aliases, first, [first]) ++ rest), function, arity}
 
         _ ->
           nil

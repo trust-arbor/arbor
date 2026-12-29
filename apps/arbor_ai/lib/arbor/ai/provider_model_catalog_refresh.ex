@@ -11,6 +11,7 @@ defmodule Arbor.AI.ProviderModelCatalogRefresh do
 
   alias Arbor.AI.ProviderModelCatalogStore
   alias Arbor.Contracts.LLM.ProviderModelCatalog
+  alias Arbor.LLM.Accounts
 
   @public_option_keys [:timeout_ms]
   @default_timeout_ms 15_000
@@ -20,7 +21,7 @@ defmodule Arbor.AI.ProviderModelCatalogRefresh do
   @doc """
   Production refresh: exact OAuth route plus closed non-callback options only.
 
-  Forwards at most `:timeout_ms` into `Arbor.LLM.oauth_model_catalog/2`. Rejects
+  Forwards at most `:timeout_ms` into `Arbor.LLM.Accounts.subscription_catalog/2`. Rejects
   any callback, clock, or unknown option before network/credential I/O.
   """
   @spec refresh(atom() | String.t(), keyword()) ::
@@ -73,7 +74,7 @@ defmodule Arbor.AI.ProviderModelCatalogRefresh do
   def publish(_catalog), do: {:error, :catalog_publish_rejected}
 
   defp do_refresh(route, llm_opts) when is_list(llm_opts) do
-    with {:ok, catalog} <- Arbor.LLM.oauth_model_catalog(route, llm_opts),
+    with {:ok, catalog} <- Accounts.subscription_catalog(route, llm_opts),
          :ok <- ProviderModelCatalogStore.put_sync(catalog) do
       {:ok, catalog}
     else

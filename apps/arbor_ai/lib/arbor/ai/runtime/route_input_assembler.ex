@@ -24,7 +24,7 @@ defmodule Arbor.AI.Runtime.RouteInputAssembler do
   `arbor_http_route` observations from the admitted ModelEntry. They do
   **not** go through ACP readiness — that source is `:acp` runtime only.
   Route selection never refreshes credentials or calls
-  `Arbor.LLM.oauth_model_catalog`.
+  `Arbor.LLM.Accounts.subscription_catalog`.
 
   Injectable `profile`/`clock`/readers are a **test seam only**. Production
   callers use `Arbor.AI.assemble_provider_route_input/1`, which loads the
@@ -47,6 +47,7 @@ defmodule Arbor.AI.Runtime.RouteInputAssembler do
   alias Arbor.Contracts.LLM.ProviderEntry
   alias Arbor.Contracts.LLM.ProviderModelCatalog
   alias Arbor.Contracts.LLM.ProviderObservation
+  alias Arbor.LLM.Accounts
 
   @max_catalog 128
   @max_providers 128
@@ -95,7 +96,7 @@ defmodule Arbor.AI.Runtime.RouteInputAssembler do
     * `:oauth_catalog_snapshot_reader` — `() -> {:ok, map()} | {:error, term()}`
       (default path only; production uses `Arbor.AI.oauth_model_catalog_snapshot/1`)
     * `:oauth_health_reader` — `(route) -> {:ok, health} | {:error, term()}`
-      (default path only; production uses `Arbor.LLM.oauth_health/1`; memoized once per route)
+      (default path only; production uses `Arbor.LLM.Accounts.health/1`; memoized once per route)
     * `:budget_reader` — `(providers, decision_time) -> {:ok, [BudgetSnapshot.t()]} | {:error, term()}`
     * `:task_class` — bounded task class string
   """
@@ -619,7 +620,7 @@ defmodule Arbor.AI.Runtime.RouteInputAssembler do
         {:error, :invalid_observation}
       else
         with {:ok, catalog_snap} <- maybe_read_oauth_catalog_snapshot(candidates, opts) do
-          health_reader = Keyword.get(opts, :oauth_health_reader, &Arbor.LLM.oauth_health/1)
+          health_reader = Keyword.get(opts, :oauth_health_reader, &Accounts.health/1)
 
           emit_default_observations(
             candidates,

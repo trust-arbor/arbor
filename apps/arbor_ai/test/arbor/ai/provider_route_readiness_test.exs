@@ -5,6 +5,7 @@ defmodule Arbor.AI.ProviderRouteReadinessTest do
   alias Arbor.AI.{ProviderModelCatalogStore, ProviderRouteReadiness, RouteConcurrency}
   alias Arbor.AI.Runtime.RouteInputAssembler
   alias Arbor.Contracts.LLM.{OAuthHealth, ProviderModelCatalog}
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth
 
   @moduletag :fast
@@ -426,7 +427,7 @@ defmodule Arbor.AI.ProviderRouteReadinessTest do
     assert :ok = OAuth.publish_arbor_owned(:openai_oauth, credential)
 
     assert {:ok, %OAuthHealth{status: "ready", generation: generation}} =
-             Arbor.LLM.oauth_health(:openai_oauth)
+             Accounts.health(:openai_oauth)
 
     now = DateTime.utc_now()
     production_catalog = production_catalog(generation, now)
@@ -454,7 +455,7 @@ defmodule Arbor.AI.ProviderRouteReadinessTest do
         requirements_reader: fn -> {:ok, requirements} end,
         evidence_reader: fn -> %{status: :ready} end,
         catalog_reader: &ProviderModelCatalogStore.snapshot_sync/0,
-        health_reader: &Arbor.LLM.oauth_health/1,
+        health_reader: &Accounts.health/1,
         refresh_fun: fn _route, _opts ->
           send(parent, :readiness_refresh_called)
           {:error, :must_not_run}

@@ -29,7 +29,7 @@ model. Streaming APIs without middleware use their immutable selection input.
 Each fallback reaches the same boundary independently; no initial permission is
 reused. The private scope crosses the Client-owned deadline worker and is removed
 before transport options are sent to the original adapter. Known implicit Client
-catalog routes are included through `Arbor.LLM.known_providers/0`, which discovers
+catalog routes are included through `Arbor.LLM.ProviderRoutes.registry_names/0`, which discovers
 neither credentials nor live availability.
 
 Native runtimes use the existing source-owned exact-route callback. Sensitivity

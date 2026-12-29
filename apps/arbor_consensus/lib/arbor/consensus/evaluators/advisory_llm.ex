@@ -608,7 +608,7 @@ defmodule Arbor.Consensus.Evaluators.AdvisoryLLM do
   # unknown route or an explicit per-call override is left alone; when
   # nothing is available the preferred route stays and the seat returns
   # that provider's own error. Availability comes through the
-  # `:provider_route_mfa` seam (set to `{Arbor.LLM, :provider_route}` by the
+  # `:provider_route_mfa` seam (set to `{Arbor.LLM.ProviderRoutes, :status}` by the
   # umbrella config) because this library must not depend on arbor_llm.
   defp resolve_against_host(perspective, provider, model, opts) do
     if Keyword.has_key?(opts, :provider_model) or is_nil(provider_route_mfa()) do

@@ -76,12 +76,29 @@ model id with loaded ids using the local provider's naming rules. Catalog calls
 do not perform inference. Arbor's preprocessor selection and warning log live
 in the Orchestrator host.
 
+`Arbor.LLM.ProviderRoutes` separates registry identity from route readiness.
+Its six operations are `registry_names/0`, `normalize/1`, `registry_member?/1`,
+`ready?/1`, `status/1` and `ready_names/0`. Registry operations do not probe and
+exclude subscription routes and configured external adapters. Readiness combines
+exact catalogue names with locally ready `openai_oauth` and `xai_oauth` routes;
+it does not normalize registry aliases or authorize a model effect. `status/1`
+preserves `:unknown` for custom routes so fallback does not silently reroute them.
+
+`Arbor.LLM.Accounts` owns local `health/1`, the exact-atom
+`external_auth_payload/1`, `subscription_catalog/1,2`, and the six existing
+OpenAI/xAI login operations. Health and subscription catalogue accept the existing
+case-insensitive subscription route names, while readiness matches them exactly.
+No token-store, credential receipt or refresh-ownership helper is public.
+The fifteen former Root operations are retired. The complete migration table,
+export list and preserved matching/error contracts are in
+[`LLM_ROUTES_ACCOUNTS_BOUNDARY.md`](../../docs/arbor/LLM_ROUTES_ACCOUNTS_BOUNDARY.md).
+
 OAuth login returns three public, redacted prompt data types:
 `AuthorizationPrompt`, `LoopbackPrompt`, and `DevicePrompt` under
 `Arbor.LLM.OAuth.Login`. Their deliberate accessors expose the authorization
 URL, loopback flow handle, or device code and verification URIs. Pass an
-authorization or device prompt directly to `Arbor.LLM.complete_openai_login/3`
-or `complete_xai_device_login/1`; the legacy string-handle forms still work.
+authorization or device prompt directly to `Arbor.LLM.Accounts.complete_openai_login/3`
+or `Arbor.LLM.Accounts.complete_xai_device_login/1`; the legacy string-handle forms still work.
 The one-shot correlation handle is not shown by `inspect/1` or by a public
 prompt accessor.
 

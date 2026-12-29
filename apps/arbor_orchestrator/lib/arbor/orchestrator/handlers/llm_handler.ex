@@ -6,6 +6,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
   require Logger
 
   alias Arbor.Contracts.Pipeline.Response, as: PipelineResponse
+  alias Arbor.LLM.ProviderRoutes
   alias Arbor.Orchestrator.LlmRouting.ProviderFallbackCore
   alias Arbor.Orchestrator.LlmRouting.Sensitivity
   alias Arbor.Signals.Taint, as: SignalTaint
@@ -2445,7 +2446,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
   end
 
   # Host-configured provider fallback (see ProviderFallbackCore). Opt out per
-  # node with `llm_fallback="false"`. Availability is `Arbor.LLM.provider_available?/1`
+  # node with `llm_fallback="false"`. Availability is `ProviderRoutes.ready?/1`
   # unless overridden via `:llm_provider_availability` (tests).
   defp maybe_route_by_availability(provider, model, node) do
     # Only a provider the graph itself pins (`llm_provider` attr) is eligible:
@@ -2467,7 +2468,7 @@ defmodule Arbor.Orchestrator.Handlers.LlmHandler do
       # route the catalog knows and reports down is rerouted.
       available? =
         Application.get_env(:arbor_orchestrator, :llm_provider_availability) ||
-          fn p -> Arbor.LLM.provider_route(p) != :unavailable end
+          fn p -> ProviderRoutes.status(p) != :unavailable end
 
       case ProviderFallbackCore.resolve(provider, model, available?, specific, generic) do
         {:ok, {p, m}, :preferred} ->

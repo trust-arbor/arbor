@@ -39,6 +39,7 @@ defmodule Arbor.Actions.AI do
   """
 
   alias Arbor.Common.SafeAtom
+  alias Arbor.LLM.ProviderRoutes
 
   @llm_providers [
     :anthropic,
@@ -72,7 +73,7 @@ defmodule Arbor.Actions.AI do
   def normalize_provider(nil), do: nil
 
   def normalize_provider(provider) when is_binary(provider) do
-    folded = Arbor.LLM.normalize_provider(provider)
+    folded = ProviderRoutes.normalize(provider)
 
     case SafeAtom.to_allowed(folded, @llm_providers) do
       {:ok, atom} ->

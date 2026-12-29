@@ -1018,7 +1018,7 @@ config :arbor_commands,
 # Advisory council: resolve each seat's preferred route against this host
 # (same rule as the binding council) through the arbor_llm route probe.
 config :arbor_consensus,
-  provider_route_mfa: {Arbor.LLM, :provider_route},
+  provider_route_mfa: {Arbor.LLM.ProviderRoutes, :status},
   advisory_provider_fallbacks: %{}
 
 config :arbor_orchestrator,

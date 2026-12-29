@@ -16,7 +16,7 @@ end
 prior_llm_client = :persistent_term.get({Arbor.LLM.Client, :default_client}, :missing)
 prior_bridge_client = :persistent_term.get({Arbor.AI.UnifiedBridge, :client}, :missing)
 
-offline_providers = Arbor.LLM.known_providers() ++ ~w(acp openai_oauth xai_oauth)
+offline_providers = Arbor.LLM.ProviderRoutes.registry_names() ++ ~w(acp openai_oauth xai_oauth)
 
 offline_client =
   Arbor.LLM.Client.new(

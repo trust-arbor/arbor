@@ -9,6 +9,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReviewPanel do
   the graph yields `{:error, reason}` so readiness reports `unobserved`.
   """
 
+  alias Arbor.LLM.ProviderRoutes
   alias Arbor.Orchestrator.CodingPlan.ReviewPanelCore
   alias Arbor.Orchestrator.LlmRouting.ProviderFallbackCore
 
@@ -59,7 +60,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReviewPanel do
     case Application.get_env(:arbor_orchestrator, :llm_provider_availability) do
       fun when is_function(fun, 1) -> fun
       # Same rule as the LLM handler: only known-but-down routes fall back.
-      _ -> fn p -> Arbor.LLM.provider_route(p) != :unavailable end
+      _ -> fn p -> ProviderRoutes.status(p) != :unavailable end
     end
   end
 

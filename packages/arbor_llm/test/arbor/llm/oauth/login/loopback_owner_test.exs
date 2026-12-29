@@ -4,6 +4,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackOwnerTest do
   @moduletag :security_regression
 
   alias Arbor.Contracts.LLM.OAuthHealth
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth
   alias Arbor.LLM.OAuth.Login.LoopbackFlow
   alias Arbor.LLM.OAuth.Login.LoopbackOwner
@@ -36,7 +37,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackOwnerTest do
 
   test "denied callback after a successful start yields access_denied, not timeout" do
     assert {:ok, %LoopbackPrompt{} = prompt} =
-             Arbor.LLM.start_openai_loopback_login(redirect_uri: :port_1457)
+             Accounts.start_openai_loopback_login(redirect_uri: :port_1457)
 
     flow_id = LoopbackFlow.id(LoopbackPrompt.flow(prompt))
     state = query_value(LoopbackPrompt.authorize_url(prompt), "state")
@@ -45,11 +46,12 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackOwnerTest do
              LoopbackOwner.callback(flow_id, {:provider_error, :access_denied, state})
 
     assert {:error, {:access_denied, _reason}} =
-             Arbor.LLM.await_openai_loopback_login(prompt, timeout_ms: 1_000)
+             Accounts.await_openai_loopback_login(prompt, timeout_ms: 1_000)
   end
 
   test "unrelated route health becoming ready does not make await return success" do
-    assert {:ok, prompt} = Arbor.LLM.start_openai_loopback_login(redirect_uri: :port_1457)
+    assert {:ok, prompt} =
+             Accounts.start_openai_loopback_login(redirect_uri: :port_1457)
 
     access = jwt_access(System.system_time(:second) + 3_600)
 
@@ -62,24 +64,28 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackOwnerTest do
       })
 
     assert :ok = OAuth.publish_arbor_owned(:openai_oauth, credential)
-    assert {:ok, %OAuthHealth{status: "ready"}} = Arbor.LLM.oauth_health(:openai_oauth)
+    assert {:ok, %OAuthHealth{status: "ready"}} = Accounts.health(:openai_oauth)
 
     assert {:error, :timeout} =
-             Arbor.LLM.await_openai_loopback_login(prompt, timeout_ms: 300)
+             Accounts.await_openai_loopback_login(prompt, timeout_ms: 300)
   end
 
   test "a second start while one is active returns loopback_busy with that flow's id" do
-    assert {:ok, prompt} = Arbor.LLM.start_openai_loopback_login(redirect_uri: :port_1457)
+    assert {:ok, prompt} =
+             Accounts.start_openai_loopback_login(redirect_uri: :port_1457)
+
     flow = LoopbackPrompt.flow(prompt)
 
     assert {:error, {:loopback_busy, ^flow}} =
-             Arbor.LLM.start_openai_loopback_login(redirect_uri: :port_1457)
+             Accounts.start_openai_loopback_login(redirect_uri: :port_1457)
 
     assert inspect(flow) == "#Arbor.LLM.OAuth.Login.LoopbackFlow<redacted>"
   end
 
   test "await accepts the opaque flow handle as well as the prompt" do
-    assert {:ok, prompt} = Arbor.LLM.start_openai_loopback_login(redirect_uri: :port_1457)
+    assert {:ok, prompt} =
+             Accounts.start_openai_loopback_login(redirect_uri: :port_1457)
+
     flow = LoopbackPrompt.flow(prompt)
     flow_id = LoopbackFlow.id(flow)
     state = query_value(LoopbackPrompt.authorize_url(prompt), "state")
@@ -88,7 +94,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackOwnerTest do
              LoopbackOwner.callback(flow_id, {:provider_error, :login_required, state})
 
     assert {:error, {:callback_failed, :login_required}} =
-             Arbor.LLM.await_openai_loopback_login(flow, timeout_ms: 1_000)
+             Accounts.await_openai_loopback_login(flow, timeout_ms: 1_000)
   end
 
   defp query_value(url, key) do

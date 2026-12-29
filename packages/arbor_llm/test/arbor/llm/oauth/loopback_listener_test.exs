@@ -9,6 +9,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
   @registry Arbor.LLM.OAuth.Login.LoopbackRegistry
 
   alias Arbor.Common.OAuth.HttpClient.Response
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth
   alias Arbor.LLM.OAuth.Login.Loopback
   alias Arbor.LLM.OAuth.Login.LoopbackFlowSupervisor
@@ -85,7 +86,7 @@ defmodule Arbor.LLM.OAuth.Login.LoopbackListenerTest do
     SharedStubClient.set([token_response()])
 
     assert {:ok, %LoopbackPrompt{} = prompt} =
-             Arbor.LLM.start_openai_loopback_login(redirect_uri: :port_1457)
+             Accounts.start_openai_loopback_login(redirect_uri: :port_1457)
 
     assert Enum.sort(Map.keys(Map.from_struct(prompt))) == [:authorize_url, :flow]
     refute Map.has_key?(Map.from_struct(prompt), :handle)

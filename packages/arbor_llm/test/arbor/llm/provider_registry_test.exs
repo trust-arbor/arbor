@@ -3,14 +3,15 @@ defmodule Arbor.LLM.ProviderRegistryTest do
   @moduletag :fast
 
   alias Arbor.LLM.ProviderRegistry
+  alias Arbor.LLM.ProviderRoutes
 
   test "public LLM surface normalizes names and identifies catalog providers" do
-    assert Arbor.LLM.normalize_provider(:lmstudio) == "lm_studio"
-    assert Arbor.LLM.normalize_provider("opencode-free") == "opencode_zen"
-    assert Arbor.LLM.normalize_provider("unknown-provider") == "unknown-provider"
+    assert ProviderRoutes.normalize(:lmstudio) == "lm_studio"
+    assert ProviderRoutes.normalize("opencode-free") == "opencode_zen"
+    assert ProviderRoutes.normalize("unknown-provider") == "unknown-provider"
 
-    assert Arbor.LLM.known_provider?("opencode-free")
-    refute Arbor.LLM.known_provider?("unknown-provider")
+    assert ProviderRoutes.registry_member?("opencode-free")
+    refute ProviderRoutes.registry_member?("unknown-provider")
   end
 
   # Regression: the same physical LM Studio provider was historically

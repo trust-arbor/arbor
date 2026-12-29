@@ -34,15 +34,15 @@ defmodule Mix.Tasks.Arbor.Login do
   Denial, timeout, and loopback-busy fail the Mix task with a closed reason
   and a non-zero exit.
 
-  This task uses the public `Arbor.LLM` login facade and the public redacted
+  This task uses the public `Arbor.LLM.Accounts` login facade and the public redacted
   prompt accessors. `Arbor.Commands.LoginCliCore` formats CLI input and output.
   `Arbor.LLM.OAuth.Login` never launches a browser.
   """
 
   use Mix.Task
 
-  alias Arbor.LLM
   alias Arbor.Commands.LoginCliCore
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth.Login.AuthorizationPrompt
   alias Arbor.LLM.OAuth.Login.DevicePrompt
   alias Arbor.LLM.OAuth.Login.LoopbackPrompt
@@ -232,7 +232,7 @@ defmodule Mix.Tasks.Arbor.Login do
       complete_openai: Keyword.get(opts, :complete_openai, facade.(:complete_openai_login, 3)),
       start_xai: Keyword.get(opts, :start_xai, facade.(:start_xai_device_login, 0)),
       complete_xai: Keyword.get(opts, :complete_xai, facade.(:complete_xai_device_login, 1)),
-      oauth_health: Keyword.get(opts, :oauth_health, facade.(:oauth_health, 1))
+      oauth_health: Keyword.get(opts, :oauth_health, facade.(:health, 1))
     }
   end
 
@@ -279,7 +279,7 @@ defmodule Mix.Tasks.Arbor.Login do
     _, _ -> nil
   end
 
-  defp local_facade(fun, arity), do: Function.capture(LLM, fun, arity)
+  defp local_facade(fun, arity), do: Function.capture(Accounts, fun, arity)
 
   defp node_facade(node, fun, arity) do
     timeout =
@@ -288,7 +288,7 @@ defmodule Mix.Tasks.Arbor.Login do
         else: @rpc_timeout_ms
 
     call = fn args ->
-      case ArborConfig.rpc_result(node, LLM, fun, args, timeout) do
+      case ArborConfig.rpc_result(node, Accounts, fun, args, timeout) do
         {:badrpc, reason} -> {:error, {:node_rpc, closed(reason)}}
         other -> other
       end

@@ -358,7 +358,7 @@ OpenAI + xAI logins gets two real voices.
 - OpenRouter Gemini Flash — user_experience, privacy, capability, vision
 
 The availability probe is `config :arbor_consensus, :provider_route_mfa`
-(`{Arbor.LLM, :provider_route}` in the umbrella config; unset = no fallback).
+(`{Arbor.LLM.ProviderRoutes, :status}` in the umbrella config; unset = no fallback).
 
 Resolution, lowest to highest:
 

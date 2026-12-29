@@ -2,6 +2,7 @@ defmodule Arbor.LLM.Eval.ProviderResolver do
   @moduledoc false
 
   alias Arbor.Contracts.LLM.OAuthHealth
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.{ExternalTerm, ProviderCatalog, ProviderRegistry}
 
   @oauth_adapter Arbor.LLM.Adapter.OAuthResponses
@@ -95,7 +96,7 @@ defmodule Arbor.LLM.Eval.ProviderResolver do
   end
 
   defp lookup_oauth(provider) do
-    case Arbor.LLM.oauth_health(provider) do
+    case Accounts.health(provider) do
       {:ok, %OAuthHealth{route: ^provider, status: status}} ->
         {:ok,
          %{

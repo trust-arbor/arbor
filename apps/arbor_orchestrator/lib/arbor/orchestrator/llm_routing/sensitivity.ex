@@ -2,6 +2,7 @@ defmodule Arbor.Orchestrator.LlmRouting.Sensitivity do
   @moduledoc false
 
   alias Arbor.LLM.Client
+  alias Arbor.LLM.ProviderRoutes
   alias Arbor.Orchestrator.Engine.Context
   alias Arbor.Orchestrator.Config
   alias Arbor.Orchestrator.LlmRouting.SensitivityAdapter
@@ -32,7 +33,8 @@ defmodule Arbor.Orchestrator.LlmRouting.Sensitivity do
         agent_id: Context.get(context, "session.agent_id")
       }
 
-      providers = Enum.uniq(Map.keys(client.adapters) ++ Arbor.LLM.known_providers())
+      providers =
+        Enum.uniq(Map.keys(client.adapters) ++ ProviderRoutes.registry_names())
 
       wrapped = %{
         client

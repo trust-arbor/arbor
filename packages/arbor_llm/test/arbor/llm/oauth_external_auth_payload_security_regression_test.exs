@@ -1,6 +1,7 @@
 defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
   use ExUnit.Case, async: false
 
+  alias Arbor.LLM.Accounts
   alias Arbor.LLM.OAuth
 
   @moduletag :fast
@@ -33,7 +34,7 @@ defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
     refresh = "refresh-must-not-cross-#{unique_suffix()}"
     publish_xai!(access, refresh)
 
-    assert {:ok, payload} = Arbor.LLM.oauth_external_auth_payload(:xai_oauth)
+    assert {:ok, payload} = Accounts.external_auth_payload(:xai_oauth)
     assert {:ok, decoded} = Jason.decode(payload)
     assert decoded == %{"access_token" => access, "expires_in" => 300}
     refute payload =~ refresh
@@ -51,7 +52,7 @@ defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
       {:ok, %{"access_token" => short, "refresh_token" => "refresh-new"}}
     end)
 
-    assert {:ok, payload} = Arbor.LLM.oauth_external_auth_payload(:xai_oauth)
+    assert {:ok, payload} = Accounts.external_auth_payload(:xai_oauth)
 
     assert {:ok, %{"access_token" => ^short, "expires_in" => ttl} = decoded} =
              Jason.decode(payload)
@@ -70,7 +71,7 @@ defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
 
     for route <- [:xai, :grok, "xai_oauth", :openai_oauth, nil, %{}] do
       assert {:error, :unsupported_oauth_external_auth_route} =
-               Arbor.LLM.oauth_external_auth_payload(route)
+               Accounts.external_auth_payload(route)
     end
 
     refute_received {:unexpected_refresh, _provider}
@@ -102,7 +103,7 @@ defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
       File.write!(path, Jason.encode!(envelope))
       File.chmod!(path, 0o600)
 
-      result = Arbor.LLM.oauth_external_auth_payload(:xai_oauth)
+      result = Accounts.external_auth_payload(:xai_oauth)
       assert result == {:error, :oauth_external_auth_unavailable}
       refute inspect(result) =~ sentinel
     end
@@ -110,12 +111,12 @@ defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
     File.rm!(path)
 
     assert {:error, :oauth_external_auth_unavailable} =
-             Arbor.LLM.oauth_external_auth_payload(:xai_oauth)
+             Accounts.external_auth_payload(:xai_oauth)
 
     write_xai_envelope!(jwt(System.system_time(:second) - 1), sentinel)
     Application.put_env(:arbor_llm, :oauth_refresh_fun, fn _, _, _ -> {:error, sentinel} end)
 
-    result = Arbor.LLM.oauth_external_auth_payload(:xai_oauth)
+    result = Accounts.external_auth_payload(:xai_oauth)
     assert result == {:error, :oauth_external_auth_unavailable}
     refute inspect(result) =~ sentinel
   end
@@ -136,7 +137,7 @@ defmodule Arbor.LLM.OAuthExternalAuthPayloadSecurityRegressionTest do
       write_xai_envelope!(access, refresh)
       Application.put_env(:arbor_llm, :oauth_refresh_fun, fn _, _, _ -> outcome.() end)
 
-      result = Arbor.LLM.oauth_external_auth_payload(:xai_oauth)
+      result = Accounts.external_auth_payload(:xai_oauth)
       assert result == {:error, :oauth_external_auth_unavailable}
       refute inspect(result) =~ access
       refute inspect(result) =~ refresh
