@@ -227,32 +227,63 @@ defmodule Arbor.Memory.AuthorizationTest do
     end
   end
 
-  describe "Memory.when_security_unavailable/0 (H6 regression — fails closed)" do
+  describe "cold public admission (H6 regression — fails closed)" do
     test "security regression (H6): denies whenever Security is unavailable" do
-      # H6: pre-fix, the Memory facade's internal authorize/3 returned :ok
-      # whenever Code.ensure_loaded?(Arbor.Security) returned false or the
-      # Security GenServer was unreachable. In dev/test that meant any partial
-      # outage of the security subsystem silently turned every Memory
-      # operation into an unauthenticated success. The facade now FAILS CLOSED
-      # in ALL environments — there is no permissive mode — so this seam must
-      # always deny.
-      assert {:error, :security_unavailable} = Arbor.Memory.when_security_unavailable(),
-             "Memory facade must deny when Security is unavailable — H6 fail-closed regression"
+      assert_cold_admission(:unset)
     end
 
     test "security regression (H6): fail-closed has no permissive escape hatch" do
-      # Explicitly guard against re-introducing a dev/test permissive mode:
-      # there is no application env that flips this seam back to :ok.
-      Application.put_env(:arbor_memory, :strict_facade_mode, false)
-
-      on_exit(fn -> Application.delete_env(:arbor_memory, :strict_facade_mode) end)
-
-      assert {:error, :security_unavailable} = Arbor.Memory.when_security_unavailable(),
-             "No application env may turn the fail-closed seam back into a permissive :ok"
+      assert_cold_admission(false)
+      assert_cold_admission(true)
     end
   end
 
   # Helpers
+
+  defp assert_cold_admission(mode) do
+    for availability <- [:unhealthy, :unloaded] do
+      root = Path.expand("../../../../..", __DIR__)
+
+      script = """
+      Code.ensure_loaded!(Arbor.Security)
+      Code.ensure_loaded!(Arbor.Memory)
+      if Arbor.Security.healthy?(), do: raise("cold probe unexpectedly has healthy Security")
+      if #{inspect(availability)} == :unloaded do
+        directory = Arbor.Security |> :code.which() |> List.to_string() |> Path.dirname()
+        true = :code.del_path(String.to_charlist(directory))
+        :code.purge(Arbor.Security)
+        true = :code.delete(Arbor.Security)
+        if Code.ensure_loaded?(Arbor.Security), do: raise("cold probe unexpectedly reloaded Security")
+      end
+      mode = #{inspect(mode)}
+      if mode == :unset,
+        do: Application.delete_env(:arbor_memory, :strict_facade_mode),
+        else: Application.put_env(:arbor_memory, :strict_facade_mode, mode)
+      expected = {:error, {:unauthorized, :security_unavailable}}
+      unless Arbor.Memory.authorize_read("agent_h6_probe", "agent_h6_probe") == expected,
+        do: raise("cold read admission did not fail closed")
+      unless Arbor.Memory.authorize_write("agent_h6_probe", "agent_h6_probe", nil) == expected,
+        do: raise("cold write admission did not fail closed")
+      for name <- [Arbor.Security.CapabilityStore, Arbor.Memory.Supervisor,
+                   Arbor.Memory.MutationAdmission.RuntimeIdentity] do
+        unless Process.whereis(name) == nil, do: raise("cold denial started runtime state")
+      end
+      IO.puts("MEMORY_H6_COLD_ADMISSION_OK")
+      """
+
+      {output, status} =
+        System.cmd(
+          Path.join(root, "bin/mix"),
+          ["run", "--no-start", "--no-compile", "-e", script],
+          cd: root,
+          env: [{"MIX_ENV", "test"}, {"ERL_FLAGS", "+S 1:1"}],
+          stderr_to_stdout: true
+        )
+
+      assert status == 0, output
+      assert output =~ "MEMORY_H6_COLD_ADMISSION_OK"
+    end
+  end
 
   defp ensure_started(module, opts \\ []) do
     if Process.whereis(module) do

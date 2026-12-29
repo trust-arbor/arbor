@@ -34,7 +34,8 @@ defmodule Arbor.RepoGuards.MemoryRootDelegateClosureTest do
     {:resolve_budget, 2},
     {:resolve_budget_for_model, 2},
     {:run_preconscious_check, 1},
-    {:run_preconscious_check, 2}
+    {:run_preconscious_check, 2},
+    {:when_security_unavailable, 0}
   ]
   @kept [
     {:agent_event_content_absent?, 1},
@@ -70,8 +71,7 @@ defmodule Arbor.RepoGuards.MemoryRootDelegateClosureTest do
     {:prepare_private_conversation_index, 2},
     {:prepare_private_conversation_source, 2},
     {:recall_private_conversations, 2},
-    {:recall_private_conversations, 3},
-    {:when_security_unavailable, 0}
+    {:recall_private_conversations, 3}
   ]
 
   test "Root exposes its retained lifecycle, admission and private-memory operations only" do
