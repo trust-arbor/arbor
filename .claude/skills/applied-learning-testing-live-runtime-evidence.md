@@ -179,6 +179,12 @@ green. Parse the AST and accept only literal ExUnit tag attributes; malformed
 files should fail the scan instead of being skipped (found 2026-08-01 during the
 voice specification preflight).
 
+For an exact configuration-owner assertion, parse the complete source and then
+select the relevant AST nodes. Splitting at a heading can discard its comment
+marker while retaining the rest of the comment, producing an invalid fragment.
+Exercise nested module names and repeated bindings so a prefix match cannot
+masquerade as an exact owner check (reverified 2026-12-29).
+
 <!-- applied-learning: bind-tool-schema-and-executable-identity-separately -->
 <a id="applied-learning-bind-tool-schema-and-executable-identity-separately"></a>
 **Bind advertised tool schemas separately from executable owners.** Fingerprint the exact model-visible tool name, description and JSON parameter schema; exclude incidental callback-function identity that changes across node creation. Bind executable owners through separate loaded-code descriptors. Prove a fresh BEAM preserves the profile while schema or executable changes invalidate prior qualification. Never normalize an unknown executable difference merely because source bytes match. (Extracted 2026-10-16 from test-facades-must-observe-production-ownership-not-reimplement-it; first found 2026-09-24.)
