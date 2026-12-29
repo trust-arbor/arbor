@@ -5,6 +5,7 @@ defmodule Arbor.AI.AcpSession.RuntimeHome do
 
   alias Arbor.AI.AcpSession.GrokAgentProfileCore
   alias Arbor.Common.SafePath
+  alias Arbor.LLM.Payloads
 
   @create_attempts 4
   @grok_auth_filename "auth.json"
@@ -898,7 +899,7 @@ defmodule Arbor.AI.AcpSession.RuntimeHome do
            antigravity_file_identity(before) == antigravity_file_identity(after_stat) or
              {:error, :antigravity_acp_credential_changed},
          {:ok, decoded} <-
-           Arbor.LLM.Payloads.decode_json(bytes,
+           Payloads.decode_json(bytes,
              max_bytes: @max_antigravity_token_bytes,
              max_nodes: 32,
              max_depth: 3,
@@ -1175,7 +1176,7 @@ defmodule Arbor.AI.AcpSession.RuntimeHome do
          {:ok, %File.Stat{type: :regular, links: 1} = after_stat} <- File.lstat(payload_path),
          true <- grok_file_identity(before) == grok_file_identity(after_stat),
          {:ok, decoded} <-
-           Arbor.LLM.Payloads.decode_json(payload,
+           Payloads.decode_json(payload,
              max_bytes: @max_grok_auth_payload_bytes,
              max_nodes: 8,
              max_depth: 2,
@@ -1206,7 +1207,7 @@ defmodule Arbor.AI.AcpSession.RuntimeHome do
                  ),
                true <- byte_size(payload) == before.size,
                {:ok, decoded} <-
-                 Arbor.LLM.Payloads.decode_json(payload,
+                 Payloads.decode_json(payload,
                    max_bytes: @max_grok_auth_payload_bytes,
                    max_nodes: 32,
                    max_depth: 3,

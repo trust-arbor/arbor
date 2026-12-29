@@ -4,6 +4,7 @@ defmodule Arbor.Memory.HybridSearch do
   alias Arbor.{LLM, Trust}
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
+  alias Arbor.LLM.Payloads
 
   alias Arbor.Memory.{
     AIProvider,
@@ -239,7 +240,7 @@ defmodule Arbor.Memory.HybridSearch do
     maximum = HybridSearchCore.limits().result_bytes
 
     with :ok <-
-           Arbor.LLM.Payloads.validate(value,
+           Payloads.validate(value,
              max_bytes: maximum,
              max_nodes: 10_000,
              max_depth: 24,

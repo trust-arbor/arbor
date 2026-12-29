@@ -4,6 +4,7 @@ defmodule Arbor.AI.Eval.Graders.EmbeddingSimilarityTest do
   @moduletag :fast
 
   alias Arbor.AI.Eval.Graders.EmbeddingSimilarity
+  alias Arbor.LLM.Payloads
 
   setup do
     original = Application.get_env(:arbor_llm, :trusted_eval_endpoints)
@@ -338,7 +339,7 @@ defmodule Arbor.AI.Eval.Graders.EmbeddingSimilarityTest do
       Req.default_options(adapter: embedding_response_adapter(data))
 
       assert {:error, {:embedding_index_reordered, 0, 1}} =
-               Arbor.LLM.Payloads.decode_embeddings(%{"data" => data}, 2)
+               Payloads.decode_embeddings(%{"data" => data}, 2)
 
       result =
         EmbeddingSimilarity.grade("actual", "expected",

@@ -59,7 +59,7 @@ defmodule Arbor.LLM.PayloadsTest do
   test "finite numbers retain signed-64 integer bounds and finite float support" do
     assert Payloads.finite_number?(-9_223_372_036_854_775_808)
     assert Payloads.finite_number?(9_223_372_036_854_775_807)
-    assert Payloads.finite_number?(1.7976931348623157e308)
+    assert Payloads.finite_number?(1.797_693_134_862_315_7e308)
     refute Payloads.finite_number?(-9_223_372_036_854_775_809)
     refute Payloads.finite_number?(9_223_372_036_854_775_808)
     refute Payloads.finite_number?(:infinity)

@@ -14,6 +14,7 @@ defmodule Arbor.AI.Eval.Graders.IntentConformance do
   require Logger
 
   alias Arbor.AI.Eval.RetrievalSupport
+  alias Arbor.LLM.Payloads
 
   @judge_prompt """
   You are an expert evaluator for DOT graph pipeline compilation quality.
@@ -242,7 +243,7 @@ defmodule Arbor.AI.Eval.Graders.IntentConformance do
       |> String.replace(~r/<think>.*?<\/think>/s, "")
       |> extract_json()
 
-    case Arbor.LLM.Payloads.decode_json_numbers(json, @judge_term_limits, @score_keys) do
+    case Payloads.decode_json_numbers(json, @judge_term_limits, @score_keys) do
       {:ok, scores, lexemes} when is_map(scores) -> build_result(scores, lexemes)
       _error -> parse_failure(text)
     end
@@ -308,7 +309,7 @@ defmodule Arbor.AI.Eval.Graders.IntentConformance do
   defp unit_score(1, lexeme) when lexeme in ["1", "1.0"], do: {:ok, 1.0}
 
   defp unit_score(value, lexeme) when is_number(value) and is_binary(lexeme) do
-    if Arbor.LLM.Payloads.unit_number?(lexeme) and Arbor.LLM.Payloads.finite_number?(value),
+    if Payloads.unit_number?(lexeme) and Payloads.finite_number?(value),
       do: {:ok, value * 1.0},
       else: :error
   end

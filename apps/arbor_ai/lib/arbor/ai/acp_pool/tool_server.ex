@@ -33,6 +33,7 @@ defmodule Arbor.AI.AcpPool.ToolServer do
 
   alias Arbor.AI.AcpPool.ToolServer.BearerAuth
   alias Arbor.Contracts.Security.Taint
+  alias Arbor.LLM.Payloads
   alias ExMCP.Protocol.VersionNegotiator
 
   @loopback_binds [{127, 0, 0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}]
@@ -445,7 +446,7 @@ defmodule Arbor.AI.AcpPool.ToolServer do
 
   defp encode_result(result) when is_map(result) do
     with :ok <-
-           Arbor.LLM.Payloads.validate(result,
+           Payloads.validate(result,
              max_bytes: 65_536,
              max_nodes: 2_000,
              max_depth: 16,

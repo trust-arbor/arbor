@@ -10,6 +10,7 @@ defmodule Arbor.AI.Eval.Graders.EmbeddingSimilarity do
   @behaviour Arbor.Eval.Grader
 
   alias Arbor.AI.Eval.RetrievalSupport
+  alias Arbor.LLM.Payloads
 
   @default_url "http://localhost:11434/v1/embeddings"
   @default_model "nomic-embed-text:latest"
@@ -54,7 +55,7 @@ defmodule Arbor.AI.Eval.Graders.EmbeddingSimilarity do
          ) do
       {:ok, embedding_response} ->
         with {:ok, [vector_a, vector_b], _usage} <-
-               Arbor.LLM.Payloads.decode_embeddings(embedding_response, 2),
+               Payloads.decode_embeddings(embedding_response, 2),
              {:ok, vector_a} <- RetrievalSupport.validate_vector(vector_a),
              {:ok, vector_b} <- RetrievalSupport.validate_vector(vector_b),
              :ok <- matching_dimensions(vector_a, vector_b) do

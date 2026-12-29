@@ -4,6 +4,7 @@ defmodule Arbor.LLM.EmbeddingTest do
   alias Arbor.LLM.TestSupport.TransportContract
 
   alias Arbor.LLM.Client
+  alias Arbor.LLM.Payloads
 
   @moduletag :fast
 
@@ -261,16 +262,16 @@ defmodule Arbor.LLM.EmbeddingTest do
       improper = [%{"index" => 0, "embedding" => [1.0]} | :improper]
 
       assert {:error, {:decoded_term_invalid, :proper_list_required}} =
-               Arbor.LLM.Payloads.decode_embeddings(%{"data" => improper}, 1)
+               Payloads.decode_embeddings(%{"data" => improper}, 1)
 
       assert {:error, :bounded_finite_numeric_embedding_required} =
-               Arbor.LLM.Payloads.decode_embeddings(
+               Payloads.decode_embeddings(
                  %{"data" => [%{"index" => 0, "embedding" => [1.0e308]}]},
                  1
                )
 
       assert {:error, :bounded_usage_number_required} =
-               Arbor.LLM.Payloads.decode_embeddings(
+               Payloads.decode_embeddings(
                  %{
                    "data" => [%{"index" => 0, "embedding" => [1.0]}],
                    "usage" => %{"total_tokens" => 1.0e308}
