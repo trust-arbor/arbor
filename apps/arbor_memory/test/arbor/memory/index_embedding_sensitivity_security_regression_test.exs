@@ -81,7 +81,7 @@ defmodule Arbor.Memory.IndexEmbeddingSensitivitySecurityRegressionTest do
     second = "The second unreleased project milestone is under review."
 
     assert {:ok, [_first_id, _second_id]} =
-             IndexOps.batch_index(agent, [{first, %{}}, {second, %{}}], taint: taint)
+             IndexOps.Core.batch_index(agent, [{first, %{}}, {second, %{}}], taint: taint)
 
     for content <- [first, second] do
       assert_receive {:embedding_input, ^content, opts}

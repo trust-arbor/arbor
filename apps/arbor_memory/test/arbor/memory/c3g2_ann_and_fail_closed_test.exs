@@ -427,7 +427,7 @@ defmodule Arbor.Memory.C3G2AnnAndFailClosedTest do
     end)
 
     assert {:error, :malformed_persistence_result} =
-             IndexOps.search_embeddings(agent_id, vector)
+             IndexOps.Core.search_embeddings(agent_id, vector)
 
     assert {:error, :malformed_persistence_result} =
              Retrieval.recall(agent_id, "query", backend: :persistent, embedding: vector)

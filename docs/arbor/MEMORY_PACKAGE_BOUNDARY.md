@@ -28,7 +28,7 @@ Goals has 16 names / 16 arities. `BackgroundChecks` exports only `run/2`,
 with its implementation moved once into the private `BackgroundChecks.Core`.
 Actions supplies the same history and keeps the same unavailable results.
 The old Root, GoalIntentOps and SessionOps aliases for these routes retire.
-The Root now exports 51 names / 75 arities; Memory is not yet adopted.
+The Root now exports 47 names / 67 arities; Memory is not yet adopted.
 
 The value surfaces are now closed to the operation lists below:
 `WorkingMemory` has eight operation names / ten arities, `SelfKnowledge`
@@ -600,20 +600,33 @@ Actions Reflect now calls `IdentityOps.reflect/2` directly. The Memory root
 aliases for `reflect/2,3` are retired; the reflection processor and its result
 remain unchanged.
 
-### `Arbor.Memory.IndexOps` (5 arities)
+### `Arbor.Memory.IndexOps` (4 names / 7 arities)
 
-`authorize_recall/4`, `index/3`, `index_running?/1`, `index_stats/1`, `recall/3`.
+`index/2,3,4`, `recall/2,3`, `index_running?/1`, and `index_stats/1`.
 
-`index_stats/1` now has a single public route through `IndexOps`. Actions
-IntrospectMemory, Agent Seed, and Memory Retrieval call it directly; the Memory
-root alias is retired. `Retrieval.stats/1` keeps its existing result, and an
-agent without a running index still returns `{:error, :index_not_initialized}`.
+This is the closed current public surface. The existing implementation moves
+once into internal `IndexOps.Core`; it is excluded from the package export
+list. Root's unused persistent-embedding, statistics, search and cache aliases
+are retired. The admitted index/recall wrappers stay on Root and keep their
+existing authorization before calling the same public operations; their later
+host-authorization route remains a separate slice.
 
-`Arbor.Memory.Retrieval.batch_index/2,3` now calls
-`Arbor.Memory.IndexOps.batch_index/3` directly. The `Arbor.Memory.batch_index/2,3`
-root forwards are retired. `IndexOps.batch_index/2,3` and
-`Retrieval.batch_index/2,3` remain internal to Memory and outside the target
-package export list above.
+Actions, Agent Seed and Retrieval keep using public `index_stats/1`.
+Retrieval's internal batch operation calls the private Core owner directly;
+its raw index/recall/statistics calls keep the public surface. Private
+Conversations invokes the same internal execution/reconciliation owner at the
+same point after its existing admission, signing and verification sequence.
+Its validation, retry count, receipt checks and results are unchanged.
+
+Deep security/backend fixtures inspect the same internal embedding and batch
+operations. All tenant, metadata, taint, descriptor, tombstone, provenance,
+unavailable-provider and malformed-result assertions remain. The retired
+Root statistics route no longer contributes a third provider call: the port
+fixture pins the two remaining implementations. The batch guard keeps its
+Root prohibition and compiled non-empty scan, pins private ownership and now
+also prohibits public IndexOps batch exports. A new guard pins all seven
+public arities, direct delegation, the eight retired Root arities and absence
+of foreign production imports into Core.
 
 ### `Arbor.Memory.Intents` (19 names; 20 routed arities)
 

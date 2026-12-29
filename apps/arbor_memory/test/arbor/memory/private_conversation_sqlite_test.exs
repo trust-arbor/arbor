@@ -113,9 +113,14 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
              Memory.recall_private_conversations(admission, embedding(), threshold: 0.9)
 
     assert {:ok, ordinary_id} =
-             Memory.store_embedding(owner.agent_id, "ordinary public control", vector(), %{
-               type: :fact
-             })
+             Arbor.Memory.IndexOps.Core.store_embedding(
+               owner.agent_id,
+               "ordinary public control",
+               vector(),
+               %{
+                 type: :fact
+               }
+             )
 
     start_general_index!(owner.agent_id)
     assert_general_control(owner.agent_id, ordinary_id, private_id)

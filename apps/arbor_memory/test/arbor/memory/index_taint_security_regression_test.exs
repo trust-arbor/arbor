@@ -148,7 +148,7 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
     taint = hostile_taint()
 
     assert {:ok, ids} =
-             IndexOps.batch_index(agent, [{"first", %{}}, {"second", %{}}],
+             IndexOps.Core.batch_index(agent, [{"first", %{}}, {"second", %{}}],
                embedding: vector(),
                taint: taint
              )
@@ -178,8 +178,11 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
 
   test "security regression: direct persistent search exposes missing-label taint" do
     agent = "taint_direct_#{System.unique_integer([:positive])}"
-    assert {:ok, id} = Memory.store_embedding(agent, "unknown source", vector())
-    assert {:ok, [result]} = Memory.search_embeddings(agent, vector())
+
+    assert {:ok, id} =
+             Arbor.Memory.IndexOps.Core.store_embedding(agent, "unknown source", vector())
+
+    assert {:ok, [result]} = Arbor.Memory.IndexOps.Core.search_embeddings(agent, vector())
     assert result.id == id
     assert result.taint == TaintEnvelope.missing_fallback()
     assert result.provenance_status == :legacy_unlabeled
@@ -190,9 +193,11 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
     taint = hostile_taint()
 
     assert {:ok, id} =
-             Memory.store_embedding(agent, "poisoned source", vector(), %{}, taint: taint)
+             Arbor.Memory.IndexOps.Core.store_embedding(agent, "poisoned source", vector(), %{},
+               taint: taint
+             )
 
-    assert {:ok, [result]} = Memory.search_embeddings(agent, vector())
+    assert {:ok, [result]} = Arbor.Memory.IndexOps.Core.search_embeddings(agent, vector())
     assert result.id == id
     assert result.taint == taint
     assert result.provenance_status == :verified

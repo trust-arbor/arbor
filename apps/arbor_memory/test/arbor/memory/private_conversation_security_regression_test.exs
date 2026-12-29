@@ -640,7 +640,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
     assert {:error, :not_found} = Index.get(pid, id)
 
     assert {:ok, []} =
-             Memory.search_embeddings(ctx.owner.agent_id, vector(),
+             Arbor.Memory.IndexOps.Core.search_embeddings(ctx.owner.agent_id, vector(),
                source_namespace: private_namespace,
                admission: ctx.admission,
                owner: ctx.owner.human.id
@@ -671,10 +671,17 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
     StrictSeam.configure(:search_error, nil)
 
     assert {:ok, visible} =
-             Memory.store_embedding(ctx.owner.agent_id, "ordinary fact", vector(), %{type: :fact})
+             Arbor.Memory.IndexOps.Core.store_embedding(
+               ctx.owner.agent_id,
+               "ordinary fact",
+               vector(),
+               %{type: :fact}
+             )
 
     assert {:ok, [%{id: ^visible}]} =
-             Memory.search_embeddings(ctx.owner.agent_id, vector(), threshold: -1.0)
+             Arbor.Memory.IndexOps.Core.search_embeddings(ctx.owner.agent_id, vector(),
+               threshold: -1.0
+             )
   end
 
   defp pair(agent_id \\ nil, human \\ nil) do

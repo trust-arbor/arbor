@@ -208,7 +208,7 @@ defmodule Arbor.Memory.PrivateConversations do
            | payload: Map.put(unsigned.input.payload, "owner_stamp", stamp)
          },
          {:ok, operation, _view} <- Embedding.encode_strict_operation(input),
-         {:ok, receipt} <- IndexOps.execute_or_reconcile(seam, scope.agent_id, operation),
+         {:ok, receipt} <- IndexOps.Core.execute_or_reconcile(seam, scope.agent_id, operation),
          {:ok, _receipt} <- VectorReceipt.validate_for_operation(receipt, operation) do
       {:ok, input.source_key}
     else

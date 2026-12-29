@@ -6,20 +6,23 @@ defmodule Arbor.RepoGuards.MemoryBatchIndexPublicSurfaceTest do
   @root Path.expand("../../../../..", __DIR__)
   @retired_arities [{:batch_index, 2}, {:batch_index, 3}]
 
-  test "Retrieval calls the IndexOps batch owner directly" do
+  test "Retrieval calls the private batch owner directly" do
     imports = imports_of(Arbor.Memory.Retrieval)
 
-    assert {Arbor.Memory.IndexOps, :batch_index, 3} in imports
+    assert {Arbor.Memory.IndexOps.Core, :batch_index, 3} in imports
+    refute {Arbor.Memory.IndexOps, :batch_index, 3} in imports
     refute {Arbor.Memory, :batch_index, 3} in imports
   end
 
-  test "Memory root no longer exports batch indexing" do
+  test "Root and IndexOps keep batch indexing internal" do
     Code.ensure_loaded!(Arbor.Memory)
     Code.ensure_loaded!(Arbor.Memory.IndexOps)
+    Code.ensure_loaded!(Arbor.Memory.IndexOps.Core)
 
     for {function, arity} <- @retired_arities do
       refute function_exported?(Arbor.Memory, function, arity)
-      assert function_exported?(Arbor.Memory.IndexOps, function, arity)
+      refute function_exported?(Arbor.Memory.IndexOps, function, arity)
+      assert function_exported?(Arbor.Memory.IndexOps.Core, function, arity)
     end
   end
 

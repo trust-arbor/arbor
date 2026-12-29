@@ -74,7 +74,7 @@ defmodule Arbor.Memory.Retrieval do
   @spec batch_index(String.t(), [{String.t(), map()}], index_opts()) ::
           {:ok, [String.t()]} | {:error, term()}
   def batch_index(agent_id, items, opts \\ []) do
-    IndexOps.batch_index(agent_id, items, opts)
+    IndexOps.Core.batch_index(agent_id, items, opts)
   end
 
   # ============================================================================

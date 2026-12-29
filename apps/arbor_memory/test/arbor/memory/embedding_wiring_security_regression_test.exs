@@ -1,7 +1,7 @@
 defmodule Arbor.Memory.EmbeddingWiringSecurityRegressionTest do
   @moduledoc """
   Security regression: caller metadata cannot forge trusted embedding provenance
-  on the public IndexOps.store_embedding boundary.
+  on the internal IndexOps.Core.store_embedding owner.
 
   On the candidate, production routes through the strict vector seam selected by
   trusted app env. A test-local fake records the closed input and proves
@@ -153,7 +153,7 @@ defmodule Arbor.Memory.EmbeddingWiringSecurityRegressionTest do
   end
 
   defp safe_store_embedding(agent_id, content, vector, metadata) do
-    IndexOps.store_embedding(agent_id, content, vector, metadata)
+    IndexOps.Core.store_embedding(agent_id, content, vector, metadata)
   rescue
     _ -> {:error, :operation_failed}
   catch
