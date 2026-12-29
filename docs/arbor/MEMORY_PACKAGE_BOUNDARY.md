@@ -534,13 +534,23 @@ retired. Bare-list results, lookup errors, Gateway's bridge wrapper, and
 MentalExecutor's existing summary fallback are unchanged. These agent-global
 reads do not expose private goals.
 
-### `Arbor.Memory.IdentityOps` (16 named operations)
+### `Arbor.Memory.IdentityOps` (17 names / 22 arities)
 
-`add_insight/4`, `adjust_preference/3`, `deduplicate_self_knowledge/2`,
-`deserialize_preferences/1`, `get_preferences/1`, `get_self_knowledge/1`,
-`inspect_preferences/1`, `persist_self_knowledge_snapshot/1`, `pin_memory/2`,
-`query_self/2`, `read_self/2`, `reflect/2`, `save_preferences_for_agent/2`,
-`serialize_preferences/1`, `serialize_self_knowledge/1`, `unpin_memory/2`.
+`add_insight/3,4`, `adjust_preference/3,4`, `consolidate_identity/1,2`,
+`deduplicate_self_knowledge/2`, `deserialize_preferences/1`,
+`get_preferences/1`, `get_self_knowledge/1`, `inspect_preferences/1`,
+`persist_self_knowledge_snapshot/1`, `pin_memory/2,3`, `query_self/2`,
+`read_self/2`, `reflect/2,3`, `save_preferences_for_agent/2`,
+`serialize_preferences/1`, `serialize_self_knowledge/1`, and `unpin_memory/2`.
+
+This is the closed IdentityOps function list. Its nine unused forwarding names
+for rollback, history, accepted changes, periodic/deep reflection, and insight
+detection are retired. Those implementations remain on the existing internal
+IdentityConsolidator, ReflectionProcessor, and InsightDetector services; they
+are not copied into a new module. Security fixtures inspect those same internal
+services directly while retaining their denied-write and persistence assertions.
+The Root-retirement guard still checks every former Root identity forward, and
+the IdentityOps guard now checks its complete export list.
 
 The agent, Actions, Dashboard, and Orchestrator consumers now call
 `IdentityOps.get_self_knowledge/1` and `IdentityOps.add_insight/3,4` directly.

@@ -207,7 +207,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       capability: fn -> IdentityOps.add_insight(agent_id, "new", :capability) end,
       trait: fn -> IdentityOps.add_insight(agent_id, "curious", :trait) end,
       value: fn -> IdentityOps.add_insight(agent_id, "honesty", :value) end,
-      proposal: fn -> IdentityOps.apply_accepted_change(agent_id, change) end,
+      proposal: fn -> IdentityConsolidator.apply_accepted_change(agent_id, change) end,
       rollback: fn -> IdentityConsolidator.rollback(agent_id) end
     ]
   end

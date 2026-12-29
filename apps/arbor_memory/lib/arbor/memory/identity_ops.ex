@@ -2,8 +2,8 @@ defmodule Arbor.Memory.IdentityOps do
   @moduledoc """
   Sub-facade for identity, self-knowledge, preferences, and reflection operations.
 
-  Handles self-knowledge CRUD, identity consolidation, cognitive preferences,
-  reflection processing, and insight detection.
+  Handles stored self-knowledge, identity consolidation, cognitive preferences,
+  and explicit reflection. Insight detection, rollback, and history stay internal.
 
   `read_self/2` aggregates live Memory state and returns `{:ok, map()}`.
   `query_self/2` reads only stored SelfKnowledge and returns a map.
@@ -13,7 +13,6 @@ defmodule Arbor.Memory.IdentityOps do
 
   alias Arbor.Memory.{
     IdentityConsolidator,
-    InsightDetector,
     Introspection,
     KnowledgeOps,
     MemoryStore,
@@ -208,14 +207,6 @@ defmodule Arbor.Memory.IdentityOps do
   # ============================================================================
 
   @doc """
-  Apply an accepted identity change from a proposal.
-
-  Called after the LLM accepts an identity-type proposal.
-  """
-  @spec apply_accepted_change(String.t(), map()) :: :ok | {:error, term()}
-  defdelegate apply_accepted_change(agent_id, metadata), to: IdentityConsolidator
-
-  @doc """
   Run identity consolidation for an agent.
 
   Promotes high-confidence insights from InsightDetector to
@@ -235,30 +226,6 @@ defmodule Arbor.Memory.IdentityOps do
   defdelegate consolidate_identity(agent_id, opts \\ []),
     to: IdentityConsolidator,
     as: :consolidate
-
-  @doc """
-  Rollback identity to a previous version.
-
-  ## Examples
-
-      {:ok, sk} = Arbor.Memory.IdentityOps.rollback_identity("agent_001")
-      {:ok, sk} = Arbor.Memory.IdentityOps.rollback_identity("agent_001", 3)
-  """
-  @spec rollback_identity(String.t(), :previous | pos_integer()) ::
-          {:ok, SelfKnowledge.t()} | {:error, term()}
-  defdelegate rollback_identity(agent_id, version \\ :previous),
-    to: IdentityConsolidator,
-    as: :rollback
-
-  @doc """
-  Get identity change history for an agent.
-
-  ## Examples
-
-      {:ok, history} = Arbor.Memory.IdentityOps.identity_history("agent_001")
-  """
-  @spec identity_history(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate identity_history(agent_id, opts \\ []), to: IdentityConsolidator, as: :history
 
   # ============================================================================
   # Preferences (Phase 5)
@@ -293,15 +260,6 @@ defmodule Arbor.Memory.IdentityOps do
   # ============================================================================
 
   @doc """
-  Run a periodic reflection cycle for an agent.
-
-  Gathers recent activity, generates a reflection prompt, and
-  creates proposals from any insights found.
-  """
-  @spec periodic_reflection(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate periodic_reflection(agent_id), to: ReflectionProcessor
-
-  @doc """
   Perform a structured reflection with a specific prompt.
 
   Uses the configured LLM module (or mock in dev/test) to generate
@@ -319,84 +277,6 @@ defmodule Arbor.Memory.IdentityOps do
   @spec reflect(String.t(), String.t(), keyword()) ::
           {:ok, ReflectionProcessor.reflection()} | {:error, term()}
   defdelegate reflect(agent_id, prompt, opts \\ []), to: ReflectionProcessor
-
-  @doc """
-  Perform a deep reflection with full goal evaluation, knowledge graph
-  integration, and insight detection.
-
-  ## Options
-
-  - `:provider` - LLM provider override
-  - `:model` - LLM model override
-
-  ## Examples
-
-      {:ok, result} = Arbor.Memory.IdentityOps.deep_reflect("agent_001")
-  """
-  @spec deep_reflect(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
-  defdelegate deep_reflect(agent_id, opts \\ []), to: ReflectionProcessor
-
-  @doc """
-  Get reflection history for an agent.
-
-  ## Options
-
-  - `:limit` - Maximum reflections to return (default: 10)
-  - `:since` - Only reflections after this DateTime
-
-  ## Examples
-
-      {:ok, reflections} = Arbor.Memory.IdentityOps.reflection_history("agent_001")
-  """
-  @spec reflection_history(String.t(), keyword()) :: {:ok, [ReflectionProcessor.reflection()]}
-  defdelegate reflection_history(agent_id, opts \\ []), to: ReflectionProcessor, as: :history
-
-  # ============================================================================
-  # Insight Detection (Phase 4)
-  # ============================================================================
-
-  @doc """
-  Detect insights from knowledge graph patterns.
-
-  Analyzes the knowledge graph to find patterns that might indicate
-  personality traits, capabilities, values, or preferences.
-
-  ## Options
-
-  - `:include_low_confidence` - Include suggestions below 0.5 confidence
-  - `:max_suggestions` - Maximum suggestions to return (default: 5)
-
-  ## Examples
-
-      suggestions = Arbor.Memory.IdentityOps.detect_insights("agent_001")
-  """
-  @spec detect_insights(String.t(), keyword()) ::
-          [InsightDetector.insight_suggestion()] | {:error, term()}
-  defdelegate detect_insights(agent_id, opts \\ []), to: InsightDetector, as: :detect
-
-  @doc """
-  Detect insights and queue them as proposals.
-
-  ## Examples
-
-      {:ok, proposals} = Arbor.Memory.IdentityOps.detect_and_queue_insights("agent_001")
-  """
-  @spec detect_and_queue_insights(String.t(), keyword()) ::
-          {:ok, [Arbor.Memory.Proposal.t()]} | {:error, term()}
-  defdelegate detect_and_queue_insights(agent_id, opts \\ []),
-    to: InsightDetector,
-    as: :detect_and_queue
-
-  @doc """
-  Detect behavioral insights from working memory thoughts.
-
-  Analyzes recent thoughts for patterns like curiosity, methodical,
-  caution, and learning behaviors.
-  """
-  @spec detect_working_memory_insights(String.t(), keyword()) :: [map()]
-  defdelegate detect_working_memory_insights(agent_id, opts \\ []),
-    to: InsightDetector,
-    as: :detect_from_working_memory
 
   # ============================================================================
   # Private Helpers
