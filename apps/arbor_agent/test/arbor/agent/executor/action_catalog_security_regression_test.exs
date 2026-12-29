@@ -318,7 +318,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     assert :ok = Executor.execute(agent_id, intent)
     # Same-sender GenServer ordering waits for the real synchronous dispatch.
     assert {:ok, _status} = Executor.status(agent_id)
-    assert {:ok, percept} = Arbor.Memory.GoalIntentOps.get_percept_for_intent(agent_id, intent.id)
+    assert {:ok, percept} = Memory.GoalIntentOps.get_percept_for_intent(agent_id, intent.id)
     percept
   end
 

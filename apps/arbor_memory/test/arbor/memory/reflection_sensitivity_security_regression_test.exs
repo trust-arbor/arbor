@@ -4,6 +4,7 @@ defmodule Arbor.Memory.ReflectionSensitivitySecurityRegressionTest do
   @moduletag :fast
   @moduletag :security_regression
 
+  alias Arbor.Memory
   alias Arbor.Memory.{ReflectionProcessor, WorkingMemory}
   alias Arbor.Memory.Test.DurableGraphAuthority
 
@@ -34,7 +35,7 @@ defmodule Arbor.Memory.ReflectionSensitivitySecurityRegressionTest do
         :error -> Application.delete_env(:arbor_memory, :reflection_llm_module)
       end
 
-      Arbor.Memory.SessionOps.delete_working_memory(agent_id)
+      Memory.SessionOps.delete_working_memory(agent_id)
       Arbor.Memory.cleanup_for_agent(agent_id)
     end)
 

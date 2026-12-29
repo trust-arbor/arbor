@@ -29,6 +29,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
   alias Arbor.Actions.SessionLlm.BuildPrompt
   alias Arbor.Agent.{Executor, ExecutorIntegration}
   alias Arbor.Contracts.Memory.{Intent, Percept}
+  alias Arbor.Memory
   alias Arbor.Memory.IntentStore
 
   @mode_key {__MODULE__, :auth_mode}
@@ -236,7 +237,7 @@ defmodule Arbor.Agent.Executor.DeliverySecurityRegressionTest do
              Arbor.Memory.Intents.recent_percepts(agent_id, [])
 
     assert {:ok, %{outcome: :partial}} =
-             Arbor.Memory.GoalIntentOps.get_percept_for_intent(agent_id, intent.id)
+             Memory.GoalIntentOps.get_percept_for_intent(agent_id, intent.id)
 
     :persistent_term.put(@mode_key, :approved)
     send(waiter, {:release, {:ok, :approved, %{}}})

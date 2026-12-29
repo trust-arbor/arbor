@@ -111,7 +111,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     assert status == %{status: :locked, locked_at: ~U[2026-07-28 12:00:00Z], retry_count: 3}
 
     assert {:ok, percept} =
-             Arbor.Memory.GoalIntentOps.get_percept_for_intent(ctx.agent_id, legacy.id)
+             Memory.GoalIntentOps.get_percept_for_intent(ctx.agent_id, legacy.id)
 
     assert percept.summary == "Synthetic result"
     assert_missing_intent_label(ctx.agent_id, legacy.id)
@@ -130,7 +130,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
              Arbor.Memory.Intents.get_intent(ctx.agent_id, legacy.id)
 
     assert {:ok, ^percept} =
-             Arbor.Memory.GoalIntentOps.get_percept_for_intent(ctx.agent_id, legacy.id)
+             Memory.GoalIntentOps.get_percept_for_intent(ctx.agent_id, legacy.id)
 
     assert {:ok, ^fresh, %{status: :pending}} =
              Arbor.Memory.Intents.get_intent(ctx.agent_id, fresh.id)

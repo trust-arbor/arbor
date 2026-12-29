@@ -8,6 +8,7 @@ defmodule Arbor.Orchestrator.Session.PrivateGoalPromptSecurityRegressionTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Contracts.Session.UserMessage
   alias Arbor.LLM.{Client, Message}
+  alias Arbor.Memory
   alias Arbor.Memory.Test.PrivateSnapshotFixture, as: Fixture
   alias Arbor.Orchestrator.Session
   alias Arbor.Persistence.Repo
@@ -274,7 +275,7 @@ defmodule Arbor.Orchestrator.Session.PrivateGoalPromptSecurityRegressionTest do
       assert {:ok, _} = Task.await(turn_task, 15_000)
 
       assert {:ok, []} =
-               Arbor.Memory.GoalStore.get_private_active_goals(Fixture.admission!(ctx.owner))
+               Memory.GoalStore.get_private_active_goals(Fixture.admission!(ctx.owner))
     after
       send(provider, :continue_private_goal_provider)
     end

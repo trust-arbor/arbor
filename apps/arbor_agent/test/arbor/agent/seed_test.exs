@@ -100,14 +100,14 @@ defmodule Arbor.Agent.SeedTest do
   setup do
     Enum.each(@ets_tables, &ensure_ets/1)
     ensure_memory_services()
-    _ = Arbor.Memory.SessionOps.delete_working_memory(@agent_id)
+    _ = Memory.SessionOps.delete_working_memory(@agent_id)
     _ = Provenance.delete_agent(@agent_id)
     Enum.each(@ets_tables, &clean_ets/1)
     ensure_goal_runtime()
     assert :ok = GoalStore.clear_goals(@agent_id)
 
     on_exit(fn ->
-      _ = Arbor.Memory.SessionOps.delete_working_memory(@agent_id)
+      _ = Memory.SessionOps.delete_working_memory(@agent_id)
       _ = Provenance.delete_agent(@agent_id)
     end)
 
@@ -559,7 +559,7 @@ defmodule Arbor.Agent.SeedTest do
       serialized = Seed.serialize(seed)
       assert {:ok, decoded_seed} = Seed.deserialize(serialized)
 
-      assert :ok = Arbor.Memory.SessionOps.delete_working_memory(@agent_id)
+      assert :ok = Memory.SessionOps.delete_working_memory(@agent_id)
       assert nil == Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id)
       assert {:ok, _restored_seed} = Seed.restore(decoded_seed)
 
@@ -728,7 +728,7 @@ defmodule Arbor.Agent.SeedTest do
 
     assert {:ok, seed} = Seed.capture(@agent_id)
 
-    assert :ok = Arbor.Memory.SessionOps.delete_working_memory(@agent_id)
+    assert :ok = Memory.SessionOps.delete_working_memory(@agent_id)
     assert :ok = GoalStore.clear_goals(@agent_id)
 
     {:ok, trusted} =
@@ -1281,7 +1281,7 @@ defmodule Arbor.Agent.SeedTest do
       binary = Seed.serialize(seed)
 
       # Clear state
-      assert :ok = Arbor.Memory.SessionOps.delete_working_memory(@agent_id)
+      assert :ok = Memory.SessionOps.delete_working_memory(@agent_id)
       assert Arbor.Memory.WorkingMemoryOps.get_working_memory(@agent_id) == nil
 
       # Deserialize and restore

@@ -6,6 +6,7 @@ defmodule Arbor.Agent.CheckpointManagerTest do
   alias Arbor.Agent.CheckpointManager
   alias Arbor.Agent.Seed
   alias Arbor.Agent.Test.TestAgent
+  alias Arbor.Memory
   alias Arbor.Persistence.Checkpoint
   alias Arbor.Persistence.Checkpoint.Store.Agent, as: CheckpointStoreAgent
   alias Arbor.Persistence.Checkpoint.Store.ETS, as: CheckpointStoreETS
@@ -302,12 +303,12 @@ defmodule Arbor.Agent.CheckpointManagerTest do
       foreign_agent_id = "checkpoint_foreign_agent"
       state = seed_state(%{id: local_agent_id, query_count: 10})
 
-      _ = Arbor.Memory.SessionOps.delete_working_memory(local_agent_id)
-      _ = Arbor.Memory.SessionOps.delete_working_memory(foreign_agent_id)
+      _ = Memory.SessionOps.delete_working_memory(local_agent_id)
+      _ = Memory.SessionOps.delete_working_memory(foreign_agent_id)
 
       on_exit(fn ->
-        _ = Arbor.Memory.SessionOps.delete_working_memory(local_agent_id)
-        _ = Arbor.Memory.SessionOps.delete_working_memory(foreign_agent_id)
+        _ = Memory.SessionOps.delete_working_memory(local_agent_id)
+        _ = Memory.SessionOps.delete_working_memory(foreign_agent_id)
       end)
 
       foreign_working_memory = %{

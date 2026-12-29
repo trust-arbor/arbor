@@ -5,6 +5,7 @@ defmodule Arbor.Agent.PromptMemorySensitivitySecurityRegressionTest do
   alias Arbor.Contracts.Memory.Goal
   alias Arbor.LLM.{Client, Plugs.Dispatch}
   alias Arbor.LLM.Adapter.ReqLLM, as: Adapter
+  alias Arbor.Memory
 
   @moduletag :fast
   @moduletag :integration
@@ -199,7 +200,7 @@ defmodule Arbor.Agent.PromptMemorySensitivitySecurityRegressionTest do
     assert Enum.any?(Arbor.Memory.Goals.get_active_goals(agent_id), &(&1.id == goal.id))
 
     on_exit(fn ->
-      Arbor.Memory.GoalIntentOps.abandon_goal(agent_id, goal.id, "fixture complete")
+      Memory.GoalIntentOps.abandon_goal(agent_id, goal.id, "fixture complete")
     end)
   end
 end

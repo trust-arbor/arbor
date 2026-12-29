@@ -3,6 +3,8 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
   alias Arbor.Contracts.Memory.Goal
 
+  alias Arbor.Memory
+
   alias Arbor.Memory.{
     GoalStore,
     IdentityConsolidator,
@@ -48,7 +50,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
       # Clean up working memory
       try do
-        Arbor.Memory.SessionOps.delete_working_memory(agent_id)
+        Memory.SessionOps.delete_working_memory(agent_id)
       rescue
         _ -> :ok
       end

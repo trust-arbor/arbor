@@ -157,12 +157,12 @@ defmodule Arbor.Memory.IntegrationTest do
 
   describe "token budget integration" do
     test "resolve_budget works through facade" do
-      assert Arbor.Memory.SessionOps.resolve_budget({:fixed, 1000}, 100_000) == 1000
-      assert Arbor.Memory.SessionOps.resolve_budget({:percentage, 0.10}, 100_000) == 10_000
+      assert Memory.SessionOps.resolve_budget({:fixed, 1000}, 100_000) == 1000
+      assert Memory.SessionOps.resolve_budget({:percentage, 0.10}, 100_000) == 10_000
     end
 
     test "estimate_tokens works through facade" do
-      assert Arbor.Memory.SessionOps.estimate_tokens("Hello, world!") > 0
+      assert Memory.SessionOps.estimate_tokens("Hello, world!") > 0
     end
 
     test "model_context_size works through TokenBudget" do

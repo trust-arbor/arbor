@@ -215,7 +215,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
         Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :skill, content: "Skill #{i}"})
       end
 
-      analysis = Arbor.Memory.SessionOps.analyze_memory_patterns(agent_id)
+      analysis = Memory.SessionOps.analyze_memory_patterns(agent_id)
 
       assert analysis.type_distribution.total == 15
       assert analysis.type_distribution.counts[:fact] == 10
@@ -264,11 +264,11 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
       assert is_map(result)
 
       # Patterns analysis
-      analysis = Arbor.Memory.SessionOps.analyze_memory_patterns(agent_id)
+      analysis = Memory.SessionOps.analyze_memory_patterns(agent_id)
       assert is_map(analysis)
 
       # Action patterns
-      patterns = Arbor.Memory.SessionOps.analyze_action_patterns([])
+      patterns = Memory.SessionOps.analyze_action_patterns([])
       assert patterns == []
     end
 

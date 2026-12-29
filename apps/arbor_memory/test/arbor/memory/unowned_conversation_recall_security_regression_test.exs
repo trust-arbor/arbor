@@ -12,6 +12,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
 
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
+  alias Arbor.Memory
   alias Arbor.Memory.{Embedding, Index, IndexOps, StrictEmbeddingInput}
 
   @moduletag :fast
@@ -198,7 +199,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
              )
 
     assert {:ok, text} =
-             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query", embedding: vector())
+             Memory.SessionOps.let_me_recall(ctx.agent_id, "query", embedding: vector())
 
     assert text =~ "VISIBLE_CONTROL"
     refute text =~ "HIDDEN_TRANSCRIPT"
@@ -231,7 +232,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     seed_pair(ctx.agent_id)
 
     assert {:ok, text} =
-             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
+             Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
                backend: :persistent,
                embedding: vector()
              )
@@ -280,14 +281,14 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
              )
 
     assert {:ok, ""} =
-             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
+             Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
                backend: :persistent,
                embedding: vector(),
                type: :conversation
              )
 
     assert {:ok, text} =
-             Arbor.Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
+             Memory.SessionOps.let_me_recall(ctx.agent_id, "query",
                backend: :persistent,
                embedding: vector(),
                types: [:conversation, :fact]
@@ -465,7 +466,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
 
   defp read(:formatted, agent_id),
     do:
-      Arbor.Memory.SessionOps.let_me_recall(agent_id, "query",
+      Memory.SessionOps.let_me_recall(agent_id, "query",
         backend: :persistent,
         embedding: vector()
       )
