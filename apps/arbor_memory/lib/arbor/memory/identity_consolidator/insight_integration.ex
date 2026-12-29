@@ -49,7 +49,8 @@ defmodule Arbor.Memory.IdentityConsolidator.InsightIntegration do
       existing = Enum.find(sk.personality_traits, &(&1.trait == trait))
 
       if existing && contradicts?(existing.strength, insight.confidence) do
-        updated_sk = SelfKnowledge.add_trait(sk, trait, insight.confidence, hd(insight.evidence))
+        updated_sk =
+          SelfKnowledge.Core.add_trait(sk, trait, insight.confidence, hd(insight.evidence))
 
         change = %{
           field: :personality_traits,
@@ -60,7 +61,8 @@ defmodule Arbor.Memory.IdentityConsolidator.InsightIntegration do
 
         {:ok, updated_sk, change}
       else
-        updated_sk = SelfKnowledge.add_trait(sk, trait, insight.confidence, hd(insight.evidence))
+        updated_sk =
+          SelfKnowledge.Core.add_trait(sk, trait, insight.confidence, hd(insight.evidence))
 
         change = %{
           field: :personality_traits,
@@ -87,7 +89,7 @@ defmodule Arbor.Memory.IdentityConsolidator.InsightIntegration do
       evidence = if insight.evidence != [], do: hd(insight.evidence), else: nil
 
       updated_sk =
-        SelfKnowledge.add_capability(
+        SelfKnowledge.Core.add_capability(
           sk,
           capability,
           insight.confidence,
@@ -118,7 +120,7 @@ defmodule Arbor.Memory.IdentityConsolidator.InsightIntegration do
       evidence = if insight.evidence != [], do: hd(insight.evidence), else: nil
 
       updated_sk =
-        SelfKnowledge.add_value(
+        SelfKnowledge.Core.add_value(
           sk,
           value,
           insight.confidence,
@@ -153,6 +155,7 @@ defmodule Arbor.Memory.IdentityConsolidator.InsightIntegration do
 
     Enum.find(@known_traits, fn trait ->
       trait_str = Atom.to_string(trait)
+
       String.contains?(content_lower, trait_str) or
         String.contains?(content_lower, String.replace(trait_str, "_", "-")) or
         String.contains?(content_lower, String.replace(trait_str, "_", " "))

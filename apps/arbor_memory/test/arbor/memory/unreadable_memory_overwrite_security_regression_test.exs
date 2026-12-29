@@ -134,7 +134,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
   describe "working memory" do
     test "security regression: is an error while it cannot be read", %{agent_id: agent_id} do
       stored = agent_id |> WorkingMemory.new() |> WorkingMemory.add_concern("stored")
-      record = migrated("working_memory:" <> agent_id, json(WorkingMemory.serialize(stored)))
+      record = migrated("working_memory:" <> agent_id, json(WorkingMemory.Core.serialize(stored)))
       start_store!([record], down?: true)
 
       assert {:error, {:working_memory_store, _reason}} =
@@ -225,9 +225,9 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
   defp stored_self_knowledge(agent_id) do
     data =
       agent_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_capability("stored", 0.8)
-      |> SelfKnowledge.serialize()
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_capability("stored", 0.8)
+      |> SelfKnowledge.Core.serialize()
       |> json()
 
     migrated("self_knowledge:" <> agent_id, data)
@@ -245,7 +245,9 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
   # The write is asynchronous.
   defp eventually_stored(key, count, attempts \\ 200) do
     record = Backend.record(key)
-    stored = if record, do: names(SelfKnowledge.deserialize(record.data).capabilities), else: []
+
+    stored =
+      if record, do: names(SelfKnowledge.Core.deserialize(record.data).capabilities), else: []
 
     if length(stored) == count or attempts == 0 do
       stored

@@ -269,7 +269,7 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
     assert :ok = PreferencesStore.save_preferences(target, prefs)
     await_durable!(@preferences_ns, target)
 
-    sk = target |> SelfKnowledge.new() |> SelfKnowledge.add_trait(:curious, 0.8)
+    sk = target |> SelfKnowledge.Core.new() |> SelfKnowledge.Core.add_trait(:curious, 0.8)
     assert :ok = IdentityConsolidator.save_self_knowledge(target, sk)
     await_durable!(@self_knowledge_ns, target)
 
@@ -333,7 +333,7 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
       before_children = writer_children()
 
       {:ok, changed_prefs} = Preferences.adjust(prefs, :decay_rate, 0.12)
-      changed_sk = SelfKnowledge.add_trait(sk, :methodical, 0.9)
+      changed_sk = SelfKnowledge.Core.add_trait(sk, :methodical, 0.9)
       denied_rel = Relationship.new("DeniedPeer")
 
       results = [
@@ -383,7 +383,9 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
       assert :ok =
                IdentityConsolidator.save_self_knowledge(
                  control,
-                 control |> SelfKnowledge.new() |> SelfKnowledge.add_trait(:curious, 0.7)
+                 control
+                 |> SelfKnowledge.Core.new()
+                 |> SelfKnowledge.Core.add_trait(:curious, 0.7)
                )
 
       assert {:ok, control_code} =

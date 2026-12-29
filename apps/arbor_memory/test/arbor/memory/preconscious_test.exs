@@ -84,7 +84,7 @@ defmodule Arbor.Memory.PreconsciousTest do
     test "includes active goals in context", %{agent_id: agent_id} do
       wm =
         WorkingMemory.new(agent_id)
-        |> WorkingMemory.set_goals(["Implement memory system", "Add vector search"])
+        |> WorkingMemory.Core.set_goals(["Implement memory system", "Add vector search"])
         |> WorkingMemory.add_thought("Working on implementation")
 
       :ets.insert(:arbor_working_memory, {agent_id, wm})
@@ -162,7 +162,7 @@ defmodule Arbor.Memory.PreconsciousTest do
       wm =
         WorkingMemory.new(agent_id)
         |> WorkingMemory.add_thought("Learning about GenServer patterns")
-        |> WorkingMemory.set_goals(["Understand Elixir OTP"])
+        |> WorkingMemory.Core.set_goals(["Understand Elixir OTP"])
 
       :ets.insert(:arbor_working_memory, {agent_id, wm})
 

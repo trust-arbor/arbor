@@ -78,12 +78,12 @@ defmodule Arbor.Memory.SessionOps do
 
     wm =
       if relationship do
-        WorkingMemory.set_relationship_context(working_memory, relationship)
+        WorkingMemory.Core.set_relationship_context(working_memory, relationship)
       else
         working_memory
       end
 
-    WorkingMemory.to_prompt_text(wm, opts)
+    WorkingMemory.Core.to_prompt_text(wm, opts)
   end
 
   # ============================================================================

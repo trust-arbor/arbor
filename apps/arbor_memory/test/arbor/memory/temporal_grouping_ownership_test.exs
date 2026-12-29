@@ -20,16 +20,22 @@ defmodule Arbor.Memory.TemporalGroupingOwnershipTest do
     assert :code.which(Arbor.Common.TemporalGrouping) == :non_existing
   end
 
-  test "WorkingMemory imports the Memory helper, not the former Common helper" do
-    beam = :code.which(WorkingMemory)
+  test "WorkingMemory implementation imports the Memory helper, not the former Common helper" do
+    assert Code.ensure_loaded?(WorkingMemory.Core)
+    beam = :code.which(WorkingMemory.Core)
     assert is_list(beam)
-    assert {:ok, {WorkingMemory, [imports: imports]}} = :beam_lib.chunks(beam, [:imports])
+    assert {:ok, {WorkingMemory.Core, [imports: imports]}} = :beam_lib.chunks(beam, [:imports])
 
     assert {Arbor.Memory.TemporalGrouping, :group_by_time, 2} in imports
     assert {Arbor.Memory.TemporalGrouping, :format_grouped, 3} in imports
 
-    refute Enum.any?(imports, fn {module, _function, _arity} ->
-             module == Arbor.Common.TemporalGrouping
-           end)
+    assert {:ok, {WorkingMemory, [imports: public_imports]}} =
+             :beam_lib.chunks(:code.which(WorkingMemory), [:imports])
+
+    for imports <- [imports, public_imports] do
+      refute Enum.any?(imports, fn {module, _function, _arity} ->
+               module == Arbor.Common.TemporalGrouping
+             end)
+    end
   end
 end

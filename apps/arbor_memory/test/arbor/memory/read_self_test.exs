@@ -164,7 +164,7 @@ defmodule Arbor.Memory.ReadSelfTest do
     test "returns WM engagement and concerns", %{agent_id: agent_id} do
       wm =
         WorkingMemory.new(agent_id)
-        |> WorkingMemory.set_engagement_level(0.9)
+        |> WorkingMemory.Core.set_engagement_level(0.9)
         |> WorkingMemory.add_concern("Memory running low")
         |> WorkingMemory.add_curiosity("How does ETS work?")
 

@@ -30,6 +30,22 @@ Actions supplies the same history and keeps the same unavailable results.
 The old Root, GoalIntentOps and SessionOps aliases for these routes retire.
 The Root now exports 51 names / 75 arities; Memory is not yet adopted.
 
+The value surfaces are now closed to the operation lists below:
+`WorkingMemory` has eight operation names / ten arities, `SelfKnowledge`
+has only `summarize/1`, `ContextWindow` has seven names / eight arities,
+and `Summarizer` has only `summarize/2`. Each of the three value modules also
+retains its compiler-generated `__struct__/0,1`. Their struct names, fields,
+defaults and transport formats stay unchanged. Implementations move once into
+internal `Core` modules; those modules are absent from the export list.
+Memory's own serializers and mutation helpers follow the implementations,
+while production consumers continue through the public value or operation APIs.
+The public summary type now describes its existing `model_used` field and
+algorithm option. Returned provider errors still select the existing fallback;
+raised provider exceptions still propagate. Its fallback fixture now forces
+the provider unavailable and restores the binding on exit, without changing
+production configuration. The compiled import guard also rejects consumer
+calls into the private value implementations.
+
 The prior working-memory storage/update route measured
 22 external Root import rows across 14 arities (31 / 16 before that route).
 WorkingMemoryOps exports exactly 13 names / 13 arities. The supplemental
@@ -200,9 +216,8 @@ observed lifecycle and admitted private-conversation arities. These are
 **target** modules, not a request to export today's broad implementation
 modules wholesale. `Goals` now owns the six Seed snapshot and import routes;
 its remaining goal operations still need to move from the root.
-`WorkingMemoryOps` now owns `fetch_working_memory/1` and
-`skill_version_manifest/1`; its other planned
-operations still need to be routed. `Intents` owns the complete observed
+`WorkingMemoryOps` now owns its complete thirteen-operation storage, update,
+serialization and provenance surface. `Intents` owns the complete observed
 intent/percept surface below, including subscription cleanup. `Code` and
 `Relationships` still need to be created or split from existing services.
 `Proposals` and `ThinkingOps` now route their observed consumers through named facades.
@@ -326,8 +341,8 @@ root-import rows and six child-import rows; the six child routes were
 `KnowledgeGraph.to_prompt_text/2`, `SelfKnowledge.summarize/1`,
 `TokenBudget.allocate/2`, and `WorkingMemory.to_prompt_text/1`.
 `SelfKnowledge` and `WorkingMemory` are named exports for their observed
-struct/value use. `ContextWindow` is likewise observed as a struct and
-holds the window operation group. `Proposal`, `Thinking`, `GoalStore`,
+struct/value use, with their other methods internal. `ContextWindow` likewise
+retains its struct and the listed window operations. `Proposal`, `Thinking`, `GoalStore`,
 `IntentStore`, `KnowledgeGraph`, supervisors, stores, and registries remain
 internal after their external routes move. The configured AI Memory host
 bridge now handles those baseline calls. At the package move, place its
@@ -364,16 +379,14 @@ surface uses its existing short `new/1,2`, `add_entry/3`, `entry_count/1`,
 `deserialize/1`. `EvalState` exposes only `clear_for_agent/1` for the current
 evaluation cleanup pattern. `BackgroundChecks` now exposes only `run/2`;
 callers pass explicit options, including `[]` for the usual checks.
-Likewise remove the
-unlisted default arities `Summarizer.summarize/1`,
+The unlisted arities `Summarizer.summarize/1`,
 `WorkingMemory.activate_skill/3`, `add_concern/3`, `add_curiosity/3`,
-and `to_prompt_text/2` or move their implementations behind internal
-modules. Keep the listed same-name defaults such as `WorkingMemory.new/1,2`
-and `ContextWindow.new/1,2`. Exporting any of
-these modules under Boundary exposes every `def` on that module, so the
-other current public functions must move behind internal modules or
-become private before enabling the declaration. These are target
-functions, not a claim that today's modules are already narrow.
+and `to_prompt_text/2` are now internal. The listed same-name defaults,
+including `WorkingMemory.new/1,2` and `ContextWindow.new/1,2`, remain public.
+Exporting a module under Boundary exposes every `def` on that module.
+These four value/summary modules and BackgroundChecks now have closed
+function lists; the other operation modules still need their uncalled
+methods made internal before enabling the final package declaration.
 
 ## Dependency and host boundary
 

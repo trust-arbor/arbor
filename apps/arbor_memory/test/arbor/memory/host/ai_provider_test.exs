@@ -83,7 +83,7 @@ defmodule Arbor.Memory.Host.AIProviderTest do
              KnowledgeGraph.to_prompt_text(graph, max_nodes: 20)
 
     ensure_knowledge_table!()
-    knowledge = SelfKnowledge.new(agent_id) |> SelfKnowledge.add_trait(:curious, 0.8)
+    knowledge = SelfKnowledge.Core.new(agent_id) |> SelfKnowledge.Core.add_trait(:curious, 0.8)
     :ets.insert(@knowledge_table, {agent_id, knowledge})
     assert AIProvider.get_self_knowledge(agent_id) == knowledge
     assert AIProvider.summarize_self_knowledge(knowledge) == SelfKnowledge.summarize(knowledge)

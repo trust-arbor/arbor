@@ -38,7 +38,7 @@ defmodule Arbor.Memory.ProposalTaintMonotonicityTest do
     content_a = "alpha beta gamma delta epsilon zeta eta theta"
     content_b = "theta eta zeta epsilon delta gamma beta alpha"
 
-    sim = Arbor.Memory.SelfKnowledge.text_similarity(content_a, content_b)
+    sim = Arbor.Memory.SelfKnowledge.Core.text_similarity(content_a, content_b)
     assert sim >= 0.6
 
     {:ok, first} =

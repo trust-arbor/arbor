@@ -71,7 +71,7 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
     assert length(writer_children()) == 1
 
     agent_id = unique_agent("save")
-    sk = SelfKnowledge.new(agent_id) |> SelfKnowledge.add_trait(:curious, 0.8)
+    sk = SelfKnowledge.Core.new(agent_id) |> SelfKnowledge.Core.add_trait(:curious, 0.8)
     before_history = identity_history(agent_id)
     before_signals = recent_identity_signals(agent_id)
 
@@ -97,13 +97,13 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
 
     sk =
       agent_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_trait(:curious, 0.8)
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_trait(:curious, 0.8)
 
     other_sk =
       other_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_trait(:methodical, 0.7)
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_trait(:methodical, 0.7)
 
     assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
     await_durable!(agent_id)
@@ -113,7 +113,7 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
 
     changed =
       sk
-      |> SelfKnowledge.add_trait(:methodical, 0.9)
+      |> SelfKnowledge.Core.add_trait(:methodical, 0.9)
 
     assert {:ok, _fence} = MutationAdmission.drain(agent_id)
 
@@ -137,8 +137,8 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
 
     sk =
       agent_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_capability("elixir", 0.8, "tests")
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_capability("elixir", 0.8, "tests")
 
     assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
     await_durable!(agent_id)
@@ -169,8 +169,8 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
 
     sk =
       agent_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_capability("elixir", 0.8, "tests")
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_capability("elixir", 0.8, "tests")
 
     assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
     await_durable!(agent_id)
@@ -217,7 +217,7 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
     end)
 
     agent_id = unique_agent("hang_save")
-    sk = SelfKnowledge.new(agent_id) |> SelfKnowledge.add_trait(:curious, 0.8)
+    sk = SelfKnowledge.Core.new(agent_id) |> SelfKnowledge.Core.add_trait(:curious, 0.8)
 
     assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
     assert {:ok, _ref, _blocked} = Hang.await_hang()
@@ -235,14 +235,14 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
     apply_id = unique_agent("apply")
     rollback_id = unique_agent("rollback")
 
-    apply_sk = SelfKnowledge.new(apply_id)
+    apply_sk = SelfKnowledge.Core.new(apply_id)
 
     rollback_sk =
       rollback_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_trait(:curious, 0.8)
-      |> SelfKnowledge.snapshot()
-      |> SelfKnowledge.add_trait(:methodical, 0.9)
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_trait(:curious, 0.8)
+      |> SelfKnowledge.Core.snapshot()
+      |> SelfKnowledge.Core.add_trait(:methodical, 0.9)
 
     assert :ok = IdentityConsolidator.save_self_knowledge(apply_id, apply_sk)
     assert :ok = IdentityConsolidator.save_self_knowledge(rollback_id, rollback_sk)
@@ -284,13 +284,13 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
 
     sk =
       agent_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_capability("elixir", 0.8, "tests")
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_capability("elixir", 0.8, "tests")
 
     assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
     await_durable!(agent_id)
 
-    payload = SelfKnowledge.serialize(sk)
+    payload = SelfKnowledge.Core.serialize(sk)
     sidecar = taint(:trusted, :internal, "sk_sec_cleanup")
     assert :ok = Provenance.put(:self_knowledge, agent_id, "identity", payload, sidecar)
     assert {:ok, ids_before} = Provenance.list_item_ids(:self_knowledge, agent_id)
@@ -312,8 +312,10 @@ defmodule Arbor.Memory.SelfKnowledgeMutationAdmissionSecurityRegressionTest do
   defp unique_agent(label), do: "sk_sec_#{label}_#{System.unique_integer([:positive])}"
 
   defp same_self_knowledge?(%SelfKnowledge{} = left, %SelfKnowledge{} = right) do
-    SelfKnowledge.serialize(left) ==
-      SelfKnowledge.serialize(SelfKnowledge.deserialize(SelfKnowledge.serialize(right)))
+    SelfKnowledge.Core.serialize(left) ==
+      SelfKnowledge.Core.serialize(
+        SelfKnowledge.Core.deserialize(SelfKnowledge.Core.serialize(right))
+      )
   end
 
   defp same_self_knowledge?(_left, _right), do: false

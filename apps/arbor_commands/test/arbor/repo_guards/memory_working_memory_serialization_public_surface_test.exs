@@ -33,7 +33,7 @@ defmodule Arbor.RepoGuards.MemoryWorkingMemorySerializationPublicSurfaceTest do
     assert bypasses == []
   end
 
-  test "only WorkingMemoryOps exports the pair and delegates to WorkingMemory" do
+  test "only WorkingMemoryOps exports the pair and delegates to the internal value implementation" do
     for module <- [@named, Arbor.Memory, Arbor.Memory.SessionOps] do
       assert Code.ensure_loaded?(module)
     end
@@ -47,8 +47,8 @@ defmodule Arbor.RepoGuards.MemoryWorkingMemorySerializationPublicSurfaceTest do
     {:ok, {_module, [imports: imports]}} =
       @named |> :code.which() |> :beam_lib.chunks([:imports])
 
-    assert {Arbor.Memory.WorkingMemory, :serialize, 1} in imports
-    assert {Arbor.Memory.WorkingMemory, :deserialize, 1} in imports
+    assert {Arbor.Memory.WorkingMemory.Core, :serialize, 1} in imports
+    assert {Arbor.Memory.WorkingMemory.Core, :deserialize, 1} in imports
   end
 
   defp production_imports do

@@ -20,7 +20,7 @@ defmodule Arbor.Memory.ContextWindowSensitivitySecurityRegressionTest do
         max_tokens: 100,
         summarization_enabled: false
       )
-      |> ContextWindow.add_message(%{
+      |> ContextWindow.Core.add_message(%{
         role: :user,
         content: String.duplicate("The unreleased milestone is ready for internal review. ", 20),
         metadata: %{taint: restricted_taint()}
@@ -36,14 +36,14 @@ defmodule Arbor.Memory.ContextWindowSensitivitySecurityRegressionTest do
     assert Map.get(restored, :sensitivity) == :restricted
 
     public_update =
-      ContextWindow.add_message(restored, %{
+      ContextWindow.Core.add_message(restored, %{
         role: :user,
         content: "A public status update.",
         metadata: %{sensitivity: :public}
       })
 
     assert Map.get(public_update, :sensitivity) == :restricted
-    assert Map.get(ContextWindow.clear(public_update), :sensitivity) == :restricted
+    assert Map.get(ContextWindow.Core.clear(public_update), :sensitivity) == :restricted
   end
 
   test "security regression: legacy nonempty summary without a label restores as restricted" do
@@ -62,7 +62,7 @@ defmodule Arbor.Memory.ContextWindowSensitivitySecurityRegressionTest do
   test "security regression: malformed message classification retains a restricted local floor" do
     window =
       ContextWindow.new("malformed_context_sensitivity", multi_layer: true)
-      |> ContextWindow.add_message(%{
+      |> ContextWindow.Core.add_message(%{
         role: :user,
         content: "Locally retained content.",
         metadata: %{sensitivity: :invalid_classification}

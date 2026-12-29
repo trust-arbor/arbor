@@ -58,11 +58,11 @@ defmodule Arbor.Memory.WorkingMemoryOps do
 
   @doc "Serialize working memory to the version-4 JSON-safe map."
   @spec serialize_working_memory(WorkingMemory.t()) :: map()
-  defdelegate serialize_working_memory(wm), to: WorkingMemory, as: :serialize
+  defdelegate serialize_working_memory(wm), to: WorkingMemory.Core, as: :serialize
 
   @doc "Deserialize a map to working memory, including legacy formats."
   @spec deserialize_working_memory(map()) :: WorkingMemory.t()
-  defdelegate deserialize_working_memory(data), to: WorkingMemory, as: :deserialize
+  defdelegate deserialize_working_memory(data), to: WorkingMemory.Core, as: :deserialize
 
   @doc "Export the exact versioned durable working-memory provenance snapshot."
   @spec export_working_memory_provenance_snapshot(String.t()) ::

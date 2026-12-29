@@ -143,8 +143,8 @@ defmodule Arbor.Memory.IdentityConsolidatorTest do
     end
 
     test "saves and retrieves self knowledge", %{agent_id: agent_id} do
-      sk = SelfKnowledge.new(agent_id)
-      sk = SelfKnowledge.add_trait(sk, :curious, 0.8)
+      sk = SelfKnowledge.Core.new(agent_id)
+      sk = SelfKnowledge.Core.add_trait(sk, :curious, 0.8)
 
       :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
 
@@ -165,7 +165,7 @@ defmodule Arbor.Memory.IdentityConsolidatorTest do
     end
 
     test "returns error when no history", %{agent_id: agent_id} do
-      sk = SelfKnowledge.new(agent_id)
+      sk = SelfKnowledge.Core.new(agent_id)
       IdentityConsolidator.save_self_knowledge(agent_id, sk)
 
       result = IdentityConsolidator.rollback(agent_id)
@@ -174,10 +174,10 @@ defmodule Arbor.Memory.IdentityConsolidatorTest do
 
     test "rollback restores previous version", %{agent_id: agent_id} do
       sk =
-        SelfKnowledge.new(agent_id)
-        |> SelfKnowledge.add_trait(:curious, 0.8)
-        |> SelfKnowledge.snapshot()
-        |> SelfKnowledge.add_trait(:methodical, 0.9)
+        SelfKnowledge.Core.new(agent_id)
+        |> SelfKnowledge.Core.add_trait(:curious, 0.8)
+        |> SelfKnowledge.Core.snapshot()
+        |> SelfKnowledge.Core.add_trait(:methodical, 0.9)
 
       IdentityConsolidator.save_self_knowledge(agent_id, sk)
 

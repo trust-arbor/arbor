@@ -204,7 +204,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         |> WorkingMemory.add_thought("Hello world")
         |> WorkingMemory.add_thought("Another thought here")
 
-      tokens = WorkingMemory.thought_tokens(wm)
+      tokens = WorkingMemory.Core.thought_tokens(wm)
       assert is_integer(tokens)
       assert tokens > 0
     end
@@ -218,7 +218,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "wraps strings in goal maps" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_goals(["Goal 1", "Goal 2"])
+        |> WorkingMemory.Core.set_goals(["Goal 1", "Goal 2"])
 
       assert length(wm.active_goals) == 2
       descriptions = Enum.map(wm.active_goals, & &1.description)
@@ -228,8 +228,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "replaces existing goals" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_goals(["Old goal"])
-        |> WorkingMemory.set_goals(["New goal"])
+        |> WorkingMemory.Core.set_goals(["Old goal"])
+        |> WorkingMemory.Core.set_goals(["New goal"])
 
       assert length(wm.active_goals) == 1
       assert hd(wm.active_goals).description == "New goal"
@@ -238,7 +238,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "bounds goals by max_goals option" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_goals(["A", "B", "C"], max_goals: 2)
+        |> WorkingMemory.Core.set_goals(["A", "B", "C"], max_goals: 2)
 
       assert length(wm.active_goals) == 2
     end
@@ -248,8 +248,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "wraps string in goal map with unique id" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal("Goal 1")
-        |> WorkingMemory.add_goal("Goal 2")
+        |> WorkingMemory.Core.add_goal("Goal 1")
+        |> WorkingMemory.Core.add_goal("Goal 2")
 
       assert length(wm.active_goals) == 2
       ids = Enum.map(wm.active_goals, & &1.id)
@@ -301,7 +301,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "accepts structured goal map" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{
+        |> WorkingMemory.Core.add_goal(%{
           id: "goal_001",
           description: "Explain GenServer",
           type: :task,
@@ -320,8 +320,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "replaces goal with same id" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Original"})
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Updated"})
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Original"})
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Updated"})
 
       assert length(wm.active_goals) == 1
       assert hd(wm.active_goals).description == "Updated"
@@ -332,8 +332,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "removes goal by description and records thought" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_goals(["A", "B", "C"])
-        |> WorkingMemory.complete_goal("B")
+        |> WorkingMemory.Core.set_goals(["A", "B", "C"])
+        |> WorkingMemory.Core.complete_goal("B")
 
       descriptions = Enum.map(wm.active_goals, & &1.description)
       assert "B" not in descriptions
@@ -347,9 +347,9 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "removes goal by id and records thought" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Task A"})
-        |> WorkingMemory.add_goal(%{id: "g2", description: "Task B"})
-        |> WorkingMemory.complete_goal("g1")
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Task A"})
+        |> WorkingMemory.Core.add_goal(%{id: "g2", description: "Task B"})
+        |> WorkingMemory.Core.complete_goal("g1")
 
       assert length(wm.active_goals) == 1
       assert hd(wm.active_goals).id == "g2"
@@ -362,7 +362,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "no-op when goal not found" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.complete_goal("nonexistent")
+        |> WorkingMemory.Core.complete_goal("nonexistent")
 
       assert wm.active_goals == []
       assert wm.recent_thoughts == []
@@ -373,8 +373,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "removes goal and records abandonment thought" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Research topic"})
-        |> WorkingMemory.abandon_goal("g1")
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Research topic"})
+        |> WorkingMemory.Core.abandon_goal("g1")
 
       assert wm.active_goals == []
       thought = hd(wm.recent_thoughts)
@@ -384,7 +384,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "no-op when goal not found" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.abandon_goal("nonexistent")
+        |> WorkingMemory.Core.abandon_goal("nonexistent")
 
       assert wm.active_goals == []
       assert wm.recent_thoughts == []
@@ -395,8 +395,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "removes goal by id" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Task"})
-        |> WorkingMemory.remove_goal("g1")
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Task"})
+        |> WorkingMemory.Core.remove_goal("g1")
 
       assert wm.active_goals == []
     end
@@ -406,8 +406,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "updates progress on a specific goal" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Task", progress: 0})
-        |> WorkingMemory.update_goal_progress("g1", 75)
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Task", progress: 0})
+        |> WorkingMemory.Core.update_goal_progress("g1", 75)
 
       goal = hd(wm.active_goals)
       assert goal.progress == 75
@@ -416,12 +416,12 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "clamps progress to 0-100" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.add_goal(%{id: "g1", description: "Task"})
+        |> WorkingMemory.Core.add_goal(%{id: "g1", description: "Task"})
 
-      wm_over = WorkingMemory.update_goal_progress(wm, "g1", 150)
+      wm_over = WorkingMemory.Core.update_goal_progress(wm, "g1", 150)
       assert hd(wm_over.active_goals).progress == 100
 
-      wm_under = WorkingMemory.update_goal_progress(wm, "g1", -10)
+      wm_under = WorkingMemory.Core.update_goal_progress(wm, "g1", -10)
       assert hd(wm_under.active_goals).progress == 0
     end
   end
@@ -432,14 +432,14 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
   describe "set_name/2" do
     test "sets agent name" do
-      wm = WorkingMemory.new("agent_001") |> WorkingMemory.set_name("Atlas")
+      wm = WorkingMemory.new("agent_001") |> WorkingMemory.Core.set_name("Atlas")
       assert wm.name == "Atlas"
     end
   end
 
   describe "set_current_human/2" do
     test "sets current human" do
-      wm = WorkingMemory.new("agent_001") |> WorkingMemory.set_current_human("Hysun")
+      wm = WorkingMemory.new("agent_001") |> WorkingMemory.Core.set_current_human("Hysun")
       assert wm.current_human == "Hysun"
     end
   end
@@ -448,7 +448,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "sets relationship context" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_relationship_context("Close collaborator")
+        |> WorkingMemory.Core.set_relationship_context("Close collaborator")
 
       assert wm.relationship_context == "Close collaborator"
     end
@@ -456,8 +456,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "allows nil to clear context" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_relationship_context("Context")
-        |> WorkingMemory.set_relationship_context(nil)
+        |> WorkingMemory.Core.set_relationship_context("Context")
+        |> WorkingMemory.Core.set_relationship_context(nil)
 
       assert wm.relationship_context == nil
     end
@@ -467,7 +467,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "sets both current_human and relationship_context" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_relationship("Hysun", %{role: "creator", trust: :high})
+        |> WorkingMemory.Core.set_relationship("Hysun", %{role: "creator", trust: :high})
 
       assert wm.current_human == "Hysun"
       assert wm.relationship_context == %{role: "creator", trust: :high}
@@ -476,7 +476,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "accepts string context" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_relationship("Hysun", "Primary collaborator")
+        |> WorkingMemory.Core.set_relationship("Hysun", "Primary collaborator")
 
       assert wm.current_human == "Hysun"
       assert wm.relationship_context == "Primary collaborator"
@@ -487,7 +487,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "sets conversation context" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_conversation(%{topic: "migration", turn: 5})
+        |> WorkingMemory.Core.set_conversation(%{topic: "migration", turn: 5})
 
       assert wm.current_conversation == %{topic: "migration", turn: 5}
     end
@@ -495,8 +495,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "allows nil to clear conversation" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_conversation(%{topic: "test"})
-        |> WorkingMemory.set_conversation(nil)
+        |> WorkingMemory.Core.set_conversation(%{topic: "test"})
+        |> WorkingMemory.Core.set_conversation(nil)
 
       assert wm.current_conversation == nil
     end
@@ -524,7 +524,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         WorkingMemory.new("agent_001")
         |> WorkingMemory.add_concern("A")
         |> WorkingMemory.add_concern("B")
-        |> WorkingMemory.resolve_concern("A")
+        |> WorkingMemory.Core.resolve_concern("A")
 
       assert wm.concerns == ["B"]
       assert length(wm.concern_ids) == 1
@@ -549,7 +549,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         WorkingMemory.new("agent_001")
         |> WorkingMemory.add_curiosity("A")
         |> WorkingMemory.add_curiosity("B")
-        |> WorkingMemory.satisfy_curiosity("A")
+        |> WorkingMemory.Core.satisfy_curiosity("A")
 
       assert wm.curiosity == ["B"]
       assert length(wm.curiosity_ids) == 1
@@ -564,20 +564,20 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "set_engagement_level/2 clamps to valid range" do
       wm = WorkingMemory.new("agent_001")
 
-      wm_high = WorkingMemory.set_engagement_level(wm, 1.5)
+      wm_high = WorkingMemory.Core.set_engagement_level(wm, 1.5)
       assert wm_high.engagement_level == 1.0
 
-      wm_low = WorkingMemory.set_engagement_level(wm, -0.5)
+      wm_low = WorkingMemory.Core.set_engagement_level(wm, -0.5)
       assert wm_low.engagement_level == 0.0
     end
 
     test "adjust_engagement/2 adjusts and clamps" do
       wm = WorkingMemory.new("agent_001", engagement_level: 0.5)
 
-      wm_up = WorkingMemory.adjust_engagement(wm, 0.3)
+      wm_up = WorkingMemory.Core.adjust_engagement(wm, 0.3)
       assert wm_up.engagement_level == 0.8
 
-      wm_down = WorkingMemory.adjust_engagement(wm, -0.3)
+      wm_down = WorkingMemory.Core.adjust_engagement(wm, -0.3)
       assert wm_down.engagement_level == 0.2
     end
   end
@@ -588,7 +588,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
   describe "mark_consolidated/1" do
     test "sets last_consolidated_at timestamp" do
-      wm = WorkingMemory.new("agent_001") |> WorkingMemory.mark_consolidated()
+      wm = WorkingMemory.new("agent_001") |> WorkingMemory.Core.mark_consolidated()
       assert %DateTime{} = wm.last_consolidated_at
     end
   end
@@ -596,19 +596,19 @@ defmodule Arbor.Memory.WorkingMemoryTest do
   describe "uptime/1" do
     test "returns seconds since creation" do
       wm = WorkingMemory.new("agent_001")
-      assert WorkingMemory.uptime(wm) >= 0
+      assert WorkingMemory.Core.uptime(wm) >= 0
     end
 
     test "returns 0 when started_at is nil" do
       wm = %WorkingMemory{agent_id: "test", started_at: nil}
-      assert WorkingMemory.uptime(wm) == 0
+      assert WorkingMemory.Core.uptime(wm) == 0
     end
   end
 
   describe "rebuild_from_long_term/1" do
     test "gracefully returns unchanged wm when signals bus not running" do
       wm = WorkingMemory.new("agent_001", rebuild_from_signals: false)
-      assert {:ok, rebuilt} = WorkingMemory.rebuild_from_long_term(wm)
+      assert {:ok, rebuilt} = WorkingMemory.Core.rebuild_from_long_term(wm)
       assert rebuilt.agent_id == wm.agent_id
       assert rebuilt.recent_thoughts == wm.recent_thoughts
     end
@@ -622,8 +622,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "formats working memory as text with identity" do
       wm =
         WorkingMemory.new("agent_001", name: "Atlas")
-        |> WorkingMemory.set_relationship_context("Primary collaborator")
-        |> WorkingMemory.set_goals(["Help with task"])
+        |> WorkingMemory.Core.set_relationship_context("Primary collaborator")
+        |> WorkingMemory.Core.set_goals(["Help with task"])
         |> WorkingMemory.add_thought("User seems interested")
         |> WorkingMemory.add_concern("Unclear requirements")
         |> WorkingMemory.add_curiosity("New technology")
@@ -657,10 +657,10 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "respects include options" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_goals(["Goal"])
+        |> WorkingMemory.Core.set_goals(["Goal"])
         |> WorkingMemory.add_thought("Thought")
 
-      text = WorkingMemory.to_prompt_text(wm, include_thoughts: false)
+      text = WorkingMemory.Core.to_prompt_text(wm, include_thoughts: false)
 
       assert text =~ "Active Goals"
       refute text =~ "Recent Thoughts"
@@ -668,7 +668,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "include_identity: false hides identity section" do
       wm = WorkingMemory.new("agent_001", name: "Atlas")
-      text = WorkingMemory.to_prompt_text(wm, include_identity: false)
+      text = WorkingMemory.Core.to_prompt_text(wm, include_identity: false)
 
       refute text =~ "## Identity"
       refute text =~ "Agent ID:"
@@ -676,7 +676,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "returns empty string when nothing to show and identity disabled" do
       wm = WorkingMemory.new("agent_001")
-      text = WorkingMemory.to_prompt_text(wm, include_identity: false)
+      text = WorkingMemory.Core.to_prompt_text(wm, include_identity: false)
 
       assert text == ""
     end
@@ -686,10 +686,10 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "returns structured map with string content" do
       wm =
         WorkingMemory.new("agent_001")
-        |> WorkingMemory.set_goals(["Goal 1"])
+        |> WorkingMemory.Core.set_goals(["Goal 1"])
         |> WorkingMemory.add_thought("Thought 1")
 
-      context = WorkingMemory.to_prompt_context(wm)
+      context = WorkingMemory.Core.to_prompt_context(wm)
 
       assert context.agent_id == "agent_001"
       # Goals and thoughts are extracted to plain strings in context
@@ -709,15 +709,15 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "round-trips correctly" do
       original =
         WorkingMemory.new("agent_001", name: "Atlas")
-        |> WorkingMemory.set_current_human("Hysun")
-        |> WorkingMemory.set_relationship_context("Context")
-        |> WorkingMemory.set_conversation(%{"topic" => "migration", "turn" => 5})
-        |> WorkingMemory.set_goals(["Goal 1", "Goal 2"])
+        |> WorkingMemory.Core.set_current_human("Hysun")
+        |> WorkingMemory.Core.set_relationship_context("Context")
+        |> WorkingMemory.Core.set_conversation(%{"topic" => "migration", "turn" => 5})
+        |> WorkingMemory.Core.set_goals(["Goal 1", "Goal 2"])
         |> WorkingMemory.add_thought("Thought 1")
         |> WorkingMemory.add_thought("Thought 2")
         |> WorkingMemory.add_concern("Concern")
         |> WorkingMemory.add_curiosity("Curiosity")
-        |> WorkingMemory.set_engagement_level(0.7)
+        |> WorkingMemory.Core.set_engagement_level(0.7)
 
       assert {:ok, original} =
                WorkingMemory.activate_skill(original, %{
@@ -726,8 +726,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
                  body: "Read primary sources"
                })
 
-      serialized = WorkingMemory.serialize(original)
-      deserialized = WorkingMemory.deserialize(serialized)
+      serialized = WorkingMemory.Core.serialize(original)
+      deserialized = WorkingMemory.Core.deserialize(serialized)
 
       assert deserialized.agent_id == original.agent_id
       assert deserialized.name == original.name
@@ -766,7 +766,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "serialize produces JSON-safe map" do
       wm = WorkingMemory.new("agent_001")
-      serialized = WorkingMemory.serialize(wm)
+      serialized = WorkingMemory.Core.serialize(wm)
 
       assert is_map(serialized)
       assert Map.has_key?(serialized, "agent_id")
@@ -787,7 +787,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         "version" => 1
       }
 
-      wm = WorkingMemory.deserialize(v1_data)
+      wm = WorkingMemory.Core.deserialize(v1_data)
       assert wm.agent_id == "agent_001"
       assert length(wm.recent_thoughts) == 1
       assert hd(wm.recent_thoughts).content == "plain thought"
@@ -805,7 +805,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         engagement_level: 0.5
       }
 
-      wm = WorkingMemory.deserialize(atom_data)
+      wm = WorkingMemory.Core.deserialize(atom_data)
       assert wm.agent_id == "agent_001"
     end
 
@@ -823,10 +823,10 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         "version" => 3
       }
 
-      first = WorkingMemory.deserialize(legacy)
-      second = WorkingMemory.deserialize(legacy)
-      migrated = WorkingMemory.migrate(first)
-      round_tripped = first |> WorkingMemory.serialize() |> WorkingMemory.deserialize()
+      first = WorkingMemory.Core.deserialize(legacy)
+      second = WorkingMemory.Core.deserialize(legacy)
+      migrated = WorkingMemory.Core.migrate(first)
+      round_tripped = first |> WorkingMemory.Core.serialize() |> WorkingMemory.Core.deserialize()
 
       ids = fn wm ->
         %{
@@ -841,7 +841,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
       assert ids.(first) == ids.(second)
       assert ids.(first) == ids.(migrated)
       assert ids.(first) == ids.(round_tripped)
-      assert WorkingMemory.serialize(first) == WorkingMemory.serialize(round_tripped)
+      assert WorkingMemory.Core.serialize(first) == WorkingMemory.Core.serialize(round_tripped)
     end
 
     test "legacy duplicate and invalid IDs are replaced deterministically and uniquely" do
@@ -854,8 +854,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         ]
       }
 
-      first = WorkingMemory.deserialize(legacy)
-      second = WorkingMemory.deserialize(legacy)
+      first = WorkingMemory.Core.deserialize(legacy)
+      second = WorkingMemory.Core.deserialize(legacy)
       ids = Enum.map(first.recent_thoughts, & &1.id)
 
       assert length(Enum.uniq(ids)) == 3
@@ -876,15 +876,15 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
       wm =
         wm
-        |> WorkingMemory.add_concern("one", max_concerns: 2)
-        |> WorkingMemory.add_curiosity("alpha", max_curiosity: 2)
+        |> WorkingMemory.Core.add_concern("one", max_concerns: 2)
+        |> WorkingMemory.Core.add_curiosity("alpha", max_curiosity: 2)
 
       assert wm.concerns == ["one", "two"]
       assert hd(wm.concern_ids) == concern_one_id
       assert wm.curiosity == ["alpha", "beta"]
       assert hd(wm.curiosity_ids) == curiosity_alpha_id
 
-      restored = wm |> WorkingMemory.serialize() |> WorkingMemory.deserialize()
+      restored = wm |> WorkingMemory.Core.serialize() |> WorkingMemory.Core.deserialize()
       assert restored.concern_ids == wm.concern_ids
       assert restored.curiosity_ids == wm.curiosity_ids
       assert restored.concerns == wm.concerns
@@ -893,14 +893,14 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "deserialize and migrate remain total for malformed legacy records" do
       assert %WorkingMemory{version: 4, recent_thoughts: [], active_goals: []} =
-               WorkingMemory.deserialize(%{
+               WorkingMemory.Core.deserialize(%{
                  "recent_thoughts" => :not_a_list,
                  "active_goals" => [nil, %{"description" => 42}],
                  "active_skills" => [self()]
                })
 
-      assert %WorkingMemory{version: 4} = WorkingMemory.deserialize(:not_a_map)
-      assert %WorkingMemory{version: 4} = WorkingMemory.migrate(:not_a_map)
+      assert %WorkingMemory{version: 4} = WorkingMemory.Core.deserialize(:not_a_map)
+      assert %WorkingMemory{version: 4} = WorkingMemory.Core.migrate(:not_a_map)
     end
 
     test "improper legacy lists are rejected without raising" do
@@ -913,7 +913,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
                concerns: [],
                curiosity: []
              } =
-               WorkingMemory.deserialize(%{
+               WorkingMemory.Core.deserialize(%{
                  "agent_id" => "agent_improper",
                  "recent_thoughts" => improper,
                  "active_goals" => improper,
@@ -931,14 +931,14 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         "recent_thoughts" => ["stable thought"]
       }
 
-      first = WorkingMemory.deserialize(legacy)
-      second = WorkingMemory.deserialize(legacy)
+      first = WorkingMemory.Core.deserialize(legacy)
+      second = WorkingMemory.Core.deserialize(legacy)
 
       assert first.started_at == nil
-      assert WorkingMemory.uptime(first) == 0
+      assert WorkingMemory.Core.uptime(first) == 0
       assert hd(first.recent_thoughts).id == hd(second.recent_thoughts).id
       assert hd(first.recent_thoughts).timestamp == ~U[1970-01-01 00:00:00Z]
-      assert WorkingMemory.serialize(first)["started_at"] == nil
+      assert WorkingMemory.Core.serialize(first)["started_at"] == nil
     end
   end
 
@@ -954,7 +954,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         |> WorkingMemory.add_thought(String.duplicate("b", 1000))
         |> WorkingMemory.add_thought(String.duplicate("c", 1000))
 
-      trimmed = WorkingMemory.trim_to_budget(wm, budget: {:fixed, 100})
+      trimmed = WorkingMemory.Core.trim_to_budget(wm, budget: {:fixed, 100})
 
       assert length(trimmed.recent_thoughts) < length(wm.recent_thoughts)
     end
@@ -968,13 +968,13 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "returns comprehensive stats" do
       wm =
         WorkingMemory.new("agent_001", name: "Atlas")
-        |> WorkingMemory.set_relationship_context("Context")
-        |> WorkingMemory.set_goals(["A", "B"])
+        |> WorkingMemory.Core.set_relationship_context("Context")
+        |> WorkingMemory.Core.set_goals(["A", "B"])
         |> WorkingMemory.add_thought("T1")
         |> WorkingMemory.add_concern("C1")
         |> WorkingMemory.add_curiosity("Q1")
 
-      stats = WorkingMemory.stats(wm)
+      stats = WorkingMemory.Core.stats(wm)
 
       assert stats.agent_id == "agent_001"
       assert stats.name == "Atlas"
@@ -1013,7 +1013,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           cached_tokens: 5
         })
 
-      text = WorkingMemory.to_prompt_text(wm, temporal_grouping: true, include_identity: false)
+      text =
+        WorkingMemory.Core.to_prompt_text(wm, temporal_grouping: true, include_identity: false)
 
       assert text =~ "### Today"
       assert text =~ "### Yesterday"
@@ -1027,7 +1028,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         |> WorkingMemory.add_thought("First thought")
         |> WorkingMemory.add_thought("Second thought")
 
-      text = WorkingMemory.to_prompt_text(wm, temporal_grouping: false, include_identity: false)
+      text =
+        WorkingMemory.Core.to_prompt_text(wm, temporal_grouping: false, include_identity: false)
 
       refute text =~ "### Today"
       assert text =~ "- Second thought"
@@ -1047,7 +1049,8 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           referenced_date: ref
         })
 
-      text = WorkingMemory.to_prompt_text(wm, temporal_grouping: true, include_identity: false)
+      text =
+        WorkingMemory.Core.to_prompt_text(wm, temporal_grouping: true, include_identity: false)
 
       assert text =~ "refers to"
       assert text =~ "Deploy happened two days ago"
@@ -1055,7 +1058,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "empty thoughts list produces no section" do
       wm = WorkingMemory.new("agent_001", rebuild_from_signals: false)
-      text = WorkingMemory.to_prompt_text(wm, include_identity: false)
+      text = WorkingMemory.Core.to_prompt_text(wm, include_identity: false)
 
       refute text =~ "Recent Thoughts"
     end
@@ -1065,7 +1068,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         WorkingMemory.new("agent_001", rebuild_from_signals: false)
         |> WorkingMemory.add_thought("A thought")
 
-      text = WorkingMemory.to_prompt_text(wm, include_identity: false)
+      text = WorkingMemory.Core.to_prompt_text(wm, include_identity: false)
 
       # Default should include temporal headers
       assert text =~ "### Today"
@@ -1103,7 +1106,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           referenced_date: feb17
         })
 
-      results = WorkingMemory.thoughts_for_period(wm, ~D[2026-02-15], ~D[2026-02-16])
+      results = WorkingMemory.Core.thoughts_for_period(wm, ~D[2026-02-15], ~D[2026-02-16])
 
       contents = Enum.map(results, & &1.content)
       assert "Feb 15 event" in contents
@@ -1128,7 +1131,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           cached_tokens: 5
         })
 
-      results = WorkingMemory.thoughts_for_period(wm, ~D[2026-02-14], ~D[2026-02-16])
+      results = WorkingMemory.Core.thoughts_for_period(wm, ~D[2026-02-14], ~D[2026-02-16])
 
       contents = Enum.map(results, & &1.content)
       assert "In range" in contents
@@ -1137,7 +1140,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "returns empty list when no matches" do
       wm = WorkingMemory.new("agent_001", rebuild_from_signals: false)
-      assert WorkingMemory.thoughts_for_period(wm, ~D[2026-01-01], ~D[2026-01-31]) == []
+      assert WorkingMemory.Core.thoughts_for_period(wm, ~D[2026-01-01], ~D[2026-01-31]) == []
     end
 
     test "accepts DateTime boundaries" do
@@ -1148,7 +1151,11 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         |> WorkingMemory.add_thought(%{content: "Match", timestamp: ts, cached_tokens: 5})
 
       results =
-        WorkingMemory.thoughts_for_period(wm, ~U[2026-02-15 00:00:00Z], ~U[2026-02-15 23:59:59Z])
+        WorkingMemory.Core.thoughts_for_period(
+          wm,
+          ~U[2026-02-15 00:00:00Z],
+          ~U[2026-02-15 23:59:59Z]
+        )
 
       assert length(results) == 1
     end
@@ -1162,7 +1169,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         |> WorkingMemory.add_thought(%{content: "Earlier", timestamp: feb15, cached_tokens: 5})
         |> WorkingMemory.add_thought(%{content: "Later", timestamp: feb16, cached_tokens: 5})
 
-      results = WorkingMemory.thoughts_for_period(wm, ~D[2026-02-14], ~D[2026-02-17])
+      results = WorkingMemory.Core.thoughts_for_period(wm, ~D[2026-02-14], ~D[2026-02-17])
       contents = Enum.map(results, & &1.content)
       assert contents == ["Later", "Earlier"]
     end
@@ -1182,7 +1189,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           cached_tokens: 5
         })
 
-      results = WorkingMemory.thoughts_today(wm)
+      results = WorkingMemory.Core.thoughts_today(wm)
       contents = Enum.map(results, & &1.content)
       assert "Today's" in contents
       refute "Yesterday's" in contents
@@ -1208,7 +1215,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           cached_tokens: 5
         })
 
-      results = WorkingMemory.thoughts_since(wm, hours_ago: 4)
+      results = WorkingMemory.Core.thoughts_since(wm, hours_ago: 4)
       contents = Enum.map(results, & &1.content)
       assert "Recent" in contents
       refute "Old" in contents
@@ -1232,7 +1239,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
           cached_tokens: 5
         })
 
-      results = WorkingMemory.thoughts_since(wm, days_ago: 3)
+      results = WorkingMemory.Core.thoughts_since(wm, days_ago: 3)
       contents = Enum.map(results, & &1.content)
       assert "Recent" in contents
       refute "Old" in contents
@@ -1249,7 +1256,7 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         WorkingMemory.new("agent_001")
         |> WorkingMemory.add_thought("One")
         |> WorkingMemory.add_thought("Two")
-        |> WorkingMemory.clear_thoughts()
+        |> WorkingMemory.Core.clear_thoughts()
 
       assert wm.recent_thoughts == []
     end
@@ -1266,26 +1273,26 @@ defmodule Arbor.Memory.WorkingMemoryTest do
 
     test "applies identity event from data.type", %{wm: wm} do
       signal = %{type: :identity_change, data: %{type: :identity, name: "Atlas"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.name == "Atlas"
     end
 
     test "infers identity type from signal type", %{wm: wm} do
       signal = %{type: :identity_change, data: %{name: "Orion"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.name == "Orion"
     end
 
     test "applies thought event", %{wm: wm} do
       signal = %{type: :thought_recorded, data: %{thought_preview: "Deep thinking"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert length(result.recent_thoughts) == 1
       assert hd(result.recent_thoughts).content == "Deep thinking"
     end
 
     test "applies thought with data.type", %{wm: wm} do
       signal = %{type: nil, data: %{type: :thought, content: "Explicit thought"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert length(result.recent_thoughts) == 1
       assert hd(result.recent_thoughts).content == "Explicit thought"
     end
@@ -1293,15 +1300,15 @@ defmodule Arbor.Memory.WorkingMemoryTest do
     test "applies goal added event", %{wm: wm} do
       goal = %{id: "g1", description: "Learn Elixir", type: :short_term, priority: :medium}
       signal = %{type: nil, data: %{type: :goal, event_type: :added, goal: goal}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert length(result.active_goals) == 1
       assert hd(result.active_goals).description == "Learn Elixir"
     end
 
     test "applies goal achieved event (removes goal)", %{wm: wm} do
-      wm = WorkingMemory.set_goals(wm, [%{id: "g1", description: "Done"}])
+      wm = WorkingMemory.Core.set_goals(wm, [%{id: "g1", description: "Done"}])
       signal = %{type: nil, data: %{type: :goal, event_type: :achieved, goal: %{id: "g1"}}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.active_goals == []
     end
 
@@ -1311,39 +1318,39 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         data: %{human_name: "Alice", context: "Collaborator"}
       }
 
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.current_human == "Alice"
       assert result.relationship_context == "Collaborator"
     end
 
     test "applies engagement event", %{wm: wm} do
       signal = %{type: :engagement_changed, data: %{level: 0.9}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.engagement_level == 0.9
     end
 
     test "ignores non-numeric engagement", %{wm: wm} do
       signal = %{type: :engagement_changed, data: %{level: "high"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.engagement_level == 0.5
     end
 
     test "applies concern added event", %{wm: wm} do
       signal = %{type: :concern_added, data: %{concern: "Memory usage", action: :added}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert length(result.concerns) == 1
     end
 
     test "applies concern resolved event", %{wm: wm} do
       wm = WorkingMemory.add_concern(wm, "Memory usage")
       signal = %{type: :concern_resolved, data: %{concern: "Memory usage", action: :resolved}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.concerns == []
     end
 
     test "applies curiosity added event", %{wm: wm} do
       signal = %{type: :curiosity_added, data: %{item: "Quantum computing", action: :added}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert length(result.curiosity) == 1
     end
 
@@ -1355,31 +1362,31 @@ defmodule Arbor.Memory.WorkingMemoryTest do
         data: %{item: "Quantum computing", action: :satisfied}
       }
 
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.curiosity == []
     end
 
     test "applies conversation event", %{wm: wm} do
       conv = %{topic: "Elixir OTP", turn_count: 5}
       signal = %{type: :conversation_changed, data: %{conversation: conv}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.current_conversation == conv
     end
 
     test "ignores unknown event types", %{wm: wm} do
       signal = %{type: :unknown_signal, data: %{foo: "bar"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result == wm
     end
 
     test "handles signal without :type field (legacy format)", %{wm: wm} do
       signal = %{data: %{type: :identity, name: "Legacy"}}
-      result = WorkingMemory.apply_memory_event(signal, wm)
+      result = WorkingMemory.Core.apply_memory_event(signal, wm)
       assert result.name == "Legacy"
     end
 
     test "handles completely invalid signal", %{wm: wm} do
-      result = WorkingMemory.apply_memory_event(:garbage, wm)
+      result = WorkingMemory.Core.apply_memory_event(:garbage, wm)
       assert result == wm
     end
   end

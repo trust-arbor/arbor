@@ -72,7 +72,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "adds multiple entries at once" do
       window =
         ContextWindow.new("agent_001")
-        |> ContextWindow.add_entries([
+        |> ContextWindow.Core.add_entries([
           {:message, "One"},
           {:message, "Two"},
           {:message, "Three"}
@@ -99,7 +99,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         ContextWindow.new("agent_001")
         |> ContextWindow.add_entry(:message, String.duplicate("word ", 100))
 
-      usage = ContextWindow.token_usage(window)
+      usage = ContextWindow.Core.token_usage(window)
       assert usage > 0
     end
   end
@@ -129,7 +129,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         ContextWindow.new("agent_001", max_tokens: 1000)
         |> ContextWindow.add_entry(:message, "Short")
 
-      capacity = ContextWindow.remaining_capacity(window)
+      capacity = ContextWindow.Core.remaining_capacity(window)
       assert capacity > 0
       assert capacity < 1000
     end
@@ -145,7 +145,8 @@ defmodule Arbor.Memory.ContextWindowTest do
         |> ContextWindow.add_entry(:message, "Msg 4")
         |> ContextWindow.add_entry(:message, "Msg 5")
 
-      summarized = ContextWindow.apply_summary(window, "Summary of messages 1-2", keep_recent: 3)
+      summarized =
+        ContextWindow.Core.apply_summary(window, "Summary of messages 1-2", keep_recent: 3)
 
       # Should have summary + 3 recent = 4 entries
       assert length(summarized.entries) == 4
@@ -161,7 +162,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         ContextWindow.new("agent_001")
         |> ContextWindow.add_entry(:message, "Only one")
 
-      summarized = ContextWindow.apply_summary(window, "Summary", keep_recent: 3)
+      summarized = ContextWindow.Core.apply_summary(window, "Summary", keep_recent: 3)
 
       assert window == summarized
     end
@@ -176,7 +177,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         |> ContextWindow.add_entry(:message, "Msg 3")
         |> ContextWindow.add_entry(:message, "Msg 4")
 
-      to_summarize = ContextWindow.entries_to_summarize(window, keep_recent: 2)
+      to_summarize = ContextWindow.Core.entries_to_summarize(window, keep_recent: 2)
 
       assert length(to_summarize) == 2
       contents = Enum.map(to_summarize, fn {_, c, _} -> c end)
@@ -192,7 +193,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         |> ContextWindow.add_entry(:message, "Second message")
         |> ContextWindow.add_entry(:message, "Third message")
 
-      text = ContextWindow.content_to_summarize(window, keep_recent: 1)
+      text = ContextWindow.Core.content_to_summarize(window, keep_recent: 1)
 
       assert text =~ "First message"
       assert text =~ "Second message"
@@ -232,7 +233,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         ContextWindow.new("agent_001")
         |> ContextWindow.add_entry(:message, "Hello")
 
-      entries = ContextWindow.to_entries_list(window)
+      entries = ContextWindow.Core.to_entries_list(window)
 
       assert length(entries) == 1
       [entry] = entries
@@ -250,7 +251,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         |> ContextWindow.add_entry(:message, "Msg 1")
         |> ContextWindow.add_entry(:message, "Msg 2")
 
-      stats = ContextWindow.stats(window)
+      stats = ContextWindow.Core.stats(window)
 
       assert stats.agent_id == "agent_001"
       assert stats.entry_count == 3
@@ -303,7 +304,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         ContextWindow.new("agent_001")
         |> ContextWindow.add_entry(:message, "One")
         |> ContextWindow.add_entry(:message, "Two")
-        |> ContextWindow.clear()
+        |> ContextWindow.Core.clear()
 
       assert window.entries == []
     end
@@ -315,7 +316,7 @@ defmodule Arbor.Memory.ContextWindowTest do
 
   describe "presets" do
     test "lists available presets" do
-      presets = ContextWindow.presets()
+      presets = ContextWindow.Core.presets()
       assert :balanced in presets
       assert :conservative in presets
       assert :expansive in presets
@@ -327,14 +328,14 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "gets preset config" do
-      config = ContextWindow.preset(:claude_full)
+      config = ContextWindow.Core.preset(:claude_full)
       assert config.max_tokens == 180_000
       assert config.multi_layer == true
       assert config.summarization_enabled == true
     end
 
     test "returns nil for unknown preset" do
-      assert ContextWindow.preset(:nonexistent) == nil
+      assert ContextWindow.Core.preset(:nonexistent) == nil
     end
 
     test "legacy preset creates legacy window" do
@@ -379,7 +380,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "add_message adds rich map to full_detail", %{window: window} do
-      window = ContextWindow.add_message(window, %{role: :user, content: "Hello!"})
+      window = ContextWindow.Core.add_message(window, %{role: :user, content: "Hello!"})
 
       assert length(window.full_detail) == 1
       [msg] = window.full_detail
@@ -392,7 +393,7 @@ defmodule Arbor.Memory.ContextWindowTest do
 
     test "add_message tracks detail_tokens", %{window: window} do
       window =
-        ContextWindow.add_message(window, %{role: :user, content: String.duplicate("a", 400)})
+        ContextWindow.Core.add_message(window, %{role: :user, content: String.duplicate("a", 400)})
 
       assert window.detail_tokens > 0
     end
@@ -400,8 +401,8 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "add_message prepends (newest first)", %{window: window} do
       window =
         window
-        |> ContextWindow.add_message(%{role: :user, content: "First"})
-        |> ContextWindow.add_message(%{role: :user, content: "Second"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "First"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Second"})
 
       [newest, oldest] = window.full_detail
       assert newest.content == "Second"
@@ -409,7 +410,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "add_user_message creates user message", %{window: window} do
-      window = ContextWindow.add_user_message(window, "Hello!", speaker: "Alice")
+      window = ContextWindow.Core.add_user_message(window, "Hello!", speaker: "Alice")
 
       [msg] = window.full_detail
       assert msg.role == :user
@@ -418,14 +419,14 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "add_user_message defaults speaker to Human", %{window: window} do
-      window = ContextWindow.add_user_message(window, "Hi")
+      window = ContextWindow.Core.add_user_message(window, "Hi")
 
       [msg] = window.full_detail
       assert msg.speaker == "Human"
     end
 
     test "add_assistant_response creates assistant message", %{window: window} do
-      window = ContextWindow.add_assistant_response(window, "I can help!")
+      window = ContextWindow.Core.add_assistant_response(window, "I can help!")
 
       [msg] = window.full_detail
       assert msg.role == :assistant
@@ -438,7 +439,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         %{action: :list_dir, outcome: :success, result: ["a.ex", "b.ex"]}
       ]
 
-      window = ContextWindow.add_tool_results(window, results)
+      window = ContextWindow.Core.add_tool_results(window, results)
 
       [msg] = window.full_detail
       assert msg.content =~ "[Tool Results]"
@@ -447,7 +448,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "add_tool_results with empty list is no-op", %{window: window} do
-      result = ContextWindow.add_tool_results(window, [])
+      result = ContextWindow.Core.add_tool_results(window, [])
       assert result.full_detail == []
     end
 
@@ -463,8 +464,8 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "entry_count returns full_detail length in multi-layer", %{window: window} do
       window =
         window
-        |> ContextWindow.add_message(%{role: :user, content: "One"})
-        |> ContextWindow.add_message(%{role: :assistant, content: "Two"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "One"})
+        |> ContextWindow.Core.add_message(%{role: :assistant, content: "Two"})
 
       assert ContextWindow.entry_count(window) == 2
     end
@@ -472,9 +473,9 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "clear clears full_detail and retrieved in multi-layer", %{window: window} do
       window =
         window
-        |> ContextWindow.add_message(%{role: :user, content: "Msg"})
-        |> ContextWindow.add_retrieved(%{content: "Retrieved"})
-        |> ContextWindow.clear()
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Msg"})
+        |> ContextWindow.Core.add_retrieved(%{content: "Retrieved"})
+        |> ContextWindow.Core.clear()
 
       assert window.full_detail == []
       assert window.retrieved_context == []
@@ -490,7 +491,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "add_retrieved adds to retrieved_context", %{window: window} do
-      window = ContextWindow.add_retrieved(window, %{content: "Some old memory"})
+      window = ContextWindow.Core.add_retrieved(window, %{content: "Some old memory"})
 
       assert length(window.retrieved_context) == 1
       [ctx] = window.retrieved_context
@@ -499,15 +500,17 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "add_retrieved tracks retrieved_tokens", %{window: window} do
-      window = ContextWindow.add_retrieved(window, %{content: String.duplicate("word ", 100)})
+      window =
+        ContextWindow.Core.add_retrieved(window, %{content: String.duplicate("word ", 100)})
+
       assert window.retrieved_tokens > 0
     end
 
     test "add_retrieved deduplicates exact matches", %{window: window} do
       window =
         window
-        |> ContextWindow.add_retrieved(%{content: "Same content"})
-        |> ContextWindow.add_retrieved(%{content: "Same content"})
+        |> ContextWindow.Core.add_retrieved(%{content: "Same content"})
+        |> ContextWindow.Core.add_retrieved(%{content: "Same content"})
 
       assert length(window.retrieved_context) == 1
     end
@@ -515,11 +518,11 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "add_retrieved allows different content", %{window: window} do
       window =
         window
-        |> ContextWindow.add_retrieved(%{
+        |> ContextWindow.Core.add_retrieved(%{
           content:
             "The Elixir programming language uses pattern matching and immutable data structures"
         })
-        |> ContextWindow.add_retrieved(%{
+        |> ContextWindow.Core.add_retrieved(%{
           content:
             "Tomorrow's weather forecast calls for heavy rain and thunderstorms in the evening"
         })
@@ -530,8 +533,8 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "clear_retrieved clears all retrieved context", %{window: window} do
       window =
         window
-        |> ContextWindow.add_retrieved(%{content: "Memory"})
-        |> ContextWindow.clear_retrieved()
+        |> ContextWindow.Core.add_retrieved(%{content: "Memory"})
+        |> ContextWindow.Core.clear_retrieved()
 
       assert window.retrieved_context == []
       assert window.retrieved_tokens == 0
@@ -539,7 +542,7 @@ defmodule Arbor.Memory.ContextWindowTest do
 
     test "add_retrieved is no-op in legacy mode" do
       window = ContextWindow.new("agent_001")
-      result = ContextWindow.add_retrieved(window, %{content: "Memory"})
+      result = ContextWindow.Core.add_retrieved(window, %{content: "Memory"})
       assert result == window
     end
   end
@@ -547,9 +550,9 @@ defmodule Arbor.Memory.ContextWindowTest do
   describe "compression pipeline" do
     test "needs_compression? returns false when under budget" do
       window = ContextWindow.new("agent_001", preset: :claude_full)
-      window = ContextWindow.add_message(window, %{role: :user, content: "Short"})
+      window = ContextWindow.Core.add_message(window, %{role: :user, content: "Short"})
 
-      refute ContextWindow.needs_compression?(window)
+      refute ContextWindow.Core.needs_compression?(window)
     end
 
     test "needs_compression? returns true when over budget" do
@@ -559,16 +562,16 @@ defmodule Arbor.Memory.ContextWindowTest do
       # Add enough content to exceed the budget (3600 * 4 = 14400 chars)
       big_content = String.duplicate("word ", 4000)
 
-      window = ContextWindow.add_message(window, %{role: :user, content: big_content})
+      window = ContextWindow.Core.add_message(window, %{role: :user, content: big_content})
 
-      assert ContextWindow.needs_compression?(window)
+      assert ContextWindow.Core.needs_compression?(window)
     end
 
     test "compress_if_needed returns {:ok, window} when no compression needed" do
       window = ContextWindow.new("agent_001", preset: :claude_full)
-      window = ContextWindow.add_message(window, %{role: :user, content: "Short"})
+      window = ContextWindow.Core.add_message(window, %{role: :user, content: "Short"})
 
-      assert {:ok, result} = ContextWindow.compress_if_needed(window)
+      assert {:ok, result} = ContextWindow.Core.compress_if_needed(window)
       assert result == window
     end
 
@@ -591,13 +594,13 @@ defmodule Arbor.Memory.ContextWindowTest do
       # Add many messages to exceed the budget (50 token budget for detail)
       window =
         Enum.reduce(1..10, window, fn i, w ->
-          ContextWindow.add_message(w, %{
+          ContextWindow.Core.add_message(w, %{
             role: :user,
             content: "Message #{i}: #{String.duplicate("content ", 10)}"
           })
         end)
 
-      compressed = ContextWindow.compress(window)
+      compressed = ContextWindow.Core.compress(window)
 
       # After compression, detail_tokens should be reduced
       assert compressed.detail_tokens < window.detail_tokens
@@ -610,13 +613,13 @@ defmodule Arbor.Memory.ContextWindowTest do
 
     test "compress_if_needed handles empty full_detail" do
       window = ContextWindow.new("agent_001", preset: :claude_full)
-      result = ContextWindow.compress(window)
+      result = ContextWindow.Core.compress(window)
       assert result == window
     end
 
     test "compress is no-op for legacy mode" do
       window = ContextWindow.new("agent_001")
-      result = ContextWindow.compress(window)
+      result = ContextWindow.Core.compress(window)
       assert result == window
     end
   end
@@ -636,16 +639,16 @@ defmodule Arbor.Memory.ContextWindowTest do
           retrieved_tokens: 50
       }
 
-      assert ContextWindow.total_tokens(window) == 650
+      assert ContextWindow.Core.total_tokens(window) == 650
     end
 
     test "token_usage delegates to total_tokens in multi-layer", %{window: window} do
       window = %{window | detail_tokens: 500}
-      assert ContextWindow.token_usage(window) == 500
+      assert ContextWindow.Core.token_usage(window) == 500
     end
 
     test "budget_info returns section breakdown", %{window: window} do
-      info = ContextWindow.budget_info(window)
+      info = ContextWindow.Core.budget_info(window)
 
       assert is_integer(info.total)
       assert info.max == 28_000
@@ -658,7 +661,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "remaining_capacity works in multi-layer", %{window: window} do
-      capacity = ContextWindow.remaining_capacity(window)
+      capacity = ContextWindow.Core.remaining_capacity(window)
       assert capacity == 28_000
     end
   end
@@ -674,9 +677,9 @@ defmodule Arbor.Memory.ContextWindowTest do
         window
         |> Map.put(:distant_summary, "Old context")
         |> Map.put(:recent_summary, "Recent context")
-        |> ContextWindow.add_message(%{role: :user, content: "Hello"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Hello"})
 
-      sections = ContextWindow.build_context(window)
+      sections = ContextWindow.Core.build_context(window)
 
       types = Enum.map(sections, & &1.type)
       assert :distant_summary in types
@@ -686,7 +689,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "build_context omits empty sections", %{window: window} do
-      sections = ContextWindow.build_context(window)
+      sections = ContextWindow.Core.build_context(window)
 
       types = Enum.map(sections, & &1.type)
       refute :distant_summary in types
@@ -702,7 +705,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         window
         |> Map.put(:distant_summary, "Distant info")
         |> Map.put(:recent_summary, "Recent info")
-        |> ContextWindow.add_message(%{role: :user, content: "Current message"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Current message"})
 
       text = ContextWindow.to_prompt_text(window)
 
@@ -719,9 +722,9 @@ defmodule Arbor.Memory.ContextWindowTest do
         window
         |> Map.put(:distant_summary, "Old history")
         |> Map.put(:recent_summary, "Recent history")
-        |> ContextWindow.add_message(%{role: :user, content: "Current msg"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Current msg"})
 
-      system = ContextWindow.to_system_prompt(window)
+      system = ContextWindow.Core.to_system_prompt(window)
 
       assert system =~ "Old history"
       assert system =~ "Recent history"
@@ -732,9 +735,9 @@ defmodule Arbor.Memory.ContextWindowTest do
       window =
         window
         |> Map.put(:distant_summary, "Old history")
-        |> ContextWindow.add_message(%{role: :user, content: "Current msg"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Current msg"})
 
-      user_ctx = ContextWindow.to_user_context(window)
+      user_ctx = ContextWindow.Core.to_user_context(window)
 
       assert user_ctx =~ "CLARITY BOUNDARY"
       assert user_ctx =~ "CONVERSATION"
@@ -744,12 +747,12 @@ defmodule Arbor.Memory.ContextWindowTest do
 
     test "to_system_prompt returns empty for legacy mode" do
       window = ContextWindow.new("agent_001")
-      assert ContextWindow.to_system_prompt(window) == ""
+      assert ContextWindow.Core.to_system_prompt(window) == ""
     end
 
     test "to_user_context returns empty for legacy mode" do
       window = ContextWindow.new("agent_001")
-      assert ContextWindow.to_user_context(window) == ""
+      assert ContextWindow.Core.to_user_context(window) == ""
     end
   end
 
@@ -757,10 +760,10 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "returns multi-layer stats" do
       window =
         ContextWindow.new("agent_001", preset: :claude_full)
-        |> ContextWindow.add_message(%{role: :user, content: "Hello"})
-        |> ContextWindow.add_message(%{role: :assistant, content: "Hi"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Hello"})
+        |> ContextWindow.Core.add_message(%{role: :assistant, content: "Hi"})
 
-      stats = ContextWindow.stats(window)
+      stats = ContextWindow.Core.stats(window)
 
       assert stats.agent_id == "agent_001"
       assert stats.multi_layer == true
@@ -785,7 +788,7 @@ defmodule Arbor.Memory.ContextWindowTest do
 
       original =
         original
-        |> ContextWindow.add_message(%{role: :user, content: "Hello"})
+        |> ContextWindow.Core.add_message(%{role: :user, content: "Hello"})
 
       serialized = ContextWindow.serialize(original)
       deserialized = ContextWindow.deserialize(serialized)
@@ -877,8 +880,12 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "deduplicates exact same content", %{window: window} do
       window =
         window
-        |> ContextWindow.add_retrieved(%{content: "The database uses PostgreSQL for storage"})
-        |> ContextWindow.add_retrieved(%{content: "The database uses PostgreSQL for storage"})
+        |> ContextWindow.Core.add_retrieved(%{
+          content: "The database uses PostgreSQL for storage"
+        })
+        |> ContextWindow.Core.add_retrieved(%{
+          content: "The database uses PostgreSQL for storage"
+        })
 
       assert length(window.retrieved_context) == 1
     end
@@ -902,11 +909,11 @@ defmodule Arbor.Memory.ContextWindowTest do
 
       window =
         window
-        |> ContextWindow.add_retrieved(%{
+        |> ContextWindow.Core.add_retrieved(%{
           content:
             "Elixir uses the BEAM virtual machine for concurrent programming with lightweight processes"
         })
-        |> ContextWindow.add_retrieved(%{
+        |> ContextWindow.Core.add_retrieved(%{
           content:
             "The stock market experienced significant volatility due to unexpected interest rate changes"
         })
@@ -916,7 +923,7 @@ defmodule Arbor.Memory.ContextWindowTest do
 
     test "stores embeddings on retrieved context when available", %{window: window} do
       window =
-        ContextWindow.add_retrieved(window, %{
+        ContextWindow.Core.add_retrieved(window, %{
           content:
             "A substantial piece of content about Elixir programming patterns and OTP design"
         })
@@ -931,7 +938,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     end
 
     test "retrieved_at timestamp is always set", %{window: window} do
-      window = ContextWindow.add_retrieved(window, %{content: "Test content for timestamp"})
+      window = ContextWindow.Core.add_retrieved(window, %{content: "Test content for timestamp"})
       ctx = hd(window.retrieved_context)
       assert %DateTime{} = ctx[:retrieved_at]
     end
@@ -1086,7 +1093,7 @@ defmodule Arbor.Memory.ContextWindowTest do
       # (one call per demoted message) bounded for a shared Ollama.
       window =
         Enum.reduce(1..6, window, fn i, w ->
-          ContextWindow.add_message(w, %{
+          ContextWindow.Core.add_message(w, %{
             role: :user,
             content:
               "Message #{i} with some content about databases and API endpoints and " <>
@@ -1094,10 +1101,10 @@ defmodule Arbor.Memory.ContextWindowTest do
           })
         end)
 
-      assert ContextWindow.needs_compression?(window)
+      assert ContextWindow.Core.needs_compression?(window)
 
       # Should not raise even if FactExtractor isn't available in test
-      {:ok, compressed} = ContextWindow.compress_if_needed(window)
+      {:ok, compressed} = ContextWindow.Core.compress_if_needed(window)
       assert compressed.compression_count == 1
       assert compressed.last_compression_at != nil
     end
@@ -1105,7 +1112,7 @@ defmodule Arbor.Memory.ContextWindowTest do
     test "compression demotes oldest messages to recent_summary", %{window: window} do
       window =
         Enum.reduce(1..6, window, fn i, w ->
-          ContextWindow.add_message(w, %{
+          ContextWindow.Core.add_message(w, %{
             role: :user,
             content:
               "Message #{i}: discussing various topics about API design and database " <>
@@ -1113,7 +1120,7 @@ defmodule Arbor.Memory.ContextWindowTest do
           })
         end)
 
-      {:ok, compressed} = ContextWindow.compress_if_needed(window)
+      {:ok, compressed} = ContextWindow.Core.compress_if_needed(window)
 
       # Should have fewer detail messages after compression
       assert length(compressed.full_detail) < length(window.full_detail)
@@ -1145,7 +1152,7 @@ defmodule Arbor.Memory.ContextWindowTest do
       # Trigger compression so format_messages_for_summary is called
       window = %{window | detail_tokens: 999}
 
-      {:ok, compressed} = ContextWindow.compress_if_needed(window)
+      {:ok, compressed} = ContextWindow.Core.compress_if_needed(window)
 
       # The recent summary should contain timestamp-formatted text
       # (either from LLM or fallback formatting)
@@ -1172,7 +1179,7 @@ defmodule Arbor.Memory.ContextWindowTest do
       # Add many messages to trigger deep compression
       window =
         Enum.reduce(1..50, window, fn i, w ->
-          ContextWindow.add_message(w, %{
+          ContextWindow.Core.add_message(w, %{
             role: :user,
             content:
               "Detailed message #{i}: Long content about various topics to fill the context window quickly"
@@ -1180,18 +1187,18 @@ defmodule Arbor.Memory.ContextWindowTest do
         end)
 
       # First compression
-      {:ok, compressed} = ContextWindow.compress_if_needed(window)
+      {:ok, compressed} = ContextWindow.Core.compress_if_needed(window)
 
       # Add more to trigger another compression that might flow to distant
       compressed =
         Enum.reduce(1..50, compressed, fn i, w ->
-          ContextWindow.add_message(w, %{
+          ContextWindow.Core.add_message(w, %{
             role: :user,
             content: "Second batch message #{i}: More content to force another compression cycle"
           })
         end)
 
-      {:ok, double_compressed} = ContextWindow.compress_if_needed(compressed)
+      {:ok, double_compressed} = ContextWindow.Core.compress_if_needed(compressed)
 
       assert double_compressed.compression_count >= 2
       # After multiple compressions, distant_summary should have content
@@ -1212,7 +1219,7 @@ defmodule Arbor.Memory.ContextWindowTest do
         }
       ]
 
-      window = ContextWindow.add_tool_results(window, results)
+      window = ContextWindow.Core.add_tool_results(window, results)
       msg = hd(window.full_detail)
 
       # The content should contain the JSON-formatted result

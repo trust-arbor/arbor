@@ -1180,7 +1180,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "self learnings go to SelfKnowledge growth log", %{agent_id: agent_id} do
       # Set up SelfKnowledge
-      sk = SelfKnowledge.new(agent_id)
+      sk = SelfKnowledge.Core.new(agent_id)
       IdentityConsolidator.save_self_knowledge(agent_id, sk)
 
       wm = WorkingMemory.new(agent_id)

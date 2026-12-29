@@ -50,7 +50,7 @@ defmodule Arbor.Memory.IdentityOps do
   def deduplicate_self_knowledge(agent_id, opts) do
     case get_self_knowledge(agent_id) do
       sk when is_map(sk) ->
-        deduped = SelfKnowledge.deduplicate(sk, opts)
+        deduped = SelfKnowledge.Core.deduplicate(sk, opts)
         removed = count_sk_entries(sk) - count_sk_entries(deduped)
 
         if removed > 0 do
@@ -99,7 +99,7 @@ defmodule Arbor.Memory.IdentityOps do
   Serialize a SelfKnowledge struct to a JSON-safe map.
   """
   @spec serialize_self_knowledge(SelfKnowledge.t()) :: map()
-  defdelegate serialize_self_knowledge(sk), to: SelfKnowledge, as: :serialize
+  defdelegate serialize_self_knowledge(sk), to: SelfKnowledge.Core, as: :serialize
 
   @doc """
   Add a self-insight for an agent.
@@ -133,7 +133,7 @@ defmodule Arbor.Memory.IdentityOps do
       cat when cat in [:capability, :skill] ->
         update_self_knowledge(
           agent_id,
-          &SelfKnowledge.add_capability(&1, content, confidence, evidence)
+          &SelfKnowledge.Core.add_capability(&1, content, confidence, evidence)
         )
 
       cat when cat in [:personality, :trait] ->
@@ -141,7 +141,7 @@ defmodule Arbor.Memory.IdentityOps do
 
         update_self_knowledge(
           agent_id,
-          &SelfKnowledge.add_trait(&1, trait, confidence, evidence)
+          &SelfKnowledge.Core.add_trait(&1, trait, confidence, evidence)
         )
 
       :value ->
@@ -149,7 +149,7 @@ defmodule Arbor.Memory.IdentityOps do
 
         update_self_knowledge(
           agent_id,
-          &SelfKnowledge.add_value(&1, value, confidence, evidence)
+          &SelfKnowledge.Core.add_value(&1, value, confidence, evidence)
         )
 
       _other ->
@@ -190,7 +190,7 @@ defmodule Arbor.Memory.IdentityOps do
   def query_self(agent_id, aspect) do
     case get_self_knowledge(agent_id) do
       nil -> %{}
-      sk -> SelfKnowledge.query(sk, aspect)
+      sk -> SelfKnowledge.Core.query(sk, aspect)
     end
   end
 

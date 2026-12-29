@@ -203,11 +203,11 @@ defmodule Arbor.Agent.MaintenanceServerTest do
       stronger = %{weaker | strength: 0.9}
 
       sk =
-        SelfKnowledge.new(agent_id,
+        SelfKnowledge.Core.new(agent_id,
           personality_traits: [weaker, stronger]
         )
 
-      assert length(SelfKnowledge.deduplicate(sk).personality_traits) == 1
+      assert length(SelfKnowledge.Core.deduplicate(sk).personality_traits) == 1
       assert :ok = IdentityConsolidator.save_self_knowledge(agent_id, sk)
       assert length(Arbor.Memory.IdentityOps.get_self_knowledge(agent_id).personality_traits) == 2
 

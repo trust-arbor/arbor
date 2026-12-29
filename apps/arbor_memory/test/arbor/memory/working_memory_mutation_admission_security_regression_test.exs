@@ -449,7 +449,7 @@ defmodule Arbor.Memory.WorkingMemoryMutationAdmissionSecurityRegressionTest do
 
     payload =
       wm
-      |> WorkingMemory.serialize()
+      |> WorkingMemory.Core.serialize()
       |> Map.drop(["concern_ids", "curiosity_ids"])
 
     thought_payload = Enum.find(payload["recent_thoughts"], &(&1["id"] == thought_id))

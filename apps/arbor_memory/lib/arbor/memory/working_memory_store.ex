@@ -1002,7 +1002,7 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   end
 
   defp prepare_legacy_payload(agent_id, payload) do
-    wm = WorkingMemory.deserialize(payload)
+    wm = WorkingMemory.Core.deserialize(payload)
 
     with {:ok, prepared} <- prepare_working_memory(agent_id, wm),
          true <- Map.drop(prepared.payload, ["concern_ids", "curiosity_ids"]) == payload do
@@ -1062,7 +1062,7 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   end
 
   defp prepare_exact_payload(agent_id, payload) do
-    wm = WorkingMemory.deserialize(payload)
+    wm = WorkingMemory.Core.deserialize(payload)
 
     with {:ok, prepared} <- prepare_working_memory(agent_id, wm),
          true <- prepared.payload == payload do
@@ -1092,7 +1092,7 @@ defmodule Arbor.Memory.WorkingMemoryStore do
       end
 
     with {:ok, payload, stored_count} <- fallback_payload(data),
-         wm = WorkingMemory.deserialize(payload),
+         wm = WorkingMemory.Core.deserialize(payload),
          true <- wm.agent_id in [nil, agent_id],
          {:ok, snapshot} <- fit_snapshot(agent_id, %{wm | agent_id: agent_id}, taint) do
       warn_left_out(agent_id, stored_count - entry_count(snapshot))
@@ -1147,7 +1147,7 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   end
 
   defp update_collections(wm, updater) do
-    payload = WorkingMemory.serialize(wm)
+    payload = WorkingMemory.Core.serialize(wm)
 
     Enum.reduce(@collection_specs, wm, fn {field, key, _domain, max, id_field}, wm ->
       update = updater.(payload[key], max)
@@ -1247,7 +1247,7 @@ defmodule Arbor.Memory.WorkingMemoryStore do
 
   defp safe_emit_working_memory_saved(agent_id, snapshot) do
     try do
-      Signals.emit_working_memory_saved(agent_id, WorkingMemory.stats(snapshot.prepared.wm))
+      Signals.emit_working_memory_saved(agent_id, WorkingMemory.Core.stats(snapshot.prepared.wm))
     rescue
       _ -> :ok
     catch
@@ -1347,10 +1347,10 @@ defmodule Arbor.Memory.WorkingMemoryStore do
   # -- Preparation and labels -------------------------------------------------
 
   defp prepare_working_memory(agent_id, %WorkingMemory{} = working_memory) do
-    wm = WorkingMemory.migrate(working_memory)
+    wm = WorkingMemory.Core.migrate(working_memory)
 
     with true <- wm.agent_id == agent_id,
-         payload <- WorkingMemory.serialize(wm),
+         payload <- WorkingMemory.Core.serialize(wm),
          {:ok, collections} <- prepare_collections(wm, payload),
          {:ok, _digest} <- TaintEnvelope.payload_sha256(payload) do
       {:ok,
@@ -1799,10 +1799,10 @@ defmodule Arbor.Memory.WorkingMemoryStore do
     if is_binary(agent_id) and is_list(opts) and Keyword.keyword?(opts) do
       WorkingMemory.new(agent_id, opts)
     else
-      WorkingMemory.deserialize(%{"agent_id" => agent_id})
+      WorkingMemory.Core.deserialize(%{"agent_id" => agent_id})
     end
   rescue
-    _ -> WorkingMemory.deserialize(%{"agent_id" => agent_id})
+    _ -> WorkingMemory.Core.deserialize(%{"agent_id" => agent_id})
   end
 
   defp validate_agent_id(agent_id) when is_binary(agent_id) do

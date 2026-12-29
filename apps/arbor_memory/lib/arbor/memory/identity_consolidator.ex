@@ -225,7 +225,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
        ) do
     with {:ok, current_sk} <- self_knowledge_for_update(agent_id) do
       # Snapshot before changes
-      sk = SelfKnowledge.snapshot(current_sk)
+      sk = SelfKnowledge.Core.snapshot(current_sk)
 
       # Process InsightDetector suggestions (existing per-insight integration)
       {updated_sk, detector_changes} = integrate_detector_insights(sk, detector_insights)
@@ -370,15 +370,15 @@ defmodule Arbor.Memory.IdentityConsolidator do
 
   defp apply_change_to_sk(sk, %{field: :personality_traits, new_value: {trait, confidence}}) do
     evidence = "Accepted via identity proposal"
-    {:ok, SelfKnowledge.add_trait(sk, trait, confidence, evidence)}
+    {:ok, SelfKnowledge.Core.add_trait(sk, trait, confidence, evidence)}
   end
 
   defp apply_change_to_sk(sk, %{field: :capabilities, new_value: {name, level}}) do
-    {:ok, SelfKnowledge.add_capability(sk, name, level)}
+    {:ok, SelfKnowledge.Core.add_capability(sk, name, level)}
   end
 
   defp apply_change_to_sk(sk, %{field: :values, new_value: {value, importance}}) do
-    {:ok, SelfKnowledge.add_value(sk, value, importance)}
+    {:ok, SelfKnowledge.Core.add_value(sk, value, importance)}
   end
 
   defp apply_change_to_sk(_sk, _change), do: {:error, :unknown_change_type}
@@ -434,7 +434,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
         error
 
       {:ok, sk} ->
-        case SelfKnowledge.rollback(sk, version) do
+        case SelfKnowledge.Core.rollback(sk, version) do
           {:error, _} = error ->
             error
 
@@ -515,7 +515,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
           {:ok, SelfKnowledge.t()} | {:error, :store_unavailable | :invalid_record}
   def self_knowledge_for_update(agent_id) do
     with {:error, :not_found} <- fetch_self_knowledge(agent_id),
-         do: {:ok, SelfKnowledge.new(agent_id)}
+         do: {:ok, SelfKnowledge.Core.new(agent_id)}
   end
 
   @doc """
@@ -527,7 +527,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
   """
   @spec save_self_knowledge(String.t(), SelfKnowledge.t()) :: :ok | {:error, :store_unavailable}
   def save_self_knowledge(agent_id, %SelfKnowledge{} = sk) do
-    data = SelfKnowledge.serialize(sk)
+    data = SelfKnowledge.Core.serialize(sk)
 
     case MemoryStore.reserve_persist_async(@self_knowledge_namespace, agent_id, data,
            agent_id: agent_id
@@ -602,7 +602,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
   end
 
   defp decode_self_knowledge(agent_id, data) do
-    {:ok, project_loaded_self_knowledge(agent_id, SelfKnowledge.deserialize(data))}
+    {:ok, project_loaded_self_knowledge(agent_id, SelfKnowledge.Core.deserialize(data))}
   rescue
     _ -> {:error, :invalid_record}
   end
@@ -915,9 +915,9 @@ defmodule Arbor.Memory.IdentityConsolidator do
     enabled = Application.get_env(:arbor_memory, :embedding_dedup_enabled, false)
 
     with true <- enabled,
-         true <- SelfKnowledge.embeddings_available?(),
+         true <- SelfKnowledge.Core.embeddings_available?(),
          %SelfKnowledge{} = sk <- get_self_knowledge(agent_id),
-         deduped <- SelfKnowledge.deduplicate(sk, mode: :embedding),
+         deduped <- SelfKnowledge.Core.deduplicate(sk, mode: :embedding),
          false <- deduped == sk do
       case save_self_knowledge(agent_id, deduped) do
         :ok -> :applied
@@ -1019,7 +1019,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
       sk,
       node,
       :personality_traits,
-      &SelfKnowledge.add_trait(&1, &2, &3, &4),
+      &SelfKnowledge.Core.add_trait(&1, &2, &3, &4),
       evidence,
       :could_not_extract_trait
     )
@@ -1032,7 +1032,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
       sk,
       node,
       :capabilities,
-      &SelfKnowledge.add_capability(&1, &2, &3, &4),
+      &SelfKnowledge.Core.add_capability(&1, &2, &3, &4),
       evidence,
       :could_not_extract_capability
     )
@@ -1045,7 +1045,7 @@ defmodule Arbor.Memory.IdentityConsolidator do
       sk,
       node,
       :values,
-      &SelfKnowledge.add_value(&1, &2, &3, &4),
+      &SelfKnowledge.Core.add_value(&1, &2, &3, &4),
       evidence,
       :could_not_extract_value
     )

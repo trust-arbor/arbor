@@ -83,7 +83,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     assert :ok = WorkingMemoryStore.save_working_memory(agent_id, wm)
     assert {:ok, wrapper} = wait_for_durable_data(agent_id)
     assert wrapper["version"] == 2
-    assert wrapper["payload"] == WorkingMemory.serialize(wm)
+    assert wrapper["payload"] == WorkingMemory.Core.serialize(wm)
 
     assert %{
              "aggregate" => %{"envelope" => aggregate_envelope},
@@ -251,7 +251,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     assert %WorkingMemory{} = WorkingMemoryStore.get_working_memory(agent_id)
     assert {:ok, %Record{data: wrapper}} = durable_record(agent_id)
     assert wrapper["version"] == 2
-    assert wrapper["payload"] == WorkingMemory.serialize(wm)
+    assert wrapper["payload"] == WorkingMemory.Core.serialize(wm)
     refute Map.has_key?(wrapper["payload"], "provenance")
 
     Enum.each(
@@ -368,7 +368,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
 
     assert :ok = WorkingMemoryStore.save_working_memory_tainted(agent_id, first, hostile)
 
-    removed = WorkingMemory.resolve_concern(first, "reused text")
+    removed = WorkingMemory.Core.resolve_concern(first, "reused text")
     assert :ok = WorkingMemoryStore.save_working_memory_tainted(agent_id, removed, trusted)
 
     readded = WorkingMemory.add_concern(removed, "reused text")
@@ -413,7 +413,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
       assert entry.value.taint == label
     end
 
-    payload = WorkingMemory.serialize(wm)
+    payload = WorkingMemory.Core.serialize(wm)
 
     base_payload =
       Map.drop(payload, [
@@ -566,7 +566,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
           assert read.value.value.recent_thoughts == updated.recent_thoughts
           assert WorkingMemoryStore.get_working_memory(agent_id) == read.value.value
           assert {:ok, %Record{data: wrapper}} = durable_record(agent_id)
-          assert wrapper["payload"] == WorkingMemory.serialize(updated)
+          assert wrapper["payload"] == WorkingMemory.Core.serialize(updated)
 
         {:error, {:working_memory_store, :not_found}} ->
           assert WorkingMemoryStore.get_working_memory(agent_id) == nil
@@ -725,7 +725,9 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     assert restored.value.taint == expected_aggregate
     assert item(restored, :recent_thoughts, "reload-thought").value.taint == thought_label
     assert item(restored, :active_goals, "reload-goal").value.taint == goal_label
-    assert restored.value.value |> WorkingMemory.serialize() == WorkingMemory.serialize(wm)
+
+    assert restored.value.value |> WorkingMemory.Core.serialize() ==
+             WorkingMemory.Core.serialize(wm)
   end
 
   test "security regression: post-commit sidecar failure evicts stale raw projection", %{
@@ -756,7 +758,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
                durable_record(agent_id)
 
       assert committed_revision == baseline_revision + 1
-      assert committed_wrapper["payload"] == WorkingMemory.serialize(changed)
+      assert committed_wrapper["payload"] == WorkingMemory.Core.serialize(changed)
       assert :ets.lookup(@working_memory_ets, agent_id) == []
 
       assert WorkingMemoryStore.get_working_memory(agent_id) == changed
@@ -860,7 +862,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
 
     legacy_payload =
       wm
-      |> WorkingMemory.serialize()
+      |> WorkingMemory.Core.serialize()
       |> Map.drop(["concern_ids", "curiosity_ids"])
 
     legacy_base_payload =
@@ -1027,7 +1029,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
     unrelated_payload = %{"description" => "unrelated"}
     assert :ok = Provenance.put(:goal, agent_id, "unrelated-goal", unrelated_payload, label)
 
-    payload = WorkingMemory.serialize(wm)
+    payload = WorkingMemory.Core.serialize(wm)
 
     base_payload =
       Map.drop(payload, [
@@ -1176,7 +1178,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
         :working_memory_aggregate,
         agent_id,
         "aggregate",
-        WorkingMemory.serialize(candidate)
+        WorkingMemory.Core.serialize(candidate)
       )
     )
   end
@@ -1286,7 +1288,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
                name: backend_name
              )
 
-    assert retained_wrapper["payload"] == WorkingMemory.serialize(baseline)
+    assert retained_wrapper["payload"] == WorkingMemory.Core.serialize(baseline)
 
     stop_supervised!(BufferedStore)
     restart_provenance()
@@ -1370,7 +1372,7 @@ defmodule Arbor.Memory.WorkingMemoryProvenanceTest do
   end
 
   defp serialize_item(wm, field, id) do
-    serialized = WorkingMemory.serialize(wm)
+    serialized = WorkingMemory.Core.serialize(wm)
 
     case field do
       :concerns -> serialize_scalar_item(serialized, "concerns", "concern_ids", id)

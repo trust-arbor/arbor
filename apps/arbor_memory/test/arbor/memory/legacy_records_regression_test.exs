@@ -204,7 +204,7 @@ defmodule Arbor.Memory.LegacyRecordsRegressionTest do
     assert Enum.map(wm.active_skills, & &1.name) == Enum.take(names.(9), 8)
     assert wm.concerns == Enum.take(names.(20), 16)
     assert wm.curiosity == Enum.take(names.(40), 32)
-    assert Backend.record(stored.key).data["payload"] == WorkingMemory.serialize(wm)
+    assert Backend.record(stored.key).data["payload"] == WorkingMemory.Core.serialize(wm)
 
     # A memory at the limit still takes new entries.
     assert :ok =

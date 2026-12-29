@@ -65,7 +65,7 @@ defmodule Arbor.Memory.Introspection do
     kg_stats = if kg, do: KnowledgeGraph.stats(kg), else: %{node_count: 0, edge_count: 0}
 
     wm = fetch_working_memory(agent_id)
-    wm_stats = if wm, do: WorkingMemory.stats(wm), else: %{thought_count: 0}
+    wm_stats = if wm, do: WorkingMemory.Core.stats(wm), else: %{thought_count: 0}
 
     proposal_stats =
       try do

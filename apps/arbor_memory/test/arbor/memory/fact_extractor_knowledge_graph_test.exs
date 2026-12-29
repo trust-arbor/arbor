@@ -72,7 +72,7 @@ defmodule Arbor.Memory.FactExtractorKnowledgeGraphTest do
 
     window =
       Enum.reduce(1..6, window, fn i, acc ->
-        ContextWindow.add_message(acc, %{
+        ContextWindow.Core.add_message(acc, %{
           role: :user,
           content:
             "Message #{i}: My name is Alice and I work at Acme Corporation. " <>
@@ -84,7 +84,7 @@ defmodule Arbor.Memory.FactExtractorKnowledgeGraphTest do
     # Phase-1 compression (summarization disabled) runs inline in add_message
     # once the full-detail budget is exceeded. Do not require a second cycle.
     assert window.compression_count >= 1
-    refute ContextWindow.needs_compression?(window)
+    refute ContextWindow.Core.needs_compression?(window)
 
     {:ok, pending} = GraphOps.get_pending_proposals(agent_id)
     contents = Enum.map(pending, & &1.content)

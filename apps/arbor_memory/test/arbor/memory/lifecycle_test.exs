@@ -31,7 +31,7 @@ defmodule Arbor.Memory.LifecycleTest do
       wm =
         WorkingMemory.new(agent_id)
         |> WorkingMemory.add_thought("Previous thought")
-        |> WorkingMemory.set_goals(["Previous goal"])
+        |> WorkingMemory.Core.set_goals(["Previous goal"])
 
       Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
@@ -72,7 +72,7 @@ defmodule Arbor.Memory.LifecycleTest do
       wm =
         WorkingMemory.new(agent_id)
         |> WorkingMemory.add_thought("Thought to persist")
-        |> WorkingMemory.set_goals(["Goal to persist"])
+        |> WorkingMemory.Core.set_goals(["Goal to persist"])
 
       Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 

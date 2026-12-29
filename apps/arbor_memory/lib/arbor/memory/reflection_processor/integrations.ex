@@ -105,7 +105,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
         :ok
 
       sk ->
-        updated = SelfKnowledge.record_growth(sk, :self_learning, content)
+        updated = SelfKnowledge.Core.record_growth(sk, :self_learning, content)
         IdentityConsolidator.save_self_knowledge(agent_id, updated)
     end
   rescue

@@ -85,11 +85,11 @@ defmodule Arbor.Memory.SelfKnowledgeContentCleanupTest do
        } do
     target_sk =
       target
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_capability("elixir", 0.8, "tests")
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_capability("elixir", 0.8, "tests")
 
-    child_sk = SelfKnowledge.new(child)
-    survivor_sk = SelfKnowledge.new(survivor)
+    child_sk = SelfKnowledge.Core.new(child)
+    survivor_sk = SelfKnowledge.Core.new(survivor)
 
     assert :ok = IdentityConsolidator.save_self_knowledge(target, target_sk)
     assert :ok = IdentityConsolidator.save_self_knowledge(child, child_sk)
@@ -116,7 +116,7 @@ defmodule Arbor.Memory.SelfKnowledgeContentCleanupTest do
         {target, %{consolidation_count: 2, last_consolidation_at: DateTime.utc_now()}}
       )
 
-    payload = SelfKnowledge.serialize(target_sk)
+    payload = SelfKnowledge.Core.serialize(target_sk)
     taint = taint(:trusted, :internal, "self_knowledge_content_cleanup")
     assert :ok = Provenance.put(:self_knowledge, target, "identity", payload, taint)
     assert {:ok, ids_before} = Provenance.list_item_ids(:self_knowledge, target)
@@ -167,7 +167,7 @@ defmodule Arbor.Memory.SelfKnowledgeContentCleanupTest do
   end
 
   test "mixed durable/projection presence never reports true absence", %{target: target} do
-    sk = SelfKnowledge.new(target)
+    sk = SelfKnowledge.Core.new(target)
     assert :ok = IdentityConsolidator.save_self_knowledge(target, sk)
     await_durable!(@namespace, target)
 
@@ -183,11 +183,11 @@ defmodule Arbor.Memory.SelfKnowledgeContentCleanupTest do
   end
 
   test "malformed bare durable row fails closed without success or absence", %{target: target} do
-    sk = SelfKnowledge.new(target)
+    sk = SelfKnowledge.Core.new(target)
     assert :ok = IdentityConsolidator.save_self_knowledge(target, sk)
     await_durable!(@namespace, target)
 
-    payload = SelfKnowledge.serialize(sk)
+    payload = SelfKnowledge.Core.serialize(sk)
     taint = taint(:trusted, :internal, "sk_bare_malformed")
     assert :ok = Provenance.put(:self_knowledge, target, "identity", payload, taint)
     assert {:ok, ids_before} = Provenance.list_item_ids(:self_knowledge, target)
@@ -216,11 +216,11 @@ defmodule Arbor.Memory.SelfKnowledgeContentCleanupTest do
   test "public cleanup when durable store is stopped returns closed flat atoms", %{
     target: target
   } do
-    sk = SelfKnowledge.new(target)
+    sk = SelfKnowledge.Core.new(target)
     assert :ok = IdentityConsolidator.save_self_knowledge(target, sk)
     await_durable!(@namespace, target)
 
-    payload = SelfKnowledge.serialize(sk)
+    payload = SelfKnowledge.Core.serialize(sk)
     taint = taint(:trusted, :internal, "sk_store_stopped")
     assert :ok = Provenance.put(:self_knowledge, target, "identity", payload, taint)
     assert {:ok, ids_before} = Provenance.list_item_ids(:self_knowledge, target)

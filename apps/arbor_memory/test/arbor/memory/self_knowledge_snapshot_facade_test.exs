@@ -34,14 +34,14 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
   } do
     sk =
       agent_id
-      |> SelfKnowledge.new()
-      |> SelfKnowledge.add_trait(:curious, 0.8)
-      |> SelfKnowledge.add_value(:accuracy, 0.9)
+      |> SelfKnowledge.Core.new()
+      |> SelfKnowledge.Core.add_trait(:curious, 0.8)
+      |> SelfKnowledge.Core.add_value(:accuracy, 0.9)
 
     :ets.insert(:arbor_self_knowledge, {agent_id, sk})
 
     assert :ok == IdentityOps.persist_self_knowledge_snapshot(agent_id)
-    assert {:ok, SelfKnowledge.serialize(sk)} == MemoryStore.load("self_knowledge", agent_id)
+    assert {:ok, SelfKnowledge.Core.serialize(sk)} == MemoryStore.load("self_knowledge", agent_id)
   end
 
   test "deduplication leaves missing self-knowledge absent", %{agent_id: agent_id} do
@@ -53,7 +53,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
     now = DateTime.utc_now()
     weaker = %{trait: :curious, strength: 0.8, evidence: nil, added_at: now}
     stronger = %{weaker | strength: 0.9}
-    sk = SelfKnowledge.new(agent_id, personality_traits: [weaker, stronger])
+    sk = SelfKnowledge.Core.new(agent_id, personality_traits: [weaker, stronger])
     :ets.insert(:arbor_self_knowledge, {agent_id, sk})
 
     assert 1 == IdentityOps.deduplicate_self_knowledge(agent_id, threshold: 0.9)
@@ -67,7 +67,7 @@ defmodule Arbor.Memory.SelfKnowledgeSnapshotFacadeTest do
   } do
     now = DateTime.utc_now()
     trait = %{trait: :curious, strength: 0.8, evidence: nil, added_at: now}
-    sk = SelfKnowledge.new(agent_id, personality_traits: [trait, trait])
+    sk = SelfKnowledge.Core.new(agent_id, personality_traits: [trait, trait])
     :ets.insert(:arbor_self_knowledge, {agent_id, sk})
     assert {:ok, _fence} = MutationAdmission.drain(agent_id)
 

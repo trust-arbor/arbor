@@ -884,7 +884,7 @@ defmodule Arbor.Memory.Proposal.Core do
       |> Map.values()
       |> Enum.find(fn node ->
         Map.get(node, :type) == node_type and
-          SelfKnowledge.text_similarity(content, Map.get(node, :content, "")) >=
+          SelfKnowledge.Core.text_similarity(content, Map.get(node, :content, "")) >=
             @content_similarity_threshold
       end)
 
@@ -1057,7 +1057,7 @@ defmodule Arbor.Memory.Proposal.Core do
 
   defp fuzzy_match(content, candidates) do
     case Enum.find(candidates, fn p ->
-           SelfKnowledge.text_similarity(content, p.content) >= @content_similarity_threshold
+           SelfKnowledge.Core.text_similarity(content, p.content) >= @content_similarity_threshold
          end) do
       nil -> :no_duplicate
       match -> {:duplicate, match}

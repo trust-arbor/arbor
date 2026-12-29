@@ -323,8 +323,8 @@ defmodule Arbor.Agent.SeedTest do
 
       sk =
         agent_id
-        |> SelfKnowledge.new()
-        |> SelfKnowledge.add_capability("elixir", 0.8, "seed route")
+        |> SelfKnowledge.Core.new()
+        |> SelfKnowledge.Core.add_capability("elixir", 0.8, "seed route")
 
       :ets.insert(:arbor_self_knowledge, {agent_id, sk})
       expected = IdentityOps.serialize_self_knowledge(sk)

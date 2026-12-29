@@ -167,7 +167,7 @@ defmodule Arbor.Gateway.Memory.RouterTest do
       wm =
         WorkingMemory.new(agent_id)
         |> WorkingMemory.add_thought("Test thought")
-        |> WorkingMemory.set_goals(["Test goal"])
+        |> WorkingMemory.Core.set_goals(["Test goal"])
 
       Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, wm)
 
@@ -287,7 +287,7 @@ defmodule Arbor.Gateway.Memory.RouterTest do
       assert response["summary"] == body.text
 
       assert response["complexity"] ==
-               to_string(Arbor.Memory.Summarizer.assess_complexity(body.text))
+               to_string(Arbor.Memory.Summarizer.Core.assess_complexity(body.text))
 
       assert response["model_used"] == "fallback"
     end

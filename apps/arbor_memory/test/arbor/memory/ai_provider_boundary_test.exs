@@ -10,6 +10,7 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
 
   @consumers [
     Arbor.Memory.Summarizer,
+    Arbor.Memory.Summarizer.Core,
     Arbor.Memory.FactExtractor,
     Arbor.Memory.ActionPatterns,
     Arbor.Memory.ReflectionProcessor,
@@ -234,7 +235,7 @@ defmodule Arbor.Memory.AIProviderBoundaryTest do
     Application.delete_env(:arbor_memory, :ai_provider_module)
 
     assert {:ok, %{model_used: "fallback"}} =
-             Arbor.Memory.Summarizer.summarize("A short local summary")
+             Arbor.Memory.Summarizer.summarize("A short local summary", [])
 
     refute Arbor.Memory.FactExtractor.llm_available?()
 
