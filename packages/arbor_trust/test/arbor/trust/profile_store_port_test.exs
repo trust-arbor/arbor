@@ -154,11 +154,16 @@ defmodule Arbor.Trust.ProfileStorePortTest do
     assert :code.add_patha(String.to_charlist(foreign_ebin))
     assert :code.is_loaded(marker) == false
 
+    trust_ebin = :arbor_trust |> Application.app_dir("ebin") |> Path.expand()
+    build_lib = trust_ebin |> Path.dirname() |> Path.dirname()
+
     ebins =
       :code.get_path()
       |> Enum.map(&List.to_string/1)
       |> Enum.map(&Path.expand/1)
-      |> Enum.filter(&String.contains?(&1, "/_build/test/lib/"))
+      |> Enum.filter(fn path ->
+        Path.basename(path) == "ebin" and Path.dirname(Path.dirname(path)) == build_lib
+      end)
       |> Enum.reject(fn path ->
         path
         |> Path.dirname()
@@ -166,6 +171,7 @@ defmodule Arbor.Trust.ProfileStorePortTest do
         |> String.starts_with?("arbor_persistence")
       end)
 
+    assert trust_ebin in ebins
     assert Enum.any?(ebins, &String.ends_with?(&1, "/arbor_trust/ebin"))
     elixir = System.find_executable("elixir") || flunk("pinned Elixir executable unavailable")
     probe = Path.expand("../../support/profile_store_without_persistence_probe.exs", __DIR__)
