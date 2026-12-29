@@ -49,8 +49,10 @@ compatibility aliases. Expected root size falls from 170 names / 221 arities to
 
 `Arbor.Security.PrivateMemory`, its contracts, `DeliveryReceiptBroker` and
 `SystemAuthority` retain their module names, processes, token representation,
-stored terms and ownership. They remain internal at this boundary. The facade
-does not export token extraction, raw scope authorization or scalar validators.
+stored terms and ownership. `PrivateMemory`, its contracts and
+`DeliveryReceiptBroker` remain unexported. `SystemAuthority` keeps its existing
+Boundary export in both profiles. The new facade does not export token
+extraction, raw scope authorization or scalar validators.
 
 The fourteen existing delegates move intact. Owner-binding validation moves
 intact and calls the existing root conversation-owner resolver. No process,
