@@ -122,6 +122,38 @@ defmodule Arbor.Trust.ProfileStorePortTest do
 
   @tag :integration
   test "cold standalone peer persists without a Persistence BEAM path" do
+    # A different standard-layout build must not enter this peer's code path.
+    # Compile a marker without loading it into the parent test VM.
+    foreign_root =
+      Path.join(
+        System.tmp_dir!(),
+        "arbor-trust-foreign-build-#{Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)}"
+      )
+
+    foreign_ebin = Path.join(foreign_root, "_build/test/lib/foreign_build/ebin")
+
+    on_exit(fn ->
+      :code.del_path(String.to_charlist(foreign_ebin))
+      File.rm_rf!(foreign_root)
+    end)
+
+    marker = Arbor.Trust.TestSupport.ForeignBuildMarker
+
+    {:ok, ^marker, beam} =
+      :compile.forms(
+        [
+          {:attribute, 1, :module, marker},
+          {:attribute, 1, :export, [marker: 0]},
+          {:function, 1, :marker, 0, [{:clause, 1, [], [], [{:atom, 1, :foreign_build}]}]}
+        ],
+        [:binary]
+      )
+
+    File.mkdir_p!(foreign_ebin)
+    File.write!(Path.join(foreign_ebin, Atom.to_string(marker) <> ".beam"), beam)
+    assert :code.add_patha(String.to_charlist(foreign_ebin))
+    assert :code.is_loaded(marker) == false
+
     ebins =
       :code.get_path()
       |> Enum.map(&List.to_string/1)

@@ -71,6 +71,10 @@ defmodule TrustProfileStoreNoPersistenceProbe.Backend do
   def list(_opts), do: {:ok, Map.keys(:persistent_term.get(@records, %{}))}
 end
 
+unless :code.which(Arbor.Trust.TestSupport.ForeignBuildMarker) == :non_existing do
+  raise "Foreign build BEAM unexpectedly available to the standalone peer"
+end
+
 TrustProfileStoreNoPersistenceProbe.assert_persistence_absent!()
 
 config_path = Path.expand("../../config/test.exs", __DIR__)
