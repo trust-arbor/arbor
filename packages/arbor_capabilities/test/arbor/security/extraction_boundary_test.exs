@@ -795,6 +795,7 @@ defmodule Arbor.Security.ExtractionBoundaryTest do
                InvocationProvenance
                Issuers
                McpServerApproval
+               MemoryAccess
                Notices
                OIDC
                OperatorKeyFile

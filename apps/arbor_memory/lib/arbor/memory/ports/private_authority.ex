@@ -6,7 +6,7 @@ defmodule Arbor.Memory.Ports.PrivateAuthority do
   provenance. Memory supplies no authority when this port is unbound. A caller
   cannot choose the provider through a private operation argument.
 
-  Arbor binds its Security facade at the product host. A standalone Memory
+  Arbor binds `Arbor.Security.MemoryAccess` at the product host. A standalone Memory
   library can start without a provider; private operations then fail closed.
   """
 

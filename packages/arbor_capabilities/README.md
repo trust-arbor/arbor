@@ -97,6 +97,23 @@ names the place of the record, for example its stream, its ID and its time: the 
 opens there only. Without a master key both return `{:error, :audit_key_unavailable}`,
 and no new key is made.
 
+## Private-memory authority API migration
+
+Use `Arbor.Security.MemoryAccess` for private-memory admission and provenance.
+Its [complete 15-operation surface](../../docs/arbor/CAPABILITIES_MEMORY_ACCESS_BOUNDARY.md)
+keeps the former root method names and arities, including receipt exchange,
+engagement activation/checks, current read/write authorization, owner binding,
+closure and purpose-specific record/source/goal/relationship attestation and
+verification. Those fifteen methods are removed from `Arbor.Security`.
+
+Hosts that used the root as Memory's `:private_memory_security` provider must
+bind `Arbor.Security.MemoryAccess` instead. The ten provider callbacks and their
+failure contracts stay the same; unbound Memory still has no implicit authority.
+Caller PID custody, one-use receipt admission, revocation checks and persisted
+signing-root identities are unchanged. Verification proves historical origin,
+not current read authority or freshness. `PrivateMemory`, `DeliveryReceiptBroker`
+and admission-token internals remain private.
+
 ## Operator key-file API migration
 
 Use `Arbor.Security.OperatorKeyFile.parse/1` for caller-supplied `.arbor.key`

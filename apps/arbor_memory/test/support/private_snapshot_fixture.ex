@@ -20,6 +20,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.{AuthorityStore, SystemAuthority}
 
   @memory_name :arbor_memory_durable
@@ -168,7 +169,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
 
   def admission!(owner, opts \\ []) do
     assert {:ok, admission} =
-             Security.exchange_private_memory_receipt(
+             MemoryAccess.exchange_private_memory_receipt(
                receipt!(owner),
                owner.agent.agent_id,
                owner.human.agent_id,
@@ -182,7 +183,7 @@ defmodule Arbor.Memory.Test.PrivateSnapshotFixture do
              )
 
     assert :ok =
-             Security.activate_private_memory_admission(
+             MemoryAccess.activate_private_memory_admission(
                admission,
                Keyword.get(opts, :engagement_id, "private-snapshot-engagement")
              )

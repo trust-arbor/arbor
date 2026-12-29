@@ -11,7 +11,7 @@ It does not select an engagement or rewrite `UserMessage`.
 Security validates the closed option set before proof/nonce or allowance effects,
 removes the fence from authorization options, and stores it in the opaque receipt
 broker entry. Receipt exchange carries it into the caller-owned private-memory
-admission. `Security.check_private_memory_engagement/2` compares the resolved
+admission. `MemoryAccess.check_private_memory_engagement/2` compares the resolved
 engagement before Session starts or queues the turn. Activation repeats the
 comparison. Mismatch denies without queueing, model execution, or transcript
 commit. The fence does not appear in public memory scope or turn authority.

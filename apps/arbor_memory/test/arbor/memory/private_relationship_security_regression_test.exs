@@ -8,14 +8,19 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
   alias Arbor.Memory.MemoryStore
   alias Arbor.Memory.Test.PrivateSnapshotFixture, as: Fixture
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
 
   @moduletag :integration
   @moduletag :security_regression
 
   defmodule AttestWithoutVerify do
-    defdelegate authorize_private_memory_turn(admission, operation), to: Arbor.Security
-    defdelegate verify_private_memory_source(descriptor, stamp), to: Arbor.Security
-    defdelegate attest_private_relationship_snapshot(admission, descriptor), to: Arbor.Security
+    defdelegate authorize_private_memory_turn(admission, operation),
+      to: Arbor.Security.MemoryAccess
+
+    defdelegate verify_private_memory_source(descriptor, stamp), to: Arbor.Security.MemoryAccess
+
+    defdelegate attest_private_relationship_snapshot(admission, descriptor),
+      to: Arbor.Security.MemoryAccess
   end
 
   defmodule CrashingVerifier do
@@ -31,7 +36,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
           {:arbor_capabilities, :uri_registry_enforcement, false},
           {:arbor_trust, :policy_enforcer_enabled, false},
           {:arbor_trust, :approval_guard_enabled, false},
-          {:arbor_memory, :private_memory_security, Security}
+          {:arbor_memory, :private_memory_security, MemoryAccess}
         ] do
       previous = Application.fetch_env(app, key)
       Application.put_env(app, key, value)
@@ -60,7 +65,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
     assert {:error, :private_relationship_authority_unavailable} =
              Arbor.Memory.RelationshipStore.absent?(ctx.owner.agent.agent_id)
 
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, %{fence: :not_found, relationship: %{}}} =
              Memory.get_private_relationship(admission)
@@ -74,7 +79,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
     assert {:error, :private_relationship_authority_unavailable} =
              Memory.apply_private_relationship_source(admission, source, :not_found)
 
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, %{fence: :not_found, relationship: %{}}} =
              Memory.get_private_relationship(admission)
@@ -98,7 +103,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
     assert {:error, :private_relationship_authority_unavailable} =
              Arbor.Memory.PrivateRelationships.delete_inventory(records)
 
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, %{relationship: %{"current_focus" => "keep this"}}} =
              Memory.get_private_relationship(admission)
@@ -113,7 +118,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
     assert {:ok, :unchanged} =
              Memory.apply_private_relationship_source(first, original, :not_found)
 
-    assert :ok = Security.close_private_memory_admission(first)
+    assert :ok = MemoryAccess.close_private_memory_admission(first)
 
     second = Fixture.admission!(ctx.owner, engagement_id: "new-engagement")
 
@@ -122,7 +127,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
 
     correction = source!(second, "Correction: my current focus is: telescope alignment")
     assert {:ok, :saved} = Memory.apply_private_relationship_source(second, correction, before)
-    assert :ok = Security.close_private_memory_admission(second)
+    assert :ok = MemoryAccess.close_private_memory_admission(second)
     assert :ok = Fixture.restart_store!(ctx.fixture)
     assert :ok = Fixture.restart_root!(ctx.fixture)
 
@@ -248,7 +253,7 @@ defmodule Arbor.Memory.PrivateRelationshipSecurityRegressionTest do
 
     other = Fixture.owner!(ctx.owner.agent)
     other_admission = Fixture.admission!(other)
-    assert {:ok, other_scope} = Security.authorize_private_memory_turn(other_admission, :read)
+    assert {:ok, other_scope} = MemoryAccess.authorize_private_memory_turn(other_admission, :read)
 
     assert {:ok, bytes} =
              TaintEnvelope.canonical_json([other_scope.agent_id, other_scope.human_id])

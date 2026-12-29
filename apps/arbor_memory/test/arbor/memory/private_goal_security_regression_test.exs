@@ -10,6 +10,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
   alias Arbor.Memory.Test.PrivateSnapshotFixture, as: Fixture
   alias Arbor.Persistence
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
 
   @moduletag :fast
   @moduletag :integration
@@ -59,8 +60,11 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
   end
 
   defmodule AttestWithoutVerify do
-    defdelegate authorize_private_memory_turn(admission, operation), to: Arbor.Security
-    defdelegate attest_private_goal_snapshot(admission, descriptor), to: Arbor.Security
+    defdelegate authorize_private_memory_turn(admission, operation),
+      to: Arbor.Security.MemoryAccess
+
+    defdelegate attest_private_goal_snapshot(admission, descriptor),
+      to: Arbor.Security.MemoryAccess
   end
 
   defmodule CrashingVerifier do
@@ -96,7 +100,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:error, :private_goal_authority_unavailable} =
              Arbor.Memory.PrivateGoals.inventory(ctx.owner.agent.agent_id)
 
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
     assert {:ok, []} = Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
@@ -108,7 +112,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:error, :private_goal_authority_unavailable} =
              Goals.put_private_goal(ctx.admission, "unverified", goal())
 
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
     assert {:ok, []} = Memory.GoalStore.get_private_active_goals(ctx.admission)
   end
 
@@ -130,7 +134,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert {:error, :private_goal_authority_unavailable} =
              Arbor.Memory.PrivateGoals.delete_inventory(records)
 
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, [%{"id" => "saved"}]} =
              Memory.GoalStore.get_private_active_goals(ctx.admission)
@@ -144,7 +148,7 @@ defmodule Arbor.Memory.PrivateGoalSecurityRegressionTest do
     assert Memory.Goals.get_active_goals(ctx.owner.agent.agent_id) == []
     assert Memory.Goals.get_all_goals(ctx.owner.agent.agent_id) == []
     assert {:error, :not_found} = Memory.Goals.get_goal(ctx.owner.agent.agent_id, "notebook")
-    assert :ok = Security.close_private_memory_admission(ctx.admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(ctx.admission)
 
     Fixture.restart_store!(ctx.fixture)
     Fixture.restart_root!(ctx.fixture)

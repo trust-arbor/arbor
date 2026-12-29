@@ -24,6 +24,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
   alias Arbor.Memory
   alias Arbor.Memory.{Embedding, Index, IndexSupervisor, Retrieval}
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
 
   @moduletag :fast
   @moduletag :integration
@@ -37,7 +38,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
       do: Agent.start_link(fn -> :crypto.generate_key(:eddsa, :ed25519) end, name: __MODULE__)
 
     def authorize_private_memory_turn(token, operation),
-      do: Arbor.Security.authorize_private_memory_turn(token, operation)
+      do: Arbor.Security.MemoryAccess.authorize_private_memory_turn(token, operation)
 
     def attest_private_memory_record(token, descriptor) do
       with {:ok, scope} <- authorize_private_memory_turn(token, :write),
@@ -262,7 +263,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
     assert {:ok, []} =
              Memory.recall_private_conversations(admission(other_agent), embedding(), [])
 
-    assert :ok = Security.close_private_memory_admission(ctx.admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(ctx.admission)
     assert {:error, _} = Memory.recall_private_conversations(ctx.admission, embedding(), [])
 
     fresh = admission(ctx.owner, "engagement-later", "session-later")
@@ -276,14 +277,14 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
   test "public Memory assembles real system-root attestation and recalls after signing-store and root restart",
        ctx do
     fixture_root = persistent_root!()
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, id} =
              write(ctx.admission, "persisted root owner-positive content", "actual-root")
 
     original = StrictSeam.records()[id]
     assert is_binary(original.payload["body"]["owner_stamp"]["signature"])
-    assert :ok = Security.close_private_memory_admission(ctx.admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(ctx.admission)
 
     # The root is reloaded from its encrypted JSONFile bundle, while the strict
     # seam reconstructs the row from JSON. No original admission or cache entry
@@ -323,7 +324,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
   test "signed transcript source survives root restart and preserves original provenance during later indexing",
        ctx do
     fixture_root = persistent_root!()
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, source} =
              Memory.prepare_private_conversation_source(
@@ -331,7 +332,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
                %{user: "Remember the violet observatory", assistant: "The observatory is violet."}
              )
 
-    assert :ok = Security.verify_private_memory_source(source["descriptor"], source["stamp"])
+    assert :ok = MemoryAccess.verify_private_memory_source(source["descriptor"], source["stamp"])
     assert StrictSeam.records() == %{}
 
     assert {:ok, {:pending, content}} =
@@ -344,7 +345,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
       Map.take(source["descriptor"], ~w(agent_id human_id engagement_id session_id turn_id))
 
     durable_source = source |> Jason.encode!() |> Jason.decode!()
-    assert :ok = Security.close_private_memory_admission(ctx.admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(ctx.admission)
 
     replace_root_store!(fixture_root)
     restart_root!()
@@ -376,7 +377,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
   test "signed source rejects foreign pairs, copied admissions, changed content and forged scope before storage",
        ctx do
     persistent_root!()
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, source} =
              Memory.prepare_private_conversation_source(
@@ -421,7 +422,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
   test "source presence checks verify durable row content and root stamp before claiming indexed",
        ctx do
     persistent_root!()
-    Application.put_env(:arbor_memory, :private_memory_security, Security)
+    Application.put_env(:arbor_memory, :private_memory_security, MemoryAccess)
 
     assert {:ok, source} =
              Memory.prepare_private_conversation_source(
@@ -452,7 +453,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
     assert original.payload["body"]["conversation_scope"]["session_id"] ==
              "session-private-memory"
 
-    assert :ok = Security.close_private_memory_admission(ctx.admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(ctx.admission)
     fresh = admission(ctx.owner, "engagement-new", "session-new")
     assert {:ok, ^id} = write(fresh, "acknowledged pair", "stable-source")
     assert StrictSeam.records()[id] == original
@@ -737,12 +738,17 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
              )
 
     assert {:ok, admission} =
-             Security.exchange_private_memory_receipt(receipt, owner.agent_id, owner.human.id, %{
-               session_id: session_id,
-               turn_id: "turn-#{System.unique_integer([:positive])}"
-             })
+             MemoryAccess.exchange_private_memory_receipt(
+               receipt,
+               owner.agent_id,
+               owner.human.id,
+               %{
+                 session_id: session_id,
+                 turn_id: "turn-#{System.unique_integer([:positive])}"
+               }
+             )
 
-    assert :ok = Security.activate_private_memory_admission(admission, engagement)
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, engagement)
     admission
   end
 

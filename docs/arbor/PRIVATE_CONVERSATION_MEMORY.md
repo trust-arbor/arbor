@@ -7,7 +7,7 @@ configuration performs no automatic private conversation embedding or indexing.
 
 ## Public boundaries
 
-`Arbor.Security.exchange_private_memory_receipt/4` consumes a genuine one-use chat
+`Arbor.Security.MemoryAccess.exchange_private_memory_receipt/4` consumes a genuine one-use chat
 receipt for the exact human and agent, and returns an opaque pending admission.
 Only the process that exchanged it may activate, use or close it. Session resolves
 and validates the private human engagement, rechecks it when a queued turn starts,

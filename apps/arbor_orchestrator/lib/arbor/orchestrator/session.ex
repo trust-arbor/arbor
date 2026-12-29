@@ -1783,7 +1783,7 @@ defmodule Arbor.Orchestrator.Session do
   defp close_memory_observed(state) do
     case PrivateMemory.for_authority(state, state.turn_authority) do
       nil -> :ok
-      admission -> Arbor.Security.close_private_memory_admission(admission)
+      admission -> Arbor.Security.MemoryAccess.close_private_memory_admission(admission)
     end
   rescue
     _ -> :unconfirmed
@@ -3166,7 +3166,10 @@ defmodule Arbor.Orchestrator.Session do
          :ok <- revalidate_private_engagement(message, authority, state),
          :ok <- Arbor.Orchestrator.SecurityQualification.admit(state),
          {:ok, _} <-
-           Arbor.Security.authorize_private_memory_turn(PrivateMemory.current(state), :read),
+           Arbor.Security.MemoryAccess.authorize_private_memory_turn(
+             PrivateMemory.current(state),
+             :read
+           ),
          {:ok, prepared} <- do_prepare_live_turn(message, authority, token, state) do
       launch_prepared_turn(message, from, state, prepared)
     else
@@ -3521,7 +3524,7 @@ defmodule Arbor.Orchestrator.Session do
         with :ok <- private_goal_update_available(state),
              {:ok, bound_message} <- bind_authenticated_engagement(user_message, authority, state),
              :ok <-
-               Arbor.Security.activate_private_memory_admission(
+               Arbor.Security.MemoryAccess.activate_private_memory_admission(
                  admission,
                  bound_message.engagement_id
                ) do
@@ -3588,7 +3591,10 @@ defmodule Arbor.Orchestrator.Session do
     with {:ok, user_message} <- bind_authenticated_engagement(user_message, authority, state),
          {:ok, execution} <- validate_command_binding(binding, user_message, authority, state),
          :ok <-
-           Arbor.Security.check_private_memory_engagement(admission, user_message.engagement_id) do
+           Arbor.Security.MemoryAccess.check_private_memory_engagement(
+             admission,
+             user_message.engagement_id
+           ) do
       state = PrivateMemory.retain(state, authority, admission)
       state = retain_command_binding(state, authority, binding, execution)
       state = if parent, do: Consultation.bind(state, authority, parent), else: state

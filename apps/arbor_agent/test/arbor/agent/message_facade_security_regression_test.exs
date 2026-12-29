@@ -10,6 +10,7 @@ defmodule Arbor.Agent.MessageFacadeSecurityRegressionTest do
   alias Arbor.Contracts.Security.DeliveryReceipt
   alias Arbor.Contracts.Session.UserMessage
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.TestOIDC
   alias Arbor.Security.SessionToken
 
@@ -1406,17 +1407,17 @@ defmodule Arbor.Agent.MessageFacadeSecurityRegressionTest do
           assert seen.engagement_id == nil
 
           assert {:ok, admission} =
-                   Security.exchange_private_memory_receipt(receipt, target, caller, %{
+                   MemoryAccess.exchange_private_memory_receipt(receipt, target, caller, %{
                      session_id: "fence-session",
                      turn_id: "fence-turn"
                    })
 
           assert {:error, :invalid_memory_admission} =
-                   Security.check_private_memory_engagement(admission, other)
+                   MemoryAccess.check_private_memory_engagement(admission, other)
 
-          assert :ok = Security.check_private_memory_engagement(admission, fence)
-          assert :ok = Security.activate_private_memory_admission(admission, fence)
-          assert :ok = Security.close_private_memory_admission(admission)
+          assert :ok = MemoryAccess.check_private_memory_engagement(admission, fence)
+          assert :ok = MemoryAccess.activate_private_memory_admission(admission, fence)
+          assert :ok = MemoryAccess.close_private_memory_admission(admission)
           {:ok, %PipelineResponse{content: "fenced reply", tool_history: [], tool_rounds: 0}}
         end)
 

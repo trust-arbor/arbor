@@ -6,6 +6,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Identifiers
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.AuthorityStore
   alias Arbor.Security.CapabilityStore
   alias Arbor.Security.Crypto
@@ -501,9 +502,9 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     restart_system_authority!()
     {admission, descriptor, agent, _human} = private_memory_fixture!()
 
-    assert {:ok, stamp} = Security.attest_private_memory_record(admission, descriptor)
-    assert {:ok, ^stamp} = Security.attest_private_memory_record(admission, descriptor)
-    assert :ok = Security.verify_private_memory_record(descriptor, stamp)
+    assert {:ok, stamp} = MemoryAccess.attest_private_memory_record(admission, descriptor)
+    assert {:ok, ^stamp} = MemoryAccess.attest_private_memory_record(admission, descriptor)
+    assert :ok = MemoryAccess.verify_private_memory_record(descriptor, stamp)
 
     for {key, value} <- descriptor do
       replacement =
@@ -521,7 +522,10 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
         end
 
       assert {:error, :invalid_memory_record} =
-               Security.verify_private_memory_record(Map.put(descriptor, key, replacement), stamp)
+               MemoryAccess.verify_private_memory_record(
+                 Map.put(descriptor, key, replacement),
+                 stamp
+               )
     end
 
     payload =
@@ -534,27 +538,27 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     }
 
     assert {:error, :invalid_memory_record} =
-             Security.verify_private_memory_record(descriptor, forged)
+             MemoryAccess.verify_private_memory_record(descriptor, forged)
 
     assert {:error, :invalid_memory_record} =
-             Security.attest_private_memory_record(
+             MemoryAccess.attest_private_memory_record(
                admission,
                Map.put(descriptor, "human_id", "human_forged")
              )
 
     restart_system_authority!()
-    assert :ok = Security.verify_private_memory_record(descriptor, stamp)
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.verify_private_memory_record(descriptor, stamp)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
 
     assert {:error, :invalid_memory_admission} =
-             Security.attest_private_memory_record(admission, descriptor)
+             MemoryAccess.attest_private_memory_record(admission, descriptor)
 
-    assert :ok = Security.verify_private_memory_record(descriptor, stamp)
+    assert :ok = MemoryAccess.verify_private_memory_record(descriptor, stamp)
 
     assert {:ok, _} = SystemAuthority.rotate_for_test()
 
     assert {:error, :invalid_memory_record} =
-             Security.verify_private_memory_record(descriptor, stamp)
+             MemoryAccess.verify_private_memory_record(descriptor, stamp)
   end
 
   test "security regression: ephemeral and volatile roots refuse private stamps without changing ordinary signing" do
@@ -563,9 +567,9 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     {admission, descriptor, _agent, _human} = private_memory_fixture!()
 
     assert {:error, :memory_attestation_unavailable} =
-             Security.attest_private_memory_record(admission, descriptor)
+             MemoryAccess.attest_private_memory_record(admission, descriptor)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
 
     stop_signing_store!()
 
@@ -580,9 +584,9 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     {admission, descriptor, _agent, _human} = private_memory_fixture!()
 
     assert {:error, :memory_attestation_unavailable} =
-             Security.attest_private_memory_record(admission, descriptor)
+             MemoryAccess.attest_private_memory_record(admission, descriptor)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: direct root attestation rechecks current memory capability" do
@@ -602,7 +606,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
                {:attest_private_memory_record, admission, descriptor}
              )
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: root remains responsive during authorization and deadline retires worker" do
@@ -636,7 +640,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
 
     try do
       assert {:error, :memory_attestation_unavailable} =
-               Security.attest_private_memory_record(admission, descriptor)
+               MemoryAccess.attest_private_memory_record(admission, descriptor)
 
       assert_receive {:memory_job, reference, worker, authority_id}, 2_000
       assert is_binary(authority_id)
@@ -649,15 +653,15 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     end
 
     Application.put_env(:arbor_capabilities, :private_memory_attestation_timeout_ms, 5_000)
-    assert {:ok, _stamp} = Security.attest_private_memory_record(admission, descriptor)
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert {:ok, _stamp} = MemoryAccess.attest_private_memory_record(admission, descriptor)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: caller death and root death retire pending attestation workers" do
     Application.put_env(:arbor_capabilities, :system_authority_mode, :persistent)
     restart_system_authority!()
     {initial, descriptor, agent, human} = private_memory_fixture!()
-    assert :ok = Security.close_private_memory_admission(initial)
+    assert :ok = MemoryAccess.close_private_memory_admission(initial)
     resource = "arbor://chat/agent/" <> agent.agent_id
     parent = self()
 
@@ -673,19 +677,26 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
       caller =
         spawn(fn ->
           {:ok, admission} =
-            Security.exchange_private_memory_receipt(receipt, agent.agent_id, human.agent_id, %{
-              session_id: descriptor["session_id"],
-              turn_id: descriptor["turn_id"]
-            })
+            MemoryAccess.exchange_private_memory_receipt(
+              receipt,
+              agent.agent_id,
+              human.agent_id,
+              %{
+                session_id: descriptor["session_id"],
+                turn_id: descriptor["turn_id"]
+              }
+            )
 
-          :ok = Security.activate_private_memory_admission(admission, descriptor["engagement_id"])
+          :ok =
+            MemoryAccess.activate_private_memory_admission(admission, descriptor["engagement_id"])
+
           send(parent, {:caller_ready, self()})
 
           receive do
             :attest -> :ok
           end
 
-          result = Security.attest_private_memory_record(admission, descriptor)
+          result = MemoryAccess.attest_private_memory_record(admission, descriptor)
           send(parent, {:caller_result, result})
         end)
 
@@ -733,8 +744,8 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     {admission, record_descriptor, agent, _human} = private_memory_fixture!()
     descriptor = goal_descriptor(record_descriptor)
 
-    assert {:ok, stamp} = Security.attest_private_goal_snapshot(admission, descriptor)
-    assert :ok = Security.verify_private_goal_snapshot(descriptor, stamp)
+    assert {:ok, stamp} = MemoryAccess.attest_private_goal_snapshot(admission, descriptor)
+    assert :ok = MemoryAccess.verify_private_goal_snapshot(descriptor, stamp)
 
     for {key, value} <- [
           {"human_id", "human_forged"},
@@ -744,7 +755,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
           {"key", String.duplicate("f", 64)}
         ] do
       assert {:error, _} =
-               Security.verify_private_goal_snapshot(Map.put(descriptor, key, value), stamp)
+               MemoryAccess.verify_private_goal_snapshot(Map.put(descriptor, key, value), stamp)
     end
 
     # A holder of the agent key cannot impersonate the root's purpose-specific signer.
@@ -757,17 +768,17 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
         "signature" => Base.encode64(Crypto.sign(payload, agent.private_key))
     }
 
-    assert {:error, _} = Security.verify_private_goal_snapshot(descriptor, forged)
+    assert {:error, _} = MemoryAccess.verify_private_goal_snapshot(descriptor, forged)
 
     assert {:ok, conversation_stamp} =
-             Security.attest_private_memory_record(admission, record_descriptor)
+             MemoryAccess.attest_private_memory_record(admission, record_descriptor)
 
-    assert {:error, _} = Security.verify_private_goal_snapshot(descriptor, conversation_stamp)
+    assert {:error, _} = MemoryAccess.verify_private_goal_snapshot(descriptor, conversation_stamp)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
     restart_system_authority!()
-    assert :ok = Security.verify_private_goal_snapshot(descriptor, stamp)
-    assert {:error, _} = Security.attest_private_goal_snapshot(admission, descriptor)
+    assert :ok = MemoryAccess.verify_private_goal_snapshot(descriptor, stamp)
+    assert {:error, _} = MemoryAccess.attest_private_goal_snapshot(admission, descriptor)
   end
 
   test "private goal security regression: direct root signing rejects copied admission and revoked write authority" do
@@ -778,7 +789,9 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     assert {:ok, _} = SystemAuthority.attest_private_goal_snapshot(admission, descriptor)
 
     assert {:error, _} =
-             Task.async(fn -> Security.attest_private_goal_snapshot(admission, descriptor) end)
+             Task.async(fn ->
+               MemoryAccess.attest_private_goal_snapshot(admission, descriptor)
+             end)
              |> Task.await()
 
     assert {:ok, caps} = Security.list_capabilities(agent.agent_id)
@@ -790,7 +803,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
                {:attest_private_goal_snapshot, admission, descriptor}
              )
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   defp goal_descriptor(record_descriptor) do
@@ -892,14 +905,14 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     }
 
     assert {:ok, admission} =
-             Security.exchange_private_memory_receipt(
+             MemoryAccess.exchange_private_memory_receipt(
                receipt,
                agent.agent_id,
                human.identity.agent_id,
                context
              )
 
-    assert :ok = Security.activate_private_memory_admission(admission, "engagement_private")
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, "engagement_private")
 
     descriptor = %{
       "agent_id" => agent.agent_id,
@@ -929,15 +942,15 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     restart_system_authority!()
     {admission, record, agent, _human} = private_memory_fixture!()
     descriptor = relationship_descriptor!(record)
-    assert {:ok, stamp} = Security.attest_private_relationship_snapshot(admission, descriptor)
-    assert :ok = Security.verify_private_relationship_snapshot(descriptor, stamp)
-    assert {:error, _} = Security.verify_private_memory_record(record, stamp)
+    assert {:ok, stamp} = MemoryAccess.attest_private_relationship_snapshot(admission, descriptor)
+    assert :ok = MemoryAccess.verify_private_relationship_snapshot(descriptor, stamp)
+    assert {:error, _} = MemoryAccess.verify_private_memory_record(record, stamp)
 
     for {key, value} <- descriptor do
       replacement = if is_integer(value), do: value + 1, else: value <> "_changed"
 
       assert {:error, _} =
-               Security.verify_private_relationship_snapshot(
+               MemoryAccess.verify_private_relationship_snapshot(
                  Map.put(descriptor, key, replacement),
                  stamp
                )
@@ -953,11 +966,11 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
         "signature" => Base.encode64(Crypto.sign(payload, agent.private_key))
     }
 
-    assert {:error, _} = Security.verify_private_relationship_snapshot(descriptor, forged)
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert {:error, _} = MemoryAccess.verify_private_relationship_snapshot(descriptor, forged)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
     restart_system_authority!()
-    assert :ok = Security.verify_private_relationship_snapshot(descriptor, stamp)
-    assert {:error, _} = Security.attest_private_relationship_snapshot(admission, descriptor)
+    assert :ok = MemoryAccess.verify_private_relationship_snapshot(descriptor, stamp)
+    assert {:error, _} = MemoryAccess.attest_private_relationship_snapshot(admission, descriptor)
   end
 
   test "direct root relationship signing requires exact caller and current write authority" do
@@ -1016,24 +1029,24 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     restart_system_authority!()
     {admission, record, agent, human} = private_memory_fixture!()
     {source, record} = source_descriptors(record)
-    assert {:ok, stamp} = Security.attest_private_memory_source(admission, source)
-    assert {:ok, ^stamp} = Security.attest_private_memory_source(admission, source)
-    assert :ok = Security.verify_private_memory_source(source, stamp)
-    assert {:error, _} = Security.verify_private_memory_record(record, stamp)
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert {:ok, stamp} = MemoryAccess.attest_private_memory_source(admission, source)
+    assert {:ok, ^stamp} = MemoryAccess.attest_private_memory_source(admission, source)
+    assert :ok = MemoryAccess.verify_private_memory_source(source, stamp)
+    assert {:error, _} = MemoryAccess.verify_private_memory_record(record, stamp)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
     restart_system_authority!()
-    assert :ok = Security.verify_private_memory_source(source, stamp)
+    assert :ok = MemoryAccess.verify_private_memory_source(source, stamp)
 
     fresh = source_admission!(agent, human)
-    assert {:error, _} = Security.attest_private_memory_source(fresh, source)
-    assert {:error, _} = Security.attest_private_memory_record(fresh, record)
+    assert {:error, _} = MemoryAccess.attest_private_memory_source(fresh, source)
+    assert {:error, _} = MemoryAccess.attest_private_memory_record(fresh, record)
 
     assert {:ok, record_stamp} =
-             Security.attest_private_memory_record_from_source(fresh, record, source, stamp)
+             MemoryAccess.attest_private_memory_record_from_source(fresh, record, source, stamp)
 
-    assert :ok = Security.verify_private_memory_record(record, record_stamp)
-    assert {:error, _} = Security.verify_private_memory_source(source, record_stamp)
-    assert :ok = Security.close_private_memory_admission(fresh)
+    assert :ok = MemoryAccess.verify_private_memory_record(record, record_stamp)
+    assert {:error, _} = MemoryAccess.verify_private_memory_source(source, record_stamp)
+    assert :ok = MemoryAccess.close_private_memory_admission(fresh)
   end
 
   test "direct root source APIs require exact caller, content binding and current capability checks" do
@@ -1041,7 +1054,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
     restart_system_authority!()
     {admission, record, agent, _human} = private_memory_fixture!()
     {source, record} = source_descriptors(record)
-    assert {:ok, stamp} = Security.attest_private_memory_source(admission, source)
+    assert {:ok, stamp} = MemoryAccess.attest_private_memory_source(admission, source)
 
     copied = Task.async(fn -> SystemAuthority.attest_private_memory_source(admission, source) end)
     assert {:error, _} = Task.await(copied)
@@ -1099,7 +1112,7 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
              )
 
     # Historical verification remains valid; it grants no current admission.
-    assert :ok = Security.verify_private_memory_source(source, stamp)
+    assert :ok = MemoryAccess.verify_private_memory_source(source, stamp)
   end
 
   defp source_descriptors(record) do
@@ -1149,12 +1162,17 @@ defmodule Arbor.Security.SystemAuthorityPersistenceTest do
              )
 
     assert {:ok, admission} =
-             Security.exchange_private_memory_receipt(receipt, agent.agent_id, human.agent_id, %{
-               session_id: Identifiers.generate_id("session_"),
-               turn_id: Identifiers.generate_id("turn_")
-             })
+             MemoryAccess.exchange_private_memory_receipt(
+               receipt,
+               agent.agent_id,
+               human.agent_id,
+               %{
+                 session_id: Identifiers.generate_id("session_"),
+                 turn_id: Identifiers.generate_id("turn_")
+               }
+             )
 
-    assert :ok = Security.activate_private_memory_admission(admission, "engagement_later")
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, "engagement_later")
     admission
   end
 

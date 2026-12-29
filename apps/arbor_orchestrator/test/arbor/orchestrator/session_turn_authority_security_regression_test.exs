@@ -30,6 +30,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
   alias Arbor.Orchestrator.Session
   alias Arbor.Orchestrator.Session.Builders
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.TestOIDC
   alias Arbor.Security.SessionToken
   alias Arbor.Signals
@@ -1738,14 +1739,14 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
       put_orchestrator_cap!(ctx.agent_id)
       {queued, _message, authority, admission, _from} = queue_private_turn!(ctx)
 
-      assert {:error, _} = Security.authorize_private_memory_turn(admission, :read)
+      assert {:error, _} = MemoryAccess.authorize_private_memory_turn(admission, :read)
 
       assert {:noreply, started} =
                Session.handle_info(:drain_queue, %{queued | turn_in_flight: false})
 
       assert started.turn_in_flight
       assert started.turn_authority.turn_id == authority.turn_id
-      assert {:ok, scope} = Security.authorize_private_memory_turn(admission, :read)
+      assert {:ok, scope} = MemoryAccess.authorize_private_memory_turn(admission, :read)
       assert scope.agent_id == ctx.agent_id
       assert scope.human_id == ctx.human_id
       assert scope.session_id == started.session_id
@@ -1755,10 +1756,10 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
                Session.handle_call(:cancel_turn, {self(), make_ref()}, started)
 
       assert Map.fetch!(cancelled, :private_memory_admissions) == %{}
-      assert {:error, _} = Security.authorize_private_memory_turn(admission, :read)
+      assert {:error, _} = MemoryAccess.authorize_private_memory_turn(admission, :read)
 
       assert {:error, _} =
-               Security.activate_private_memory_admission(admission, scope.engagement_id)
+               MemoryAccess.activate_private_memory_admission(admission, scope.engagement_id)
     end
 
     test "task purge closes the removed pending admission and retains the next one", ctx do
@@ -1789,12 +1790,18 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
       assert map_size(purged.private_memory_admissions) == 1
 
       assert {:error, _} =
-               Security.activate_private_memory_admission(removed, first_message.engagement_id)
+               MemoryAccess.activate_private_memory_admission(
+                 removed,
+                 first_message.engagement_id
+               )
 
       assert :ok =
-               Security.activate_private_memory_admission(survivor, second_message.engagement_id)
+               MemoryAccess.activate_private_memory_admission(
+                 survivor,
+                 second_message.engagement_id
+               )
 
-      assert :ok = Security.close_private_memory_admission(survivor)
+      assert :ok = MemoryAccess.close_private_memory_admission(survivor)
     end
 
     test "dead queued caller is dropped and its pending admission cannot activate", ctx do
@@ -1813,7 +1820,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
       refute drained.turn_in_flight
 
       assert {:error, _} =
-               Security.activate_private_memory_admission(admission, message.engagement_id)
+               MemoryAccess.activate_private_memory_admission(admission, message.engagement_id)
     end
 
     test "security regression: private engagement is rechecked after queue residence", ctx do
@@ -1851,7 +1858,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
       admission = Map.fetch!(queued.private_memory_admissions, authority.turn_id)
 
       assert {:error, _} =
-               Security.activate_private_memory_admission(admission, message.engagement_id)
+               MemoryAccess.activate_private_memory_admission(admission, message.engagement_id)
     end
 
     test "constructible TurnAuthority without a receipt admission cannot start a private turn",
@@ -1909,7 +1916,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
       assert :ok = Session.terminate(:normal, queued)
 
       assert {:error, _} =
-               Security.activate_private_memory_admission(admission, message.engagement_id)
+               MemoryAccess.activate_private_memory_admission(admission, message.engagement_id)
     end
   end
 
@@ -2029,7 +2036,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
     assert refused.turn_task_pid == nil
     assert refused.current_engagement_id == queued.current_engagement_id
     assert refused.turn_queue == []
-    assert {:error, _} = Security.activate_private_memory_admission(admission, "eng_other")
+    assert {:error, _} = MemoryAccess.activate_private_memory_admission(admission, "eng_other")
     assert :ok = Session.terminate(:normal, refused)
   end
 
@@ -2051,7 +2058,7 @@ defmodule Arbor.Orchestrator.SessionTurnAuthoritySecurityRegressionTest do
 
       assert_receive {^tag, {:error, :private_memory_admission_unavailable}}
       assert refused.turn_queue == []
-      assert {:error, _} = Security.activate_private_memory_admission(admission, "eng_other")
+      assert {:error, _} = MemoryAccess.activate_private_memory_admission(admission, "eng_other")
       assert :ok = Session.terminate(:normal, refused)
     end
   end

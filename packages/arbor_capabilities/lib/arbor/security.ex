@@ -6,10 +6,14 @@ defmodule Arbor.Security do
   manages capability lifecycle (grant, revoke, list), and handles cryptographic
   agent identity (keypair generation, registration, signed request verification).
 
-  Trust profile management (creation, scoring, tier progression, freezing) is
-  handled by the separate `Arbor.Trust` library. Security focuses on capabilities
+  Task and tool autonomy rules and trust-profile lifecycle are handled by the
+  separate `Arbor.Trust` library. Security focuses on capabilities
   and identity — callers that need trust operations should use `Arbor.Trust`
   directly.
+
+  Private-memory admission and historical provenance use the bounded
+  `Arbor.Security.MemoryAccess` facade, including Memory's configured authority
+  provider. The root does not duplicate those operations.
 
   ## Quick Start
 
@@ -91,6 +95,7 @@ defmodule Arbor.Security do
         IssuerRegistry,
         Issuers,
         McpServerApproval,
+        MemoryAccess,
         Notices,
         OIDC,
         OIDC.IdentityStore,
@@ -152,6 +157,7 @@ defmodule Arbor.Security do
         InvocationProvenance,
         Issuers,
         McpServerApproval,
+        MemoryAccess,
         Notices,
         OIDC,
         OperatorKeyFile,
@@ -1061,76 +1067,6 @@ defmodule Arbor.Security do
     to: Arbor.Security.ConversationSession,
     as: :issue
 
-  @doc "Exchange an exact authenticated chat receipt for a pending, caller-owned memory admission."
-  defdelegate exchange_private_memory_receipt(receipt, agent_id, sender_id, context),
-    to: Arbor.Security.PrivateMemory,
-    as: :exchange
-
-  @doc "Activate a pending admission once, binding immutable engagement provenance."
-  defdelegate activate_private_memory_admission(admission, engagement_id),
-    to: Arbor.Security.PrivateMemory,
-    as: :activate
-
-  @doc "Compare a receipt-owned engagement fence with the resolved private scope without activating it."
-  defdelegate check_private_memory_engagement(admission, engagement_id),
-    to: Arbor.Security.PrivateMemory,
-    as: :check_engagement
-
-  @doc "Check live receipt-derived pair scope and current chat and memory capabilities."
-  defdelegate authorize_private_memory_turn(admission, operation),
-    to: Arbor.Security.PrivateMemory,
-    as: :authorize
-
-  @doc "Close a memory admission. Only its owning process may close an active token."
-  defdelegate close_private_memory_admission(admission),
-    to: Arbor.Security.PrivateMemory,
-    as: :close
-
-  @doc "Attest one closed private memory record using admitted ownership and the persisted system root."
-  defdelegate attest_private_memory_record(admission, descriptor),
-    to: Arbor.Security.PrivateMemory,
-    as: :attest
-
-  @doc "Verify historical private record authenticity; this does not authorize a current read."
-  defdelegate verify_private_memory_record(descriptor, stamp),
-    to: Arbor.Security.PrivateMemory,
-    as: :verify
-
-  @doc "Attest a closed transcript source before append; the stamp does not prove commit."
-  defdelegate attest_private_memory_source(admission, descriptor),
-    to: Arbor.Security.PrivateMemory,
-    as: :attest_source
-
-  @doc "Verify historical transcript source provenance against the current persisted root."
-  defdelegate verify_private_memory_source(descriptor, stamp),
-    to: Arbor.Security.PrivateMemory,
-    as: :verify_source
-
-  @doc "Attest a vector record for a verified original source using current same-owner admission."
-  defdelegate attest_private_memory_record_from_source(admission, descriptor, source, stamp),
-    to: Arbor.Security.PrivateMemory,
-    as: :attest_record_from_source
-
-  @doc "Attest a closed private goal snapshot with current receipt-derived write authority."
-  defdelegate attest_private_goal_snapshot(admission, descriptor),
-    to: Arbor.Security.PrivateMemory,
-    as: :attest_goal_snapshot
-
-  @doc "Verify private goal snapshot origin under the persisted current root; not read authority."
-  defdelegate verify_private_goal_snapshot(descriptor, stamp),
-    to: Arbor.Security.PrivateMemory,
-    as: :verify_goal_snapshot
-
-  @doc "Attest a closed private relationship snapshot with current receipt-derived write authority."
-  defdelegate attest_private_relationship_snapshot(admission, descriptor),
-    to: Arbor.Security.PrivateMemory,
-    as: :attest_relationship_snapshot
-
-  @doc "Verify private relationship origin under the current persisted root; not read authority or freshness."
-  defdelegate verify_private_relationship_snapshot(descriptor, stamp),
-    to: Arbor.Security.PrivateMemory,
-    as: :verify_relationship_snapshot
-
   @issue_signed_mode_keys [:signed_request, :signer, :session_id, :expected_resource]
   @issue_admitted_opts [
     :session_token,
@@ -1451,18 +1387,6 @@ defmodule Arbor.Security do
            ),
          {:ok, ^owner} <- resolve_conversation_owner(principal) do
       {:ok, owner}
-    else
-      _ -> {:error, :unauthorized}
-    end
-  end
-
-  @doc false
-  def private_memory_owner_binding(admission) do
-    with {:ok, token} <- Arbor.Security.Contracts.PrivateMemoryAdmission.token(admission),
-         {:ok, binding} <- DeliveryReceiptBroker.memory_binding(token),
-         {:ok, owner} <- resolve_conversation_owner(binding.authenticated_principal_id),
-         true <- owner == binding.canonical_owner_id do
-      {:ok, binding}
     else
       _ -> {:error, :unauthorized}
     end

@@ -20,6 +20,7 @@ defmodule Arbor.Orchestrator.Session.PrivateConversationMemoryJourneyTest do
   alias Arbor.Orchestrator.Session
   alias Arbor.Persistence.Repo
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Memory.Test.PrivateSnapshotFixture, as: SnapshotFixture
 
   @moduletag :integration
@@ -120,7 +121,7 @@ defmodule Arbor.Orchestrator.Session.PrivateConversationMemoryJourneyTest do
     set_env(:arbor_capabilities, :uri_registry_enforcement, false)
     set_env(:arbor_trust, :policy_enforcer_enabled, false)
     set_env(:arbor_trust, :approval_guard_enabled, false)
-    set_env(:arbor_memory, :private_memory_security, Security)
+    set_env(:arbor_memory, :private_memory_security, MemoryAccess)
     set_env(:arbor_memory, :strict_vector_seam, Arbor.Memory.StrictVectorSeam.Default)
     set_env(:arbor_persistence_host, :vector_store_backend, Arbor.Persistence.VectorStore.Ecto)
     set_env(:arbor_persistence_host, :vector_store_repo, Repo)

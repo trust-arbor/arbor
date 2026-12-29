@@ -5,6 +5,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Identifiers
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.DeliveryReceiptBroker
 
   @moduletag :fast
@@ -84,26 +85,26 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     assert {:error, :invalid_memory_admission} = exchange(ctx, receipt)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
-    assert :ok = Security.activate_private_memory_admission(admission, "engagement_private")
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, "engagement_private")
 
     assert {:error, :invalid_memory_admission} =
-             Security.activate_private_memory_admission(admission, "other")
+             MemoryAccess.activate_private_memory_admission(admission, "other")
 
-    assert {:ok, scope} = Security.authorize_private_memory_turn(admission, :read)
+    assert {:ok, scope} = MemoryAccess.authorize_private_memory_turn(admission, :read)
     assert scope.agent_id == ctx.agent.agent_id
     assert scope.human_id == ctx.human.agent_id
     assert scope.engagement_id == "engagement_private"
     assert scope.turn_id == ctx.context.turn_id
-    assert {:ok, ^scope} = Security.authorize_private_memory_turn(admission, :write)
+    assert {:ok, ^scope} = MemoryAccess.authorize_private_memory_turn(admission, :write)
     assert inspect(admission) =~ "REDACTED"
     assert_raise Protocol.UndefinedError, fn -> Jason.encode!(admission) end
-    assert :ok = Security.close_private_memory_admission(admission)
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
   end
 
   test "security regression: private memory uses canonical owner with original subject authorization",
@@ -123,7 +124,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     })
 
     admission = active!(ctx)
-    assert {:ok, scope} = Security.authorize_private_memory_turn(admission, :read)
+    assert {:ok, scope} = MemoryAccess.authorize_private_memory_turn(admission, :read)
     assert scope.human_id == owner.identity.agent_id
 
     assert Enum.sort(Map.keys(scope)) == [
@@ -137,19 +138,19 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     Application.put_env(:arbor_capabilities, :private_memory_test_aliases, %{})
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
     Application.put_env(:arbor_capabilities, :private_memory_test_aliases, %{
       ctx.human.agent_id => owner.identity.agent_id
     })
 
-    assert {:ok, ^scope} = Security.authorize_private_memory_turn(admission, :read)
+    assert {:ok, ^scope} = MemoryAccess.authorize_private_memory_turn(admission, :read)
     assert :ok = Security.revoke_fixture(ctx.chat.id)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: wrong sender or target spends receipt; raw and embellished claims deny",
@@ -162,7 +163,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
       target = if altered.resource == ctx.resource, do: ctx.agent.agent_id, else: "agent_wrong"
 
       assert {:error, :invalid_memory_admission} =
-               Security.exchange_private_memory_receipt(
+               MemoryAccess.exchange_private_memory_receipt(
                  receipt,
                  target,
                  altered.human.agent_id,
@@ -181,7 +182,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
       receipt = receipt!(ctx)
 
       assert {:error, :invalid_memory_admission} =
-               Security.exchange_private_memory_receipt(
+               MemoryAccess.exchange_private_memory_receipt(
                  receipt,
                  ctx.agent.agent_id,
                  ctx.human.agent_id,
@@ -200,10 +201,10 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
           %{capability_id: ctx.read.id}
         ] do
       assert {:error, :invalid_memory_admission} =
-               Security.authorize_private_memory_turn(forged, :read)
+               MemoryAccess.authorize_private_memory_turn(forged, :read)
     end
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: copied token cannot activate use or close another process admission",
@@ -217,7 +218,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
 
         receive do
           :activate ->
-            :ok = Security.activate_private_memory_admission(admission, "engagement_private")
+            :ok = MemoryAccess.activate_private_memory_admission(admission, "engagement_private")
             send(parent, :activated)
         end
 
@@ -231,50 +232,50 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     assert_receive {:admission, admission}, 5_000
 
     assert {:error, :invalid_memory_admission} =
-             Security.activate_private_memory_admission(admission, "forged")
+             MemoryAccess.activate_private_memory_admission(admission, "forged")
 
     send(owner, :activate)
     assert_receive :activated
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
     assert {:error, :invalid_memory_admission} =
-             Security.close_private_memory_admission(admission)
+             MemoryAccess.close_private_memory_admission(admission)
 
     send(owner, :finish)
     assert_receive {:DOWN, ^ref, :process, ^owner, :normal}
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
   end
 
   test "security regression: current chat and memory revocation each close live use", ctx do
     admission = active!(ctx)
-    assert {:ok, _} = Security.authorize_private_memory_turn(admission, :read)
+    assert {:ok, _} = MemoryAccess.authorize_private_memory_turn(admission, :read)
     Security.revoke_fixture(ctx.read.id)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
-    assert {:ok, _} = Security.authorize_private_memory_turn(admission, :write)
+    assert {:ok, _} = MemoryAccess.authorize_private_memory_turn(admission, :write)
     Security.revoke_fixture(ctx.chat.id)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :write)
+             MemoryAccess.authorize_private_memory_turn(admission, :write)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: suspended human loses a previously active admission", ctx do
     admission = active!(ctx)
-    assert {:ok, _} = Security.authorize_private_memory_turn(admission, :read)
+    assert {:ok, _} = MemoryAccess.authorize_private_memory_turn(admission, :read)
     assert :ok = Arbor.Security.TestIdentityMutation.suspend(ctx.human.agent_id)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: private memory continuation does not spend the chat rate allowance again",
@@ -293,7 +294,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     admission = active!(ctx)
 
     for operation <- [:read, :write, :read, :write] do
-      assert {:ok, scope} = Security.authorize_private_memory_turn(admission, operation)
+      assert {:ok, scope} = MemoryAccess.authorize_private_memory_turn(admission, operation)
       assert scope.human_id == ctx.human.agent_id
     end
 
@@ -312,9 +313,9 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     assert :ok = Security.revoke_fixture(chat.id)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: immutable broker expiry and broker restart invalidate admissions",
@@ -329,19 +330,19 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
     on_exit(fn -> restart_broker!() end)
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(admission, :read)
+             MemoryAccess.authorize_private_memory_turn(admission, :read)
 
     restart_broker!()
     fresh = active!(ctx)
     restart_broker!()
 
     assert {:error, :invalid_memory_admission} =
-             Security.authorize_private_memory_turn(fresh, :read)
+             MemoryAccess.authorize_private_memory_turn(fresh, :read)
   end
 
   defp active!(ctx) do
     assert {:ok, admission} = exchange(ctx, receipt!(ctx))
-    assert :ok = Security.activate_private_memory_admission(admission, "engagement_private")
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, "engagement_private")
     admission
   end
 
@@ -363,7 +364,7 @@ defmodule Arbor.Security.PrivateMemorySecurityRegressionTest do
 
   defp exchange(ctx, receipt),
     do:
-      Security.exchange_private_memory_receipt(
+      MemoryAccess.exchange_private_memory_receipt(
         receipt,
         ctx.agent.agent_id,
         ctx.human.agent_id,

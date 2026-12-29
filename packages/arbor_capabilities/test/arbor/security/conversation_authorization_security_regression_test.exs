@@ -5,6 +5,7 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
   @moduletag :conversation_ingress
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
   alias Arbor.Security.DeliveryReceiptBroker
   alias Arbor.Security.OIDCTestHelper
   alias Arbor.Security.SessionToken
@@ -398,7 +399,7 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
              Security.conversation_receipt_owner(receipt, c.caller, c.target)
 
     assert {:error, :invalid_memory_admission} =
-             Security.exchange_private_memory_receipt(
+             MemoryAccess.exchange_private_memory_receipt(
                receipt,
                c.target,
                c.caller,
@@ -420,7 +421,7 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
              )
 
     assert {:ok, admission} =
-             Security.exchange_private_memory_receipt(receipt, c.target, c.caller, %{
+             MemoryAccess.exchange_private_memory_receipt(receipt, c.target, c.caller, %{
                session_id: "session_fenced",
                turn_id: "turn_fenced"
              })
@@ -428,27 +429,28 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
     refute inspect(admission) =~ @fence
 
     assert {:error, :invalid_memory_admission} =
-             Security.check_private_memory_engagement(admission, @other_fence)
+             MemoryAccess.check_private_memory_engagement(admission, @other_fence)
 
     assert {:error, :invalid_memory_admission} =
-             Security.activate_private_memory_admission(admission, @other_fence)
+             MemoryAccess.activate_private_memory_admission(admission, @other_fence)
 
-    for _ <- 1..3, do: assert(:ok = Security.check_private_memory_engagement(admission, @fence))
+    for _ <- 1..3,
+        do: assert(:ok = MemoryAccess.check_private_memory_engagement(admission, @fence))
 
     assert {:error, :invalid_memory_admission} =
              Task.async(fn ->
-               Security.check_private_memory_engagement(admission, @fence)
+               MemoryAccess.check_private_memory_engagement(admission, @fence)
              end)
              |> Task.await()
 
-    assert :ok = Security.activate_private_memory_admission(admission, @fence)
-    assert :ok = Security.check_private_memory_engagement(admission, @fence)
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, @fence)
+    assert :ok = MemoryAccess.check_private_memory_engagement(admission, @fence)
 
     assert {:error, :invalid_memory_admission} =
-             Security.check_private_memory_engagement(admission, @other_fence)
+             MemoryAccess.check_private_memory_engagement(admission, @other_fence)
 
     assert {:error, :unauthorized} = issue(c)
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
   end
 
   test "security regression: invalid signed ordinary and malformed fences cannot consume allowance",
@@ -616,7 +618,7 @@ defmodule Arbor.Security.ConversationAuthorizationSecurityRegressionTest do
     assert {:ok, memory_attempt} = issue_operation(c, payload)
 
     assert {:error, :invalid_memory_admission} =
-             Security.exchange_private_memory_receipt(memory_attempt, c.target, c.caller, %{
+             MemoryAccess.exchange_private_memory_receipt(memory_attempt, c.target, c.caller, %{
                session_id: "session_operation",
                turn_id: "turn_operation"
              })

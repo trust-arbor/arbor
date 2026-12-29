@@ -20,6 +20,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
   alias Arbor.Memory.IndexOps
   alias Arbor.Persistence.Repo
   alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
 
   @moduletag :isolated_repo
   @moduletag :database
@@ -52,7 +53,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
       {:arbor_capabilities, :identity_alias_resolver,
        Arbor.Security.OIDCTestHelper.UnlinkedIdentityResolver},
       {:arbor_memory, :strict_vector_seam, Arbor.Memory.StrictVectorSeam.Default},
-      {:arbor_memory, :private_memory_security, Security},
+      {:arbor_memory, :private_memory_security, MemoryAccess},
       {:arbor_persistence_host, :vector_store_backend, Arbor.Persistence.VectorStore.Ecto},
       {:arbor_persistence_host, :vector_store_repo, Repo},
       {:arbor_capabilities, :identity_verification, true},
@@ -134,7 +135,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
     assert {:error, :backend_failure} =
              Memory.recall_private_conversations(admission, embedding(), [])
 
-    assert :ok = Security.close_private_memory_admission(admission)
+    assert :ok = MemoryAccess.close_private_memory_admission(admission)
 
     assert {:error, :invalid_memory_admission} =
              Memory.recall_private_conversations(admission, embedding(), [])
@@ -164,12 +165,12 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
     for foreign_pair <- [other_human, other_agent] do
       foreign_admission = admit!(foreign_pair, "engagement-foreign")
       assert {:ok, []} = Memory.recall_private_conversations(foreign_admission, embedding(), [])
-      assert :ok = Security.close_private_memory_admission(foreign_admission)
+      assert :ok = MemoryAccess.close_private_memory_admission(foreign_admission)
     end
 
     start_general_index!(owner.agent_id)
     assert_general_control(owner.agent_id, ordinary_id, private_id)
-    assert :ok = Security.close_private_memory_admission(fresh)
+    assert :ok = MemoryAccess.close_private_memory_admission(fresh)
     assert :ok = Memory.cleanup_for_agent(owner.agent_id)
   end
 
@@ -246,7 +247,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
              )
 
     assert {:ok, admission} =
-             Security.exchange_private_memory_receipt(
+             MemoryAccess.exchange_private_memory_receipt(
                receipt,
                owner.agent_id,
                owner.human.agent_id,
@@ -256,7 +257,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
                }
              )
 
-    assert :ok = Security.activate_private_memory_admission(admission, engagement)
+    assert :ok = MemoryAccess.activate_private_memory_admission(admission, engagement)
     admission
   end
 

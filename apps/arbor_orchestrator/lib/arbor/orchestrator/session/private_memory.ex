@@ -8,7 +8,7 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
   alias Arbor.Memory
   alias Arbor.Orchestrator.Session.Persistence
   alias Arbor.Orchestrator.Session.PrivateMemory.{Core, Embedding}
-  alias Arbor.Security
+  alias Arbor.Security.MemoryAccess
 
   @budget_ms 30_000
   @max_pending 5
@@ -34,8 +34,8 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
     deadline = System.monotonic_time(:millisecond) + @budget_ms
 
     with :ok <- Embedding.validate_inputs([user_message.content]),
-         {:ok, scope} <- Security.authorize_private_memory_turn(admission, :read),
-         {:ok, ^scope} <- Security.authorize_private_memory_turn(admission, :write),
+         {:ok, scope} <- MemoryAccess.authorize_private_memory_turn(admission, :read),
+         {:ok, ^scope} <- MemoryAccess.authorize_private_memory_turn(admission, :write),
          :ok <- Embedding.authorize(route, scope) do
       sources =
         state |> Persistence.load_private_memory_sources() |> Core.sources(state.session_id)
@@ -60,8 +60,8 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
         relationship_fence: relationship.fence
       }
 
-      with {:ok, ^scope} <- Security.authorize_private_memory_turn(admission, :read),
-           {:ok, ^scope} <- Security.authorize_private_memory_turn(admission, :write),
+      with {:ok, ^scope} <- MemoryAccess.authorize_private_memory_turn(admission, :read),
+           {:ok, ^scope} <- MemoryAccess.authorize_private_memory_turn(admission, :write),
            :ok <- Embedding.authorize(route, scope) do
         {:embed, turn, [user_message.content | Enum.map(pending, & &1.content)]}
       else
@@ -189,11 +189,11 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
           end)
 
         with true <- System.monotonic_time(:millisecond) < deadline,
-             {:ok, scope} <- Security.authorize_private_memory_turn(current(state), :write),
+             {:ok, scope} <- MemoryAccess.authorize_private_memory_turn(current(state), :write),
              :ok <- Embedding.authorize(turn.route, scope),
              {:ok, {:pending, content}} <-
                Memory.prepare_private_conversation_index(current(state), source),
-             {:ok, ^scope} <- Security.authorize_private_memory_turn(current(state), :write),
+             {:ok, ^scope} <- MemoryAccess.authorize_private_memory_turn(current(state), :write),
              :ok <- Embedding.authorize(turn.route, scope) do
           {:embed, %{turn | deadline: deadline}, [content]}
         else
@@ -253,14 +253,14 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
     turn_id = Identifiers.generate_id("turn_")
 
     with {:ok, admission} <-
-           Security.exchange_private_memory_receipt(
+           MemoryAccess.exchange_private_memory_receipt(
              receipt,
              state.agent_id,
              user_message.sender_id,
              %{session_id: state.session_id, turn_id: turn_id}
            ) do
       result =
-        with {:ok, binding} <- Security.private_memory_owner_binding(admission),
+        with {:ok, binding} <- MemoryAccess.private_memory_owner_binding(admission),
              true <- binding.authenticated_principal_id == user_message.sender_id,
              {:ok, authority} <-
                TurnAuthority.new(
@@ -296,7 +296,7 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
   def activate(state, user_message, %TurnAuthority{turn_id: turn_id}) do
     with {:ok, admission} <- Map.fetch(admissions(state), turn_id),
          :ok <-
-           Security.activate_private_memory_admission(admission, user_message.engagement_id) do
+           MemoryAccess.activate_private_memory_admission(admission, user_message.engagement_id) do
       :ok
     else
       _ -> {:error, :private_memory_admission_unavailable}
@@ -336,7 +336,7 @@ defmodule Arbor.Orchestrator.Session.PrivateMemory do
   def close_admission(nil), do: :ok
 
   def close_admission(admission) do
-    Security.close_private_memory_admission(admission)
+    MemoryAccess.close_private_memory_admission(admission)
     :ok
   rescue
     _ -> :ok

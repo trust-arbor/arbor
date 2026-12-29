@@ -83,6 +83,7 @@ defmodule Arbor.Memory.PrivateAuthorityPortTest do
 
   test "an absent provider stays unbound even when Security is loaded" do
     assert Code.ensure_loaded?(Arbor.Security)
+    assert Code.ensure_loaded?(Arbor.Security.MemoryAccess)
     Application.delete_env(:arbor_memory, :private_memory_security)
 
     assert {:error, @unavailable} =
@@ -90,6 +91,18 @@ defmodule Arbor.Memory.PrivateAuthorityPortTest do
 
     assert {:error, @unavailable} =
              PrivateAuthority.require_callback(:verify_private_goal_snapshot, 2, @unavailable)
+  end
+
+  test "the focused product provider keeps every existing callback and its closed denial" do
+    provider = Arbor.Security.MemoryAccess
+    assert Code.ensure_loaded?(provider)
+    Application.put_env(:arbor_memory, :private_memory_security, provider)
+
+    for {callback, args} <- @calls do
+      assert :ok = PrivateAuthority.require_callback(callback, length(args), @unavailable)
+      assert {:error, reason} = PrivateAuthority.call(callback, args, @unavailable)
+      refute reason == @unavailable
+    end
   end
 
   test "invalid binding and missing callback fail closed" do

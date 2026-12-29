@@ -250,7 +250,7 @@ project already starts without its product dependencies.
 | Contract | Callbacks | Product binding key → provider | Missing/invalid binding |
 | --- | ---: | --- | --- |
 | `Ports.AI` | 3 | `ai_provider_module` → `Arbor.AI` | Each caller keeps its existing unavailable fallback/refusal. |
-| `Ports.PrivateAuthority` | 10 | `private_memory_security` → `Arbor.Security` | Private operations fail closed with their existing unavailable errors. |
+| `Ports.PrivateAuthority` | 10 | `private_memory_security` → `Arbor.Security.MemoryAccess` | Private operations fail closed with their existing unavailable errors. |
 | `Ports.VectorPersistence` | 6 | `vector_persistence_provider` → `Arbor.Persistence` | Valid unbound requests return the unsupported error; invalid configured providers fail with backend failure. Input/provenance admission keeps precedence. |
 | `Ports.LegacyEmbeddingCleanup` | 2 | `legacy_embedding_cleanup_provider` → `Arbor.Persistence` | Both destruction and authoritative absence fail with backend failure, before Index termination. |
 | `Ports.LegacyEmbeddings` | 10 | `legacy_embedding_provider` → `Arbor.Persistence` | All ten operations fail with backend failure, including validation/count/stats; provider availability precedes validation on this compatibility route. |
