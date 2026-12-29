@@ -54,7 +54,7 @@ defmodule Arbor.AI.Eval.Graders.EmbeddingSimilarity do
          ) do
       {:ok, embedding_response} ->
         with {:ok, [vector_a, vector_b], _usage} <-
-               Arbor.LLM.decode_embedding_response(embedding_response, 2),
+               Arbor.LLM.Payloads.decode_embeddings(embedding_response, 2),
              {:ok, vector_a} <- RetrievalSupport.validate_vector(vector_a),
              {:ok, vector_b} <- RetrievalSupport.validate_vector(vector_b),
              :ok <- matching_dimensions(vector_a, vector_b) do

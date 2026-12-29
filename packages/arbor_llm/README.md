@@ -7,7 +7,7 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 {:arbor_llm, "~> 0.1.0"}
 ```
 
-The public facades are `Arbor.LLM`, `Arbor.LLM.ProviderCatalog`,
+The public facades are `Arbor.LLM`, `Arbor.LLM.Payloads`, `Arbor.LLM.ProviderCatalog`,
 `Arbor.LLM.Fallback`, `Arbor.LLM.DirectCompletion`, and
 `Arbor.LLM.OpenCodeZen.ProbeAuthorization`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
@@ -53,6 +53,15 @@ only its named model IDs for its owner; heartbeat services and their workers
 require an explicit owner binding and ready transition. Handles expire and
 are dropped when the owner dies. The private session store and dispatch proofs
 are not public API.
+
+`Arbor.LLM.Payloads` handles complete external data through six operations:
+`validate/2`, `decode_json/2`, `decode_json_numbers/3`, `unit_number?/1`,
+`finite_number?/1`, and `decode_embeddings/2`. Supply keyword limits to narrow
+the existing byte and structural ceilings. JSON decoding also validates nested
+tool-argument JSON; tracked number lexemes support exact unit-interval checks.
+Embedding decoding verifies each vector's original input index and returns
+`{:ok, vectors, usage}`. These pure functions perform no inference or I/O.
+The former Root payload helpers are retired; use this facade directly.
 
 `Arbor.LLM.ProviderCatalog` is the provider-discovery facade. Its seven public
 operations are `available/0,1`, `all/0,1`, `get_contract/1`,

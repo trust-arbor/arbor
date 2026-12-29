@@ -1,6 +1,6 @@
 # Bounded LLM payload API
 
-The next reference cleanup separates bounded external-data handling from the
+This reference cleanup separates bounded external-data handling from the
 `Arbor.LLM` inference facade. `Arbor.LLM.Payloads` owns six public operations;
 the existing response-budget and embedding-response implementations stay private.
 The strict package boundary gains exactly `{LLM.Payloads, []}`.

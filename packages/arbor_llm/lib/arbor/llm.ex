@@ -1872,23 +1872,7 @@ defmodule Arbor.LLM do
   end
 
   @doc false
-  def validate_decoded_term(term, opts), do: Arbor.LLM.ResponseBudget.validate(term, opts)
-
-  @doc false
-  def decode_bounded_json(body, opts), do: Arbor.LLM.ResponseBudget.decode_json(body, opts)
-
-  @doc false
-  def decode_bounded_json_numbers(body, opts, keys),
-    do: Arbor.LLM.ResponseBudget.decode_json_numbers(body, opts, keys)
-
-  @doc false
-  def exact_unit_number?(lexeme), do: Arbor.LLM.ResponseBudget.exact_unit_number?(lexeme)
-
-  @doc false
   def validate_endpoint(value, policy), do: Arbor.LLM.Endpoint.validate(value, policy)
-
-  @doc false
-  def finite_number?(value), do: Arbor.LLM.ResponseBudget.finite_number?(value)
 
   @doc false
   def normalize_timeout_options(opts, default_timeout_ms \\ @default_public_timeout_ms),
@@ -1945,16 +1929,4 @@ defmodule Arbor.LLM do
   @doc false
   def read_bounded_regular_file(path, maximum),
     do: Arbor.LLM.FileReceipt.read(path, maximum)
-
-  @doc """
-  Validate and normalize an OpenAI-compatible batch embedding response.
-
-  Every response entry must carry the exact next input `index` in submitted
-  batch order. Reordered, duplicate, missing, or fabricated associations are
-  rejected before vectors are returned.
-  """
-  @spec decode_embedding_response(term(), pos_integer()) ::
-          {:ok, [[number()]], term()} | {:error, term()}
-  def decode_embedding_response(body, expected_count),
-    do: Boundary.embedding_response(body, expected_count)
 end

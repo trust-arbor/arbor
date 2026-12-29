@@ -237,7 +237,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
     Arbor.LLM.run_until_deadline(
       fn ->
         with {:ok, canonical_url} <- Arbor.LLM.validate_endpoint(url, :eval_http),
-             :ok <- Arbor.LLM.validate_decoded_term(json, request_json_limits()),
+             :ok <- Arbor.LLM.Payloads.validate(json, request_json_limits()),
              {:ok, sensitivity_opts} <- Arbor.LLM.carry_sensitivity(json, base_url: canonical_url),
              model = request_model(json),
              :ok <- Arbor.LLM.authorize_sensitivity(:unknown, model, json, sensitivity_opts) do
@@ -568,7 +568,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
          denominator > 0.0 do
       similarity = dot / denominator
 
-      if Arbor.LLM.finite_number?(similarity),
+      if Arbor.LLM.Payloads.finite_number?(similarity),
         do: min(1.0, max(-1.0, similarity)),
         else: 0.0
     else
@@ -576,7 +576,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
     end
   end
 
-  defp finite_intermediates?(values), do: Enum.all?(values, &Arbor.LLM.finite_number?/1)
+  defp finite_intermediates?(values), do: Enum.all?(values, &Arbor.LLM.Payloads.finite_number?/1)
 
   defp validate_prompt(prompt) do
     validate_bounded_utf8(
@@ -616,7 +616,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
   end
 
   defp decode_router_response(content, known_modules, top_k) do
-    case Arbor.LLM.decode_bounded_json(content, router_term_limits()) do
+    case Arbor.LLM.Payloads.decode_json(content, router_term_limits()) do
       {:ok, %{"selected" => list}} when is_list(list) ->
         normalize_router_modules(list, known_modules, top_k)
 
@@ -688,7 +688,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
   end
 
   defp decode_index(path, body) do
-    case Arbor.LLM.decode_bounded_json(body, @decoded_term_limits) do
+    case Arbor.LLM.Payloads.decode_json(body, @decoded_term_limits) do
       {:ok, decoded} -> {:ok, decoded}
       {:error, reason} -> {:error, {:index_decode_failed, path, bounded_external_reason(reason)}}
     end
@@ -916,7 +916,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
         {:error, {:invalid_json, :valid_utf8_required}}
 
       true ->
-        case Arbor.LLM.decode_bounded_json(body, limits) do
+        case Arbor.LLM.Payloads.decode_json(body, limits) do
           {:ok, decoded} -> {:ok, decoded}
           {:error, {:invalid_json, :malformed}} -> {:ok, body}
           {:error, _reason} = error -> error
@@ -927,7 +927,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
   defp decode_bounded_json_body(body, maximum) do
     limits = Keyword.put(@decoded_term_limits, :max_bytes, maximum)
 
-    case Arbor.LLM.validate_decoded_term(body, limits) do
+    case Arbor.LLM.Payloads.validate(body, limits) do
       :ok -> {:ok, body}
       {:error, _reason} = error -> error
     end
@@ -997,7 +997,7 @@ defmodule Arbor.AI.Eval.RetrievalSupport do
 
   defp valid_vector_component?(value) when is_float(value),
     do:
-      Arbor.LLM.finite_number?(value) and value >= -@max_vector_component_abs and
+      Arbor.LLM.Payloads.finite_number?(value) and value >= -@max_vector_component_abs and
         value <= @max_vector_component_abs
 
   defp valid_vector_component?(_value), do: false

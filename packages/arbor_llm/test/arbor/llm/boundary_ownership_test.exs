@@ -11,6 +11,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     for module <- [
           Arbor,
           Arbor.LLM,
+          Arbor.LLM.Payloads,
           Arbor.LLM.ProviderCatalog,
           Arbor.LLM.OAuth.Login.AuthorizationPrompt,
           Arbor.LLM.OAuth.Login.LoopbackPrompt,
@@ -45,6 +46,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
 
     assert definition.opts[:exports] == [
              {LLM, []},
+             {LLM.Payloads, []},
              {LLM.ProviderCatalog, []},
              {LLM.OAuth.Login.AuthorizationPrompt, []},
              {LLM.OAuth.Login.LoopbackPrompt, []},

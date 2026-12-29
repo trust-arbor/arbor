@@ -1917,7 +1917,7 @@ defmodule Arbor.AI.AcpSession do
     Enum.find_value(keys, 0, fn key ->
       case Map.fetch(usage, key) do
         {:ok, value} when is_integer(value) and value >= 0 ->
-          if Arbor.LLM.finite_number?(value), do: value, else: 0
+          if Arbor.LLM.Payloads.finite_number?(value), do: value, else: 0
 
         {:ok, _invalid} ->
           0
@@ -2103,7 +2103,7 @@ defmodule Arbor.AI.AcpSession do
        when is_integer(current) and is_integer(delta) do
     sum = current + delta
 
-    if Arbor.LLM.finite_number?(sum), do: sum, else: current
+    if Arbor.LLM.Payloads.finite_number?(sum), do: sum, else: current
   end
 
   defp checked_add_tokens(current, _delta) when is_integer(current), do: current
@@ -4621,7 +4621,7 @@ defmodule Arbor.AI.AcpSession do
 
   defp validate_acp_result(result, kind) when is_map(result) do
     with :ok <-
-           Arbor.LLM.validate_decoded_term(result,
+           Arbor.LLM.Payloads.validate(result,
              max_bytes: 4_194_304,
              max_nodes: 20_000,
              max_depth: 24,
@@ -4740,8 +4740,11 @@ defmodule Arbor.AI.AcpSession do
 
     if Enum.all?(fields, fn field ->
          case Map.fetch(usage, field) do
-           :error -> true
-           {:ok, value} -> is_integer(value) and value >= 0 and Arbor.LLM.finite_number?(value)
+           :error ->
+             true
+
+           {:ok, value} ->
+             is_integer(value) and value >= 0 and Arbor.LLM.Payloads.finite_number?(value)
          end
        end) do
       :ok
@@ -4917,7 +4920,7 @@ defmodule Arbor.AI.AcpSession do
   @max_model_catalog_options 512
 
   defp verify_session_model_catalog(session_info, model) when is_map(session_info) do
-    case Arbor.LLM.validate_decoded_term(session_info, @response_budget) do
+    case Arbor.LLM.Payloads.validate(session_info, @response_budget) do
       :ok -> do_verify_session_model_catalog(session_info, model)
       {:error, _reason} -> {:error, {:model_not_confirmed, :response_exceeds_budget}}
     end
@@ -5024,7 +5027,7 @@ defmodule Arbor.AI.AcpSession do
   end
 
   defp verify_set_model_response({:ok, response}) when is_map(response) do
-    case Arbor.LLM.validate_decoded_term(response, @response_budget) do
+    case Arbor.LLM.Payloads.validate(response, @response_budget) do
       :ok when map_size(response) == 0 -> :ok
       :ok -> {:error, {:model_not_confirmed, :invalid_set_model_acknowledgement}}
       {:error, _reason} -> {:error, {:model_not_confirmed, :response_exceeds_budget}}
@@ -5035,7 +5038,7 @@ defmodule Arbor.AI.AcpSession do
     do: {:error, {:model_not_confirmed, :invalid_set_model_acknowledgement}}
 
   defp verify_model_response({:ok, inner}, model) when is_map(inner) do
-    case Arbor.LLM.validate_decoded_term(inner, @response_budget) do
+    case Arbor.LLM.Payloads.validate(inner, @response_budget) do
       :ok ->
         verify_model_response_inner(inner, model)
 

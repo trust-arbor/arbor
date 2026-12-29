@@ -239,7 +239,7 @@ defmodule Arbor.Memory.HybridSearch do
     maximum = HybridSearchCore.limits().result_bytes
 
     with :ok <-
-           LLM.validate_decoded_term(value,
+           Arbor.LLM.Payloads.validate(value,
              max_bytes: maximum,
              max_nodes: 10_000,
              max_depth: 24,

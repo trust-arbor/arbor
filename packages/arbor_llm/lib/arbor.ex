@@ -28,6 +28,7 @@ defmodule Arbor do
     ],
     exports: [
       {LLM, []},
+      {LLM.Payloads, []},
       {LLM.ProviderCatalog, []},
       {LLM.OAuth.Login.AuthorizationPrompt, []},
       {LLM.OAuth.Login.LoopbackPrompt, []},

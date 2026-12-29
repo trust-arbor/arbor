@@ -445,7 +445,7 @@ defmodule Arbor.AI.AcpPool.ToolServer do
 
   defp encode_result(result) when is_map(result) do
     with :ok <-
-           Arbor.LLM.validate_decoded_term(result,
+           Arbor.LLM.Payloads.validate(result,
              max_bytes: 65_536,
              max_nodes: 2_000,
              max_depth: 16,
