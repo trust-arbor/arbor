@@ -20,13 +20,13 @@ defmodule Arbor.Memory do
       {:ok, _pid} = Arbor.Memory.init_for_agent("agent_001")
 
       # Index content
-      {:ok, entry_id} = Arbor.Memory.index("agent_001", "Important fact", %{type: :fact})
+      {:ok, entry_id} = Arbor.Memory.IndexOps.index("agent_001", "Important fact", %{type: :fact})
 
       # Recall similar content
-      {:ok, results} = Arbor.Memory.recall("agent_001", "fact query")
+      {:ok, results} = Arbor.Memory.IndexOps.recall("agent_001", "fact query")
 
       # Add to knowledge graph
-      {:ok, node_id} = Arbor.Memory.add_knowledge("agent_001", %{
+      {:ok, node_id} = Arbor.Memory.KnowledgeOps.add_knowledge("agent_001", %{
         type: :fact,
         content: "The sky is blue"
       })
@@ -178,9 +178,6 @@ defmodule Arbor.Memory do
   # Index Operations (delegated to IndexOps)
   # ============================================================================
 
-  defdelegate index(agent_id, content, metadata \\ %{}, opts \\ []), to: IndexOps
-  defdelegate recall(agent_id, query, opts \\ []), to: IndexOps
-
   defdelegate store_embedding(agent_id, content, embedding, metadata \\ %{}, opts \\ []),
     to: IndexOps
 
@@ -269,8 +266,6 @@ defmodule Arbor.Memory do
   # Knowledge Graph Operations (delegated to KnowledgeOps)
   # ============================================================================
 
-  defdelegate add_knowledge(agent_id, node_data), to: KnowledgeOps
-
   # ============================================================================
   # Goal & Intent Operations (delegated to GoalIntentOps)
   # ============================================================================
@@ -279,7 +274,6 @@ defmodule Arbor.Memory do
   defdelegate achieve_goal(agent_id, goal_id), to: GoalIntentOps
   defdelegate abandon_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps
   defdelegate fail_goal(agent_id, goal_id, reason \\ nil), to: GoalIntentOps
-  defdelegate add_goal_note(agent_id, goal_id, note), to: GoalIntentOps
   defdelegate export_all_goals(agent_id), to: GoalIntentOps
   defdelegate export_all_goals_exact(agent_id), to: GoalStore
   defdelegate get_percept_for_intent(agent_id, intent_id), to: GoalIntentOps
@@ -308,7 +302,6 @@ defmodule Arbor.Memory do
   defdelegate delete_relationship(agent_id, relationship_id), to: SessionOps
   defdelegate delete_all_relationships(agent_id), to: SessionOps
   defdelegate relationships_absent?(agent_id), to: SessionOps
-  defdelegate run_background_checks(agent_id, opts \\ []), to: SessionOps
   defdelegate analyze_memory_patterns(agent_id), to: SessionOps
   defdelegate analyze_action_patterns(action_history, opts \\ []), to: SessionOps
   defdelegate analyze_and_queue_learnings(agent_id, history, opts \\ []), to: SessionOps
@@ -402,7 +395,7 @@ defmodule Arbor.Memory do
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_index(caller_id, agent_id, content, metadata \\ %{}, opts \\ []) do
     case authorize_self_scoped_memory(caller_id, "write", agent_id) do
-      :ok -> index(agent_id, content, metadata, opts)
+      :ok -> IndexOps.index(agent_id, content, metadata, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end
@@ -418,7 +411,7 @@ defmodule Arbor.Memory do
     {scope, opts} = Keyword.split(opts, @auth_scope_keys)
 
     case authorize_self_scoped_memory(caller_id, "read", agent_id, scope) do
-      :ok -> recall(agent_id, query, opts)
+      :ok -> IndexOps.recall(agent_id, query, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end
@@ -500,7 +493,7 @@ defmodule Arbor.Memory do
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_add_knowledge(caller_id, agent_id, node_data) do
     case authorize_self_scoped_memory(caller_id, "write", agent_id) do
-      :ok -> add_knowledge(agent_id, node_data)
+      :ok -> KnowledgeOps.add_knowledge(agent_id, node_data)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
   end

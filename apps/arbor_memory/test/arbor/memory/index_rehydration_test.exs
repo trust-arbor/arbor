@@ -186,14 +186,14 @@ defmodule Arbor.Memory.IndexRehydrationTest do
     on_exit(fn -> Memory.cleanup_for_agent(agent_id) end)
 
     assert {:ok, entry_id} =
-             Memory.index(agent_id, content, %{type: :fact}, embedding: vector)
+             Arbor.Memory.IndexOps.index(agent_id, content, %{type: :fact}, embedding: vector)
 
     :ok = IndexSupervisor.stop_index(agent_id)
     refute IndexOps.index_running?(agent_id)
     assert Memory.initialized?(agent_id)
 
     assert {:ok, results} =
-             Memory.recall(agent_id, "restarted",
+             Arbor.Memory.IndexOps.recall(agent_id, "restarted",
                embedding: vector,
                threshold: -1.0,
                limit: 5
@@ -221,7 +221,7 @@ defmodule Arbor.Memory.IndexRehydrationTest do
     agent_id = unique("rehydrate_absent")
     Application.put_env(:arbor_memory, :strict_vector_seam, DurableSeam)
 
-    assert {:error, :index_not_initialized} = Memory.recall(agent_id, "nothing")
+    assert {:error, :index_not_initialized} = Arbor.Memory.IndexOps.recall(agent_id, "nothing")
     refute IndexOps.index_running?(agent_id)
   end
 
@@ -237,7 +237,7 @@ defmodule Arbor.Memory.IndexRehydrationTest do
     on_exit(fn -> Memory.cleanup_for_agent(agent_id) end)
 
     assert {:ok, entry_id} =
-             Memory.index(agent_id, content, %{type: :fact}, embedding: vector)
+             Arbor.Memory.IndexOps.index(agent_id, content, %{type: :fact}, embedding: vector)
 
     :ok = IndexSupervisor.stop_index(agent_id)
     refute IndexOps.index_running?(agent_id)

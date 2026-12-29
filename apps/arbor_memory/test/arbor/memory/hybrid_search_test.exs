@@ -322,7 +322,10 @@ defmodule Arbor.Memory.HybridSearchTest do
 
   test "full eligible corpus and query byte limits fail before HTTP instead of truncating", ctx do
     assert {:ok, _} =
-             Memory.add_knowledge(ctx.agent, %{type: :fact, content: String.duplicate("x", 8193)})
+             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+               type: :fact,
+               content: String.duplicate("x", 8193)
+             })
 
     before = durable_record(ctx.agent)
     assert {:error, {:hybrid_search_limit_exceeded, :text_bytes, 8192}} = search(ctx, "query")
@@ -334,7 +337,9 @@ defmodule Arbor.Memory.HybridSearchTest do
   test "a limited result still embeds every item in a bounded durable corpus", ctx do
     for index <- 1..8 do
       content = String.pad_trailing("bounded document #{index}: ", 8192, "x")
-      assert {:ok, _} = Memory.add_knowledge(ctx.agent, %{type: :fact, content: content})
+
+      assert {:ok, _} =
+               Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{type: :fact, content: content})
     end
 
     before = durable_record(ctx.agent)
@@ -381,7 +386,12 @@ defmodule Arbor.Memory.HybridSearchTest do
 
     ids =
       Map.new(contents, fn content ->
-        assert {:ok, id} = Memory.add_knowledge(ctx.agent, %{type: :fact, content: content})
+        assert {:ok, id} =
+                 Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+                   type: :fact,
+                   content: content
+                 })
+
         {content, id}
       end)
 
@@ -414,7 +424,9 @@ defmodule Arbor.Memory.HybridSearchTest do
        ctx do
     query = "CAFE\u0301, SQL-safe!"
     content = "Café SQL safe."
-    assert {:ok, id} = Memory.add_knowledge(ctx.agent, %{type: :fact, content: content})
+
+    assert {:ok, id} =
+             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{type: :fact, content: content})
 
     Application.put_env(
       :arbor_memory,
@@ -432,7 +444,7 @@ defmodule Arbor.Memory.HybridSearchTest do
 
   test "oversized result payload refuses publication without dropping provenance", ctx do
     assert {:ok, _} =
-             Memory.add_knowledge(ctx.agent, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
                type: :fact,
                content: "restart only crashed child",
                metadata: %{"bounded_diagnostic" => String.duplicate("x", 65_536)}
@@ -476,7 +488,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     assert_receive {:embedding_http, worker, "POST", _}, 5_000
 
     assert {:ok, _} =
-             Memory.add_knowledge(ctx.agent, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
                type: :fact,
                content: "A committed concurrent change."
              })
@@ -532,7 +544,7 @@ defmodule Arbor.Memory.HybridSearchTest do
   defp seed(ctx) do
     Map.new(ctx.corpus["documents"], fn doc ->
       assert {:ok, id} =
-               Memory.add_knowledge(ctx.agent, %{
+               Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
                  type: :fact,
                  content: doc["content"],
                  confidence: 0.4,

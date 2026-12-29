@@ -625,7 +625,7 @@ defmodule Arbor.Memory.PrivateConversationSecurityRegressionTest do
     StrictSeam.configure(:search_error, nil)
 
     assert {:error, _} =
-             Memory.recall(ctx.owner.agent_id, "query",
+             Arbor.Memory.IndexOps.recall(ctx.owner.agent_id, "query",
                embedding: vector(),
                human_id: ctx.owner.human.id
              )

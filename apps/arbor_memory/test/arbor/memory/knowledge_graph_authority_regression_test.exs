@@ -33,7 +33,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityRegressionTest do
              )
 
     assert {:ok, durable_node_id} =
-             Memory.add_knowledge(agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                type: :fact,
                content: "durable authority",
                skip_dedup: true
@@ -63,7 +63,7 @@ defmodule Arbor.Memory.KnowledgeGraphAuthorityRegressionTest do
              )
 
     assert {:ok, durable_node_id} =
-             Memory.add_knowledge(agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                type: :fact,
                content: "durable authority before create conflict",
                skip_dedup: true

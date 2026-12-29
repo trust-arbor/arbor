@@ -168,7 +168,7 @@ defmodule Arbor.Actions.SessionMemory do
 
           safe_recall("memory_recall", :recalled_memories, fn ->
             Arbor.Actions.SessionMemory.bridge(
-              Arbor.Memory,
+              Arbor.Memory.IndexOps,
               :recall,
               [agent_id, query],
               {:ok, []}
@@ -509,8 +509,8 @@ defmodule Arbor.Actions.SessionMemory do
 
         result =
           Arbor.Actions.SessionMemory.bridge(
-            Arbor.Memory,
-            :run_background_checks,
+            Arbor.Memory.BackgroundChecks,
+            :run,
             [agent_id, [action_history: history]],
             %{actions: [], warnings: [], suggestions: []}
           )

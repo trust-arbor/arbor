@@ -4,11 +4,10 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
   # One tracer for the journey. Pending recall calls are stacked per traced
   # pid so concurrent Session tasks cannot mispair call/return_from.
   #
-  # Dispatched-recall evidence is only Arbor.Memory.recall/2,3 call+return
-  # (or exception). SessionMemory.bridge/4 may return its fallback without
-  # calling the facade; IndexOps.recall is an internal defdelegate target.
-  # Neither is interchangeable with a public facade observation. Production
-  # session_memory.recall apply/3 of Memory.recall/2 is traced as that MFA.
+  # Dispatched-recall evidence is the canonical public IndexOps.recall/2,3
+  # call+return (or exception). SessionMemory.bridge/4 may return its fallback
+  # without calling that facade; a bridge observation is not a Memory dispatch.
+  # Production session_memory.recall apply/3 is traced at that same owner.
   #
   # Arbor.Orchestrator.Session.do_send_message_async/5 uses
   # Task.Supervisor.start_child(Arbor.Orchestrator.Session.TaskSupervisor)
@@ -43,7 +42,7 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
     # or installing process-global trace patterns.
     task_sup = maybe_task_supervisor!(opts)
 
-    Code.ensure_loaded!(Arbor.Memory)
+    Code.ensure_loaded!(Arbor.Memory.IndexOps)
     Code.ensure_loaded!(@req_llm)
 
     tracer = spawn(fn -> loop(parent, MapSet.new(agent_ids), %{}, []) end)
@@ -199,8 +198,8 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
   end
 
   defp install_trace_patterns! do
-    _ = :erlang.trace_pattern({Arbor.Memory, :recall, 2}, @recall_match, [:local])
-    _ = :erlang.trace_pattern({Arbor.Memory, :recall, 3}, @recall_match, [:local])
+    _ = :erlang.trace_pattern({Arbor.Memory.IndexOps, :recall, 2}, @recall_match, [:local])
+    _ = :erlang.trace_pattern({Arbor.Memory.IndexOps, :recall, 3}, @recall_match, [:local])
     _ = :erlang.trace_pattern({@req_llm, :complete, 1}, true, [:local])
     _ = :erlang.trace_pattern({@req_llm, :complete, 2}, true, [:local])
     _ = :erlang.trace_pattern({@req_llm, :stream, 2}, true, [:local])
@@ -239,8 +238,8 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
   end
 
   defp clear_trace_patterns do
-    _ = :erlang.trace_pattern({Arbor.Memory, :recall, 2}, false, [:local])
-    _ = :erlang.trace_pattern({Arbor.Memory, :recall, 3}, false, [:local])
+    _ = :erlang.trace_pattern({Arbor.Memory.IndexOps, :recall, 2}, false, [:local])
+    _ = :erlang.trace_pattern({Arbor.Memory.IndexOps, :recall, 3}, false, [:local])
     _ = :erlang.trace_pattern({@req_llm, :complete, 1}, false, [:local])
     _ = :erlang.trace_pattern({@req_llm, :complete, 2}, false, [:local])
     _ = :erlang.trace_pattern({@req_llm, :stream, 2}, false, [:local])
@@ -316,7 +315,7 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
   end
 
   defp handle_trace(
-         {:trace, pid, :call, {Arbor.Memory, :recall, [agent_id, query | rest]}},
+         {:trace, pid, :call, {Arbor.Memory.IndexOps, :recall, [agent_id, query | rest]}},
          _parent,
          _agent_ids,
          pending,
@@ -326,7 +325,7 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
   end
 
   defp handle_trace(
-         {:trace, pid, :return_from, {Arbor.Memory, :recall, arity}, result},
+         {:trace, pid, :return_from, {Arbor.Memory.IndexOps, :recall, arity}, result},
          parent,
          agent_ids,
          pending,
@@ -336,7 +335,7 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline.TraceHub do
   end
 
   defp handle_trace(
-         {:trace, pid, :exception_from, {Arbor.Memory, :recall, arity}, reason},
+         {:trace, pid, :exception_from, {Arbor.Memory.IndexOps, :recall, arity}, reason},
          parent,
          agent_ids,
          pending,

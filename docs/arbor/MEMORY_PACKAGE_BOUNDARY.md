@@ -18,12 +18,26 @@ now use `Arbor.Memory.Goals` directly.
 
 ## Measured callers
 
-The working-memory storage/update route has a fresh dev BEAM measurement of
-22 external Root import rows across 14 arities (31 / 16 before this route).
+The raw index/recall and knowledge route has a fresh dev BEAM measurement of
+15 external Root import rows across 11 arities (22 / 14 before this route).
+`IndexOps` owns raw `index/2,3,4` and `recall/2,3`; `KnowledgeOps` owns
+`add_knowledge/2`. The three admitted root wrappers retain their existing
+authorization and then call those same implementations directly.
+`Goals.add_goal_note/3` now owns the Agent MentalExecutor note route;
+Goals has 16 names / 16 arities. `BackgroundChecks` exports only `run/2`,
+with its implementation moved once into the private `BackgroundChecks.Core`.
+Actions supplies the same history and keeps the same unavailable results.
+The old Root, GoalIntentOps and SessionOps aliases for these routes retire.
+The Root now exports 51 names / 75 arities; Memory is not yet adopted.
+
+The prior working-memory storage/update route measured
+22 external Root import rows across 14 arities (31 / 16 before that route).
 WorkingMemoryOps exports exactly 13 names / 13 arities. The supplemental
 compiled runtime-literal audit falls from nine Root references to four;
 that scan does not cover every type, persisted identity or constructed name.
-The Root still exports 56 names / 84 arities; Memory is not yet adopted.
+The raw route also removes the two Actions bridge Root targets and the last
+implicit MentalExecutor Root target. Gateway's unsupported self-knowledge
+read remains a separately tracked existing unavailable path.
 
 The `f154bd97f` dev BEAM import table has 232 production caller/function rows
 into Memory-owned modules from 61 modules in Actions, Agent, AI, Dashboard,
@@ -276,8 +290,9 @@ The Root constructor and activation aliases are retired; pure callers use
 the retired `Arbor.Memory` provider must select `Arbor.Actions.SkillMemory` or
 its own adapter. Approval, version pins, failed-read refusal and save errors
 remain in the existing Skill actions, unchanged.
-`BackgroundChecks` currently has other public helpers; keep those internal
-when exposing only `run/2`.
+`BackgroundChecks` now exports only `run/2`. Its former analysis helpers
+live in the internal `BackgroundChecks.Core`; the existing deep tests cover
+those helpers while public run coverage stays on the facade.
 The Gateway's `/summarize` route calls `Summarizer.summarize/2` directly
 after authorizing the supplied `agent_id`. It summarizes only the supplied
 text and preserves the existing result and fallback; it is not a
@@ -347,9 +362,9 @@ exposes `TokenBudget.model_context_size/1` and `allocate/2`. The window
 surface uses its existing short `new/1,2`, `add_entry/3`, `entry_count/1`,
 `should_summarize?/1`, `to_prompt_text/1`, `serialize/1`, and
 `deserialize/1`. `EvalState` exposes only `clear_for_agent/1` for the current
-evaluation cleanup pattern. `BackgroundChecks` exposes only `run/2`; its current
-one-argument default must be removed when implementing this target, with
-internal/test callers passing explicit options. Likewise remove the
+evaluation cleanup pattern. `BackgroundChecks` now exposes only `run/2`;
+callers pass explicit options, including `[]` for the usual checks.
+Likewise remove the
 unlisted default arities `Summarizer.summarize/1`,
 `WorkingMemory.activate_skill/3`, `add_concern/3`, `add_curiosity/3`,
 and `to_prompt_text/2` or move their implementations behind internal

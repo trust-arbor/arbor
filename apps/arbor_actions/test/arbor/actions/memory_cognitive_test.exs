@@ -100,7 +100,10 @@ defmodule Arbor.Actions.MemoryCognitiveTest do
   describe "PinMemory" do
     test "pins a memory node", %{agent_id: agent_id, context: ctx} do
       {:ok, node_id} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Important fact"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
+          type: :fact,
+          content: "Important fact"
+        })
 
       assert {:ok, result} =
                MemoryCognitive.PinMemory.run(%{node_id: node_id}, ctx)
@@ -135,7 +138,7 @@ defmodule Arbor.Actions.MemoryCognitiveTest do
   describe "UnpinMemory" do
     test "unpins a memory node", %{agent_id: agent_id, context: ctx} do
       {:ok, node_id} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Pinned fact"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Pinned fact"})
 
       # Pin first
       assert {:ok, _prefs} = Arbor.Memory.IdentityOps.pin_memory(agent_id, node_id)

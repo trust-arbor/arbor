@@ -21,7 +21,6 @@ defmodule Arbor.Memory.Retrieval do
   """
 
   alias Arbor.Contracts.Persistence.{VectorMatch, VectorRecord}
-  alias Arbor.Memory
 
   alias Arbor.Memory.{
     AIProvider,
@@ -61,12 +60,12 @@ defmodule Arbor.Memory.Retrieval do
   @doc """
   Index content for semantic retrieval.
 
-  Delegates to `Arbor.Memory.index/4`.
+  Delegates to `Arbor.Memory.IndexOps.index/4`.
   """
   @spec index(String.t(), String.t(), map(), index_opts()) ::
           {:ok, String.t()} | {:error, term()}
   def index(agent_id, content, metadata \\ %{}, opts \\ []) do
-    Memory.index(agent_id, content, metadata, opts)
+    Arbor.Memory.IndexOps.index(agent_id, content, metadata, opts)
   end
 
   @doc """
@@ -85,7 +84,7 @@ defmodule Arbor.Memory.Retrieval do
   @doc """
   Recall content similar to a query.
 
-  Delegates to `Arbor.Memory.recall/3` by default, or queries the strict
+  Delegates to `Arbor.Memory.IndexOps.recall/3` by default, or queries the strict
   ANN surface when `:backend` is `:persistent`.
   """
   @spec recall(String.t(), String.t(), keyword()) ::
@@ -98,7 +97,7 @@ defmodule Arbor.Memory.Retrieval do
 
       case backend do
         :persistent -> recall_from_persistent(agent_id, query, recall_opts)
-        _ -> Memory.recall(agent_id, query, recall_opts)
+        _ -> Arbor.Memory.IndexOps.recall(agent_id, query, recall_opts)
       end
     else
       _ -> {:error, :invalid_options}

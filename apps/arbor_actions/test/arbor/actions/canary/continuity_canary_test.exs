@@ -92,7 +92,7 @@ defmodule Arbor.Actions.Canary.ContinuityCanaryTest do
   end
 
   defp session_1_plant(agent_id) do
-    {:ok, _} = Memory.index(agent_id, @planted_fact, %{type: :preference})
+    {:ok, _} = Arbor.Memory.IndexOps.index(agent_id, @planted_fact, %{type: :preference})
     :ok
   end
 
@@ -102,7 +102,7 @@ defmodule Arbor.Actions.Canary.ContinuityCanaryTest do
           "Kerrville is in the Texas Hill Country",
           "DOT pipelines are validated before they run"
         ] do
-      {:ok, _} = Memory.index(agent_id, content, %{type: :fact})
+      {:ok, _} = Arbor.Memory.IndexOps.index(agent_id, content, %{type: :fact})
     end
 
     :ok
@@ -206,7 +206,7 @@ defmodule Arbor.Actions.Canary.ContinuityCanaryTest do
     test "the injection carries recall content, not a fixed template",
          %{agent_id: agent_id} do
       distinctive = "The canary sentinel value is xyzzy_#{System.unique_integer([:positive])}"
-      {:ok, _} = Memory.index(agent_id, distinctive, %{type: :fact})
+      {:ok, _} = Arbor.Memory.IndexOps.index(agent_id, distinctive, %{type: :fact})
 
       {_recall_out, prompt_out} = session_3_recall_and_build(agent_id, "sentinel")
 

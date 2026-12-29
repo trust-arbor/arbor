@@ -12,7 +12,6 @@ defmodule Arbor.Memory.SessionOps do
 
   alias Arbor.Memory.{
     ActionPatterns,
-    BackgroundChecks,
     Patterns,
     Preconscious,
     Retrieval,
@@ -136,34 +135,6 @@ defmodule Arbor.Memory.SessionOps do
   defdelegate relationships_absent?(agent_id),
     to: Arbor.Memory.RelationshipStore,
     as: :absent?
-
-  # ============================================================================
-  # Background Checks (Phase 4)
-  # ============================================================================
-
-  @doc """
-  Run all background checks for an agent.
-
-  Call this during heartbeats or on scheduled intervals. Returns:
-  - `:actions` - Things that should happen now (e.g., run consolidation)
-  - `:warnings` - Things the agent should know about
-  - `:suggestions` - Proposals created for agent review
-
-  ## Options
-
-  - `:action_history` - List of recent tool actions for pattern detection
-  - `:last_consolidation` - DateTime of last consolidation
-  - `:skip_consolidation` - Skip consolidation check (default: false)
-  - `:skip_patterns` - Skip action pattern detection (default: false)
-  - `:skip_insights` - Skip insight detection (default: false)
-
-  ## Examples
-
-      result = Arbor.Memory.run_background_checks("agent_001")
-      result = Arbor.Memory.run_background_checks("agent_001", action_history: history)
-  """
-  @spec run_background_checks(String.t(), keyword()) :: BackgroundChecks.check_result()
-  defdelegate run_background_checks(agent_id, opts \\ []), to: BackgroundChecks, as: :run
 
   @doc """
   Analyze memory patterns for an agent.

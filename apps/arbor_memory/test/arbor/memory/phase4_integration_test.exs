@@ -50,7 +50,10 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
     test "heartbeat → pattern detection → proposal → accept → graph update", %{agent_id: agent_id} do
       # 1. Populate the graph with some initial knowledge
       for i <- 1..5 do
-        Memory.add_knowledge(agent_id, %{type: :fact, content: "Initial fact #{i}"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
+          type: :fact,
+          content: "Initial fact #{i}"
+        })
       end
 
       # 2. Create action history with a repeated pattern
@@ -69,7 +72,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
 
       # 3. Run background checks (simulating heartbeat)
       result =
-        Memory.run_background_checks(agent_id,
+        Arbor.Memory.BackgroundChecks.run(agent_id,
           action_history: action_history,
           min_occurrences: 3,
           skip_insights: true
@@ -134,11 +137,15 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
       # Stay within the strict 64-item authority bound while crossing the trigger.
       for i <- 1..45 do
         assert {:ok, _node_id} =
-                 Memory.add_knowledge(agent_id, %{type: :fact, content: "Fact #{i}"})
+                 Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
+                   type: :fact,
+                   content: "Fact #{i}"
+                 })
       end
 
       # Run background checks
-      result = BackgroundChecks.check_consolidation(agent_id, size_threshold: 40)
+      result =
+        Arbor.Memory.BackgroundChecks.Core.check_consolidation(agent_id, size_threshold: 40)
 
       assert length(result.actions) == 1
       action = hd(result.actions)
@@ -154,14 +161,14 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
     test "decay risk warning when many nodes at low relevance", %{agent_id: agent_id} do
       # Add nodes with low relevance
       for i <- 1..10 do
-        Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :fact,
           content: "Low relevance #{i}",
           relevance: 0.15
         })
       end
 
-      result = BackgroundChecks.check_decay_status(agent_id, threshold: 0.25)
+      result = Arbor.Memory.BackgroundChecks.Core.check_decay_status(agent_id, threshold: 0.25)
 
       assert length(result.warnings) == 1
       warning = hd(result.warnings)
@@ -201,11 +208,11 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
     test "memory patterns analysis provides comprehensive view", %{agent_id: agent_id} do
       # Add varied nodes
       for i <- 1..10 do
-        Memory.add_knowledge(agent_id, %{type: :fact, content: "Fact #{i}"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Fact #{i}"})
       end
 
       for i <- 1..5 do
-        Memory.add_knowledge(agent_id, %{type: :skill, content: "Skill #{i}"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :skill, content: "Skill #{i}"})
       end
 
       analysis = Memory.analyze_memory_patterns(agent_id)
@@ -253,7 +260,7 @@ defmodule Arbor.Memory.Phase4IntegrationTest do
       assert stats.total == 3
 
       # Background checks
-      result = Memory.run_background_checks(agent_id, skip_insights: true)
+      result = Arbor.Memory.BackgroundChecks.run(agent_id, skip_insights: true)
       assert is_map(result)
 
       # Patterns analysis

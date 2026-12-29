@@ -62,7 +62,7 @@ defmodule Arbor.Memory.HistoricalAccumulationFormatTest do
     # This exact source atom was rejected before 5b7080b20. Its successful write
     # is separate from AgentSeed's semantic-index DateTime metadata rejection.
     assert {:ok, new_id} =
-             Memory.add_knowledge(ctx.agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent_id, %{
                type: :fact,
                content: "Synthetic new irrigation fact",
                metadata: %{source: :agent_tool}

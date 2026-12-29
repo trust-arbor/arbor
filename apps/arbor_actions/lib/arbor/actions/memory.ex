@@ -203,7 +203,7 @@ defmodule Arbor.Actions.Memory do
     end
 
     defp index_for_recall(agent_id, content, type_atom) do
-      case Arbor.Memory.index(agent_id, content, %{source: :agent_tool, type: type_atom}) do
+      case Arbor.Memory.IndexOps.index(agent_id, content, %{source: :agent_tool, type: type_atom}) do
         {:ok, _entry_id} ->
           true
 
@@ -336,7 +336,7 @@ defmodule Arbor.Actions.Memory do
               opts ++ Actions.auth_scope(context)
             )
           else
-            Arbor.Memory.recall(agent_id, params.query, opts)
+            Arbor.Memory.IndexOps.recall(agent_id, params.query, opts)
           end
 
         case recall_result do
@@ -590,7 +590,7 @@ defmodule Arbor.Actions.Memory do
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         metadata = params[:metadata] || %{}
 
-        case Arbor.Memory.index(agent_id, params.content, metadata) do
+        case Arbor.Memory.IndexOps.index(agent_id, params.content, metadata) do
           {:ok, _} ->
             Actions.emit_completed(__MODULE__, %{})
             {:ok, %{status: "indexed"}}

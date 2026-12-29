@@ -345,7 +345,7 @@ defmodule Arbor.Memory.PreconsciousTest do
       :ets.insert(:arbor_working_memory, {agent_id, wm})
 
       # Run background checks
-      result = BackgroundChecks.run(agent_id)
+      result = BackgroundChecks.run(agent_id, [])
 
       # Should include preconscious check results (may be empty if no matches)
       assert is_map(result)
@@ -386,7 +386,8 @@ defmodule Arbor.Memory.PreconsciousTest do
       :ets.insert(:arbor_working_memory, {agent_id, wm})
 
       # Call check_preconscious directly with low threshold
-      result = BackgroundChecks.check_preconscious(agent_id, relevance_threshold: 0.0)
+      result =
+        Arbor.Memory.BackgroundChecks.Core.check_preconscious(agent_id, relevance_threshold: 0.0)
 
       assert is_map(result)
       assert is_list(result.suggestions)

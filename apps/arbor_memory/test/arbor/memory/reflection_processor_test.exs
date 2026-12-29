@@ -814,7 +814,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "finds existing node by name", %{agent_id: agent_id} do
       {:ok, node_id} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
 
       assert {:ok, ^node_id} =
                Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "Elixir")
@@ -822,7 +822,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
 
     test "case-insensitive match", %{agent_id: agent_id} do
       {:ok, node_id} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
 
       assert {:ok, ^node_id} =
                Arbor.Memory.KnowledgeOps.find_knowledge_by_name(agent_id, "elixir")
@@ -928,7 +928,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
     test "does not create duplicate nodes", %{agent_id: agent_id} do
       # Pre-add a node
       {:ok, _} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
 
       # Integrate the same name
       ReflectionProcessor.integrate_knowledge_graph(
@@ -945,7 +945,7 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
     test "reuses existing node ID for edges", %{agent_id: agent_id} do
       # Pre-add a node
       {:ok, existing_id} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Elixir"})
 
       nodes = [
         %{"name" => "Elixir", "type" => "concept"},
@@ -969,8 +969,8 @@ defmodule Arbor.Memory.ReflectionProcessorTest do
     end
 
     test "edges work when both nodes pre-exist", %{agent_id: agent_id} do
-      {:ok, _} = Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "A"})
-      {:ok, _} = Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "B"})
+      {:ok, _} = Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "A"})
+      {:ok, _} = Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "B"})
 
       nodes = [
         %{"name" => "A", "type" => "concept"},

@@ -124,7 +124,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
         :ok
 
       {:error, _} ->
-        Arbor.Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :skill,
           content: content,
           metadata: %{source: :reflection_learning}
@@ -190,7 +190,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
         {:ok, existing_id}
 
       {:error, _} ->
-        Arbor.Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: PromptBuilder.safe_node_type(node_data["type"]),
           content: name,
           metadata: %{context: node_data["context"], source: :reflection}
@@ -347,7 +347,7 @@ defmodule Arbor.Memory.ReflectionProcessor.Integrations do
         :ok
 
       {:error, _} ->
-        Arbor.Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :insight,
           content: goal.description,
           metadata: %{source: :goal, goal_id: goal.id}

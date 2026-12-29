@@ -248,7 +248,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
           Task.Supervisor.start_child(task_sup, fn ->
             result =
               Arbor.Actions.SessionMemory.bridge(
-                Arbor.Memory,
+                Arbor.Memory.IndexOps,
                 :recall,
                 [agent_id, query],
                 {:ok, []}
@@ -324,7 +324,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
           Task.Supervisor.start_child(task_sup, fn ->
             result =
               Arbor.Actions.SessionMemory.bridge(
-                Arbor.Memory,
+                Arbor.Memory.IndexOps,
                 :recall,
                 [agent_id, query],
                 {:ok, []}
@@ -342,9 +342,9 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
                  _ -> false
                end),
                """
-               apply(Arbor.Memory, :recall, [agent_id, query]) from a
+               apply(Arbor.Memory.IndexOps, :recall, [agent_id, query]) from a
                Task.Supervisor.start_child worker was not observed as
-               Arbor.Memory.recall/2,3. Events: #{inspect(events)}
+               Arbor.Memory.IndexOps.recall/2,3. Events: #{inspect(events)}
                """
       after
         TraceHub.uninstall(hub)
@@ -393,13 +393,13 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
         task_sup = TraceHub.assert_supervised_turn_owner_traced!(hub).task_supervisor
         parent = self()
 
-        refute function_exported?(Arbor.Memory, :recall, 4)
+        refute function_exported?(Arbor.Memory.IndexOps, :recall, 4)
 
         {:ok, _worker} =
           Task.Supervisor.start_child(task_sup, fn ->
             result =
               Arbor.Actions.SessionMemory.bridge(
-                Arbor.Memory,
+                Arbor.Memory.IndexOps,
                 :recall,
                 [agent_id, query, :unused, :unused],
                 {:ok, []}
@@ -419,7 +419,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
                end),
                """
                SessionMemory.bridge returned its fallback without calling
-               Arbor.Memory.recall; that must not count as dispatched recall.
+               Arbor.Memory.IndexOps.recall; that must not count as dispatched recall.
                Events: #{inspect(events)}
                """
       after
@@ -452,8 +452,8 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
         TraceHub.install!(self(), [unique_agent_id("install-rollback")], [dead])
       end
 
-      assert {:traced, false} = :erlang.trace_info({Arbor.Memory, :recall, 2}, :traced)
-      assert {:traced, false} = :erlang.trace_info({Arbor.Memory, :recall, 3}, :traced)
+      assert {:traced, false} = :erlang.trace_info({Arbor.Memory.IndexOps, :recall, 2}, :traced)
+      assert {:traced, false} = :erlang.trace_info({Arbor.Memory.IndexOps, :recall, 3}, :traced)
     end
   end
 
@@ -466,7 +466,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedBaselineHelpersTest do
   end
 
   defp call_recall(agent_id, query) do
-    Arbor.Memory.recall(agent_id, query)
+    Arbor.Memory.IndexOps.recall(agent_id, query)
   rescue
     exception -> {:error, exception}
   catch

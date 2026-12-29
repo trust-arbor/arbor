@@ -305,7 +305,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedPersonalAgentBaselineTest do
 
       ctx.hub.task_supervisor
       |> Task.Supervisor.async_nolink(fn ->
-        Arbor.Memory.recall(conversationalist_id, canary_query)
+        Arbor.Memory.IndexOps.recall(conversationalist_id, canary_query)
       end)
       |> Task.await(5_000)
 
@@ -316,7 +316,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedPersonalAgentBaselineTest do
                _ -> false
              end),
              """
-             TraceHub did not observe a canary Arbor.Memory.recall/2 under
+             TraceHub did not observe a canary Arbor.Memory.IndexOps.recall/2 under
              Session.TaskSupervisor #{inspect(ctx.hub.task_supervisor)}; the empty
              follow-up drain proves nothing. Events: #{inspect(canary_events)}
              """
@@ -348,7 +348,7 @@ defmodule Arbor.Commands.Journeys.J0AuthenticatedPersonalAgentBaselineTest do
            """
            Authenticated Session turns freeze memory_write_policy to :deny.
            session_memory.recall must return precomputed private memories and
-           must not call Arbor.Memory.recall/2. Observed: #{inspect(dispatched)}
+           must not call Arbor.Memory.IndexOps.recall/2. Observed: #{inspect(dispatched)}
            Events: #{inspect(events)}
            """
   end

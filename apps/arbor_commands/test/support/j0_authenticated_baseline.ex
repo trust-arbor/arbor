@@ -386,7 +386,7 @@ defmodule Arbor.Commands.J0AuthenticatedBaseline do
   end
 
   def inspect_index(agent_id, query) do
-    case Arbor.Memory.recall(agent_id, query) do
+    case Arbor.Memory.IndexOps.recall(agent_id, query) do
       {:ok, results} -> {:ok, results}
       {:error, reason} -> {:error, reason}
       other -> {:error, {:unexpected_index_result, other}}

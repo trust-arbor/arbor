@@ -45,7 +45,7 @@ defmodule Arbor.Memory.IndexOps do
 
   ## Examples
 
-      {:ok, entry_id} = Arbor.Memory.index("agent_001", "Hello world", %{type: :fact})
+      {:ok, entry_id} = Arbor.Memory.IndexOps.index("agent_001", "Hello world", %{type: :fact})
   """
   @spec index(String.t(), String.t(), map(), keyword()) ::
           {:ok, String.t()} | {:error, term()}
@@ -89,8 +89,8 @@ defmodule Arbor.Memory.IndexOps do
 
   ## Examples
 
-      {:ok, results} = Arbor.Memory.recall("agent_001", "greeting")
-      {:ok, facts} = Arbor.Memory.recall("agent_001", "query", type: :fact, limit: 5)
+      {:ok, results} = Arbor.Memory.IndexOps.recall("agent_001", "greeting")
+      {:ok, facts} = Arbor.Memory.IndexOps.recall("agent_001", "query", type: :fact, limit: 5)
   """
   @spec recall(String.t(), String.t(), keyword()) ::
           {:ok, [map()]} | {:error, term()}

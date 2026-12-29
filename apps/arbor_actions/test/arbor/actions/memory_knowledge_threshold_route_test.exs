@@ -29,7 +29,7 @@ defmodule Arbor.Actions.MemoryKnowledgeThresholdRouteTest do
     on_exit(fn -> Memory.cleanup_for_agent(agent_id) end)
 
     assert {:ok, _node} =
-             Memory.add_knowledge(agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                type: :fact,
                content: "Threshold route fixture",
                relevance: 0.1

@@ -68,7 +68,7 @@ defmodule Arbor.Gateway.Memory.RouterTest do
     test "returns results for initialized agent", %{agent_id: agent_id} do
       # Initialize agent memory and index some content
       {:ok, _pid} = Memory.init_for_agent(agent_id)
-      {:ok, _entry_id} = Memory.index(agent_id, "The sky is blue", %{type: :fact})
+      {:ok, _entry_id} = Arbor.Memory.IndexOps.index(agent_id, "The sky is blue", %{type: :fact})
 
       body = %{agent_id: agent_id, query: "sky color"}
 

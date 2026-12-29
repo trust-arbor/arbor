@@ -99,7 +99,7 @@ defmodule Arbor.Agent.MentalExecutor do
         )
 
       not is_nil(note) ->
-        with_memory_bridge(:add_goal_note, [agent_id, goal_id, note])
+        with_memory_bridge(:add_goal_note, [agent_id, goal_id, note], Arbor.Memory.Goals)
 
       true ->
         {:error, :no_update_specified}
@@ -418,7 +418,7 @@ defmodule Arbor.Agent.MentalExecutor do
 
   # ── Runtime Bridge to Arbor.Memory ─────────────────────────────────
 
-  defp with_memory_bridge(function, args, module \\ Arbor.Memory) do
+  defp with_memory_bridge(function, args, module) do
     apply(module, function, args)
   rescue
     e -> {:error, Exception.message(e)}

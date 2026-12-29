@@ -544,7 +544,7 @@ defmodule Arbor.Agent.AgentSeed do
   end
 
   defp recall_memories(agent_id, query) do
-    case Arbor.Memory.recall(agent_id, query, limit: @default_recall_limit) do
+    case Arbor.Memory.IndexOps.recall(agent_id, query, limit: @default_recall_limit) do
       {:ok, memories} ->
         Logger.debug("Recalled #{length(memories)} memories",
           agent_id: agent_id,

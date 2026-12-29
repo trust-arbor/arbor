@@ -35,12 +35,14 @@ defmodule Arbor.Memory.IntegrationTest do
       {:ok, _pid} = Memory.init_for_agent(agent_id)
 
       # Index some content
-      {:ok, entry_id} = Memory.index(agent_id, "Elixir is a functional language", %{type: :fact})
+      {:ok, entry_id} =
+        Arbor.Memory.IndexOps.index(agent_id, "Elixir is a functional language", %{type: :fact})
+
       assert is_binary(entry_id)
 
       # Add knowledge
       {:ok, node_id} =
-        Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :fact,
           content: "Elixir runs on the BEAM"
         })
@@ -48,7 +50,7 @@ defmodule Arbor.Memory.IntegrationTest do
       assert is_binary(node_id)
 
       # Recall from index
-      {:ok, results} = Memory.recall(agent_id, "functional language")
+      {:ok, results} = Arbor.Memory.IndexOps.recall(agent_id, "functional language")
       assert results != []
 
       # Search knowledge graph
@@ -75,12 +77,12 @@ defmodule Arbor.Memory.IntegrationTest do
       {:ok, _} = Memory.init_for_agent(agent_b)
 
       # Index different content per agent
-      {:ok, _} = Memory.index(agent_a, "Agent A knowledge", %{type: :fact})
-      {:ok, _} = Memory.index(agent_b, "Agent B knowledge", %{type: :skill})
+      {:ok, _} = Arbor.Memory.IndexOps.index(agent_a, "Agent A knowledge", %{type: :fact})
+      {:ok, _} = Arbor.Memory.IndexOps.index(agent_b, "Agent B knowledge", %{type: :skill})
 
       # Each agent only sees their own content
-      {:ok, a_results} = Memory.recall(agent_a, "knowledge")
-      {:ok, b_results} = Memory.recall(agent_b, "knowledge")
+      {:ok, a_results} = Arbor.Memory.IndexOps.recall(agent_a, "knowledge")
+      {:ok, b_results} = Arbor.Memory.IndexOps.recall(agent_b, "knowledge")
 
       assert length(a_results) == 1
       assert hd(a_results).metadata[:type] == :fact
@@ -89,8 +91,11 @@ defmodule Arbor.Memory.IntegrationTest do
       assert hd(b_results).metadata[:type] == :skill
 
       # Knowledge graphs are independent
-      {:ok, _} = Memory.add_knowledge(agent_a, %{type: :fact, content: "A fact"})
-      {:ok, _} = Memory.add_knowledge(agent_b, %{type: :skill, content: "B skill"})
+      {:ok, _} =
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_a, %{type: :fact, content: "A fact"})
+
+      {:ok, _} =
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_b, %{type: :skill, content: "B skill"})
 
       {:ok, a_stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_a)
       {:ok, b_stats} = Arbor.Memory.KnowledgeOps.knowledge_stats(agent_b)
@@ -110,14 +115,14 @@ defmodule Arbor.Memory.IntegrationTest do
 
       # Add high and low relevance nodes
       {:ok, _} =
-        Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :fact,
           content: "Important fact",
           relevance: 1.0
         })
 
       {:ok, _} =
-        Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :fact,
           content: "Fading memory",
           relevance: 0.15
@@ -139,7 +144,8 @@ defmodule Arbor.Memory.IntegrationTest do
       {:ok, _} = Memory.init_for_agent(agent_id)
 
       # Add knowledge so graph exists
-      {:ok, _} = Memory.add_knowledge(agent_id, %{type: :fact, content: "Base fact"})
+      {:ok, _} =
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Base fact"})
 
       # Get pending (should be empty initially)
       {:ok, pending} = GraphOps.get_pending_proposals(agent_id)

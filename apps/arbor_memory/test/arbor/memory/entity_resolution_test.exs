@@ -148,7 +148,11 @@ defmodule Arbor.Memory.EntityResolutionTest do
 
   defp add(agent, content, metadata, type \\ :fact) do
     assert {:ok, id} =
-             Memory.add_knowledge(agent, %{type: type, content: content, metadata: metadata})
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent, %{
+               type: type,
+               content: content,
+               metadata: metadata
+             })
 
     id
   end

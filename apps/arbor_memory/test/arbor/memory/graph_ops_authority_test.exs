@@ -93,7 +93,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
       )
 
     assert {:ok, first_id} =
-             Memory.add_knowledge(agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                type: :fact,
                content: "first durable node",
                relevance: 0.4,
@@ -101,7 +101,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
              })
 
     assert {:ok, second_id} =
-             Memory.add_knowledge(agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                type: :fact,
                content: "second durable node",
                skip_dedup: true
@@ -177,7 +177,7 @@ defmodule Arbor.Memory.GraphOpsAuthorityTest do
     Agent.update(control, &%{&1 | armed: true})
 
     assert {:ok, node_id} =
-             Memory.add_knowledge(agent_id, %{
+             Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                type: :fact,
                content: "one ambiguous public effect",
                relevance: 0.4,

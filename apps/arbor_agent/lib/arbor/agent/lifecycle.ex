@@ -2484,7 +2484,7 @@ defmodule Arbor.Agent.Lifecycle do
       content = item[:content] || item["content"] || to_string(item)
       category = item[:category] || item["category"] || "general"
 
-      Arbor.Memory.add_knowledge(agent_id, %{
+      Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
         type: :fact,
         content: content,
         relevance: 0.8,

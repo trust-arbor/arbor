@@ -28,8 +28,8 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
   @moduletag :fast
   @moduletag :integration
   @memory_calls [
-    {Memory, :recall, 3},
-    {Memory, :index, 3},
+    {Arbor.Memory.IndexOps, :recall, 3},
+    {Arbor.Memory.IndexOps, :index, 3},
     {WorkingMemoryOps, :save_working_memory, 2},
     {KnowledgeOps, :should_consolidate?, 1},
     {ThinkingOps, :record_thinking, 3}
@@ -191,7 +191,7 @@ defmodule Arbor.Agent.HostMemoryOwnershipTest do
     assert Enum.filter(calls, &match?({KnowledgeOps, :should_consolidate?, _}, &1)) ==
              [{KnowledgeOps, :should_consolidate?, [ctx.agent_id]}]
 
-    refute Enum.any?(calls, &match?({Memory, :index, _}, &1))
+    refute Enum.any?(calls, &match?({Arbor.Memory.IndexOps, :index, _}, &1))
     assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(ctx.agent_id)
   end
 

@@ -177,7 +177,7 @@ defmodule Arbor.Memory.AuthorizationE2ETest do
       caller = unique_caller()
       {:ok, _} = Arbor.Memory.init_for_agent(agent_id, graph_enabled: true)
 
-      Arbor.Memory.add_knowledge(agent_id, %{
+      Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
         type: :fact,
         content: "searchable e2e knowledge"
       })
@@ -233,7 +233,7 @@ defmodule Arbor.Memory.AuthorizationE2ETest do
       agent_id = "#{@agent_id}_recall_ok"
       caller = unique_caller()
       {:ok, _} = Arbor.Memory.init_for_agent(agent_id)
-      Arbor.Memory.index(agent_id, "important recall fact", %{type: :fact})
+      Arbor.Memory.IndexOps.index(agent_id, "important recall fact", %{type: :fact})
 
       {:ok, _cap} =
         Arbor.Security.grant_fixture(
@@ -494,7 +494,7 @@ defmodule Arbor.Memory.AuthorizationE2ETest do
       agent_x: agent_x,
       caller: caller
     } do
-      Arbor.Memory.index(agent_x, "wildcard test fact", %{type: :fact})
+      Arbor.Memory.IndexOps.index(agent_x, "wildcard test fact", %{type: :fact})
 
       result = Arbor.Memory.authorize_recall(caller, agent_x, "wildcard test")
       refute match?({:error, {:unauthorized, _}}, result)

@@ -180,7 +180,7 @@ defmodule Arbor.Actions.SessionMemoryTest do
       on_exit(fn -> Arbor.Memory.cleanup_for_agent(agent_id) end)
 
       assert {:ok, _node_id} =
-               Arbor.Memory.add_knowledge(agent_id, %{
+               Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                  type: :fact,
                  content: "Consolidation bridge fixture"
                })

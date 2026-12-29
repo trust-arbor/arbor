@@ -92,12 +92,12 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
       taint = hostile_taint()
 
       assert {:ok, id} =
-               Memory.index(agent, "poisoned source", %{type: :fact},
+               Arbor.Memory.IndexOps.index(agent, "poisoned source", %{type: :fact},
                  embedding: vector(),
                  taint: taint
                )
 
-      assert {:ok, [result]} = Memory.recall(agent, "source", embedding: vector())
+      assert {:ok, [result]} = Arbor.Memory.IndexOps.recall(agent, "source", embedding: vector())
       assert result.id == id
       assert result.taint == taint
       assert result.provenance_status == :verified
@@ -105,7 +105,10 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
       if backend != :ets do
         :ok = IndexSupervisor.stop_index(agent)
         start_memory(backend, agent)
-        assert {:ok, [recalled]} = Memory.recall(agent, "source", embedding: vector())
+
+        assert {:ok, [recalled]} =
+                 Arbor.Memory.IndexOps.recall(agent, "source", embedding: vector())
+
         assert recalled.taint == taint
       end
     end
@@ -117,21 +120,24 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
       agent = start_memory(backend)
 
       assert {:ok, _} =
-               Memory.index(
+               Arbor.Memory.IndexOps.index(
                  agent,
                  "unknown source",
                  %{taint: "trusted", provenance_status: "verified"},
                  embedding: vector()
                )
 
-      assert {:ok, [result]} = Memory.recall(agent, "source", embedding: vector())
+      assert {:ok, [result]} = Arbor.Memory.IndexOps.recall(agent, "source", embedding: vector())
       assert result.taint == TaintEnvelope.missing_fallback()
       assert result.provenance_status == :legacy_unlabeled
 
       if backend != :ets do
         :ok = IndexSupervisor.stop_index(agent)
         start_memory(backend, agent)
-        assert {:ok, [recalled]} = Memory.recall(agent, "source", embedding: vector())
+
+        assert {:ok, [recalled]} =
+                 Arbor.Memory.IndexOps.recall(agent, "source", embedding: vector())
+
         assert recalled.provenance_status == :legacy_unlabeled
       end
     end
@@ -147,13 +153,13 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
                taint: taint
              )
 
-    assert {:ok, results} = Memory.recall(agent, "source", embedding: vector())
+    assert {:ok, results} = Arbor.Memory.IndexOps.recall(agent, "source", embedding: vector())
     assert Enum.sort(Enum.map(results, & &1.id)) == Enum.sort(ids)
     assert Enum.all?(results, &(&1.taint == taint))
 
     :ok = IndexSupervisor.stop_index(agent)
     start_memory(:dual, agent)
-    assert {:ok, rehydrated} = Memory.recall(agent, "source", embedding: vector())
+    assert {:ok, rehydrated} = Arbor.Memory.IndexOps.recall(agent, "source", embedding: vector())
     assert Enum.sort(Enum.map(rehydrated, & &1.id)) == Enum.sort(ids)
     assert Enum.all?(rehydrated, &(&1.taint == taint))
   end
@@ -162,7 +168,10 @@ defmodule Arbor.Memory.IndexTaintSecurityRegressionTest do
     agent = start_memory(:ets)
 
     assert {:error, _} =
-             Memory.index(agent, "source", %{}, embedding: vector(), taint: %{level: :bogus})
+             Arbor.Memory.IndexOps.index(agent, "source", %{},
+               embedding: vector(),
+               taint: %{level: :bogus}
+             )
 
     assert {:ok, %{entry_count: 0}} = IndexOps.index_stats(agent)
   end

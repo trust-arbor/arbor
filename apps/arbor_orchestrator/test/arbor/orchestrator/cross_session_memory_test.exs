@@ -256,7 +256,7 @@ defmodule Arbor.Orchestrator.CrossSessionMemoryTest do
       # it survives session restarts (per-agent ETS index), so a fresh session's
       # recall node can retrieve it.
       Arbor.Memory.init_for_agent(ctx.identity.agent_id, index_enabled: true)
-      assert {:ok, _entry_id} = Arbor.Memory.index(ctx.identity.agent_id, @fact)
+      assert {:ok, _entry_id} = Arbor.Memory.IndexOps.index(ctx.identity.agent_id, @fact)
 
       # SESSION 2: a brand-new session for the same agent asks about the fact.
       pid = start_fresh_session(ctx, ctx.identity)

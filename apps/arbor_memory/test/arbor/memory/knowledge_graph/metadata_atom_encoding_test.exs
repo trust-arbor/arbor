@@ -44,7 +44,7 @@ defmodule Arbor.Memory.KnowledgeGraph.MetadataAtomEncodingTest do
         metadata: %{source: :agent_tool}
       }
 
-      assert {:ok, node_id} = Memory.add_knowledge(agent_id, node_data)
+      assert {:ok, node_id} = Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, node_data)
       assert is_binary(node_id)
     end
 
@@ -56,7 +56,7 @@ defmodule Arbor.Memory.KnowledgeGraph.MetadataAtomEncodingTest do
       # never touches the codec.
       for source <- [:agent_tool, :reflection_learning] do
         assert {:ok, _} =
-                 Memory.add_knowledge(agent_id, %{
+                 Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                    type: :fact,
                    content: "content for #{source}",
                    metadata: %{source: source}
@@ -71,7 +71,7 @@ defmodule Arbor.Memory.KnowledgeGraph.MetadataAtomEncodingTest do
       # this must stay closed. If this ever passes, the catch-all was widened and
       # the protection is gone.
       assert {:error, :invalid_graph} =
-               Memory.add_knowledge(agent_id, %{
+               Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                  type: :fact,
                  content: "unlisted atom value",
                  metadata: %{source: :definitely_not_allowlisted_xyzzy}
@@ -81,7 +81,7 @@ defmodule Arbor.Memory.KnowledgeGraph.MetadataAtomEncodingTest do
     test "string-valued metadata is always safe", %{agent_id: agent_id} do
       # The escape hatch for callers that don't want to touch the allowlist.
       assert {:ok, _} =
-               Memory.add_knowledge(agent_id, %{
+               Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
                  type: :fact,
                  content: "string source",
                  metadata: %{source: "any_string_works"}

@@ -120,7 +120,6 @@ defmodule Arbor.Gateway.Memory.Router do
 
   alias Arbor.Common.SafeAtom
   alias Arbor.Gateway.Schemas
-  alias Arbor.Memory
   alias Arbor.Memory.Summarizer
   alias Arbor.Memory.WorkingMemoryOps
 
@@ -144,7 +143,7 @@ defmodule Arbor.Gateway.Memory.Router do
           :ok ->
             opts = build_recall_opts(validated)
 
-            case Memory.recall(agent_id, validated["query"], opts) do
+            case Arbor.Memory.IndexOps.recall(agent_id, validated["query"], opts) do
               {:ok, results} ->
                 json_response(conn, 200, %{status: "ok", results: format_results(results)})
 
@@ -179,7 +178,7 @@ defmodule Arbor.Gateway.Memory.Router do
             # Convert string keys to atoms for type/source
             safe_metadata = atomize_metadata(validated["metadata"] || %{})
 
-            case Memory.index(agent_id, validated["content"], safe_metadata) do
+            case Arbor.Memory.IndexOps.index(agent_id, validated["content"], safe_metadata) do
               {:ok, entry_id} ->
                 json_response(conn, 200, %{status: "ok", entry_id: entry_id})
 

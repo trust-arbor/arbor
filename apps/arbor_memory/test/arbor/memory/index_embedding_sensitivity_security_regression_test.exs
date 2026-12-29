@@ -65,7 +65,8 @@ defmodule Arbor.Memory.IndexEmbeddingSensitivitySecurityRegressionTest do
   } do
     content = "The internal project milestone is ready for review."
 
-    assert {:ok, _entry_id} = Memory.index(agent, content, %{type: :fact}, taint: taint)
+    assert {:ok, _entry_id} =
+             Arbor.Memory.IndexOps.index(agent, content, %{type: :fact}, taint: taint)
 
     assert_receive {:embedding_input, ^content, opts}
     assert Keyword.get(opts, :taint) == taint
@@ -96,11 +97,11 @@ defmodule Arbor.Memory.IndexEmbeddingSensitivitySecurityRegressionTest do
     query = "Which unreleased project milestone is ready?"
 
     assert {:ok, _entry_id} =
-             Memory.index(agent, "A milestone is ready.", %{}, taint: taint)
+             Arbor.Memory.IndexOps.index(agent, "A milestone is ready.", %{}, taint: taint)
 
     assert_receive {:embedding_input, "A milestone is ready.", _seed_opts}
 
-    assert {:ok, [_match]} = Memory.recall(agent, query, taint: taint)
+    assert {:ok, [_match]} = Arbor.Memory.IndexOps.recall(agent, query, taint: taint)
 
     assert_receive {:embedding_input, ^query, opts}
     assert Keyword.get(opts, :taint) == taint

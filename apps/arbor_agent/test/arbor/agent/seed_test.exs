@@ -254,7 +254,10 @@ defmodule Arbor.Agent.SeedTest do
       # knowledge_graph == nil and went order-dependently red.
       agent_id = "seed_kg_#{System.unique_integer([:positive])}"
       assert {:ok, _pid} = Memory.init_for_agent(agent_id)
-      assert {:ok, _node_id} = Memory.add_knowledge(agent_id, %{type: :fact, content: "seeded"})
+
+      assert {:ok, _node_id} =
+               Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "seeded"})
+
       on_exit(fn -> Memory.cleanup_for_agent(agent_id) end)
 
       {:ok, seed} = Seed.capture(agent_id)

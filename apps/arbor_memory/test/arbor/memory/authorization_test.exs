@@ -132,7 +132,7 @@ defmodule Arbor.Memory.AuthorizationTest do
     setup do
       agent_id = "#{@agent_id}_recall"
       {:ok, _} = Arbor.Memory.init_for_agent(agent_id)
-      Arbor.Memory.index(agent_id, "important test fact", %{type: :fact})
+      Arbor.Memory.IndexOps.index(agent_id, "important test fact", %{type: :fact})
       on_exit(fn -> Arbor.Memory.cleanup_for_agent(agent_id) end)
       %{agent_id: agent_id}
     end
@@ -148,7 +148,7 @@ defmodule Arbor.Memory.AuthorizationTest do
       agent_id = "#{@agent_id}_search"
       {:ok, _} = Arbor.Memory.init_for_agent(agent_id, graph_enabled: true)
 
-      Arbor.Memory.add_knowledge(agent_id, %{
+      Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
         type: :fact,
         content: "searchable knowledge"
       })

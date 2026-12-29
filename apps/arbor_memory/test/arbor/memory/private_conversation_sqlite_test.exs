@@ -184,7 +184,7 @@ defmodule Arbor.Memory.PrivateConversationSQLiteTest do
     assert {:ok, %{entry_count: 1}} = IndexOps.index_stats(agent_id)
 
     assert {:ok, results} =
-             Memory.recall(agent_id, "ordinary public control",
+             Arbor.Memory.IndexOps.recall(agent_id, "ordinary public control",
                embedding: vector(),
                threshold: 0.9
              )

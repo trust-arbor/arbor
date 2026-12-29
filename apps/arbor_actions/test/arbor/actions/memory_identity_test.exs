@@ -208,7 +208,7 @@ defmodule Arbor.Actions.MemoryIdentityTest do
     end
 
     test "includes graph stats when graph exists", %{agent_id: agent_id, context: ctx} do
-      Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Test fact"})
+      Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Test fact"})
 
       assert {:ok, result} =
                MemoryIdentity.IntrospectMemory.run(%{}, ctx)
@@ -228,7 +228,7 @@ defmodule Arbor.Actions.MemoryIdentityTest do
 
     test "includes near-threshold nodes when graph has data", %{agent_id: agent_id, context: ctx} do
       # Add a low-relevance node
-      Arbor.Memory.add_knowledge(agent_id, %{
+      Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
         type: :fact,
         content: "Low relevance node for threshold test",
         relevance: 0.1

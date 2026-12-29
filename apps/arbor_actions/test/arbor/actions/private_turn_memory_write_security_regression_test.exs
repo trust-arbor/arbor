@@ -125,7 +125,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
         [
           {Actions.Memory.Remember, :run, 2},
           {Memory, :authorize_add_knowledge_with_outcome, 4},
-          {Memory, :index, 3},
+          {Arbor.Memory.IndexOps, :index, 3},
           {Arbor.Trust, :authorize, 4}
         ]
       )
@@ -195,7 +195,9 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
 
   test "security regression: private Session recall consumes precomputed data without generic query embedding",
        ctx do
-    assert {:ok, _} = Memory.index(ctx.agent_id, "ordinary agent-wide recall control")
+    assert {:ok, _} =
+             Arbor.Memory.IndexOps.index(ctx.agent_id, "ordinary agent-wide recall control")
+
     context = Map.put(ctx.context, :allow_pipeline_internal, true)
     private = [%{id: "verified-private-row", content: "private precomputed recall"}]
 
@@ -215,7 +217,11 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
             Map.put(context, :memory_write_policy, :deny)
           )
         end,
-        [{Memory, :recall, 2}, {Memory, :recall, 3}, {LocalEmbedding, :embed, 1}]
+        [
+          {Arbor.Memory.IndexOps, :recall, 2},
+          {Arbor.Memory.IndexOps, :recall, 3},
+          {LocalEmbedding, :embed, 1}
+        ]
       )
 
     assert {:ok, %{recalled_memories: ^private}} = result
@@ -273,7 +279,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
         [
           {Actions.Memory.Recall, :run, 2},
           {Memory, :authorize_recall, 4},
-          {Memory, :recall, 3},
+          {Arbor.Memory.IndexOps, :recall, 3},
           {LocalEmbedding, :embed, 1}
         ]
       )
@@ -306,7 +312,7 @@ defmodule Arbor.Actions.PrivateTurnMemoryWriteSecurityRegressionTest do
             Map.put(context, :memory_write_policy, :deny)
           )
         end,
-        [{Actions.Memory.Remember, :run, 2}, {Memory, :index, 3}]
+        [{Actions.Memory.Remember, :run, 2}, {Arbor.Memory.IndexOps, :index, 3}]
       )
 
     assert result == @denied

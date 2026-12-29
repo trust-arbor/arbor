@@ -96,4 +96,9 @@ defmodule Arbor.Memory.Goals do
   @spec private_goal_context(term(), String.t()) ::
           {:ok, String.t()} | {:error, term()}
   defdelegate private_goal_context(admission, model), to: GoalStore
+
+  @doc "Add a note to the goal's notes list."
+  @spec add_goal_note(String.t(), String.t(), String.t()) ::
+          {:ok, struct()} | {:error, :not_found}
+  defdelegate add_goal_note(agent_id, goal_id, note), to: GoalStore, as: :add_note
 end

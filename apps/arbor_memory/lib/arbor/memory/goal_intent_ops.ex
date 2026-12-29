@@ -40,15 +40,6 @@ defmodule Arbor.Memory.GoalIntentOps do
   defdelegate fail_goal(agent_id, goal_id, reason \\ nil), to: GoalStore
 
   @doc """
-  Add a note to a goal's notes list.
-  """
-  @spec add_goal_note(String.t(), String.t(), String.t()) ::
-          {:ok, struct()} | {:error, :not_found}
-  def add_goal_note(agent_id, goal_id, note) do
-    GoalStore.add_note(agent_id, goal_id, note)
-  end
-
-  @doc """
   Export all goals for an agent as serializable maps.
 
   Used by Seed capture to snapshot goal state.

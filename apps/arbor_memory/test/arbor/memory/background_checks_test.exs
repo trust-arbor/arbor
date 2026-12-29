@@ -71,7 +71,8 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       create_graph_with_nodes(agent_id, nodes)
 
-      result = BackgroundChecks.check_consolidation(agent_id, size_threshold: 50)
+      result =
+        Arbor.Memory.BackgroundChecks.Core.check_consolidation(agent_id, size_threshold: 50)
 
       assert length(result.actions) == 1
       action = hd(result.actions)
@@ -84,7 +85,8 @@ defmodule Arbor.Memory.BackgroundChecksTest do
         %{type: :fact, content: "Small graph"}
       ])
 
-      result = BackgroundChecks.check_consolidation(agent_id, size_threshold: 100)
+      result =
+        Arbor.Memory.BackgroundChecks.Core.check_consolidation(agent_id, size_threshold: 100)
 
       assert result.actions == []
     end
@@ -114,7 +116,10 @@ defmodule Arbor.Memory.BackgroundChecksTest do
       :ok = KnowledgeGraphStore.save_graph(agent_id, graph)
 
       result =
-        BackgroundChecks.check_unused_pins(agent_id, access_threshold: 3, days_threshold: 7)
+        Arbor.Memory.BackgroundChecks.Core.check_unused_pins(agent_id,
+          access_threshold: 3,
+          days_threshold: 7
+        )
 
       assert length(result.warnings) == 1
       warning = hd(result.warnings)
@@ -139,7 +144,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       :ok = KnowledgeGraphStore.save_graph(agent_id, graph)
 
-      result = BackgroundChecks.check_unused_pins(agent_id, access_threshold: 3)
+      result = Arbor.Memory.BackgroundChecks.Core.check_unused_pins(agent_id, access_threshold: 3)
 
       assert result.warnings == []
     end
@@ -157,7 +162,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       create_graph_with_nodes(agent_id, nodes)
 
-      result = BackgroundChecks.check_decay_status(agent_id, threshold: 0.25)
+      result = Arbor.Memory.BackgroundChecks.Core.check_decay_status(agent_id, threshold: 0.25)
 
       assert length(result.warnings) == 1
       warning = hd(result.warnings)
@@ -172,7 +177,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       create_graph_with_nodes(agent_id, nodes)
 
-      result = BackgroundChecks.check_decay_status(agent_id, threshold: 0.25)
+      result = Arbor.Memory.BackgroundChecks.Core.check_decay_status(agent_id, threshold: 0.25)
 
       assert result.warnings == []
     end
@@ -196,7 +201,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
         end
 
       result =
-        BackgroundChecks.check_action_patterns(agent_id,
+        Arbor.Memory.BackgroundChecks.Core.check_action_patterns(agent_id,
           action_history: history,
           min_occurrences: 3
         )
@@ -212,7 +217,10 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       history = [%{tool: "Read", status: :success, timestamp: DateTime.utc_now()}]
 
-      result = BackgroundChecks.check_action_patterns(agent_id, action_history: history)
+      result =
+        Arbor.Memory.BackgroundChecks.Core.check_action_patterns(agent_id,
+          action_history: history
+        )
 
       assert result.suggestions == []
     end
@@ -227,7 +235,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
         Proposal.create(agent_id, :fact, %{content: "Pending #{i}"})
       end
 
-      result = BackgroundChecks.suggest_introspection(agent_id)
+      result = Arbor.Memory.BackgroundChecks.Core.suggest_introspection(agent_id)
 
       assert length(result.warnings) == 1
       warning = hd(result.warnings)
@@ -240,7 +248,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       Proposal.create(agent_id, :fact, %{content: "Single"})
 
-      result = BackgroundChecks.suggest_introspection(agent_id)
+      result = Arbor.Memory.BackgroundChecks.Core.suggest_introspection(agent_id)
 
       assert result.warnings == []
     end
@@ -298,7 +306,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
 
       create_graph_with_nodes(agent_id, nodes)
 
-      {analysis, result} = BackgroundChecks.analyze_patterns(agent_id)
+      {analysis, result} = Arbor.Memory.BackgroundChecks.Core.analyze_patterns(agent_id)
 
       assert is_map(analysis)
       assert Map.has_key?(analysis, :type_distribution)
@@ -306,7 +314,7 @@ defmodule Arbor.Memory.BackgroundChecksTest do
     end
 
     test "handles missing agent", %{agent_id: _agent_id} do
-      {error, result} = BackgroundChecks.analyze_patterns("nonexistent")
+      {error, result} = Arbor.Memory.BackgroundChecks.Core.analyze_patterns("nonexistent")
 
       assert error == {:error, :graph_not_initialized}
       assert result.actions == []

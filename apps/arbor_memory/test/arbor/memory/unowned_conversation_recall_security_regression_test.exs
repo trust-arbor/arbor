@@ -139,16 +139,22 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
 
     for metadata <- conversation_metadata() do
       assert {:ok, _} =
-               Memory.index(ctx.agent_id, "excluded conversation", metadata, embedding: vector())
+               Arbor.Memory.IndexOps.index(ctx.agent_id, "excluded conversation", metadata,
+                 embedding: vector()
+               )
     end
 
     assert {:ok, control_id} =
-             Memory.index(ctx.agent_id, "unmarked control", %{type: :fact},
+             Arbor.Memory.IndexOps.index(ctx.agent_id, "unmarked control", %{type: :fact},
                embedding: less_similar_vector()
              )
 
     assert {:ok, [%{id: ^control_id}]} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), threshold: -1.0, limit: 1)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query",
+               embedding: vector(),
+               threshold: -1.0,
+               limit: 1
+             )
 
     assert {:ok, %{entry_count: 6}} = IndexOps.index_stats(ctx.agent_id)
   end
@@ -157,12 +163,14 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     pid = start_index(ctx.agent_id, :ets)
 
     assert {:ok, hidden_id} =
-             Memory.index(ctx.agent_id, "excluded conversation", forged_metadata(),
+             Arbor.Memory.IndexOps.index(ctx.agent_id, "excluded conversation", forged_metadata(),
                embedding: vector()
              )
 
     assert {:ok, control_id} =
-             Memory.index(ctx.agent_id, "unmarked control", %{type: :fact}, embedding: vector())
+             Arbor.Memory.IndexOps.index(ctx.agent_id, "unmarked control", %{type: :fact},
+               embedding: vector()
+             )
 
     # Observe the test-owned cache only to prove the secondary no-access-mutation
     # invariant; the disclosure assertion itself remains on the public API.
@@ -178,12 +186,17 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     start_index(ctx.agent_id, :ets)
 
     assert {:ok, _} =
-             Memory.index(ctx.agent_id, "HIDDEN_TRANSCRIPT", %{type: :conversation},
+             Arbor.Memory.IndexOps.index(
+               ctx.agent_id,
+               "HIDDEN_TRANSCRIPT",
+               %{type: :conversation},
                embedding: vector()
              )
 
     assert {:ok, _} =
-             Memory.index(ctx.agent_id, "VISIBLE_CONTROL", %{type: :fact}, embedding: vector())
+             Arbor.Memory.IndexOps.index(ctx.agent_id, "VISIBLE_CONTROL", %{type: :fact},
+               embedding: vector()
+             )
 
     assert {:ok, text} = Memory.let_me_recall(ctx.agent_id, "query", embedding: vector())
     assert text =~ "VISIBLE_CONTROL"
@@ -196,7 +209,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     start_index(ctx.agent_id, :pgvector, rehydrate: false)
 
     assert {:ok, [%{id: "mem_control"}]} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
 
     assert StrictSeam.searches() == 1
     assert map_size(StrictSeam.records()) == 3
@@ -233,7 +246,9 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
 
     # A backend top-1 conversation is omitted; this slice does not implement
     # owner-aware overfetch/completeness or a replacement ANN query engine.
-    assert {:ok, []} = Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 1)
+    assert {:ok, []} =
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 1)
+
     assert StrictSeam.searches() == 1
   end
 
@@ -242,10 +257,13 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     start_index(ctx.agent_id, :pgvector, rehydrate: false)
 
     assert {:ok, []} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), type: :conversation)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query",
+               embedding: vector(),
+               type: :conversation
+             )
 
     assert {:ok, [%{id: "mem_control"}]} =
-             Memory.recall(ctx.agent_id, "query",
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query",
                embedding: vector(),
                types: [:conversation, :fact]
              )
@@ -286,7 +304,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
       assert {:ok, %{entry_count: 3}} = IndexOps.index_stats(ctx.agent_id)
 
       assert {:ok, [%{id: "mem_control"}]} =
-               Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
+               Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
 
       assert {:error, :not_found} = Index.get(pid, "mem_category_conversation")
       assert {:error, :not_found} = Index.get(pid, "mem_metadata_conversation")
@@ -308,7 +326,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:error, :not_found} = Index.get(pid, "mem_category_conversation")
 
     assert {:ok, [%{id: "mem_control"}]} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
 
     assert records_for_agent(ctx.agent_id) == stored
   end
@@ -338,7 +356,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:error, :not_found} = Index.get(pid, "mem_reverse_alias")
 
     assert {:ok, [%{id: "mem_control"}]} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
 
     assert records_for_agent(ctx.agent_id) == stored
 
@@ -348,7 +366,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:error, :not_found} = Index.get(cold_pid, "mem_reverse_alias")
 
     assert {:ok, [%{id: "mem_control"}]} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
 
     assert records_for_agent(ctx.agent_id) == stored
   end
@@ -365,7 +383,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
     assert {:error, :not_found} = Index.get(pid, "mem_category_conversation")
 
     assert {:ok, [%{id: "mem_control"}]} =
-             Memory.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
+             Arbor.Memory.IndexOps.recall(ctx.agent_id, "query", embedding: vector(), limit: 10)
 
     assert records_for_agent(ctx.agent_id) == stored
   end
@@ -435,7 +453,7 @@ defmodule Arbor.Memory.UnownedConversationRecallSecurityRegressionTest do
   end
 
   defp read(:index, agent_id),
-    do: Memory.recall(agent_id, "query", embedding: vector(), limit: 10)
+    do: Arbor.Memory.IndexOps.recall(agent_id, "query", embedding: vector(), limit: 10)
 
   defp read(:embeddings, agent_id), do: Memory.search_embeddings(agent_id, vector(), limit: 10)
 

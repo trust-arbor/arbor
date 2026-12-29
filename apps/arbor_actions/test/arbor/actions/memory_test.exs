@@ -119,7 +119,8 @@ defmodule Arbor.Actions.MemoryTest do
       assert result.stored == true
       assert result.indexed == true
 
-      assert {:ok, recalled} = Arbor.Memory.recall(agent_id, "onboarding passphrase", limit: 5)
+      assert {:ok, recalled} =
+               Arbor.Memory.IndexOps.recall(agent_id, "onboarding passphrase", limit: 5)
 
       assert Enum.any?(recalled, fn entry ->
                String.contains?(to_string(entry[:content] || entry[:text] || ""), "HELIOTROPE-7")
@@ -140,7 +141,7 @@ defmodule Arbor.Actions.MemoryTest do
     test "links entities when they exist", %{agent_id: agent_id, context: ctx} do
       # Create a node named "Elixir"
       {:ok, _id} =
-        Arbor.Memory.add_knowledge(agent_id, %{
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{
           type: :fact,
           content: "Elixir is a programming language",
           metadata: %{name: "Elixir"}
@@ -240,7 +241,7 @@ defmodule Arbor.Actions.MemoryTest do
   describe "Recall" do
     test "searches memory", %{agent_id: agent_id, context: ctx} do
       # Index some content first
-      Arbor.Memory.index(agent_id, "Elixir pattern matching is powerful", %{type: :fact})
+      Arbor.Memory.IndexOps.index(agent_id, "Elixir pattern matching is powerful", %{type: :fact})
 
       assert {:ok, result} =
                Memory.Recall.run(
@@ -296,7 +297,7 @@ defmodule Arbor.Actions.MemoryTest do
     test "exposes node id alongside the already-computed similarity, without removing existing keys",
          %{agent_id: agent_id, context: ctx} do
       content = "id visibility recall content"
-      assert {:ok, entry_id} = Arbor.Memory.index(agent_id, content, %{type: :fact})
+      assert {:ok, entry_id} = Arbor.Memory.IndexOps.index(agent_id, content, %{type: :fact})
 
       # Querying with the exact indexed content makes the deterministic
       # hermetic hash-fallback embedding score this as an exact match
@@ -319,10 +320,10 @@ defmodule Arbor.Actions.MemoryTest do
   describe "Connect" do
     test "links two knowledge nodes", %{agent_id: agent_id, context: ctx} do
       {:ok, node_a} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Node A"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Node A"})
 
       {:ok, node_b} =
-        Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Node B"})
+        Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Node B"})
 
       assert {:ok, result} =
                Memory.Connect.run(
@@ -367,7 +368,7 @@ defmodule Arbor.Actions.MemoryTest do
   describe "Reflect" do
     test "returns graph stats", %{agent_id: agent_id, context: ctx} do
       # Add some knowledge first
-      Arbor.Memory.add_knowledge(agent_id, %{type: :fact, content: "Test fact"})
+      Arbor.Memory.KnowledgeOps.add_knowledge(agent_id, %{type: :fact, content: "Test fact"})
 
       assert {:ok, result} =
                Memory.Reflect.run(%{include_stats: true}, ctx)
