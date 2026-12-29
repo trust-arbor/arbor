@@ -7,6 +7,7 @@ defmodule Arbor.Comms.ChannelTransportProviderTest do
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
   alias Arbor.Security.Crypto
+  alias Arbor.Security.TestBootstrap
 
   @moduletag :fast
 
@@ -126,7 +127,7 @@ defmodule Arbor.Comms.ChannelTransportProviderTest do
   end
 
   test "member key distribution uses the built-in provider despite a two-callback crypto port" do
-    :ok = Arbor.Security.TestBootstrap.start!()
+    :ok = TestBootstrap.start!()
     {:ok, identity} = Identity.generate(name: "channel-transport-recipient")
     :ok = Security.register_identity_fixture(identity)
 
