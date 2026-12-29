@@ -25,16 +25,36 @@ defmodule Arbor.Memory.IdentityRootRetirementTest do
     {:read_self, 2}
   ]
 
-  test "IdentityOps retains every named identity operation" do
+  test "IdentityOps exposes exactly the named public operations" do
     owner = Arbor.Memory.IdentityOps
     Code.ensure_loaded!(owner)
 
-    missing =
-      Enum.reject(@named_identity_arities, fn {function, arity} ->
-        function_exported?(owner, function, arity)
-      end)
+    expected = [
+      {:add_insight, 3},
+      {:add_insight, 4},
+      {:adjust_preference, 3},
+      {:adjust_preference, 4},
+      {:consolidate_identity, 1},
+      {:consolidate_identity, 2},
+      {:deduplicate_self_knowledge, 2},
+      {:deserialize_preferences, 1},
+      {:get_preferences, 1},
+      {:get_self_knowledge, 1},
+      {:inspect_preferences, 1},
+      {:persist_self_knowledge_snapshot, 1},
+      {:pin_memory, 2},
+      {:pin_memory, 3},
+      {:query_self, 2},
+      {:read_self, 2},
+      {:reflect, 2},
+      {:reflect, 3},
+      {:save_preferences_for_agent, 2},
+      {:serialize_preferences, 1},
+      {:serialize_self_knowledge, 1},
+      {:unpin_memory, 2}
+    ]
 
-    assert missing == []
+    assert owner.__info__(:functions) == Enum.sort(expected)
   end
 
   test "Memory root no longer exports the named identity operations" do
