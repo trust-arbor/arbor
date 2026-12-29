@@ -399,7 +399,7 @@ jobs:
             sleep 0.05
           done
           [ "$ready" = 1 ] || { echo "Owned EPMD did not become ready" >&2; exit 1; }
-          export MIX_BUILD_PATH="$BUILD_PATH/build"
+          export MIX_BUILD_PATH="$BUILD_PATH/_build/test"
           export MIX_DEPS_PATH="$REPO_ROOT/packages/$PACKAGE/deps"
           export TMPDIR="$BUILD_PATH/tmp" ARBOR_HOME="$BUILD_PATH/home" ARBOR_DATA_DIR="$BUILD_PATH/data"
           touch "$BUILD_PATH/empty.env"
@@ -412,12 +412,12 @@ jobs:
           )
           assert_empty_owned_epmd
           for forbidden in arbor_kernel_runtime arbor_security arbor_trust_host arbor_historian_host arbor_signals arbor_capabilities_signals arbor_persistence_host arbor_persistence_sql arbor_persistence_eventstore; do
-            if [ -d "$BUILD_PATH/build/lib/$forbidden" ]; then
+            if [ -d "$MIX_BUILD_PATH/lib/$forbidden" ]; then
               echo "Forbidden product dependency in standalone $PACKAGE: $forbidden" >&2
               exit 1
             fi
           done
-          if [ "$PACKAGE" = arbor_historian ] && [ -d "$BUILD_PATH/build/lib/arbor_capabilities" ]; then
+          if [ "$PACKAGE" = arbor_historian ] && [ -d "$MIX_BUILD_PATH/lib/arbor_capabilities" ]; then
             echo "Historian compiled a concrete authority dependency" >&2
             exit 1
           fi
