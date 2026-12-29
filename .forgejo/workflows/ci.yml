@@ -480,6 +480,8 @@ jobs:
         working-directory: packages/arbor_llm
         run: |
           set -euo pipefail
+          llm_ci_erlang_root="$(mise where erlang)"
+          export MISE_DATA_DIR="${MISE_DATA_DIR:-$(dirname "$(dirname "$(dirname "$llm_ci_erlang_root")")")}"
           state="$(mktemp -d "${TMPDIR:-/tmp}/arbor-llm-owning.XXXXXX")"
           state="$(cd "$state" && pwd -P)"
           export LLM_CI_STATE_ROOT="$state"
@@ -519,16 +521,29 @@ jobs:
           for provider <- [:lm_studio, :ollama], do: Application.put_env(:arbor_llm, provider, base_url: url)
           Application.put_env(:arbor_llm, :lm_studio_base_url, url)
           try do
+            {:ok, _} = Application.ensure_all_started(:arbor_llm)
+            started_first_party =
+              Application.started_applications()
+              |> Enum.map(fn {app, _, _} -> app end)
+              |> Enum.filter(&(Atom.to_string(&1) |> String.starts_with?("arbor_")))
+              |> Enum.sort()
+            expected_startup = [:arbor_kernel, :arbor_llm, :arbor_oauth, :arbor_support]
+            unless started_first_party == expected_startup do
+              raise "Unexpected first-party startup: #{inspect(started_first_party)}"
+            end
+            IO.inspect(started_first_party, label: "LLM first-party startup")
             Mix.Task.run("test", ["--no-compile", "--seed", "0", "--timeout", "120000", "--exclude", "llm_local"])
           after
             :socket.close(socket)
           end'
-          for package in arbor_kernel arbor_support arbor_oauth arbor_signals arbor_llm; do
+          # Signals and Capabilities (with Custody) compile for import guards;
+          # the cold startup assertion above keeps all three out of activation.
+          for package in arbor_kernel arbor_support arbor_oauth arbor_signals arbor_capabilities arbor_custody arbor_llm; do
             test -f "$MIX_BUILD_PATH/lib/$package/ebin/$package.app"
           done
           for path in "$MIX_BUILD_PATH"/lib/arbor_*; do
             case "${path##*/}" in
-              arbor_kernel|arbor_support|arbor_oauth|arbor_signals|arbor_llm) ;;
+              arbor_kernel|arbor_support|arbor_oauth|arbor_signals|arbor_capabilities|arbor_custody|arbor_llm) ;;
               *) echo "Unexpected first-party dependency: $path" >&2; exit 1 ;;
             esac
           done
