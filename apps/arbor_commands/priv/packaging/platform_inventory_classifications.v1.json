@@ -67,9 +67,9 @@
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.login.ex",
-    "blob_oid": "54c83ccc015f894608193c4533aad5bc200c8d6d",
+    "blob_oid": "c0c8d74eb69e72861182714fc6b9a74cbe265acb",
     "class": "optional_extension",
-    "rationale": "Mix.Tasks.Arbor.Login.run/1 and execute/2 start an Arbor-owned OpenAI or xAI login or print OAuth status. The task uses public redacted prompt accessors for display and forwards whole authorization and device prompts to the Arbor.LLM completion facade. The Commands-owned LoginCliCore parses and formats CLI input and output. Current owner is arbor_commands. This operator CLI does not own credential publication. Class optional_extension."
+    "rationale": "This operator Mix task parses and formats login input with Commands-owned LoginCliCore, starts account login through Arbor.LLM.Accounts, displays deliberately public redacted prompt accessors, and forwards whole prompts to Accounts completion methods. It does not publish or store credentials itself. The account facade migration changes the called owner without changing the task's optional acquisition and display role. Class optional_extension."
   },
   {
     "path": "apps/arbor_commands/lib/mix/tasks/arbor.oauth.login.ex",
@@ -1213,9 +1213,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "33c7efee8a456c8c2da1543a9318d957a608bce5",
+    "blob_oid": "2e9ce609faa6232e3aec4106239eaeddc40e630e",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups modules compiled by arbor_llm under historical namespaces and explicitly exports the public LLM surface, including OpenCodeZen ProbeAuthorization. The private ProbeSessions store remains unexported. The declaration performs no runtime credential, egress, accounting or recovery operation."
+    "rationale": "This strict Boundary groups the package's preserved historical namespaces and explicitly exports its public LLM facades, including Payloads, ProviderRoutes, Accounts and OpenCodeZen.ProbeAuthorization. Private engines and ProbeSessions remain unexported in production. The declaration supplies compile-time package ownership; it performs no runtime credential, egress, accounting or recovery effect. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1225,9 +1225,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "caaf77bc1db62ca0744fd647fa8322858bb8a1bc",
+    "blob_oid": "53f50592b6515b574337e6f49fe40673127092c4",
     "class": "system_extension",
-    "rationale": "Arbor.LLM is the normal-profile LLM facade. authorize_sensitivity/4 delegates to Sensitivity.authorize/4. configure_provider_client/1 validates options and installs a Client. complete_with_fresh_client/2 selects Client.from_env([]) for each request instead of the configured default client, then calls Client.complete/3 with the caller timeout; the Client deadline, response and sensitivity gates still apply. normalize_provider/1 and known_provider?/1 delegate to ProviderRegistry for name folding and catalog membership without probing availability or authorizing a request. budget_notice/1,2 asks Usage.Budget whether a call to a provider would be refused now and returns the sentence for a person; it sends and books nothing. inspect_external_reason/1 delegates to ExternalTerm.inspect/1 for bounded diagnostic text; it does not authorize or alter an outcome. run_with_deadline/3 obtains a bounded receipt and delegates operation execution to Deadline.run/3, inheriting any shorter active deadline. run_until_deadline/5 accepts a zero-arity function and a recognized mode, obtains a bounded receipt from Deadline.receipt_until/2, and passes the selected mode to Deadline.run/4. Its rejecting clause returns invalid_deadline_operation. The file and embedding entry points delegate to FileReceipt and Boundary respectively. The OAuth completion methods accept redacted prompt values or legacy string handles and delegate both to the existing one-shot Login validation. Current owner is arbor_llm. Class system_extension."
+    "rationale": "Arbor.LLM remains the normal-profile inference facade for configured-client calls, streaming, embeddings, sensitivity checks, bounded deadline execution, file receipts and budget observations. The separate Payloads, ProviderRoutes and Accounts facades now own their corresponding payload utilities, route observations and subscription account operations without redundant root aliases. The private Client, deadline, response-admission, sensitivity and credential-custody engines keep their existing checks. This is the normal LLM service surface, not a provider-free kernel primitive. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/abort_error.ex",
@@ -1351,9 +1351,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/eval/provider_resolver.ex",
-    "blob_oid": "02b90f67f5c7d4d8001b701d0ea01b46e421f5c2",
+    "blob_oid": "ee8adeaefdaf0bec9a514ef50a59cb080887b200",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.Eval.ProviderResolver.resolve_transport/1 (eval/provider_resolver.ex:24) and resolve_fixture_transport/1 (44) choose an eval transport from the catalog or the OAuth adapter. preflight/2 is at line 60. Current owner is arbor_llm. Eval provider selection is optional test and evaluation strategy, not the production egress gate. Class optional_extension."
+    "rationale": "Arbor.LLM.Eval.ProviderResolver selects real or fixture evaluation transports and performs their preflight. Subscription health now uses Arbor.LLM.Accounts.health/1; registry and catalogue lookup remain with ProviderRegistry and ProviderCatalog. These decisions remain optional evaluation strategy and do not replace the production sensitivity, deadline, egress or credential-custody gates. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/eval/subject.ex",
@@ -1377,7 +1377,7 @@
     "path": "packages/arbor_llm/lib/arbor/llm/fallback.ex",
     "blob_oid": "2d649164707c9c520759e6c2bc05ca180ea24f09",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.Fallback.run/3 delegates a caller-supplied attempt chain to the package-internal FallbackLoop; eligible?/1 exposes Retry\u2019s default transient-error classifier. Callers supply execution and override callbacks, with optional eligibility and observation callbacks. This is LLM routing strategy and grants no credentials, admission or egress authority."
+    "rationale": "Arbor.LLM.Fallback.run/3 delegates a caller-supplied attempt chain to the package-internal FallbackLoop; eligible?/1 exposes Retry’s default transient-error classifier. Callers supply execution and override callbacks, with optional eligibility and observation callbacks. This is LLM routing strategy and grants no credentials, admission or egress authority."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/fallback_loop.ex",
@@ -1429,21 +1429,21 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login.ex",
-    "blob_oid": "09967f26ff8353b874194951a4733e7528087314",
+    "blob_oid": "c085f15147aa06816a7c325620d39d4167f7fb2c",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.start_openai_login/1 (oauth/login.ex:96) and start_openai_loopback_login/1 (122) acquire tokens. The moduledoc (16-24) says completion publishes only through OAuth.publish_arbor_owned/2, never writes the credential file itself, and returns :ok without the token. Endpoints come from ProviderPolicy, not from the caller (8-14). Current owner is arbor_llm. This is the OAuth acquisition implementation. Custody and recovery remain in Arbor.LLM.OAuth and RecoveryProofStore. Class optional_extension."
+    "rationale": "This module implements provider-specific authorization, loopback and device acquisition flows with bounded options, one-shot handles and fixed provider endpoints. Public subscription operations now enter through Arbor.LLM.Accounts; completion still delegates credential publication and recovery decisions to the existing private OAuth custody owners and returns closed outcomes. This is omittable OAuth acquisition strategy rather than the credential-publication authority. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/authorization_prompt.ex",
-    "blob_oid": "3950b019d5850da2b29be1e9e66b86535ae209b7",
+    "blob_oid": "e0bf96f90145c107447819b0f2a13b6ad19c5da7",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.AuthorizationPrompt.authorize_url/1 deliberately returns the OpenAI authorize URL held by the prompt struct; Inspect redacts it. The prompt is passed to the public LLM completion facade without exposing a handle accessor. Current owner is arbor_llm. This is login UX data and does not publish a credential. Class optional_extension."
+    "rationale": "This preserved authorization-prompt struct exposes the deliberate user-facing authorization URL through authorize_url/1 and redacts sensitive state from Inspect. The full prompt or its legacy opaque handle is passed to Arbor.LLM.Accounts completion; no new handle accessor or credential store is introduced. It is login display data rather than a credential-publication or recovery authority. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/device_prompt.ex",
-    "blob_oid": "d737ff8889f34d24d034648d30b3c7ee8fe53485",
+    "blob_oid": "bd3df993940ff7a18414d523fbf1e0209cb9d66f",
     "class": "optional_extension",
-    "rationale": "Arbor.LLM.OAuth.Login.DevicePrompt.user_code/1 and verification_uri/1, plus verification_uri_complete/1, deliberately expose xAI device-code display fields; Inspect redacts them. The prompt is passed to the public LLM completion facade without exposing a handle accessor. Current owner is arbor_llm. Device-code display is login UX, not token custody. Class optional_extension."
+    "rationale": "This preserved device-prompt struct exposes the deliberate user_code/1, verification_uri/1 and verification_uri_complete/1 display fields while Inspect redacts sensitive values. Completion uses the whole prompt or its legacy opaque handle through Arbor.LLM.Accounts. The struct neither owns tokens nor publishes credentials; it remains optional login display data. Class optional_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/oauth/login/loopback.ex",
@@ -1729,9 +1729,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_catalog.ex",
-    "blob_oid": "8ba85ea3c625b37eb50237a3b99a12590d43c9bd",
+    "blob_oid": "6c32617ff5c2010d63294bf93b56e9b431ac5d10",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ProviderCatalog.available/1 (provider_catalog.ex:49-57) returns providers whose runtime check passed, cached in ETS :arbor_provider_catalog for five minutes (40-41). get_contract/1 is at 85-93. loaded_models/2 (110-125) delegates to the bounded live inventory query without using that cache and returns {:error, :preflight_unavailable} if the helper is absent. classify/3 (127-137) delegates local provider model-name matching. The moduledoc (3-8, 29-32) distinguishes cached availability from live inventory. Current owner is arbor_llm. Discovery and local model diagnostics are LLM-domain services, not an inference admission boundary. Class system_extension."
+    "rationale": "ProviderCatalog retains cached provider availability and contracts plus bounded live local-model inventory and model classification. The named ProviderRoutes facade combines these catalogue observations with subscription health; the catalogue itself does not call ProviderRoutes. Cached discovery and local inventory do not admit an inference request or replace its sensitivity, deadline, egress or credential checks. The cache behavior and private engines remain unchanged. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/provider_error.ex",
@@ -1857,7 +1857,7 @@
     "path": "packages/arbor_historian/lib/arbor/historian/contracts/authority_source.ex",
     "blob_oid": "db5f8a75bdc84d4e8e7ee9647c80032378aaaff1",
     "class": "system_extension",
-    "rationale": "Defines Historian reconciliation, delivery-batch and acknowledgement callbacks for an authority mutation source. The contract keeps journal denials source-owned and requires calls in the actual puller process. It supplies the history provider\u2019s delivery interface rather than implementing journal admission or retirement."
+    "rationale": "Defines Historian reconciliation, delivery-batch and acknowledgement callbacks for an authority mutation source. The contract keeps journal denials source-owned and requires calls in the actual puller process. It supplies the history provider’s delivery interface rather than implementing journal admission or retirement."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/contracts/authorizer.ex",
@@ -1881,13 +1881,13 @@
     "path": "packages/arbor_historian/lib/arbor/historian/ports/authorizer.ex",
     "blob_oid": "3462dae7f9a608fde5fad35028a8a84e1efddd66",
     "class": "system_extension",
-    "rationale": "Dispatches Historian authorization and self-scoped authorization to a configured provider after checking both callbacks. It admits authorized, pending-approval and error replies and maps missing, exceptional or malformed providers to errors. It adapts the history provider\u2019s read-authorization contract."
+    "rationale": "Dispatches Historian authorization and self-scoped authorization to a configured provider after checking both callbacks. It admits authorized, pending-approval and error replies and maps missing, exceptional or malformed providers to errors. It adapts the history provider’s read-authorization contract."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/ports/observation.ex",
     "blob_oid": "48eead3cca804edc8ff3b9c255251568d41c8e1a",
     "class": "optional_extension",
-    "rationale": "Forwards Historian diagnostic emission to an optional configured provider and returns that provider\u2019s result unchanged. An absent provider or exception returns :ok. Its declared observation contract treats these results as non-authoritative; this port contains no local authorization or durable-acknowledgement implementation."
+    "rationale": "Forwards Historian diagnostic emission to an optional configured provider and returns that provider’s result unchanged. An absent provider or exception returns :ok. Its declared observation contract treats these results as non-authoritative; this port contains no local authorization or durable-acknowledgement implementation."
   },
   {
     "path": "packages/arbor_historian/lib/arbor/historian/security_invocation_sink.ex",
@@ -3127,9 +3127,9 @@
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security.ex",
-    "blob_oid": "7136d2c7dc2d3506f38fdf13251eb9a2782c3e48",
+    "blob_oid": "b892c24f4f3ab77d37822a7e306c223561a85a6a",
     "class": "trusted_host",
-    "rationale": "Admits capability and identity operations by checking sessions, signed requests, and required actor evidence. It binds authorized file reads to the selected capability root and requires SystemAuthority attestations for protected state mutations. authorize_with_policy/5 runs a decision of the trusted host after every check of its own. That decision can ask or refuse and never turns a refusal into a yes, and only the final result is recorded. record_approval_requested/4 only reports a question that a trusted caller puts itself. record_authorization/3 only reports what a trusted caller decided before this kernel was asked, and grants nothing. resources_to_ask/2 leaves out the addresses that no grant covers and decides nothing: what is left still goes through authorize/4. authorize_egress/3 records what it refuses, and refuse_egress/3 refuses and records for a trusted caller that decides by itself. A refused decision about a trust suggestion is recorded as well. A delegation hands over all or part of the parent's resource and never more, and a use of a delegated copy also counts against the rate limits of the capabilities it descends from. seal_audit_record/2 and open_audit_record/2 seal and open the content of security events for a trusted host and ask nobody for permission. authorize_memory_read/3 checks a person's session and right to read an agent's memory and has no effect of its own. A check that an approved invocation makes while it runs takes the approval from the running process, never from an option of the caller. Imported skill text is checked against the reflexes as written and after undoing common encodings. Its exact ordinary capability digest gives hosts a read-only, signed-payload liveness check without consuming a nonce or use allowance; it does not replace authorization."
+    "rationale": "The root facade admits capability and identity operations through sessions, signed requests, actor evidence and protected state owners. It retains general authorization, constrained delegation, host audit reporting, egress decisions and the API.Identity surface. Private-memory admission and historical provenance operations now have the explicit MemoryAccess public owner rather than duplicate root methods. The private enforcing owners and the root's existing protected-runtime predicate remain unchanged. This facade is part of host authorization enforcement, not replaceable provider strategy. Class trusted_host."
   },
   {
     "path": "packages/arbor_capabilities/lib/arbor/security/oidc/adapter.ex",
@@ -3568,5 +3568,29 @@
     "blob_oid": "3ef332d1072fe74f9bfd6d7a02aef11608cc5dfd",
     "class": "system_extension",
     "rationale": "The only writer and reader of the sealed security streams, one per day and class. Outside the seal stand the stream, a random ID and the time; type, principal and content are inside. It reports success only for an event that survives a restart, logs time and type of an event that it could not store, and returns an error for a search that reached its bound or met records that do not open, unless the caller asked to leave those out. Only records that a search opens count toward the bound, and a day is read to its beginning, because times go back when a clock is set. It checks no permission: agents read through the facade's authorize_query, and trusted hosts read directly."
+  },
+  {
+    "path": "packages/arbor_capabilities/lib/arbor/security/memory_access.ex",
+    "blob_oid": "063c7e2bd0ae1720699cfe12338d51cbd4f06247",
+    "class": "trusted_host",
+    "rationale": "Arbor.Security.MemoryAccess is the explicit caller-owned private-memory admission and provenance facade, including the ten callbacks of Memory's configured authority port. It delegates exchange, activation, live access checks, closure and purpose-specific attestation or verification to the existing private security owners, preserving receipt, process ownership and current authorization requirements. Historical provenance is not a current read grant or freshness proof. It is an admission and custody boundary supplied by the trusted host, not a replaceable memory provider. Class trusted_host."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/accounts.ex",
+    "blob_oid": "3575a30f9503e164aece0e77651fd438e726f4d2",
+    "class": "system_extension",
+    "rationale": "Arbor.LLM.Accounts exposes subscription health, bounded model catalogues and typed or legacy-handle login operations. Health is local readiness evidence, not operator identity or request authorization. The exact xai_oauth external_auth_payload route deliberately returns only the existing bounded access-token payload; refresh-token custody, credential publication and one-shot completion validation remain in private OAuth and Login owners. This named LLM service facade starts no new store or process and does not replace those enforcing owners. Class system_extension."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/payloads.ex",
+    "blob_oid": "69c15b423012bd743b8df8a75c02fe85d5c26eac",
+    "class": "system_extension",
+    "rationale": "Arbor.LLM.Payloads exposes the six canonical bounded payload utilities: validation, JSON decoding, lossless JSON number handling, exact unit-number and finite-number checks, and embedding response decoding. It delegates to the existing private ResponseBudget and Boundary implementations with the same arguments and results. These reusable payload operations do not grant inference, egress or credential authority and do not replace the fixed admission checks at the response boundary. Class system_extension."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/provider_routes.ex",
+    "blob_oid": "796d494857e8cd2d5a239f7620d5c1a6ad7e0889",
+    "class": "system_extension",
+    "rationale": "Arbor.LLM.ProviderRoutes is the six-operation route observation facade: registry_names/0, normalize/1, registry_member?/1, ready?/1, status/1 and ready_names/0. It preserves registry folding, exact subscription route handling, existing readiness and status fallback behavior and the same underlying engines. Registry membership and readiness observations are not a capability, account identity or inference authorization; credential and request admission remain with their existing owners. Class system_extension."
   }
 ]
