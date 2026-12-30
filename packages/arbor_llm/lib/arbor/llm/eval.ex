@@ -7,10 +7,11 @@ defmodule Arbor.LLM.Eval do
   remains stable for callers of the `Arbor.Eval.Subject` contract.
 
   `preflight/2` observes readiness before a host creates an evaluation run.
-  Only exact subscription routes use local account health without OAuth refresh. Other
-  providers use the existing catalogue and its cached or bounded availability
-  probes. No model inference is performed here. A successful observation is
-  neither request admission nor operator identity, nor proof that a later dispatch will succeed.
+  Only exact subscription routes use local account health without OAuth refresh.
+  Other providers use the existing catalogue and its cached or bounded
+  availability probes. This API does not request model inference. Readiness
+  neither admits a request nor proves operator identity, and can become stale
+  before a later dispatch.
   """
 
   alias Arbor.LLM.Eval.ProviderResolver

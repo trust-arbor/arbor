@@ -4,8 +4,8 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
   @moduletag :fast
   @moduletag :security_regression
 
-  alias Arbor.LLM.Eval
   alias Arbor.LLM.Adapter.OAuthResponses
+  alias Arbor.LLM.Eval
   alias Arbor.LLM.Eval.ProviderResolver
 
   setup do

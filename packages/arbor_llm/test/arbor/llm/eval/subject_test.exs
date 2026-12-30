@@ -2,8 +2,7 @@ defmodule Arbor.LLM.Eval.SubjectTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
-  alias Arbor.LLM.Eval
-  alias Arbor.LLM.{Client, Message, ProviderRegistry, Request, Response, StreamEvent}
+  alias Arbor.LLM.{Client, Eval, Message, ProviderRegistry, Request, Response, StreamEvent}
   alias Arbor.LLM.Eval.Subject
   alias Arbor.LLM.TestSupport.TransportContract
 
