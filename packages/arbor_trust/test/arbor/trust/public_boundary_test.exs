@@ -3,6 +3,30 @@ defmodule Arbor.Trust.PublicBoundaryTest do
 
   @root_file Path.expand("../../../lib/arbor/trust.ex", __DIR__)
 
+  test "policy queries have one canonical public module" do
+    Code.ensure_loaded!(Arbor.Trust)
+    Code.ensure_loaded!(Arbor.Trust.Policy)
+
+    queries = [
+      {:preset_rules, :preset_rules, 1},
+      {:effective_mode, :effective_mode, 2},
+      {:effective_mode, :effective_mode, 3},
+      {:explain, :explain, 2},
+      {:explain, :explain, 3},
+      {:policy_allowed?, :allowed?, 2},
+      {:confirmation_mode, :confirmation_mode, 2},
+      {:confirmation_mode, :confirmation_mode, 3},
+      {:egress_mode, :egress_mode, 2}
+    ]
+
+    for {old_name, canonical_name, arity} <- queries do
+      assert function_exported?(Arbor.Trust.Policy, canonical_name, arity)
+      refute function_exported?(Arbor.Trust, old_name, arity)
+    end
+
+    assert function_exported?(Arbor.Trust, :frozen?, 2)
+  end
+
   test "implementation owners remain available to fixtures but are private in production" do
     {:defmodule, _, [_module, [do: body]]} =
       @root_file |> File.read!() |> Code.string_to_quoted!()
