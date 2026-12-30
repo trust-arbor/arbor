@@ -91,9 +91,23 @@ defmodule Arbor.Orchestrator.AuthorizationGateSecurityRegressionTest do
         overrides
       )
 
-    {:ok, pid} = Session.start_link(opts)
-    on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+    pid = start_supervised!({Session, opts}, restart: :temporary)
     {:ok, pid}
+  end
+
+  test "session fixture is owned by the test supervisor", ctx do
+    {:ok, pid} = start_test_session(ctx)
+
+    assert Process.alive?(pid)
+    {:links, links} = Process.info(self(), :links)
+    refute pid in links
+    assert {:ok, supervisor} = ExUnit.fetch_test_supervisor()
+
+    assert {Session, ^pid, :worker, _modules} =
+             List.keyfind(Supervisor.which_children(supervisor), Session, 0)
+
+    assert :ok = stop_supervised(Session)
+    refute Process.alive?(pid)
   end
 
   describe "orchestrator execution gate (arbor://orchestrator/execute) — fail-closed" do
