@@ -1213,9 +1213,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor.ex",
-    "blob_oid": "2e9ce609faa6232e3aec4106239eaeddc40e630e",
+    "blob_oid": "d08562dfd8528dad219aab37e3fd60af75b79e20",
     "class": "system_extension",
-    "rationale": "This strict Boundary groups the package's preserved historical namespaces and explicitly exports its public LLM facades, including Payloads, ProviderRoutes, Accounts and OpenCodeZen.ProbeAuthorization. Private engines and ProbeSessions remain unexported in production. The declaration supplies compile-time package ownership; it performs no runtime credential, egress, accounting or recovery effect. Class system_extension."
+    "rationale": "This strict Boundary groups the package's preserved historical namespaces and explicitly exports its public LLM facades, including Payloads, ProviderRoutes, Accounts, Eval and OpenCodeZen.ProbeAuthorization. Eval exports only its named facade module; its existing Subject remains separately public while ProviderResolver, FixtureSet and the other private engines remain unexported. The declaration supplies compile-time package ownership and performs no runtime credential, egress, accounting or recovery effect. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/ai/llm_error.ex",
@@ -1225,9 +1225,9 @@
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm.ex",
-    "blob_oid": "53f50592b6515b574337e6f49fe40673127092c4",
+    "blob_oid": "e0c57748efca8c7b5dcb8d030676c1a164696f45",
     "class": "system_extension",
-    "rationale": "Arbor.LLM remains the normal-profile inference facade for configured-client calls, streaming, embeddings, sensitivity checks, bounded deadline execution, file receipts and budget observations. The separate Payloads, ProviderRoutes and Accounts facades now own their corresponding payload utilities, route observations and subscription account operations without redundant root aliases. The private Client, deadline, response-admission, sensitivity and credential-custody engines keep their existing checks. This is the normal LLM service surface, not a provider-free kernel primitive. Class system_extension."
+    "rationale": "Arbor.LLM remains the normal-profile inference facade for configured-client calls, streaming, embeddings, sensitivity checks, bounded deadline execution, file receipts and budget observations. Separate Payloads, ProviderRoutes, Accounts and Eval facades own payload utilities, route observations, subscription operations and evaluation catalogue/readiness without redundant root aliases. The private Client, deadline, response-admission, sensitivity and credential-custody engines keep their existing checks. This is an LLM-domain service surface, not a provider-free kernel primitive. Class system_extension."
   },
   {
     "path": "packages/arbor_llm/lib/arbor/llm/abort_error.ex",
@@ -3592,5 +3592,11 @@
     "blob_oid": "796d494857e8cd2d5a239f7620d5c1a6ad7e0889",
     "class": "system_extension",
     "rationale": "Arbor.LLM.ProviderRoutes is the six-operation route observation facade: registry_names/0, normalize/1, registry_member?/1, ready?/1, status/1 and ready_names/0. It preserves registry folding, exact subscription route handling, existing readiness and status fallback behavior and the same underlying engines. Registry membership and readiness observations are not a capability, account identity or inference authorization; credential and request admission remain with their existing owners. Class system_extension."
+  },
+  {
+    "path": "packages/arbor_llm/lib/arbor/llm/eval.ex",
+    "blob_oid": "61363586f423e2f5b51ba487786ee0757ffdaee4",
+    "class": "system_extension",
+    "rationale": "Arbor.LLM.Eval exposes exact symbolic subject lookup, the closed subject-name catalogue and provider preflight through three names and four arities. Lookup preserves the historical Eval.Subject implementation identity; preflight delegates unchanged to the private ProviderResolver, using local health only for exact subscription routes and the existing cached/probing catalogue otherwise. Readiness is neither request admission nor operator identity and can become stale. The facade requests no model inference, adds no process/store and leaves authorization, budgets, credentials and transport enforcement with their existing owners. This is an LLM-domain evaluation service, not a kernel primitive or security authority. Class system_extension."
   }
 ]
