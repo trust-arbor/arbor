@@ -7,11 +7,11 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
   Authority closure proves future signing refusal, not in-flight cancellation.
   The supplied profile is evidence input; operator approval remains separate.
   """
-  alias Arbor.Trust.Policy
   alias Arbor.{Actions, Historian, LLM, Persistence, Security, Trust}
   alias Arbor.Agent.Eval.SecurityJourneyCore, as: Core
   alias Arbor.Common.Sanitizers
   alias Arbor.Contracts.Security.{AuthContext, Capability, Taint}
+  alias Arbor.Trust.Policy
 
   @producer "Arbor.Agent.Eval.SecurityJourney"
   @option_keys ~w(agent_id signing_authority read_capability_id fixture_path live timeout_ms)a
