@@ -3,7 +3,7 @@ defmodule Arbor.Trust.PublicBoundaryTest do
 
   @root_file Path.expand("../../../lib/arbor/trust.ex", __DIR__)
 
-  test "Config remains available to tests but is private in production" do
+  test "implementation owners remain available to fixtures but are private in production" do
     {:defmodule, _, [_module, [do: body]]} =
       @root_file |> File.read!() |> Code.string_to_quoted!()
 
@@ -34,16 +34,22 @@ defmodule Arbor.Trust.PublicBoundaryTest do
     production_exports =
       production_opts |> Keyword.fetch!(:exports) |> Enum.map(&Macro.to_string/1)
 
-    assert "Config" in test_exports
-    refute "Config" in production_exports
-    assert test_exports -- ["Config"] == production_exports
+    test_only_exports = ~w(CapabilityGrantOwner Config Manager Supervisor)
+
+    for name <- test_only_exports do
+      assert name in test_exports
+      refute name in production_exports
+    end
+
+    assert test_exports -- test_only_exports == production_exports
 
     view = Boundary.Mix.View.build()
 
-    assert %{name: Arbor.Trust, exports: exports} =
-             Boundary.for_module(view, Arbor.Trust.Config)
-
-    assert Arbor.Trust.Config in exports
+    for name <- test_only_exports do
+      module = Module.concat(Arbor.Trust, name)
+      assert %{name: Arbor.Trust, exports: exports} = Boundary.for_module(view, module)
+      assert module in exports
+    end
   end
 
   defp boundary_opts({:use, _, [{:__aliases__, _, [:Boundary]}, opts]}), do: opts
