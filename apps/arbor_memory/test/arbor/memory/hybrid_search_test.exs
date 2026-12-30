@@ -14,6 +14,26 @@ defmodule Arbor.Memory.HybridSearchTest do
   @base "http://127.0.0.1:1234/v1"
   @corpus Path.expand("../../../priv/eval_datasets/knowledge_hybrid/corpus.json", __DIR__)
 
+  defmodule RecordingEgressAuthority do
+    def authorize_egress(caller, route, taint) do
+      send(
+        Application.fetch_env!(:arbor_memory, :egress_test_observer),
+        {:egress_authority_call, caller, route, taint}
+      )
+
+      case Application.get_env(:arbor_memory, :egress_test_result, :allow) do
+        :raise -> raise "fixture egress failure"
+        :exit -> exit(:fixture_egress_failure)
+        :throw -> throw(:fixture_egress_failure)
+        result -> result
+      end
+    end
+  end
+
+  defmodule MissingEgressCallback do
+    def marker, do: :fixture
+  end
+
   defmodule RejectingClassifier do
     def egress_tier_for(provider, endpoint) do
       send(Application.fetch_env!(:arbor_memory, :ai_classifier_observer), {
@@ -56,6 +76,9 @@ defmodule Arbor.Memory.HybridSearchTest do
       {:arbor_memory, :hybrid_knowledge_search},
       {:arbor_memory, :ai_provider_module},
       {:arbor_memory, :ai_classifier_observer},
+      {:arbor_memory, :egress_authority_provider},
+      {:arbor_memory, :egress_test_observer},
+      {:arbor_memory, :egress_test_result},
       {:arbor_llm, :trusted_proxy_endpoints},
       {:arbor_llm, :pipeline},
       {:arbor_capabilities, :egress_gate_enforcing}
@@ -65,6 +88,7 @@ defmodule Arbor.Memory.HybridSearchTest do
       Enum.map(settings, fn {app, key} -> {app, key, Application.fetch_env(app, key)} end)
 
     req_options = Req.default_options()
+    Application.put_env(:arbor_memory, :egress_test_observer, self())
     Application.put_env(:arbor_memory, :hybrid_knowledge_search, route())
     Application.put_env(:arbor_llm, :trusted_proxy_endpoints, %{"lm_studio" => [@base]})
     Application.delete_env(:arbor_llm, :pipeline)
@@ -143,6 +167,116 @@ defmodule Arbor.Memory.HybridSearchTest do
     end)
 
     %{agent: agent, cap: cap, corpus: corpus, backend: backend}
+  end
+
+  @tag :egress_port_regression
+  test "product configuration binds the canonical hybrid egress adapter" do
+    assert Application.get_env(:arbor_memory, :egress_authority_provider) ==
+             Arbor.Memory.Host.EgressAuthority
+  end
+
+  @tag :egress_port_regression
+  test "security regression: unbound egress never selects loaded Trust", ctx do
+    seed(ctx)
+    assert Code.ensure_loaded?(Arbor.Trust)
+    Application.delete_env(:arbor_memory, :egress_authority_provider)
+
+    assert {:error, :hybrid_search_unavailable} = search(ctx, "restart only crashed child")
+    refute_receive {:embedding_http, _, _, _}
+    refute_receive {:egress_authority_call, _, _, _}
+  end
+
+  @tag :egress_port_regression
+  test "security regression: invalid egress bindings never fall back to Trust", ctx do
+    seed(ctx)
+
+    for provider <- [
+          nil,
+          true,
+          false,
+          "Arbor.Trust",
+          42,
+          [],
+          %{},
+          MissingEgressAuthorityProvider,
+          MissingEgressCallback
+        ] do
+      Application.put_env(:arbor_memory, :egress_authority_provider, provider)
+
+      assert {:error, :hybrid_search_unavailable} = search(ctx, "restart only crashed child")
+      refute_receive {:embedding_http, _, _, _}
+      refute_receive {:egress_authority_call, _, _, _}
+    end
+  end
+
+  @tag :egress_port_regression
+  test "configured egress sees the delegated caller, route and graph-derived taint", ctx do
+    seed(ctx)
+    caller = "agent_hybrid_egress_delegate_#{System.unique_integer([:positive])}"
+    assert caller != ctx.agent
+
+    assert {:ok, cap} =
+             Arbor.Security.grant_fixture(
+               principal: caller,
+               resource: "arbor://memory/search/#{ctx.agent}"
+             )
+
+    on_exit(fn -> Arbor.Security.revoke_fixture(cap.id) end)
+    Application.put_env(:arbor_memory, :egress_authority_provider, RecordingEgressAuthority)
+
+    query = "restart only crashed child"
+    assert {:ok, snapshot} = Arbor.Memory.KnowledgeGraphStore.get_snapshot(ctx.agent)
+    assert {:ok, nodes, _bytes} = Arbor.Memory.HybridSearchCore.candidates(snapshot, query, [])
+    assert nodes != []
+    assert {:ok, expected_taint} = Arbor.Memory.HybridSearchCore.egress_taint(snapshot, nodes)
+
+    assert {:ok, %{results: [_]}} = Memory.authorize_hybrid_search(caller, ctx.agent, query)
+
+    assert_receive {:egress_authority_call, ^caller, route, ^expected_taint}
+    assert route.provider == "lm_studio"
+    assert route.model == @model
+    assert route.base_url == @base
+    assert_receive {:embedding_http, _, "POST", _}
+    refute_receive {:egress_authority_call, _, _, _}
+  end
+
+  @tag :egress_port_regression
+  test "security regression: only an exact allow result admits embedding", ctx do
+    seed(ctx)
+    Application.put_env(:arbor_memory, :egress_authority_provider, RecordingEgressAuthority)
+
+    for result <- [{:requires_approval, :egress}, {:error, :fixture_denial}, :ok, nil] do
+      Application.put_env(:arbor_memory, :egress_test_result, result)
+      assert {:error, :hybrid_search_egress_refused} = search(ctx, "restart only crashed child")
+      assert_receive {:egress_authority_call, _, _, _}
+      refute_receive {:embedding_http, _, _, _}
+    end
+  end
+
+  @tag :egress_port_regression
+  test "configured egress raises exits and throws keep the unavailable result", ctx do
+    seed(ctx)
+    Application.put_env(:arbor_memory, :egress_authority_provider, RecordingEgressAuthority)
+
+    for result <- [:raise, :exit, :throw] do
+      Application.put_env(:arbor_memory, :egress_test_result, result)
+      assert {:error, :hybrid_search_unavailable} = search(ctx, "restart only crashed child")
+      assert_receive {:egress_authority_call, _, _, _}
+      refute_receive {:embedding_http, _, _, _}
+    end
+  end
+
+  @tag :egress_port_regression
+  test "unbound egress preserves disabled empty and invalid-request outcomes", ctx do
+    seed(ctx)
+    Application.delete_env(:arbor_memory, :egress_authority_provider)
+
+    assert {:error, :invalid_hybrid_search_request} = search(ctx, "", [])
+    assert {:ok, %{results: []}} = search(ctx, "restart only crashed child", types: [])
+    Application.put_env(:arbor_memory, :hybrid_knowledge_search, false)
+    assert {:error, :hybrid_search_disabled} = search(ctx, "restart only crashed child")
+    refute_receive {:embedding_http, _, _, _}
+    refute_receive {:egress_authority_call, _, _, _}
   end
 
   test "public hybrid read connects real prepared batch inputs to authoritative IDs and provenance",
