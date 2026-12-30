@@ -12,6 +12,8 @@ defmodule Arbor.Memory.HybridSearchTest do
   @moduletag :integration
   @model "synthetic-hybrid-wiring-768"
   @base "http://127.0.0.1:1234/v1"
+  @selector_model "synthetic-hybrid-selector"
+  @selector_base "http://127.0.0.1:1235/v1"
   @corpus Path.expand("../../../priv/eval_datasets/knowledge_hybrid/corpus.json", __DIR__)
 
   defmodule RecordingEgressAuthority do
@@ -27,6 +29,17 @@ defmodule Arbor.Memory.HybridSearchTest do
         :throw -> throw(:fixture_egress_failure)
         result -> result
       end
+    end
+  end
+
+  defmodule DenyingEgressAuthority do
+    def authorize_egress(caller, route, taint) do
+      send(
+        Application.fetch_env!(:arbor_memory, :egress_test_observer),
+        {:replacement_egress_call, caller, route, taint}
+      )
+
+      {:requires_approval, :egress}
     end
   end
 
@@ -109,48 +122,13 @@ defmodule Arbor.Memory.HybridSearchTest do
     Req.Test.stub(__MODULE__, fn conn ->
       {:ok, body, conn} = Plug.Conn.read_body(conn)
       request = Jason.decode!(body)
-      send(observer, {:embedding_http, self(), conn.method, request})
-      mode = Agent.get(backend, & &1)
 
-      if mode == :held do
-        receive do
-          :release -> :ok
-        after
-          10_000 -> raise "test-owned embedding response was not released"
-        end
-      end
-
-      if mode == :unavailable do
-        Req.Test.transport_error(conn, :econnrefused)
+      if Map.has_key?(request, "input") do
+        send(observer, {:embedding_http, self(), conn.method, request})
+        embedding_response(conn, request, backend, vectors)
       else
-        rows =
-          request["input"]
-          |> Enum.with_index()
-          |> Enum.map(fn {text, index} ->
-            %{
-              "index" => index,
-              "embedding" => Map.get(vectors, text, vector(7)),
-              "object" => "embedding"
-            }
-          end)
-          |> corrupt(mode)
-
-        response = %{
-          "object" => "list",
-          "model" => @model,
-          "data" => rows,
-          "usage" => %{
-            "prompt_tokens" => length(request["input"]),
-            "total_tokens" => length(request["input"])
-          }
-        }
-
-        response =
-          if mode == :over_budget,
-            do: Map.put(response, "padding", String.duplicate("x", 2_097_152)),
-            else: response
-
-        Req.Test.json(conn, response)
+        send(observer, {:selector_http, self(), conn.method, request})
+        selector_response(conn, request)
       end
     end)
 
@@ -277,6 +255,117 @@ defmodule Arbor.Memory.HybridSearchTest do
     assert {:error, :hybrid_search_disabled} = search(ctx, "restart only crashed child")
     refute_receive {:embedding_http, _, _, _}
     refute_receive {:egress_authority_call, _, _, _}
+  end
+
+  test "selector fixture reaches both dispatches with a nonempty result", ctx do
+    seed(ctx)
+    enable_selector()
+    selector_positive_control(ctx, delegated_reader(ctx))
+  end
+
+  @tag :egress_port_regression
+  test "product egress adapter passes exact delegated Trust arguments at both dispatches", ctx do
+    seed(ctx)
+    enable_selector()
+    caller = delegated_reader(ctx)
+
+    assert Application.get_env(:arbor_memory, :egress_authority_provider) ==
+             Arbor.Memory.Host.EgressAuthority
+
+    query = "restart only crashed child"
+    assert {:ok, snapshot} = Arbor.Memory.KnowledgeGraphStore.get_snapshot(ctx.agent)
+    assert {:ok, nodes, _bytes} = Arbor.Memory.HybridSearchCore.candidates(snapshot, query, [])
+    assert nodes != []
+    assert {:ok, taint} = Arbor.Memory.HybridSearchCore.egress_taint(snapshot, nodes)
+
+    {result, calls} =
+      trace_trust_calls(fn ->
+        Memory.authorize_hybrid_search(caller, ctx.agent, query)
+      end)
+
+    assert {:ok, %{results: [_ | _]}} = result
+
+    options = fn model, destination ->
+      [
+        egress_taint: taint,
+        egress_destination: destination,
+        egress_provider: "lm_studio",
+        egress_model: model,
+        egress_runtime: "arbor"
+      ]
+    end
+
+    assert calls == [
+             [caller, :on_host, options.(@model, @base)],
+             [caller, :on_host, options.(@selector_model, @selector_base)]
+           ]
+
+    assert_receive {:embedding_http, _, "POST", _}
+    assert_receive {:selector_http, _, "POST", _}
+  end
+
+  @tag :egress_port_regression
+  test "security regression: selector removal is observed after a proven two-stage control",
+       ctx do
+    seed(ctx)
+    enable_selector()
+    caller = delegated_reader(ctx)
+    selector_positive_control(ctx, caller)
+    Agent.update(ctx.backend, fn _ -> :remove_egress end)
+
+    assert {:error, :hybrid_search_unavailable} =
+             Memory.authorize_hybrid_search(caller, ctx.agent, "restart only crashed child")
+
+    assert_receive {:egress_authority_call, ^caller, %{model: @model}, _}
+    assert_receive {:embedding_http, _, "POST", _}
+    refute_receive {:selector_http, _, _, _}
+    refute_receive {:egress_authority_call, _, _, _}
+  end
+
+  @tag :egress_port_regression
+  test "security regression: selector dispatch resolves a replacement denying provider", ctx do
+    seed(ctx)
+    enable_selector()
+    caller = delegated_reader(ctx)
+    selector_positive_control(ctx, caller)
+    Agent.update(ctx.backend, fn _ -> :deny_selector end)
+
+    assert {:error, :hybrid_search_egress_refused} =
+             Memory.authorize_hybrid_search(caller, ctx.agent, "restart only crashed child")
+
+    assert_receive {:egress_authority_call, ^caller, %{model: @model}, taint}
+    assert_receive {:replacement_egress_call, ^caller, route, ^taint}
+    assert route.base_url == @selector_base
+    assert route.provider == "lm_studio"
+    assert route.model == @selector_model
+    assert_receive {:embedding_http, _, "POST", _}
+    refute_receive {:selector_http, _, _, _}
+  end
+
+  @tag :egress_port_regression
+  test "empty ranked selector candidates succeed after the provider is removed", ctx do
+    seed(ctx)
+    enable_selector()
+    caller = delegated_reader(ctx)
+    Application.put_env(:arbor_memory, :egress_authority_provider, RecordingEgressAuthority)
+    settings = Application.fetch_env!(:arbor_memory, :hybrid_knowledge_search)
+
+    Application.put_env(
+      :arbor_memory,
+      :hybrid_knowledge_search,
+      Keyword.put(settings, :min_score, 1.0)
+    )
+
+    Agent.update(ctx.backend, fn _ -> :remove_egress end)
+
+    assert {:ok, %{results: [], measurement: %{candidate_count: count}}} =
+             Memory.authorize_hybrid_search(caller, ctx.agent, "restart only crashed child")
+
+    assert count > 0
+    assert_receive {:egress_authority_call, ^caller, %{model: @model}, _}
+    assert_receive {:embedding_http, _, "POST", _}
+    refute_receive {:egress_authority_call, _, _, _}
+    refute_receive {:selector_http, _, _, _}
   end
 
   test "public hybrid read connects real prepared batch inputs to authoritative IDs and provenance",
@@ -651,6 +740,190 @@ defmodule Arbor.Memory.HybridSearchTest do
              search(ctx, "restart only crashed child")
 
     refute_receive {:embedding_http, _, _, _}
+  end
+
+  defp embedding_response(conn, request, backend, vectors) do
+    mode = Agent.get(backend, & &1)
+
+    if mode == :held do
+      receive do
+        :release -> :ok
+      after
+        10_000 -> raise "test-owned embedding response was not released"
+      end
+    end
+
+    response =
+      if mode == :unavailable do
+        Req.Test.transport_error(conn, :econnrefused)
+      else
+        rows =
+          request["input"]
+          |> Enum.with_index()
+          |> Enum.map(fn {text, index} ->
+            %{
+              "index" => index,
+              "embedding" => Map.get(vectors, text, vector(7)),
+              "object" => "embedding"
+            }
+          end)
+          |> corrupt(mode)
+
+        response = %{
+          "object" => "list",
+          "model" => @model,
+          "data" => rows,
+          "usage" => %{
+            "prompt_tokens" => length(request["input"]),
+            "total_tokens" => length(request["input"])
+          }
+        }
+
+        response =
+          if mode == :over_budget,
+            do: Map.put(response, "padding", String.duplicate("x", 2_097_152)),
+            else: response
+
+        Req.Test.json(conn, response)
+      end
+
+    case mode do
+      :remove_egress ->
+        Application.delete_env(:arbor_memory, :egress_authority_provider)
+
+      :deny_selector ->
+        Application.put_env(:arbor_memory, :egress_authority_provider, DenyingEgressAuthority)
+
+      _ ->
+        :ok
+    end
+
+    response
+  end
+
+  defp selector_response(conn, request) do
+    assert String.ends_with?(conn.request_path, "/chat/completions")
+    message = Enum.find(request["messages"], &(&1["role"] == "user"))
+
+    content =
+      case message["content"] do
+        text when is_binary(text) -> text
+        parts when is_list(parts) -> Enum.map_join(parts, & &1["text"])
+      end
+
+    data = Jason.decode!(content)
+    ids = Enum.map(data["candidates"], & &1["id"])
+    assert ids != []
+
+    Req.Test.json(conn, %{
+      "id" => "selector-fixture",
+      "object" => "chat.completion",
+      "model" => request["model"],
+      "choices" => [
+        %{
+          "index" => 0,
+          "message" => %{
+            "role" => "assistant",
+            "content" => Jason.encode!(%{"selected_ids" => ids})
+          },
+          "finish_reason" => "stop"
+        }
+      ],
+      "usage" => %{"prompt_tokens" => 1, "completion_tokens" => 1, "total_tokens" => 2}
+    })
+  end
+
+  defp enable_selector do
+    Application.put_env(
+      :arbor_memory,
+      :hybrid_knowledge_search,
+      Keyword.put(route(), :selector,
+        provider: "lm_studio",
+        model: @selector_model,
+        base_url: @selector_base
+      )
+    )
+
+    Application.put_env(:arbor_llm, :trusted_proxy_endpoints, %{
+      "lm_studio" => [@base, @selector_base]
+    })
+  end
+
+  defp delegated_reader(ctx) do
+    caller = "agent_hybrid_selector_delegate_#{System.unique_integer([:positive])}"
+    assert caller != ctx.agent
+
+    assert {:ok, cap} =
+             Arbor.Security.grant_fixture(
+               principal: caller,
+               resource: "arbor://memory/search/#{ctx.agent}"
+             )
+
+    on_exit(fn -> Arbor.Security.revoke_fixture(cap.id) end)
+    caller
+  end
+
+  defp selector_positive_control(ctx, caller) do
+    Application.put_env(:arbor_memory, :egress_authority_provider, RecordingEgressAuthority)
+    Agent.update(ctx.backend, fn _ -> :normal end)
+
+    assert {:ok, %{results: [_ | _]}} =
+             Memory.authorize_hybrid_search(caller, ctx.agent, "restart only crashed child")
+
+    assert_receive {:embedding_http, _, "POST", embedding}
+    assert_receive {:selector_http, _, "POST", selection}
+    assert embedding["model"] == @model
+    assert selection["model"] == @selector_model
+    drain_egress_calls()
+  end
+
+  defp drain_egress_calls do
+    receive do
+      {:egress_authority_call, _, _, _} -> drain_egress_calls()
+    after
+      0 -> :ok
+    end
+  end
+
+  defp trace_trust_calls(fun) do
+    assert Code.ensure_loaded?(Arbor.Trust)
+    owner = self()
+    tracer = spawn_link(fn -> collect_trust_calls([]) end)
+
+    on_exit(fn ->
+      if Process.alive?(tracer), do: Process.exit(tracer, :kill)
+    end)
+
+    :erlang.trace_pattern({Arbor.Trust, :authorize_egress, 3}, true, [:local])
+    :erlang.trace(owner, true, [:call, {:tracer, tracer}])
+
+    try do
+      result = fun.()
+      delivered = :erlang.trace_delivered(owner)
+      assert_receive {:trace_delivered, ^owner, ^delivered}, 1_000
+      ref = make_ref()
+      send(tracer, {:take_calls, owner, ref})
+      assert_receive {:trust_calls, ^ref, calls}, 1_000
+      {result, calls}
+    after
+      :erlang.trace(owner, false, [:call])
+      :erlang.trace_pattern({Arbor.Trust, :authorize_egress, 3}, false, [:local])
+      send(tracer, :stop)
+    end
+  end
+
+  defp collect_trust_calls(calls) do
+    receive do
+      {:trace, _pid, :call, {Arbor.Trust, :authorize_egress, args}} ->
+        collect_trust_calls([args | calls])
+
+      {:take_calls, caller, ref} ->
+        send(caller, {:trust_calls, ref, Enum.reverse(calls)})
+        collect_trust_calls([])
+
+      :stop ->
+        :ok
+    end
   end
 
   defp route,
