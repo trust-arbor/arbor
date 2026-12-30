@@ -93,17 +93,14 @@ defmodule Arbor.Trust do
       ],
       exports: [
         Authority,
-        CapabilityGrantOwner,
         Contracts.ApprovalEvidenceProvider,
         Contracts.EventLog,
         Contracts.Observation,
         Contracts.ProfileBuffer,
         Contracts.ProfileSync,
         Contracts.RuntimeHost,
-        Manager,
         Policy,
-        Store,
-        Supervisor
+        Store
       ]
   end
 

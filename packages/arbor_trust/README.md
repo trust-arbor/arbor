@@ -6,6 +6,43 @@ policy, URI, profile encoding, grant-owner custody and supervision identities.
 The product integration is the separate passive `arbor_trust_host` application.
 No frozen sibling implementation or contract/helper copies are used.
 
+## Public boundary
+
+Use `Arbor.Trust` for profile lifecycle, policy admission, approval and graduation
+operations. The root retains its 49 operation names and 67 arities. Its named
+production Boundary exports are:
+
+```elixir
+exports: [
+  Authority,
+  Contracts.ApprovalEvidenceProvider,
+  Contracts.EventLog,
+  Contracts.Observation,
+  Contracts.ProfileBuffer,
+  Contracts.ProfileSync,
+  Contracts.RuntimeHost,
+  Policy,
+  Store
+]
+```
+
+`Manager`, `Supervisor` and `CapabilityGrantOwner` are implementation owners,
+not production call interfaces. Their module names, registered processes,
+supervision paths and configuration descriptors remain unchanged; hosts may
+still name those identities in their owner bindings. Start Trust through its
+application callback or `Arbor.Trust.start_link/1`, and observe or restart the
+grant owner through `capability_grant_owner_status/0` and
+`restart_capability_grant_owner/0`. Test builds retain those three exports and
+`Config` for existing fixtures. Boundary controls compile-time library access;
+it does not make modules inaccessible to the BEAM runtime.
+
+`Policy` remains exported for the AI provider's reflective confirmation and
+freeze checks. Its `frozen?/2` is distinct from the approval-guard-aware
+`Arbor.Trust.frozen?/2`; callers must not substitute one for the other.
+`Store` remains exported for the existing Scheduler pipeline script. These
+remaining bypasses still need separate migration; the export list does not
+declare that work complete.
+
 Dashboard presentation now lives in
 `Arbor.Dashboard.Cores.AgentDetailCore.show_trust_summary/1`. Callers that used
 `Arbor.Trust.Authority.show_summary/1` should move that display conversion to
