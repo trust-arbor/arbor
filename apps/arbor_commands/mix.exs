@@ -55,7 +55,7 @@ defmodule ArborCommands.MixProject do
       # sessions through Arbor.AI before workspace trees are removed so idle
       # pooled workers cannot retain a deleted worktree cwd (L11 → L3).
       {:arbor_ai, in_umbrella: true},
-      # L4 trust facade — coding-grant closes execution-principal trust rules
+      # L3 trust facade — coding-grant closes execution-principal trust rules
       # through Arbor.Trust.Policy.explain/2 and Arbor.Trust.set_rule/3 (L11 → L3).
       {:arbor_trust, "~> 0.1.0",
        path: "../../packages/arbor_trust", runtime: false, env: Mix.env()},
