@@ -3,7 +3,7 @@ defmodule Arbor.Memory.HybridSearchTest do
 
   alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Memory
-  alias Arbor.Memory.GraphOps
+  alias Arbor.Memory.{GraphOps, HybridSearchCore, KnowledgeGraphStore, KnowledgeOps}
   alias Arbor.Memory.Test.DurableGraphAuthority
   alias Arbor.Persistence
   alias Arbor.Persistence.BufferedStore
@@ -203,10 +203,10 @@ defmodule Arbor.Memory.HybridSearchTest do
     Application.put_env(:arbor_memory, :egress_authority_provider, RecordingEgressAuthority)
 
     query = "restart only crashed child"
-    assert {:ok, snapshot} = Arbor.Memory.KnowledgeGraphStore.get_snapshot(ctx.agent)
-    assert {:ok, nodes, _bytes} = Arbor.Memory.HybridSearchCore.candidates(snapshot, query, [])
+    assert {:ok, snapshot} = KnowledgeGraphStore.get_snapshot(ctx.agent)
+    assert {:ok, nodes, _bytes} = HybridSearchCore.candidates(snapshot, query, [])
     assert nodes != []
-    assert {:ok, expected_taint} = Arbor.Memory.HybridSearchCore.egress_taint(snapshot, nodes)
+    assert {:ok, expected_taint} = HybridSearchCore.egress_taint(snapshot, nodes)
 
     assert {:ok, %{results: [_]}} = Memory.authorize_hybrid_search(caller, ctx.agent, query)
 
@@ -273,10 +273,10 @@ defmodule Arbor.Memory.HybridSearchTest do
              Arbor.Memory.Host.EgressAuthority
 
     query = "restart only crashed child"
-    assert {:ok, snapshot} = Arbor.Memory.KnowledgeGraphStore.get_snapshot(ctx.agent)
-    assert {:ok, nodes, _bytes} = Arbor.Memory.HybridSearchCore.candidates(snapshot, query, [])
+    assert {:ok, snapshot} = KnowledgeGraphStore.get_snapshot(ctx.agent)
+    assert {:ok, nodes, _bytes} = HybridSearchCore.candidates(snapshot, query, [])
     assert nodes != []
-    assert {:ok, taint} = Arbor.Memory.HybridSearchCore.egress_taint(snapshot, nodes)
+    assert {:ok, taint} = HybridSearchCore.egress_taint(snapshot, nodes)
 
     {result, calls} =
       trace_trust_calls(fn ->
@@ -545,7 +545,7 @@ defmodule Arbor.Memory.HybridSearchTest do
 
   test "full eligible corpus and query byte limits fail before HTTP instead of truncating", ctx do
     assert {:ok, _} =
-             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+             KnowledgeOps.add_knowledge(ctx.agent, %{
                type: :fact,
                content: String.duplicate("x", 8193)
              })
@@ -562,7 +562,7 @@ defmodule Arbor.Memory.HybridSearchTest do
       content = String.pad_trailing("bounded document #{index}: ", 8192, "x")
 
       assert {:ok, _} =
-               Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{type: :fact, content: content})
+               KnowledgeOps.add_knowledge(ctx.agent, %{type: :fact, content: content})
     end
 
     before = durable_record(ctx.agent)
@@ -587,7 +587,7 @@ defmodule Arbor.Memory.HybridSearchTest do
       end)
 
     assert {:error, {:hybrid_search_limit_exceeded, :batch_bytes, 262_144}} =
-             Arbor.Memory.HybridSearchCore.candidates(%{graph: %{nodes: nodes}}, "query", [])
+             HybridSearchCore.candidates(%{graph: %{nodes: nodes}}, "query", [])
   end
 
   test "caller thresholds may tighten but cannot loosen operator floors", ctx do
@@ -610,7 +610,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     ids =
       Map.new(contents, fn content ->
         assert {:ok, id} =
-                 Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+                 KnowledgeOps.add_knowledge(ctx.agent, %{
                    type: :fact,
                    content: content
                  })
@@ -638,7 +638,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     # contracts; neither becomes a semantic name resolver through this fix.
     assert {:ok, substring} = GraphOps.search_knowledge(ctx.agent, "Ann")
     assert MapSet.new(substring, & &1.id) == MapSet.new(Map.values(ids))
-    assert {:ok, exact} = Arbor.Memory.KnowledgeOps.find_knowledge_by_name(ctx.agent, "ANN")
+    assert {:ok, exact} = KnowledgeOps.find_knowledge_by_name(ctx.agent, "ANN")
     assert exact == ids["Ann"]
     assert durable_record(ctx.agent) == before
   end
@@ -649,7 +649,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     content = "Café SQL safe."
 
     assert {:ok, id} =
-             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{type: :fact, content: content})
+             KnowledgeOps.add_knowledge(ctx.agent, %{type: :fact, content: content})
 
     Application.put_env(
       :arbor_memory,
@@ -667,7 +667,7 @@ defmodule Arbor.Memory.HybridSearchTest do
 
   test "oversized result payload refuses publication without dropping provenance", ctx do
     assert {:ok, _} =
-             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+             KnowledgeOps.add_knowledge(ctx.agent, %{
                type: :fact,
                content: "restart only crashed child",
                metadata: %{"bounded_diagnostic" => String.duplicate("x", 65_536)}
@@ -711,7 +711,7 @@ defmodule Arbor.Memory.HybridSearchTest do
     assert_receive {:embedding_http, worker, "POST", _}, 5_000
 
     assert {:ok, _} =
-             Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+             KnowledgeOps.add_knowledge(ctx.agent, %{
                type: :fact,
                content: "A committed concurrent change."
              })
@@ -951,7 +951,7 @@ defmodule Arbor.Memory.HybridSearchTest do
   defp seed(ctx) do
     Map.new(ctx.corpus["documents"], fn doc ->
       assert {:ok, id} =
-               Arbor.Memory.KnowledgeOps.add_knowledge(ctx.agent, %{
+               KnowledgeOps.add_knowledge(ctx.agent, %{
                  type: :fact,
                  content: doc["content"],
                  confidence: 0.4,
