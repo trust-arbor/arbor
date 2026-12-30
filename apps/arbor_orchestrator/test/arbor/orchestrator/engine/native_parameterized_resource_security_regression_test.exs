@@ -3,7 +3,6 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
   @moduletag :fast
   @moduletag :security_regression
 
-  alias Arbor.Trust.Policy
   alias Arbor.Common.ActionRegistry
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Orchestrator.CodingPlan.ActionCatalog
@@ -17,6 +16,8 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
     NativeResourceCustomExecHandler,
     NativeResourceCustomActionsExecutor
   }
+
+  alias Arbor.Trust.Policy
 
   setup_all do
     # Keep the real registry owner alive through each test's restore callback.

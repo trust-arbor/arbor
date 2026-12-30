@@ -14,9 +14,8 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
   """
   use ExUnit.Case, async: false
 
-  alias Arbor.Trust.Policy
   alias Arbor.Trust
-  alias Arbor.Trust.{Manager, PolicyHost, ProfileResolver, Store}
+  alias Arbor.Trust.{Manager, Policy, PolicyHost, ProfileResolver, Store}
 
   import Arbor.Trust.TestHelpers, only: [stop_trust_application: 0]
 

@@ -34,13 +34,13 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
   use ExUnit.Case, async: false
   @moduletag :integration
 
-  alias Arbor.Trust.Policy
   alias Arbor.Agent.{BranchSupervisor, Character, Lifecycle}
   alias Arbor.Agent.Test.{RuntimeAdmissionTopology, TrustTopology}
   alias Arbor.Contracts.Security.CapabilityUri
   alias Arbor.Contracts.TenantContext
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Security.SigningAuthorityBroker
+  alias Arbor.Trust.Policy
   alias Arbor.Trust.Store, as: TrustStore
 
   @profiles_store :arbor_agent_profiles

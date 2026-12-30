@@ -1,9 +1,9 @@
 defmodule TrustStandaloneConsumer do
   @moduledoc "Independent real Trust consumer with fail-closed, per-attempt qualification gates."
-  alias Arbor.Trust.Policy
   alias Arbor.Security
   alias Arbor.Security.Configuration
   alias Arbor.Security.OIDC
+  alias Arbor.Trust.Policy
 
   @first_party ~w(arbor_capabilities arbor_custody arbor_kernel arbor_oauth arbor_persistence arbor_support arbor_trust)
   @modules [

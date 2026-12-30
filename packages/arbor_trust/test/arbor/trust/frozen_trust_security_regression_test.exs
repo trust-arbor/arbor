@@ -12,7 +12,6 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
-  alias Arbor.Trust.Policy
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Security
   alias Arbor.Security.ApprovalReceipts
@@ -23,6 +22,7 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
   alias Arbor.Trust
   alias Arbor.Trust.CapabilityGrantOwner
   alias Arbor.Trust.CircuitBreaker
+  alias Arbor.Trust.Policy
 
   import Arbor.Trust.TestHelpers,
     only: [

@@ -79,7 +79,6 @@ defmodule Arbor.Actions do
   See individual action modules for detailed documentation.
   """
 
-  alias Arbor.Trust.Policy
   alias Arbor.Actions.Coding.{DesignCheckpoint, Workspace, WorkspaceLeaseRegistry}
   alias Arbor.Actions.Coding.CodingResourceInventory
   alias Arbor.Actions.Coding.DependencyBaselineAdmission
@@ -101,6 +100,7 @@ defmodule Arbor.Actions do
   alias Arbor.Contracts.Tool.CallFailure
   alias Arbor.Security.ApprovalReceipts
   alias Arbor.Signals
+  alias Arbor.Trust.Policy
 
   @doc false
   defdelegate prepare_routine_request(module, params, principal),

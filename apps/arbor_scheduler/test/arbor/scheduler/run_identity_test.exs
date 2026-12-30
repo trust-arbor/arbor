@@ -3,7 +3,6 @@ defmodule Arbor.Scheduler.RunIdentityTest do
 
   @moduletag :fast
 
-  alias Arbor.Trust.Policy
   alias Arbor.Contracts.Security.{Capability, Identity}
   alias Arbor.Scheduler.{CapsFile, RunIdentity, RunIdentityReaper, RunLease}
   alias Arbor.Scheduler.RunLeaseIdentityFixture
@@ -13,6 +12,7 @@ defmodule Arbor.Scheduler.RunIdentityTest do
   alias Arbor.Security.SigningKeyStore
   alias Arbor.Security.TestCapabilityMutation
   alias Arbor.Trust
+  alias Arbor.Trust.Policy
 
   defmodule Registration do
     @moduledoc false

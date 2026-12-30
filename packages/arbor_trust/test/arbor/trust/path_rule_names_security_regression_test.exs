@@ -8,9 +8,8 @@ defmodule Arbor.Trust.PathRuleNamesSecurityRegressionTest do
   """
   use ExUnit.Case, async: false
 
-  alias Arbor.Trust.Policy
   alias Arbor.Trust
-  alias Arbor.Trust.{Manager, Store}
+  alias Arbor.Trust.{Manager, Policy, Store}
 
   @moduletag :fast
   @moduletag :security_regression

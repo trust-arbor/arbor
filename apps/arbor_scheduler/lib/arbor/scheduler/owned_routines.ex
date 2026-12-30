@@ -1,7 +1,6 @@
 defmodule Arbor.Scheduler.OwnedRoutines do
   @moduledoc false
 
-  alias Arbor.Trust.Policy
   alias Arbor.Contracts.Security.Capability
   alias Arbor.Contracts.Security.CapabilityUri
 
@@ -16,6 +15,7 @@ defmodule Arbor.Scheduler.OwnedRoutines do
 
   alias Arbor.Scheduler.Cores.RoutineCore
   alias Arbor.Security
+  alias Arbor.Trust.Policy
 
   def enqueue(intent, proof) do
     safely(fn ->

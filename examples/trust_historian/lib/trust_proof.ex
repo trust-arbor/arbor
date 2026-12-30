@@ -1,10 +1,9 @@
 defmodule ComposedTrustProof do
   @moduledoc "Real canonical Trust proof shared by leaf and composed private consumers. No production gate is replaced."
-  alias Arbor.Trust.Policy
   alias Arbor.Security
   alias Arbor.Security.ApprovalReceipts
   alias Arbor.Trust
-  alias Arbor.Trust.{CapabilityGrantOwner, PolicyEnforcer}
+  alias Arbor.Trust.{CapabilityGrantOwner, Policy, PolicyEnforcer}
 
   def approval_owner_child_spec, do: {ComposedTrustProof.ApprovalOwner, []}
 

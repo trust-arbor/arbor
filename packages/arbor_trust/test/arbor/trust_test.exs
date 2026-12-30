@@ -3,10 +3,10 @@ defmodule Arbor.TrustTest do
 
   @moduletag :fast
 
-  alias Arbor.Trust.Policy
   alias Arbor.Trust
   alias Arbor.Trust.EventStore
   alias Arbor.Trust.Manager
+  alias Arbor.Trust.Policy
   alias Arbor.Trust.PolicyHost
   alias Arbor.Trust.Store
 

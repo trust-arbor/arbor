@@ -13,9 +13,9 @@ defmodule Arbor.Trust.OutsideContentSecurityRegressionTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
-  alias Arbor.Trust.Policy
   alias Arbor.Security
   alias Arbor.Trust
+  alias Arbor.Trust.Policy
   alias Arbor.Trust.Store
 
   import Arbor.Trust.TestHelpers,

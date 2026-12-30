@@ -11,8 +11,8 @@ defmodule Arbor.Behavioral.TrustCapabilityTest do
   """
   use Arbor.Test.BehavioralCase
 
-  alias Arbor.Trust.Policy
   alias Arbor.Contracts.Security.Capability
+  alias Arbor.Trust.Policy
 
   describe "scenario: capability authorization flow" do
     test "authorize succeeds when agent has matching capability", %{agent_id: agent_id} do

@@ -14,9 +14,8 @@ defmodule Arbor.Trust.InfrastructureAutoPrefixSecurityRegressionTest do
   """
   use ExUnit.Case, async: false
 
-  alias Arbor.Trust.Policy
   alias Arbor.Trust
-  alias Arbor.Trust.{ApprovalGuard, Manager, PolicyHost, Store}
+  alias Arbor.Trust.{ApprovalGuard, Manager, Policy, PolicyHost, Store}
 
   @moduletag :fast
   @moduletag :security_regression
