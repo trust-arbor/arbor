@@ -43,6 +43,7 @@ exports: [
   WorkingMemory,
   WorkingMemoryOps,
   Ports.AI,
+  Ports.EgressAuthority,
   Ports.LegacyEmbeddingCleanup,
   Ports.LegacyEmbeddings,
   Ports.PrivateAuthority,
@@ -251,6 +252,7 @@ project already starts without its product dependencies.
 | Contract | Callbacks | Product binding key → provider | Missing/invalid binding |
 | --- | ---: | --- | --- |
 | `Ports.AI` | 3 | `ai_provider_module` → `Arbor.AI` | Each caller keeps its existing unavailable fallback/refusal. |
+| `Ports.EgressAuthority` | 1 | `egress_authority_provider` → `Arbor.Memory.Host.EgressAuthority` | Start unbound; a hybrid search reaching a missing or invalid provider returns `:hybrid_search_unavailable` before dispatch. Each embedding/selector check resolves the binding again. |
 | `Ports.PrivateAuthority` | 10 | `private_memory_security` → `Arbor.Security.MemoryAccess` | Private operations fail closed with their existing unavailable errors. |
 | `Ports.VectorPersistence` | 6 | `vector_persistence_provider` → `Arbor.Persistence` | Valid unbound requests return the unsupported error; invalid configured providers fail with backend failure. Input/provenance admission keeps precedence. |
 | `Ports.LegacyEmbeddingCleanup` | 2 | `legacy_embedding_cleanup_provider` → `Arbor.Persistence` | Both destruction and authoritative absence fail with backend failure, before Index termination. |

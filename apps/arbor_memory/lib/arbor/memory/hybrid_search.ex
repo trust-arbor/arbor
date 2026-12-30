@@ -1,9 +1,9 @@
 defmodule Arbor.Memory.HybridSearch do
   @moduledoc false
 
-  alias Arbor.{LLM, Trust}
   alias Arbor.Contracts.Persistence.VectorRecord
   alias Arbor.Contracts.Security.TaintEnvelope
+  alias Arbor.LLM
   alias Arbor.LLM.Payloads
 
   alias Arbor.Memory.{
@@ -174,15 +174,16 @@ defmodule Arbor.Memory.HybridSearch do
   end
 
   defp authorize_egress(caller, route, taint) do
-    case Trust.authorize_egress(caller, :on_host,
-           egress_taint: taint,
-           egress_destination: route.base_url,
-           egress_provider: route.provider,
-           egress_model: route.model,
-           egress_runtime: "arbor"
-         ) do
-      :allow -> :ok
-      _ -> {:error, :hybrid_search_egress_refused}
+    provider = Config.egress_authority_provider()
+
+    if is_atom(provider) and provider not in [nil, true, false] and
+         Code.ensure_loaded?(provider) and function_exported?(provider, :authorize_egress, 3) do
+      case provider.authorize_egress(caller, route, taint) do
+        :allow -> :ok
+        _ -> {:error, :hybrid_search_egress_refused}
+      end
+    else
+      {:error, :hybrid_search_unavailable}
     end
   end
 

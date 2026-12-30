@@ -37,6 +37,10 @@ defmodule Arbor.Memory.Config do
     Application.get_env(@app, :resource_authority_provider)
   end
 
+  def egress_authority_provider do
+    Application.get_env(@app, :egress_authority_provider)
+  end
+
   def hybrid_knowledge_search, do: Application.get_env(@app, :hybrid_knowledge_search, false)
 
   @doc "Whether the application runs the durable memory store. Tests may do without."

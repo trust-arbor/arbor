@@ -65,3 +65,17 @@ optional self-scoped/health callbacks, scope filtering, identity flags and exist
 pending/exception results. It will stay in the product host when the generic Memory
 source moves into `packages/`. This preparatory port does not claim that the current
 umbrella app already starts independently of its remaining product dependencies.
+
+## Host egress authority
+
+Hybrid embedding and selector dispatch use `Ports.EgressAuthority`. The trusted
+host sets `egress_authority_provider` to a module implementing
+`authorize_egress(caller, route, taint)`. Memory may start unbound; a search reaching
+a missing or invalid provider returns `:hybrid_search_unavailable` before dispatch.
+Each dispatch resolves the binding again, and only `:allow` admits the request.
+Earlier validation, empty paths, resource reauthorization and result checks keep
+their existing behavior.
+
+Arbor explicitly binds `Arbor.Memory.Host.EgressAuthority`, which passes the caller,
+local tier, route and aggregate taint unchanged through its existing Trust policy.
+This adapter stays product-side when Memory moves into `packages/`.
