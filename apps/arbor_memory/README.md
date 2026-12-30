@@ -48,3 +48,20 @@ This is Phase 1 (Foundation) of the memory system:
 - [x] Token budget management
 
 See `.arbor/roadmap/2-planned/memory-system/phase-1-foundation.md` for the full specification.
+
+
+## Host resource authority
+
+Ordinary authorized operations and private-conversation resource checks use the
+Memory-owned `Ports.ResourceAuthority` contract. The trusted host configures one
+`resource_authority_provider` implementing `authorize_operation/4`; operation
+arguments cannot select a provider. Memory may start unbound, and calls reaching
+this gate then fail with `:security_unavailable`. Raw storage APIs and the separate
+private-admission/provenance port keep their existing contracts.
+
+Arbor binds `Arbor.Memory.Host.ResourceAuthority` explicitly. That product adapter
+owns resource URIs, the execute action and legacy Security compatibility, including
+optional self-scoped/health callbacks, scope filtering, identity flags and existing
+pending/exception results. It will stay in the product host when the generic Memory
+source moves into `packages/`. This preparatory port does not claim that the current
+umbrella app already starts independently of its remaining product dependencies.

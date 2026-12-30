@@ -245,6 +245,11 @@ defmodule Arbor.Memory.AuthorizationTest do
       root = Path.expand("../../../../..", __DIR__)
 
       script = """
+      provider = Arbor.Memory.Host.ResourceAuthority
+      Code.ensure_loaded!(provider)
+      Application.put_env(:arbor_memory, :resource_authority_provider, provider)
+      unless Application.fetch_env!(:arbor_memory, :resource_authority_provider) == provider,
+        do: raise("cold probe did not install the product authority binding")
       Code.ensure_loaded!(Arbor.Security)
       Code.ensure_loaded!(Arbor.Memory)
       if Arbor.Security.healthy?(), do: raise("cold probe unexpectedly has healthy Security")

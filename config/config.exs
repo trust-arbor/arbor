@@ -589,6 +589,8 @@ config :arbor_agent,
 
 # Memory system defaults
 config :arbor_memory,
+  # The product host retains its existing ordinary/private-conversation gate.
+  resource_authority_provider: Arbor.Memory.Host.ResourceAuthority,
   # The product host supplies the Memory library's AI port explicitly.
   ai_provider_module: Arbor.AI,
   # Private admission and provenance use the focused MemoryAccess facade only

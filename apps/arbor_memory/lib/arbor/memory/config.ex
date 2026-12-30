@@ -32,6 +32,11 @@ defmodule Arbor.Memory.Config do
     Application.get_env(@app, :private_memory_security)
   end
 
+  # Resource authority is a trusted host binding, never an operation option.
+  def resource_authority_provider do
+    Application.get_env(@app, :resource_authority_provider)
+  end
+
   def hybrid_knowledge_search, do: Application.get_env(@app, :hybrid_knowledge_search, false)
 
   @doc "Whether the application runs the durable memory store. Tests may do without."

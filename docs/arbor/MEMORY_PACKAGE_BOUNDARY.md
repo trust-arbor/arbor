@@ -2,8 +2,8 @@
 
 This is the public-surface design for `packages/arbor_memory`, measured from
 dev BEAM exports at `03eeea3e0`. Memory still lives in `apps/arbor_memory`;
-the package declaration below is not enabled yet. The H6 fallback is private
-in this change, leaving Root at **22 names / 34 arities**. Compiler metadata,
+the package declaration below is not enabled yet. The H6 backend fallback stays private in the product host adapter.
+Root remains **22 names / 34 arities**. Compiler metadata,
 struct hooks and test-only restore hooks are excluded from operation counts.
 
 The intended library owns per-agent working memory, knowledge, goals,
@@ -47,15 +47,16 @@ exports: [
   Ports.LegacyEmbeddings,
   Ports.PrivateAuthority,
   Ports.RelationshipPersistence,
+  Ports.ResourceAuthority,
   Ports.VectorPersistence
 ]
 ```
 
 `Ports.PrivateAuthority` is included as a public provider contract: a host
 must be able to implement its ten callbacks even though the current Arbor
-provider is validated structurally to avoid an upward dependency. Future
-model-catalogue, skill-manifest or ordinary-authority contracts are not listed
-as if they already exist; add their named exports when implemented/reviewed.
+provider is validated structurally to avoid an upward dependency. `Ports.ResourceAuthority` adds one operation-level callback for ordinary and
+private-conversation resource admission. Future model-catalogue and skill-manifest
+contracts are not listed as if they already exist; their designs remain pending.
 
 Give `Arbor.Contracts.Memory` its own named boundary for `Goal`, `Intent` and
 `Percept`, with their existing namespace. `Types` remains package-owned and
@@ -255,6 +256,7 @@ project already starts without its product dependencies.
 | `Ports.LegacyEmbeddingCleanup` | 2 | `legacy_embedding_cleanup_provider` → `Arbor.Persistence` | Both destruction and authoritative absence fail with backend failure, before Index termination. |
 | `Ports.LegacyEmbeddings` | 10 | `legacy_embedding_provider` → `Arbor.Persistence` | All ten operations fail with backend failure, including validation/count/stats; provider availability precedes validation on this compatibility route. |
 | `Ports.RelationshipPersistence` | 11 | `relationship_provider` → `Arbor.Persistence` | Operations reaching the port fail with backend failure; mutation/private-inventory admission keeps precedence. |
+| `Ports.ResourceAuthority` | 1 | `resource_authority_provider` → `Arbor.Memory.Host.ResourceAuthority` | Start unbound; calls reaching this gate fail with the existing security-unavailable reason. Earlier validation/private admission keeps precedence. |
 
 **`Ports.AI`**: `egress_tier_for/2`, `embed/2`, `generate_text/2`.
 
@@ -265,6 +267,8 @@ project already starts without its product dependencies.
 **`Ports.PrivateAuthority`**: `attest_private_goal_snapshot/2`, `attest_private_memory_record/2`, `attest_private_memory_record_from_source/4`, `attest_private_memory_source/2`, `attest_private_relationship_snapshot/2`, `authorize_private_memory_turn/2`, `verify_private_goal_snapshot/2`, `verify_private_memory_record/2`, `verify_private_memory_source/2`, `verify_private_relationship_snapshot/2`.
 
 **`Ports.RelationshipPersistence`**: `count_relationships/1`, `delete_all_relationships/1`, `delete_relationship/2`, `fetch_primary_relationship/1`, `fetch_relationship/2`, `fetch_relationship_by_name/2`, `list_relationships/2`, `put_relationship/2`, `relationships_absent?/1`, `touch_relationship/2`, `update_relationship/3`.
+
+**`Ports.ResourceAuthority`**: `authorize_operation/4` receives caller, one of `:init`, `:cleanup`, `:read`, `:write`, `:search`, target, and the existing filtered scope options. It returns the existing normalized bridge result. Provider selection is trusted host configuration, not an operation argument.
 
 **`Ports.VectorPersistence`**: `destroy_vector_agent/2`, `execute_vector_operation/3`, `fetch_vector_record/4`, `list_vector_records/2`, `reconcile_vector_operation/3`, `search_vector_records/3`.
 
@@ -281,8 +285,19 @@ row without their required verification callback. Providers retain tenant,
 scope, receipt, tombstone and durable-row checks; Memory's result-shape and
 bounds checks do not replace host authorization.
 
-Three standalone choices remain unanswered: ordinary resource authorization,
-model catalogue and active-skill manifests. No new default is selected here.
+Hysun selected start-unbound/fail-closed for resource authority on 2026-12-30.
+The product explicitly binds the host adapter; generic Memory never discovers
+`Arbor.Security` implicitly. This gate also serves private conversations after
+their separate admission check. Only recall and knowledge-with-outcome ordinary
+calls forward session/task/principal scope; private conversations derive their
+session and task from admitted session/turn IDs. The adapter retains the exact
+product URIs, execute action, false identity-verification flag, optional legacy
+backend methods, health/fallback probes, and pending/exception behavior. Its
+normal Security-host dependency is explicit and does not raise Memory above L8.
+Move this host module out with Host.AIProvider during physical adoption.
+
+Two standalone choices remain unanswered: model catalogue and active-skill
+manifests. No default for either is selected here.
 Model lookup must preserve the host's known/unknown-model semantics; the pure
 100,000 numeric context default is a different operation. Skill manifests must
 preserve authoritative-read precedence, approvals, pin digests and loaded-module

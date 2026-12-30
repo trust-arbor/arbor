@@ -13,6 +13,10 @@ defmodule Arbor.Memory do
   receive caller and target identifiers. Private-memory calls receive bound
   admissions and retain their existing authorization and provenance checks.
 
+  Resource authorization comes from the configured host provider. Without a valid
+  provider, calls reaching that gate fail with `:security_unavailable`; private
+  conversations also retain their separate live-admission checks.
+
   ## Quick Start
 
       # Initialize memory for an agent
@@ -67,6 +71,7 @@ defmodule Arbor.Memory do
   @auth_scope_keys [:session_id, :task_id, :principal_scope]
 
   alias Arbor.Memory.{
+    Config,
     Events,
     GoalStore,
     GraphOps,
@@ -240,9 +245,9 @@ defmodule Arbor.Memory do
   end
 
   defp authorize_private_memory_scope(scope, operation) do
-    case authorize_self_scoped_memory(
+    case authorize(
            scope.agent_id,
-           Atom.to_string(operation),
+           operation,
            scope.agent_id,
            session_id: scope.session_id,
            task_id: scope.turn_id
@@ -308,7 +313,7 @@ defmodule Arbor.Memory do
   @doc """
   Initialize memory for an agent with authorization check.
 
-  Verifies the caller has the `arbor://memory/init/{agent_id}` capability.
+  The configured host authorizes the `:init` operation for the target agent.
 
   ## Parameters
 
@@ -319,7 +324,7 @@ defmodule Arbor.Memory do
   @spec authorize_init(String.t(), String.t(), keyword()) ::
           {:ok, pid()} | {:error, {:unauthorized, term()} | term()}
   def authorize_init(caller_id, agent_id, opts \\ []) do
-    case authorize(caller_id, "arbor://memory/init/#{agent_id}") do
+    case authorize(caller_id, :init, agent_id) do
       :ok -> init_for_agent(agent_id, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -328,12 +333,12 @@ defmodule Arbor.Memory do
   @doc """
   Cleanup memory for an agent with authorization check.
 
-  Verifies the caller has the `arbor://memory/cleanup/{agent_id}` capability.
+  The configured host authorizes the `:cleanup` operation for the target agent.
   """
   @spec authorize_cleanup(String.t(), String.t()) ::
           :ok | {:error, {:unauthorized, term()}}
   def authorize_cleanup(caller_id, agent_id) do
-    case authorize(caller_id, "arbor://memory/cleanup/#{agent_id}") do
+    case authorize(caller_id, :cleanup, agent_id) do
       :ok -> cleanup_for_agent(agent_id)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -342,7 +347,7 @@ defmodule Arbor.Memory do
   @doc """
   Index content into memory with authorization check.
 
-  Verifies the caller has the `arbor://memory/write/{agent_id}` capability.
+  The configured host authorizes the `:write` operation for the target agent.
 
   ## Parameters
 
@@ -355,7 +360,7 @@ defmodule Arbor.Memory do
   @spec authorize_index(String.t(), String.t(), String.t(), map(), keyword()) ::
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_index(caller_id, agent_id, content, metadata \\ %{}, opts \\ []) do
-    case authorize_self_scoped_memory(caller_id, "write", agent_id) do
+    case authorize(caller_id, :write, agent_id) do
       :ok -> IndexOps.index(agent_id, content, metadata, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -364,14 +369,14 @@ defmodule Arbor.Memory do
   @doc """
   Recall from memory with authorization check.
 
-  Verifies the caller has the `arbor://memory/read/{agent_id}` capability.
+  The configured host authorizes the `:read` operation for the target agent.
   """
   @spec authorize_recall(String.t(), String.t(), String.t(), keyword()) ::
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_recall(caller_id, agent_id, query, opts \\ []) do
     {scope, opts} = Keyword.split(opts, @auth_scope_keys)
 
-    case authorize_self_scoped_memory(caller_id, "read", agent_id, scope) do
+    case authorize(caller_id, :read, agent_id, scope) do
       :ok -> IndexOps.recall(agent_id, query, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -380,12 +385,12 @@ defmodule Arbor.Memory do
   @doc """
   Search knowledge graph with authorization check.
 
-  Verifies the caller has the `arbor://memory/search/{agent_id}` capability.
+  The configured host authorizes the `:search` operation for the target agent.
   """
   @spec authorize_search(String.t(), String.t(), String.t(), keyword()) ::
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_search(caller_id, agent_id, query, opts \\ []) do
-    case authorize_self_scoped_memory(caller_id, "search", agent_id) do
+    case authorize(caller_id, :search, agent_id) do
       :ok -> GraphOps.search_knowledge(agent_id, query, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -394,7 +399,7 @@ defmodule Arbor.Memory do
   @doc """
   Explicit experimental hybrid search of an agent's authoritative knowledge graph.
 
-  Requires current `arbor://memory/search` authority and separate egress approval.
+  Requires current host-supplied `:search` authority and separate egress approval.
   Disabled unless source-owned `:hybrid_knowledge_search` configuration is enabled.
   No tool or private Session wiring is implied. Returns measured results with
   unchanged source nodes and provenance; no quality or human-ownership guarantee.
@@ -404,7 +409,7 @@ defmodule Arbor.Memory do
   def authorize_hybrid_search(caller_id, agent_id, query, opts \\ []) do
     with :ok <- HybridSearchCore.validate_request(caller_id, agent_id, query, opts) do
       authorize = fn ->
-        case authorize_self_scoped_memory(caller_id, "search", agent_id) do
+        case authorize(caller_id, :search, agent_id) do
           :ok -> :ok
           {:error, reason} -> {:error, {:unauthorized, reason}}
           _ -> {:error, :hybrid_search_authorization_refused}
@@ -420,12 +425,12 @@ defmodule Arbor.Memory do
   @doc """
   Read working memory with authorization check.
 
-  Verifies the caller has the `arbor://memory/read/{agent_id}` capability.
+  The configured host authorizes the `:read` operation for the target agent.
   """
   @spec authorize_read(String.t(), String.t(), keyword()) ::
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_read(caller_id, agent_id, opts \\ []) do
-    case authorize_self_scoped_memory(caller_id, "read", agent_id) do
+    case authorize(caller_id, :read, agent_id) do
       :ok -> WorkingMemoryStore.load_working_memory(agent_id, opts)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -434,12 +439,12 @@ defmodule Arbor.Memory do
   @doc """
   Save working memory with authorization check.
 
-  Verifies the caller has the `arbor://memory/write/{agent_id}` capability.
+  The configured host authorizes the `:write` operation for the target agent.
   """
   @spec authorize_write(String.t(), String.t(), term()) ::
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_write(caller_id, agent_id, working_memory) do
-    case authorize_self_scoped_memory(caller_id, "write", agent_id) do
+    case authorize(caller_id, :write, agent_id) do
       :ok -> WorkingMemoryStore.save_working_memory(agent_id, working_memory)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -448,12 +453,12 @@ defmodule Arbor.Memory do
   @doc """
   Add knowledge to the graph with authorization check.
 
-  Verifies the caller has the `arbor://memory/write/{agent_id}` capability.
+  The configured host authorizes the `:write` operation for the target agent.
   """
   @spec authorize_add_knowledge(String.t(), String.t(), map()) ::
           {:ok, term()} | {:error, {:unauthorized, term()} | term()}
   def authorize_add_knowledge(caller_id, agent_id, node_data) do
-    case authorize_self_scoped_memory(caller_id, "write", agent_id) do
+    case authorize(caller_id, :write, agent_id) do
       :ok -> KnowledgeOps.add_knowledge(agent_id, node_data)
       {:error, reason} -> {:error, {:unauthorized, reason}}
     end
@@ -464,15 +469,15 @@ defmodule Arbor.Memory do
   reporting whether the node was newly created or matched an existing
   exact-content duplicate.
 
-  Verifies the caller has the `arbor://memory/write/{agent_id}` capability.
+  The configured host authorizes the `:write` operation for the target agent.
   """
   @spec authorize_add_knowledge_with_outcome(String.t(), String.t(), map(), keyword()) ::
           {:ok, String.t(), :created | :deduplicated | :unknown}
           | {:error, {:unauthorized, term()} | term()}
   def authorize_add_knowledge_with_outcome(caller_id, agent_id, node_data, opts \\ []) do
-    case authorize_self_scoped_memory(
+    case authorize(
            caller_id,
-           "write",
+           :write,
            agent_id,
            Keyword.take(opts, @auth_scope_keys)
          ) do
@@ -485,84 +490,26 @@ defmodule Arbor.Memory do
   # Private Helpers
   # ============================================================================
 
-  # Self-scoped memory ops: the agent's own memory is covered by a capability on
-  # the canonical parent (`arbor://memory/<op>`), which is what trust policy
-  # mints. Another agent's memory still needs the scoped grant. Falls back to
-  # the plain scoped check when Security predates the helper.
-  defp authorize_self_scoped_memory(caller_id, op, agent_id, opts \\ []) do
-    scoped = "arbor://memory/#{op}/#{agent_id}"
-    parent = "arbor://memory/#{op}"
+  # Resolve the trusted host binding for each authorization invocation, including
+  # repeated hybrid/private checks. Keep provider exceptions and result handling
+  # at their existing caller boundaries.
+  defp authorize(caller_id, operation, agent_id, opts \\ [])
 
-    if Code.ensure_loaded?(Arbor.Security) and
-         function_exported?(Arbor.Security, :authorize_self_scoped, 6) and
-         security_available?() do
-      auth_opts = Keyword.put_new(opts, :verify_identity, false)
+  defp authorize(caller_id, operation, agent_id, opts)
+       when operation in [:init, :cleanup, :read, :write, :search] do
+    provider = Config.resource_authority_provider()
 
-      case Arbor.Security.authorize_self_scoped(
-             caller_id,
-             scoped,
-             agent_id,
-             parent,
-             :execute,
-             auth_opts
-           ) do
-        {:ok, :authorized} -> :ok
-        {:ok, :authorized, _} -> :ok
-        {:ok, :pending_approval, _proposal_id} = pending -> pending
-        {:error, reason} -> {:error, reason}
-      end
+    if is_atom(provider) and provider not in [nil, true, false] and
+         Code.ensure_loaded?(provider) and
+         function_exported?(provider, :authorize_operation, 4) do
+      apply(provider, :authorize_operation, [caller_id, operation, agent_id, opts])
     else
-      authorize(caller_id, scoped, opts)
+      {:error, :security_unavailable}
     end
   end
 
-  # Runtime bridge for authorization — arbor_memory does not have a compile-time
-  # dependency on arbor_security, so we use Code.ensure_loaded? + function_exported?
-  # to avoid hard coupling.
-  defp authorize(caller_id, resource_uri, opts \\ []) do
-    if Code.ensure_loaded?(Arbor.Security) and
-         function_exported?(Arbor.Security, :authorize, 4) and
-         security_available?() do
-      # Facade-level auth: identity was already verified by authorize_and_execute
-      # at the action layer. Skip identity re-verification here — just check capability.
-      auth_opts = Keyword.put_new(opts, :verify_identity, false)
-
-      case Arbor.Security.authorize(caller_id, resource_uri, :execute, auth_opts) do
-        {:ok, :authorized} -> :ok
-        {:ok, :authorized, _} -> :ok
-        {:ok, :pending_approval, _proposal_id} = pending -> pending
-        {:error, reason} -> {:error, reason}
-      end
-    else
-      # H6: pre-fix, this branch returned :ok unconditionally — any time
-      # Arbor.Security was loaded-but-not-running or healthy? returned false,
-      # the Memory facade silently authorized every call.
-      when_security_unavailable()
-    end
-  end
-
-  # Shared fail-closed fallback for unavailable Security. The H6 regression
-  # exercises real authorize_* entrypoints in a cold VM instead of exporting
-  # an internal decision solely for tests.
-  @spec when_security_unavailable() :: {:error, :security_unavailable}
-  defp when_security_unavailable do
-    {:error, :security_unavailable}
-  end
-
-  defp security_available? do
-    # Check that the Security GenServer is actually running, not just module loaded
-    if function_exported?(Arbor.Security, :healthy?, 0) do
-      try do
-        Arbor.Security.healthy?()
-      rescue
-        _ -> false
-      catch
-        :exit, _ -> false
-      end
-    else
-      true
-    end
-  end
+  defp authorize(_caller_id, _operation, _agent_id, _opts),
+    do: {:error, :unsupported_memory_operation}
 
   defp merge_config_defaults(opts) do
     defaults = [

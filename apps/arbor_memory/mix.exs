@@ -38,6 +38,7 @@ defmodule ArborMemory.MixProject do
       {:arbor_persistence_sql, path: "../../packages/arbor_persistence_sql", env: Mix.env()},
       {:arbor_signals, path: "../../packages/arbor_signals", runtime: false, env: Mix.env()},
       {:arbor_kernel_runtime, in_umbrella: true},
+      {:arbor_security, in_umbrella: true},
       {:arbor_persistence_host, in_umbrella: true},
       {:arbor_historian, "~> 0.1.0",
        path: "../../packages/arbor_historian", runtime: false, env: Mix.env()},
