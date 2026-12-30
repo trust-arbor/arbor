@@ -50,13 +50,16 @@ defmodule Arbor.TrustTest do
     end
   end
 
-  describe "preset_rules/1" do
-    test "exposes the existing policy presets through the public facade" do
-      for name <- [:cautious, :balanced, :hands_off, :full_trust, :unknown] do
-        assert Trust.preset_rules(name) == Arbor.Trust.Policy.preset_rules(name)
+  describe "policy preset_rules/1" do
+    test "reads the configured presets and preserves the cautious fallback" do
+      for name <- [:cautious, :balanced, :hands_off, :full_trust] do
+        assert {baseline, rules} = Arbor.Trust.Policy.preset_rules(name)
+        assert baseline in [:block, :ask, :allow, :auto]
+        assert is_map(rules)
       end
 
-      assert Trust.preset_rules(:unknown) == Trust.preset_rules(:cautious)
+      assert Arbor.Trust.Policy.preset_rules(:unknown) ==
+               Arbor.Trust.Policy.preset_rules(:cautious)
     end
   end
 
@@ -326,7 +329,7 @@ defmodule Arbor.TrustTest do
       agent_id = "facade_explain_#{System.unique_integer([:positive])}"
       assert {:ok, _} = Trust.create_trust_profile(agent_id)
 
-      before = Trust.explain(agent_id, @coding_uri)
+      before = Arbor.Trust.Policy.explain(agent_id, @coding_uri)
       assert before.effective_mode in [:block, :ask, :allow, :auto]
       assert before.user_match == nil
 
@@ -336,7 +339,7 @@ defmodule Arbor.TrustTest do
       {:ok, profile} = Trust.get_trust_profile(agent_id)
       assert profile.rules[@coding_uri] == :auto
 
-      after_rule = Trust.explain(agent_id, @coding_uri)
+      after_rule = Arbor.Trust.Policy.explain(agent_id, @coding_uri)
       assert after_rule.user_match == {@coding_uri, :auto}
       assert after_rule.effective_mode in [:auto, :allow]
     end

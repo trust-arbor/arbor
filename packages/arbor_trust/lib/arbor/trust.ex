@@ -3,12 +3,14 @@ defmodule Arbor.Trust do
   Public API facade for the Arbor Trust system.
 
   This module implements the `Arbor.Contracts.API.Trust` behaviour,
-  providing a unified entry point for all trust operations:
+  providing the entry point for profile lifecycle, policy admission and approvals:
 
   - **Trust Profiles** - Create and manage agent trust profiles
   - **Trust Events** - Record trust-affecting events
   - **Trust Freezing** - Make an agent ask before everything, until a person lifts it
-  - **Trust Policy** - Resolve effective modes from baseline + rules
+  - **Trust Policy Admission** - Validate and update policy rules
+
+  `Arbor.Trust.Policy` provides policy queries, preset rules and explanations.
 
   Authorization runs on the granular `baseline` + `rules` + capability checks.
   There is no trust-tier band.
@@ -499,32 +501,6 @@ defmodule Arbor.Trust do
           {:ok, CapabilityGrantOwner.status()} | {:error, term()}
   defdelegate restart_capability_grant_owner(), to: Arbor.Trust.Supervisor
 
-  @doc "Return the baseline and rules for a named preset; unknown names use the cautious preset."
-  @spec preset_rules(atom()) :: {:block | :ask | :allow | :auto, map()}
-  defdelegate preset_rules(name), to: Arbor.Trust.Policy
-
-  @doc "Get the effective trust mode for an agent and resource URI."
-  @spec effective_mode(String.t(), String.t(), keyword()) :: :block | :ask | :allow | :auto
-  defdelegate effective_mode(agent_id, resource_uri, opts \\ []), to: Arbor.Trust.Policy
-
-  @doc """
-  Explain the trust resolution chain for debugging.
-
-  The returned map includes:
-
-  - `:effective_mode` — `:block | :ask | :allow | :auto`
-  - `:user_match` — `nil` if no profile rule matched, else `{prefix, mode}`
-
-  When the policy host is unavailable the map includes `:error` and
-  `effective_mode: :block` and may omit `:user_match`.
-  """
-  @spec explain(String.t(), String.t(), keyword()) :: map()
-  defdelegate explain(agent_id, resource_uri, opts \\ []), to: Arbor.Trust.Policy
-
-  @doc "Check if agent's trust profile allows a resource URI."
-  @spec policy_allowed?(String.t(), String.t()) :: boolean()
-  defdelegate policy_allowed?(agent_id, resource_uri), to: Arbor.Trust.Policy, as: :allowed?
-
   @doc """
   Whether a freeze of the agent's trust applies to `resource_uri`.
 
@@ -534,14 +510,6 @@ defmodule Arbor.Trust do
   """
   @spec frozen?(String.t(), String.t()) :: boolean()
   defdelegate frozen?(agent_id, resource_uri), to: ApprovalGuard
-
-  @doc "Get confirmation mode for a resource at agent's current trust level."
-  @spec confirmation_mode(String.t(), String.t(), keyword()) :: :auto | :gated | :deny
-  defdelegate confirmation_mode(agent_id, resource_uri, opts \\ []), to: Arbor.Trust.Policy
-
-  @doc "Get the agent's egress standing for a resolved egress tier."
-  @spec egress_mode(String.t(), atom()) :: :block | :ask | :allow | :auto
-  defdelegate egress_mode(agent_id, tier), to: Arbor.Trust.Policy
 
   @doc """
   Authorize standalone egress through the trust-policy layer.

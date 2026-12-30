@@ -64,7 +64,7 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
       rules = %{"arbor://fs/read" => :auto, "arbor://fs/read/*/secrets" => :block}
       result = write(unquote(path), agent_id, :ask, rules)
 
-      assert Trust.effective_mode(agent_id, @secret) == :ask
+      assert Arbor.Trust.Policy.effective_mode(agent_id, @secret) == :ask
       assert result == {:error, :invalid_policy_update}
     end
 
@@ -109,12 +109,12 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
        %{agent_id: agent_id} do
     for unknown <- [nil, :nope, true], capped <- @capped do
       {:ok, _} = Store.update_profile(agent_id, &%{&1 | baseline: unknown, rules: %{}})
-      assert {unknown, Trust.effective_mode(agent_id, capped)} == {unknown, :ask}
+      assert {unknown, Arbor.Trust.Policy.effective_mode(agent_id, capped)} == {unknown, :ask}
 
       {:ok, _} =
         Store.update_profile(agent_id, &%{&1 | baseline: :block, rules: %{capped => unknown}})
 
-      assert {unknown, Trust.effective_mode(agent_id, capped)} == {unknown, :ask}
+      assert {unknown, Arbor.Trust.Policy.effective_mode(agent_id, capped)} == {unknown, :ask}
     end
   end
 
@@ -162,8 +162,8 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
 
     for path <- @paths, baseline <- [:block, :ask, :allow, :auto] do
       assert {:ok, %{baseline: ^baseline}} = write(path, agent_id, baseline, rules)
-      assert Trust.effective_mode(agent_id, @shell) == :block
-      assert Trust.effective_mode(agent_id, "arbor://orchestrator/execute") == :auto
+      assert Arbor.Trust.Policy.effective_mode(agent_id, @shell) == :block
+      assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://orchestrator/execute") == :auto
     end
 
     assert Trust.set_rule(agent_id, "arbor://shell", :block) ==
@@ -172,7 +172,7 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
 
   test "every preset still applies through each path", %{agent_id: agent_id} do
     for preset <- [:cautious, :balanced, :hands_off, :full_trust], path <- @paths do
-      {baseline, rules} = Trust.preset_rules(preset)
+      {baseline, rules} = Arbor.Trust.Policy.preset_rules(preset)
       assert {:ok, stored} = write(path, agent_id, baseline, rules)
 
       assert {preset, path, stored.baseline, Map.take(stored.rules, Map.keys(rules))} ==
@@ -208,8 +208,8 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
     assert {:ok, %{baseline: :allow}} =
              Trust.update_existing_policy(agent_id, :allow, {:merge, eval_changes})
 
-    assert Trust.effective_mode(agent_id, "arbor://net/http/example.com") == :allow
-    assert Trust.effective_mode(agent_id, @shell) == :block
+    assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://net/http/example.com") == :allow
+    assert Arbor.Trust.Policy.effective_mode(agent_id, @shell) == :block
   end
 
   defp write(:replace, agent_id, baseline, rules),
@@ -221,7 +221,8 @@ defmodule Arbor.Trust.PolicyReplacementSecurityRegressionTest do
   defp write(:ensure, agent_id, baseline, rules),
     do: Trust.ensure_trust_profile(agent_id, baseline: baseline, rules: rules)
 
-  defp capped_modes(agent_id), do: Enum.map(@capped, &Trust.effective_mode(agent_id, &1))
+  defp capped_modes(agent_id),
+    do: Enum.map(@capped, &Arbor.Trust.Policy.effective_mode(agent_id, &1))
 
   defp unique_id, do: "policy_replacement_#{System.unique_integer([:positive])}"
 end

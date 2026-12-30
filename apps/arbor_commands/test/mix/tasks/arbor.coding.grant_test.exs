@@ -474,7 +474,7 @@ defmodule Mix.Tasks.Arbor.Coding.GrantTest do
           {Arbor.Trust, :get_trust_profile} ->
             {:ok, %{rules: %{"arbor://action/coding/reviewed_commit" => :auto}}}
 
-          {Arbor.Trust, :explain} ->
+          {Arbor.Trust.Policy, :explain} ->
             %{effective_mode: :block, user_match: nil}
 
           {Arbor.Trust, :set_rule} ->
@@ -495,7 +495,7 @@ defmodule Mix.Tasks.Arbor.Coding.GrantTest do
              {@target, Arbor.Agent, :coding_dispatch_readiness, [_caller, @agent_id, _plan, []],
               60_000},
              {@target, Arbor.Trust, :get_trust_profile, [@agent_id], 15_000},
-             {@target, Arbor.Trust, :explain, [@agent_id, ^exec_uri], 15_000},
+             {@target, Arbor.Trust.Policy, :explain, [@agent_id, ^exec_uri], 15_000},
              {@target, Arbor.Trust, :set_rule, [@agent_id, ^exec_uri, :auto], 15_000}
            ] = rpcs
 
@@ -569,7 +569,7 @@ defmodule Mix.Tasks.Arbor.Coding.GrantTest do
           {Arbor.Trust, :get_trust_profile} ->
             {:ok, %{rules: %{"arbor://action/coding/reviewed_commit" => :auto}}}
 
-          {Arbor.Trust, :explain} ->
+          {Arbor.Trust.Policy, :explain} ->
             %{effective_mode: :block, user_match: nil}
 
           {Arbor.Trust, :set_rule} ->
@@ -589,7 +589,7 @@ defmodule Mix.Tasks.Arbor.Coding.GrantTest do
     refute Enum.any?(rpcs, fn {_n, _m, fun, _a, _t} -> fun == :submit_signed_capability_grant end)
 
     assert Enum.any?(rpcs, fn
-             {_n, Arbor.Trust, :explain, _a, _t} -> true
+             {_n, Arbor.Trust.Policy, :explain, _a, _t} -> true
              _other -> false
            end)
 
@@ -633,7 +633,7 @@ defmodule Mix.Tasks.Arbor.Coding.GrantTest do
                }
              }}
 
-          {Arbor.Trust, :explain} ->
+          {Arbor.Trust.Policy, :explain} ->
             %{effective_mode: :block, user_match: nil}
 
           {Arbor.Trust, :set_rule} ->
@@ -667,7 +667,7 @@ defmodule Mix.Tasks.Arbor.Coding.GrantTest do
           {Arbor.Trust, :get_trust_profile} ->
             {:ok, %{rules: :not_a_map}}
 
-          {Arbor.Trust, :explain} ->
+          {Arbor.Trust.Policy, :explain} ->
             %{effective_mode: :block, user_match: nil}
 
           {Arbor.Trust, :set_rule} ->

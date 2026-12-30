@@ -92,7 +92,7 @@ defmodule Arbor.Trust.PathRuleNamesSecurityRegressionTest do
     note = read(ctx.work <> "/note.txt")
 
     assert %{resource_uri: ^note, effective_mode: :ask, user_match: ^rule} =
-             Trust.explain(agent_id, note)
+             Arbor.Trust.Policy.explain(agent_id, note)
   end
 
   test "security regression: letter case does not hide a file that is still to be created", ctx do
@@ -130,7 +130,7 @@ defmodule Arbor.Trust.PathRuleNamesSecurityRegressionTest do
   defp read(path), do: "arbor://fs/read" <> path
 
   defp mode(agent_id, ctx, name),
-    do: Trust.effective_mode(agent_id, read(Path.join(ctx.root, name)))
+    do: Arbor.Trust.Policy.effective_mode(agent_id, read(Path.join(ctx.root, name)))
 
   defp agent(rules) do
     agent_id = "agent_path_names_#{System.unique_integer([:positive])}"

@@ -356,8 +356,8 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
   # ===========================================================================
 
   defp get_effective_mode(agent_id, resource_uri) do
-    # arbor_trust is a hard dep — Arbor.Trust.effective_mode/3 is called directly.
-    Arbor.Trust.effective_mode(agent_id, resource_uri, [])
+    # arbor_trust is a hard dep — Arbor.Trust.Policy.effective_mode/3 is called directly.
+    Arbor.Trust.Policy.effective_mode(agent_id, resource_uri, [])
   rescue
     _ -> :allow
   catch

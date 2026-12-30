@@ -9,7 +9,7 @@ No frozen sibling implementation or contract/helper copies are used.
 ## Public boundary
 
 Use `Arbor.Trust` for profile lifecycle, policy admission, approval and graduation
-operations. The root retains its 49 operation names and 67 arities. Its named
+operations. The root retains its 43 operation names and 58 arities. Its named
 production Boundary exports are:
 
 ```elixir
@@ -36,11 +36,27 @@ grant owner through `capability_grant_owner_status/0` and
 `Config` for existing fixtures. Boundary controls compile-time library access;
 it does not make modules inaccessible to the BEAM runtime.
 
-`Policy` remains exported for the AI provider's reflective confirmation and
-freeze checks. Its `frozen?/2` is distinct from the approval-guard-aware
+`Arbor.Trust.Policy` is the canonical policy-query surface. Callers of the
+retired root forwards use these names:
+
+| Retired root query | Canonical query on `Arbor.Trust.Policy` |
+|---|---|
+| `preset_rules/1` | `preset_rules/1` |
+| `effective_mode/2,3` | `effective_mode/2,3` |
+| `explain/2,3` | `explain/2,3` |
+| `policy_allowed?/2` | `allowed?/2` |
+| `confirmation_mode/2,3` | `confirmation_mode/2,3` |
+| `egress_mode/2` | `egress_mode/2` |
+
+Arguments, options and return values are unchanged. The Actions worker's
+built-in Root provider keeps profile lookup on Root and selects Policy for mode
+queries; configured combined providers retain both callbacks. No new provider
+configuration or failure-policy default is introduced.
+
+Policy's `frozen?/2` is distinct from the approval-guard-aware
 `Arbor.Trust.frozen?/2`; callers must not substitute one for the other.
 `Store` remains exported for the existing Scheduler pipeline script. These
-remaining bypasses still need separate migration; the export list does not
+remaining owner bypasses still need separate migration; the export list does not
 declare that work complete.
 
 Dashboard presentation now lives in

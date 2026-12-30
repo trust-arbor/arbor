@@ -141,7 +141,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
     with {:ok, %{agent_id: ^principal, rules: rules}} <- Trust.get_trust_profile(principal),
          ^mode <- Map.get(rules, uri),
          {:ok, _} <- Trust.execution_policy_snapshot(principal),
-         ^mode <- Trust.effective_mode(principal, uri) do
+         ^mode <- Arbor.Trust.Policy.effective_mode(principal, uri) do
       :ok
     else
       _ -> {:error, :exact_read_policy_required}

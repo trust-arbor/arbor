@@ -504,7 +504,7 @@ config :arbor_ai,
   signal_verbosity: :normal,
 
   # Sensitivity routing modes are now resolved via trust profiles:
-  # Arbor.Trust.effective_mode(agent_id, "arbor://ai/sensitivity") → :block/:ask/:allow/:auto
+  # Arbor.Trust.Policy.effective_mode(agent_id, "arbor://ai/sensitivity") → :block/:ask/:allow/:auto
   # Maps to routing modes: :block→:block, :ask→:gated, :allow→:warn, :auto→:auto
   #
   # Per-agent overrides for sensitivity routing mode.

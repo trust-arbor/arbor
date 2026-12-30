@@ -471,7 +471,7 @@ defmodule Mix.Tasks.Arbor.Coding.Grant do
 
   defp fetch_explanations(ctx, principal, uris) do
     Map.new(uris, fn uri ->
-      case rpc(ctx, Arbor.Trust, :explain, [principal, uri], @grant_rpc_timeout_ms) do
+      case rpc(ctx, Arbor.Trust.Policy, :explain, [principal, uri], @grant_rpc_timeout_ms) do
         result when is_map(result) -> {uri, result}
         _other -> {uri, %{error: :rpc}}
       end

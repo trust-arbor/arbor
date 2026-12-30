@@ -63,7 +63,7 @@ defmodule ComposedTrustProof do
     ensure(profile.rules[resource] == :allow, "profile acknowledgement changed requested policy")
 
     ensure(
-      Trust.effective_mode(agent, resource) == :allow,
+      Arbor.Trust.Policy.effective_mode(agent, resource) == :allow,
       "real frozen policy host did not admit explicit read rule"
     )
 
@@ -79,7 +79,8 @@ defmodule ComposedTrustProof do
     ensure(unchanged.rules == profile.rules, "unsafe rule changed profile")
 
     ensure(
-      Trust.effective_mode(agent, "arbor://shell/exec/git", security_ceilings: %{}) != :auto,
+      Arbor.Trust.Policy.effective_mode(agent, "arbor://shell/exec/git", security_ceilings: %{}) !=
+        :auto,
       "caller options relaxed the host ceiling"
     )
 
@@ -185,8 +186,13 @@ defmodule ComposedTrustProof do
     # A freeze makes the agent ask, except about its own memory. PubSub only reports it.
     :ok = Phoenix.PubSub.subscribe(pubsub, "trust:events")
     before_ids = capability_ids!(agent)
-    before_mode = Trust.effective_mode(agent, resource)
-    ensure(Trust.effective_mode(agent, code) == :allow, "explicit code rule was not admitted")
+    before_mode = Arbor.Trust.Policy.effective_mode(agent, resource)
+
+    ensure(
+      Arbor.Trust.Policy.effective_mode(agent, code) == :allow,
+      "explicit code rule was not admitted"
+    )
+
     :ok = Trust.freeze_trust(agent, :cold_qualification)
 
     receive do
@@ -199,12 +205,12 @@ defmodule ComposedTrustProof do
     ensure(frozen.frozen == true, "freeze write was not acknowledged")
 
     ensure(
-      Trust.effective_mode(agent, code) == :ask and Trust.frozen?(agent, code),
+      Arbor.Trust.Policy.effective_mode(agent, code) == :ask and Trust.frozen?(agent, code),
       "a frozen agent did not have to ask"
     )
 
     ensure(
-      Trust.effective_mode(agent, resource) == before_mode,
+      Arbor.Trust.Policy.effective_mode(agent, resource) == before_mode,
       "a freeze kept the agent from its own memory"
     )
 
@@ -226,7 +232,7 @@ defmodule ComposedTrustProof do
 
     {:ok, thawed} = Trust.get_trust_profile(agent)
     ensure(thawed.frozen == false, "unfreeze write was not acknowledged")
-    ensure(Trust.effective_mode(agent, code) == :allow, "the freeze was not lifted")
+    ensure(Arbor.Trust.Policy.effective_mode(agent, code) == :allow, "the freeze was not lifted")
 
     approval = approval!(context)
     {:ok, blocked} = Trust.set_rule(agent, resource, :block)
@@ -305,7 +311,7 @@ defmodule ComposedTrustProof do
     )
 
     ensure(
-      Trust.effective_mode(agent, saved["resource"]) == :block,
+      Arbor.Trust.Policy.effective_mode(agent, saved["resource"]) == :block,
       "persisted explicit policy block disappeared"
     )
 

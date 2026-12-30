@@ -208,10 +208,13 @@ defmodule Arbor.Behavioral.TrustCapabilityTest do
 
       case result do
         {:ok, _profile} ->
-          assert Arbor.Trust.effective_mode(agent_id, "arbor://fs/read/project/file.ex") == :allow
-          assert Arbor.Trust.effective_mode(agent_id, "arbor://fs/read/private/key") == :ask
+          assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://fs/read/project/file.ex") ==
+                   :allow
 
-          assert Arbor.Trust.effective_mode(agent_id, "arbor://fs/write/project/file.ex") ==
+          assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://fs/read/private/key") ==
+                   :ask
+
+          assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://fs/write/project/file.ex") ==
                    :block
 
         {:error, _reason} ->

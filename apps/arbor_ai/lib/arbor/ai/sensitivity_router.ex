@@ -43,7 +43,7 @@ defmodule Arbor.AI.SensitivityRouter do
   - `:gated` — reroute + emit signal + write decision to context
   - `:block` — fail request with error, refuse to send
 
-  Modes are determined by the agent's trust profile via `Arbor.Trust.effective_mode/3`
+  Modes are determined by the agent's trust profile via `Arbor.Trust.Policy.effective_mode/3`
   for the `arbor://ai/sensitivity` URI prefix, with per-agent overrides.
 
   Trust profile modes map to routing modes:
@@ -211,7 +211,7 @@ defmodule Arbor.AI.SensitivityRouter do
   @doc """
   Resolve the routing mode for an agent based on trust profile.
 
-  Uses `Arbor.Trust.effective_mode/3` to look up the agent's profile-based
+  Uses `Arbor.Trust.Policy.effective_mode/3` to look up the agent's profile-based
   trust mode for the `arbor://ai/sensitivity` URI prefix, then maps to
   a routing mode:
 
@@ -397,7 +397,7 @@ defmodule Arbor.AI.SensitivityRouter do
   defp resolve_mode_from_trust(agent_id) do
     if trust_effective_mode_available?() do
       # credo:disable-for-next-line Credo.Check.Refactor.Apply
-      trust_mode = apply(Arbor.Trust, :effective_mode, [agent_id, @sensitivity_uri])
+      trust_mode = apply(Arbor.Trust.Policy, :effective_mode, [agent_id, @sensitivity_uri])
       trust_mode_to_routing(trust_mode)
     else
       :gated
@@ -409,8 +409,8 @@ defmodule Arbor.AI.SensitivityRouter do
   end
 
   defp trust_effective_mode_available? do
-    Code.ensure_loaded?(Arbor.Trust) and
-      function_exported?(Arbor.Trust, :effective_mode, 2)
+    Code.ensure_loaded?(Arbor.Trust.Policy) and
+      function_exported?(Arbor.Trust.Policy, :effective_mode, 2)
   end
 
   # Map trust profile modes to sensitivity routing modes

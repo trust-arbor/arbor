@@ -274,7 +274,7 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
             "arbor://action/coding/security_regression/validate",
             "arbor://action/coding/contract_change/validate"
           ] do
-        assert Arbor.Trust.effective_mode(agent_id, resource_uri, []) == :ask,
+        assert Arbor.Trust.Policy.effective_mode(agent_id, resource_uri, []) == :ask,
                "expected nested validator to remain approval-gated: #{resource_uri}"
       end
 
@@ -315,7 +315,7 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
       assert "arbor://action/consensus/decide_review" in uris
       refute "arbor://action/coding/produce_reviewable_change" in uris
 
-      assert Arbor.Trust.effective_mode(
+      assert Arbor.Trust.Policy.effective_mode(
                agent_id,
                "arbor://action/coding/produce_reviewable_change",
                []
@@ -500,7 +500,7 @@ defmodule Arbor.Agent.TrustPresetApplyTest do
             "arbor://code/compile",
             "arbor://sandbox/create"
           ] do
-        assert Arbor.Trust.effective_mode(agent_id, uri, []) == :block,
+        assert Arbor.Trust.Policy.effective_mode(agent_id, uri, []) == :block,
                "expected #{uri} to resolve to :block"
 
         result = Arbor.Trust.authorize(agent_id, uri, :execute)

@@ -122,7 +122,7 @@ defmodule TrustStandaloneConsumer do
     ensure(Arbor.Trust.healthy?(), "real activation application is not healthy")
 
     ensure(
-      Arbor.Trust.effective_mode("agent_unknown", "arbor://shell/exec/git") == :ask,
+      Arbor.Trust.Policy.effective_mode("agent_unknown", "arbor://shell/exec/git") == :ask,
       "activation failed to retain conservative unknown-principal ceiling"
     )
 

@@ -3148,7 +3148,7 @@ defmodule Arbor.Actions do
         else: nil
 
     with true <- is_binary(scoped),
-         :block <- Arbor.Trust.effective_mode(agent_id, scoped, []) do
+         :block <- Arbor.Trust.Policy.effective_mode(agent_id, scoped, []) do
       require Logger
 
       Logger.warning(

@@ -344,8 +344,11 @@ defmodule Arbor.Scheduler.RunIdentityTest do
       ])
 
     assert {:ok, handle} = RunIdentity.mint(attestation)
-    assert Trust.effective_mode(handle.agent_id, "arbor://historian/query/events") == :allow
-    assert Trust.effective_mode(handle.agent_id, "arbor://memory/read/other") == :ask
+
+    assert Arbor.Trust.Policy.effective_mode(handle.agent_id, "arbor://historian/query/events") ==
+             :allow
+
+    assert Arbor.Trust.Policy.effective_mode(handle.agent_id, "arbor://memory/read/other") == :ask
 
     RunIdentity.revoke(handle)
   end

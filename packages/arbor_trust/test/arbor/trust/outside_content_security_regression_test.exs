@@ -139,7 +139,7 @@ defmodule Arbor.Trust.OutsideContentSecurityRegressionTest do
 
     # It is the profile of this agent.
     assert %{outside_content_mode: :auto, outside_content_at: nil} =
-             Trust.explain("agent_somebody_else", @send, @alone)
+             Arbor.Trust.Policy.explain("agent_somebody_else", @send, @alone)
   end
 
   test "it is no change of the agent's policy", %{agent_id: agent_id, grant: grant} do

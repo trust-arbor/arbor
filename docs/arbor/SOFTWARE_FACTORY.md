@@ -377,7 +377,7 @@ coding_agent` requests them at creation.
 `mix arbor.coding.grant` closes missing findings for both
 `authenticated_caller` and `execution_principal`, **and** after capability
 convergence installs a bare-prefix trust rule on the execution principal for
-each required `arbor://action/coding/` URI whose `Arbor.Trust.explain/2` has
+each required `arbor://action/coding/` URI whose `Arbor.Trust.Policy.explain/2` has
 `user_match: nil` and effective `:block` or `:ask`. The installed mode mirrors
 same-parent sibling coding rules on that profile (`:auto` on today's
 coding-agent profiles). `--dry-run` lists those rules; `--no-trust-rules` is
@@ -385,7 +385,7 @@ capability-only.
 
 Re-run the task after a pipeline change that introduces a new action URI (e.g.
 `arbor://action/coding/design_council_review`) so both the capability and trust
-layers close for the coordinator. Verify with `Arbor.Trust.explain/2` and a
+layers close for the coordinator. Verify with `Arbor.Trust.Policy.explain/2` and a
 fresh readiness probe. See `.claude/skills/agent-security-gates.md` for the
 full gate checklist.
 

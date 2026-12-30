@@ -237,20 +237,22 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
     end
   end
 
-  # Resolve one requested URI against the parent's trust via the public effective_mode
-  # boundary. Closed modes only; malformed returns and exceptions fail THIS URI closed
-  # to :block (not the outer unbounded_fallback).
+  # The built-in provider reads profiles from Root and modes from Policy. Custom
+  # combined providers retain both callbacks. Every policy lookup failure stays
+  # local to this URI, including when the explicit bulk fail-open option is set.
   defp resolve_parent_mode(tm, agent_id, uri) do
-    if function_exported?(tm, :effective_mode, 2) do
-      try do
-        normalize_effective_mode(apply(tm, :effective_mode, [agent_id, uri]))
-      rescue
-        _ -> :block
-      catch
-        _, _ -> :block
+    policy = if tm == Arbor.Trust, do: Arbor.Trust.Policy, else: tm
+
+    try do
+      if Code.ensure_loaded?(policy) and function_exported?(policy, :effective_mode, 2) do
+        normalize_effective_mode(apply(policy, :effective_mode, [agent_id, uri]))
+      else
+        :block
       end
-    else
-      :block
+    rescue
+      _ -> :block
+    catch
+      _, _ -> :block
     end
   end
 

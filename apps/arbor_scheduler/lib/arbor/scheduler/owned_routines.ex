@@ -15,7 +15,6 @@ defmodule Arbor.Scheduler.OwnedRoutines do
 
   alias Arbor.Scheduler.Cores.RoutineCore
   alias Arbor.Security
-  alias Arbor.Trust
 
   def enqueue(intent, proof) do
     safely(fn ->
@@ -240,7 +239,7 @@ defmodule Arbor.Scheduler.OwnedRoutines do
                resource
              )
            end),
-         mode when mode in [:allow, :auto] <- Trust.effective_mode(owner, resource),
+         mode when mode in [:allow, :auto] <- Arbor.Trust.Policy.effective_mode(owner, resource),
          {:ok, :authorized} <-
            Security.authorize_source_owned_selected_ordinary_capability(
              owner,

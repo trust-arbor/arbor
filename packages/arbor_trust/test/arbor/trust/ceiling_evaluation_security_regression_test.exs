@@ -36,8 +36,8 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
     rules = %{"arbor://shell" => :auto, "arbor://fs" => :auto}
     {:ok, _} = Trust.ensure_trust_profile(agent_id, baseline: :ask, rules: rules)
 
-    assert Trust.effective_mode(agent_id, @shell_git) == :auto
-    assert Trust.effective_mode(agent_id, @fs_write) == :ask
+    assert Arbor.Trust.Policy.effective_mode(agent_id, @shell_git) == :auto
+    assert Arbor.Trust.Policy.effective_mode(agent_id, @fs_write) == :ask
 
     {:ok, agent_id: agent_id}
   end
@@ -52,17 +52,17 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
       break_default_ceilings!(unquote(specs))
 
       # The policy host supplies its frozen ceilings on every public call.
-      assert Trust.effective_mode(agent_id, @shell_git) == :auto
-      assert Trust.confirmation_mode(agent_id, @fs_write) == :gated
+      assert Arbor.Trust.Policy.effective_mode(agent_id, @shell_git) == :auto
+      assert Arbor.Trust.Policy.confirmation_mode(agent_id, @fs_write) == :gated
 
       assert %{user_mode: :auto, security_ceiling: :ask, effective_mode: :ask} =
-               Trust.explain(agent_id, @fs_write)
+               Arbor.Trust.Policy.explain(agent_id, @fs_write)
 
       opts = [security_ceilings: %{"arbor://shell" => :ask}]
-      assert Trust.effective_mode(agent_id, @shell_git, opts) == :ask
+      assert Arbor.Trust.Policy.effective_mode(agent_id, @shell_git, opts) == :ask
 
       assert %{user_mode: :auto, security_ceiling: :ask, effective_mode: :ask} =
-               Trust.explain(agent_id, @shell_git, opts)
+               Arbor.Trust.Policy.explain(agent_id, @shell_git, opts)
     end
   end
 
@@ -77,18 +77,18 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
          %{agent_id: agent_id} do
       opts = [security_ceilings: %{unquote(key) => :ask}]
 
-      assert Trust.effective_mode(agent_id, @shell_git, opts) == :ask
-      assert Trust.confirmation_mode(agent_id, @shell_git, opts) == :gated
+      assert Arbor.Trust.Policy.effective_mode(agent_id, @shell_git, opts) == :ask
+      assert Arbor.Trust.Policy.confirmation_mode(agent_id, @shell_git, opts) == :gated
 
       assert %{user_mode: :auto, security_ceiling: :ask, effective_mode: :ask} =
-               Trust.explain(agent_id, @shell_git, opts)
+               Arbor.Trust.Policy.explain(agent_id, @shell_git, opts)
     end
   end
 
   test "security regression: two spellings of one caller ceiling resolve to the stricter mode",
        %{agent_id: agent_id} do
     opts = [security_ceilings: %{"arbor://shell" => :auto, "arbor://shell/**" => :block}]
-    assert Trust.effective_mode(agent_id, @shell_git, opts) == :block
+    assert Arbor.Trust.Policy.effective_mode(agent_id, @shell_git, opts) == :block
   end
 
   test "security regression: a caller ceiling that cannot match is refused, not ignored",
@@ -108,11 +108,13 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
         ] do
       opts = [security_ceilings: %{key => :ask, "arbor://memory" => :ask}]
 
-      assert {key, Trust.effective_mode(agent_id, @shell_git, opts)} == {key, :block}
-      assert {key, Trust.confirmation_mode(agent_id, @shell_git, opts)} == {key, :deny}
+      assert {key, Arbor.Trust.Policy.effective_mode(agent_id, @shell_git, opts)} == {key, :block}
+
+      assert {key, Arbor.Trust.Policy.confirmation_mode(agent_id, @shell_git, opts)} ==
+               {key, :deny}
 
       assert %{error: :malformed_policy_opts, effective_mode: :block} =
-               Trust.explain(agent_id, @shell_git, opts)
+               Arbor.Trust.Policy.explain(agent_id, @shell_git, opts)
     end
   end
 
@@ -121,10 +123,10 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
     # A struct passes is_map/1 but is not a map of prefixes.
     opts = [security_ceilings: ~D[2026-12-22]]
 
-    assert Trust.effective_mode(agent_id, @shell_git, opts) == :block
+    assert Arbor.Trust.Policy.effective_mode(agent_id, @shell_git, opts) == :block
 
     assert %{error: :malformed_policy_opts, effective_mode: :block} =
-             Trust.explain(agent_id, @shell_git, opts)
+             Arbor.Trust.Policy.explain(agent_id, @shell_git, opts)
   end
 
   test "a caller ceiling leaves other resources and looser modes alone", %{agent_id: agent_id} do
@@ -135,12 +137,15 @@ defmodule Arbor.Trust.CeilingEvaluationSecurityRegressionTest do
           %{"arbor://shellx/**" => :block},
           %{"arbor://shell/**" => :auto}
         ] do
-      assert {ceilings, Trust.effective_mode(agent_id, @shell_git, security_ceilings: ceilings)} ==
+      assert {ceilings,
+              Arbor.Trust.Policy.effective_mode(agent_id, @shell_git, security_ceilings: ceilings)} ==
                {ceilings, :auto}
     end
 
     # A caller can only tighten: the host's own ceiling still holds fs writes.
-    assert Trust.effective_mode(agent_id, @fs_write, security_ceilings: %{"arbor://fs" => :auto}) ==
+    assert Arbor.Trust.Policy.effective_mode(agent_id, @fs_write,
+             security_ceilings: %{"arbor://fs" => :auto}
+           ) ==
              :ask
   end
 

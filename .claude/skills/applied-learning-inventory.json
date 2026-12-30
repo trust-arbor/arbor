@@ -13042,7 +13042,7 @@
         "Arbor.Agent.Eval.SecurityJourney",
         "Arbor.Orchestrator.SecurityQualification",
         "Arbor.Trust.set_rule/3",
-        "Arbor.Trust.effective_mode/3",
+        "Arbor.Trust.Policy.effective_mode/3",
         "Arbor.Comms.durable_interaction_readiness/0"
       ],
       "last_confirmed": "2026-10-16",
@@ -14050,7 +14050,7 @@
       ],
       "last_confirmed": "2026-10-16",
       "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "182263f78a3c5fccaf4ea1ae2c6e48b9e9d7c2eb5901a5c348c92c9c3e688d33",
+      "content_sha256": "64c03b72087e8ce183a7eea55b9fb636a9090d08dc955c1dec004dcfb929c8b6",
       "always_loaded": false
     },
     {

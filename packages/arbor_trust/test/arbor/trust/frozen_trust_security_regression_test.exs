@@ -121,7 +121,7 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
     freeze!(agent_id)
     ask_through_router()
 
-    assert Trust.effective_mode(agent_id, uri) == :ask
+    assert Arbor.Trust.Policy.effective_mode(agent_id, uri) == :ask
     assert {:ok, :pending_approval, request_id} = request(context, uri)
 
     # The person who is asked learns why.
@@ -213,7 +213,7 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
     set_rules(agent_id, %{"arbor://fs/read" => :block})
     freeze!(agent_id)
 
-    assert Trust.effective_mode(agent_id, uri) == :block
+    assert Arbor.Trust.Policy.effective_mode(agent_id, uri) == :block
 
     assert {:error, _reason} =
              Trust.authorize(agent_id, uri, :execute, verify_identity: false)
@@ -231,12 +231,12 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
     {:ok, _profile} =
       Trust.ensure_trust_profile(agent_id, baseline: :ask, rules: %{"arbor://fs/read" => :auto})
 
-    assert Trust.effective_mode(agent_id, uri) == :ask
+    assert Arbor.Trust.Policy.effective_mode(agent_id, uri) == :ask
 
     :ok = Trust.unfreeze_trust(agent_id)
     assert {:ok, 0} = CapabilityGrantOwner.sync(agent_id, :profile_updated)
 
-    assert Trust.effective_mode(agent_id, uri) == :auto
+    assert Arbor.Trust.Policy.effective_mode(agent_id, uri) == :auto
     refute Trust.frozen?(agent_id, uri)
     assert {:ok, :authorized} = request(context, uri)
     assert {:ok, ^note} = FileGuard.authorize(agent_id, note, :read)
@@ -256,7 +256,7 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
     _state = CircuitBreaker.get_state(agent_id)
 
     assert {:ok, %{frozen: true}} = Trust.get_trust_profile(agent_id)
-    assert Trust.effective_mode(agent_id, uri) == :ask
+    assert Arbor.Trust.Policy.effective_mode(agent_id, uri) == :ask
 
     # Resetting the breaker is what a person does.
     :ok = CircuitBreaker.reset(agent_id)
@@ -266,7 +266,9 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
 
   test "a frozen agent can still think and remember, and talk to its model",
        %{agent_id: agent_id} do
-    egress = for tier <- [:on_host, :external_provider], do: Trust.egress_mode(agent_id, tier)
+    egress =
+      for tier <- [:on_host, :external_provider],
+          do: Arbor.Trust.Policy.egress_mode(agent_id, tier)
 
     set_rules(agent_id, %{
       "arbor://orchestrator" => :auto,
@@ -287,7 +289,7 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
           "arbor://memory/read/#{agent_id}",
           "arbor://memory/read/#{agent_id}/goals"
         ] do
-      assert {uri, Trust.effective_mode(agent_id, uri)} == {uri, :auto}
+      assert {uri, Arbor.Trust.Policy.effective_mode(agent_id, uri)} == {uri, :auto}
       refute Trust.frozen?(agent_id, uri)
     end
 
@@ -300,12 +302,15 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
           "arbor://orchestrator/../fs/write/etc",
           "arbor://action/session_goalsx/prune"
         ] do
-      assert {uri, Trust.effective_mode(agent_id, uri)} == {uri, :ask}
+      assert {uri, Arbor.Trust.Policy.effective_mode(agent_id, uri)} == {uri, :ask}
       assert Trust.frozen?(agent_id, uri)
     end
 
     assert egress ==
-             for(tier <- [:on_host, :external_provider], do: Trust.egress_mode(agent_id, tier))
+             for(
+               tier <- [:on_host, :external_provider],
+               do: Arbor.Trust.Policy.egress_mode(agent_id, tier)
+             )
   end
 
   test "an agent without a profile is not frozen, one whose profile cannot be read is",
@@ -331,13 +336,13 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
     set_rules(agent_id, %{"arbor://memory" => :ask, "arbor://orchestrator" => :block})
     freeze!(agent_id)
 
-    assert Trust.effective_mode(agent_id, "arbor://memory/write") == :ask
-    assert Trust.effective_mode(agent_id, "arbor://orchestrator/execute") == :block
+    assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://memory/write") == :ask
+    assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://orchestrator/execute") == :block
   end
 
   test "explain/3 names the freeze", %{agent_id: agent_id, uri: uri} do
     set_rules(agent_id, %{"arbor://fs/read" => :auto})
-    assert %{frozen_mode: :auto, frozen_reason: nil} = Trust.explain(agent_id, uri)
+    assert %{frozen_mode: :auto, frozen_reason: nil} = Arbor.Trust.Policy.explain(agent_id, uri)
 
     freeze!(agent_id)
 
@@ -347,11 +352,11 @@ defmodule Arbor.Trust.FrozenTrustSecurityRegressionTest do
              user_match: {"arbor://fs/read", :auto},
              frozen_mode: :ask,
              frozen_reason: :incident
-           } = Trust.explain(agent_id, uri)
+           } = Arbor.Trust.Policy.explain(agent_id, uri)
 
     # The freeze has nothing to do with the answer here.
     assert %{effective_mode: :ask, frozen_mode: :auto, frozen_reason: nil} =
-             Trust.explain(agent_id, "arbor://memory/write")
+             Arbor.Trust.Policy.explain(agent_id, "arbor://memory/write")
   end
 
   defp restore_store(before) do

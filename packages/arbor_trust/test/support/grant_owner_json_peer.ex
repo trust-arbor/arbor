@@ -392,7 +392,7 @@ defmodule Arbor.Trust.TestSupport.GrantOwnerJSONPeer.Provisioner do
           rules: %{resource => :allow}
         )
 
-      :allow = Trust.effective_mode(target.agent_id, resource)
+      :allow = Arbor.Trust.Policy.effective_mode(target.agent_id, resource)
       initial = await_status(:dormant)
 
       {:ok, _} =
