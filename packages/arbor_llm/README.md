@@ -8,7 +8,7 @@ call plugs, adopted from Arbor Main into an independent OTP package.
 ```
 
 The public facades are `Arbor.LLM`, `Arbor.LLM.Payloads`, `Arbor.LLM.ProviderCatalog`,
-`Arbor.LLM.ProviderRoutes`, `Arbor.LLM.Accounts`, `Arbor.LLM.Fallback`,
+`Arbor.LLM.ProviderRoutes`, `Arbor.LLM.Accounts`, `Arbor.LLM.Eval`, `Arbor.LLM.Fallback`,
 `Arbor.LLM.DirectCompletion`, and
 `Arbor.LLM.OpenCodeZen.ProbeAuthorization`; the public
 host dispatch port is `Arbor.LLM.Dispatcher`, and the public multi-turn tool
@@ -156,8 +156,18 @@ stream may raise it. `exception/1` records the caller's optional `:timeout_ms`;
 an integer value is appended to the default or supplied message. Constructing
 the exception does not enforce a deadline.
 
+`Arbor.LLM.Eval` provides the evaluation catalogue and readiness observations:
+`subject/1`, `subject_names/0`, and `preflight/1,2`. Lookup uses exact symbolic
+names; `subject_names/0` returns `["llm"]`. Exact subscription routes use local
+account health without OAuth refresh. Other routes use the existing cached
+catalogue, whose cold or forced availability checks can make bounded HTTP
+probes. This API does not request inference, admit a model effect, or prove
+operator identity. Successful preflight is a readiness observation, and can
+become stale. The old Root evaluation names are retired; see
+[the migration and cutover contract](../../docs/arbor/LLM_EVALUATION_BOUNDARY.md).
+
 `Arbor.LLM.Eval.Subject.run/1,2` implements the `Arbor.Eval.Subject` contract
-for the symbolic name `"llm"`; `Arbor.LLM.eval_subject("llm")` returns that
+for the symbolic name `"llm"`; `Arbor.LLM.Eval.subject("llm")` returns that
 module. It accepts a prompt string or prompt map, chooses the configured
 provider or an explicit `Arbor.LLM.Client`, and supports fail-closed named
 fixture replay. Its existing defaults are `"lm_studio"` for `:provider`, an

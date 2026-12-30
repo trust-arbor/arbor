@@ -5,6 +5,7 @@ defmodule Arbor.Actions.EvalPipelineTest do
   alias Arbor.Actions
   alias Arbor.Actions.EvalPipeline
   alias Arbor.Actions.Egress
+  alias Arbor.LLM.Eval, as: LLMEval
 
   defmodule DenySecurity do
     @moduledoc false
@@ -224,8 +225,8 @@ defmodule Arbor.Actions.EvalPipelineTest do
     end
 
     test "resolves LLM and AI catalog names without module-path strings" do
-      assert Arbor.LLM.eval_subject("llm") != nil
-      assert "llm" in Arbor.LLM.eval_subject_names()
+      assert LLMEval.subject("llm") != nil
+      assert "llm" in LLMEval.subject_names()
       assert Arbor.AI.eval_subject("embedding_retrieval") != nil
       assert "embedding_retrieval" in Arbor.AI.eval_subject_names()
       assert Arbor.AI.eval_grader("embedding_similarity") != nil

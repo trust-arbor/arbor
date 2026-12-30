@@ -1,7 +1,7 @@
 // Coding Eval Pipeline
 // Evaluates LLM code generation quality using compile, functional, and quality graders.
 // Dataset: JSONL files with Elixir coding challenges.
-// Subject: symbolic catalog name "llm" (Arbor.LLM.eval_subject/1).
+// Subject: symbolic catalog name "llm" (Arbor.LLM.Eval.subject/1).
 //
 // Business stages use registered eval_pipeline.* actions via exec target="action".
 // Optional CLI/initial_values overrides (resolved relative to workdir by

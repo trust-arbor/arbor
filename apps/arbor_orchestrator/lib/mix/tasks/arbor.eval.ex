@@ -61,6 +61,7 @@ defmodule Mix.Tasks.Arbor.Eval do
 
   use Mix.Task
 
+  alias Arbor.LLM.Eval, as: LLMEval
   alias Arbor.Orchestrator.Eval
   alias Arbor.Orchestrator.Eval.Subjects
 
@@ -871,7 +872,7 @@ defmodule Mix.Tasks.Arbor.Eval do
   # trinity-replacement bake-off before this guard existed.)
   @doc false
   def preflight_provider(provider, opts \\ []) do
-    case Arbor.LLM.preflight_eval_provider(provider, opts) do
+    case LLMEval.preflight(provider, opts) do
       :ok ->
         :ok
 

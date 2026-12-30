@@ -30,8 +30,10 @@ ModelCatalog, ProviderRegistry and LoopbackFlow unexported.
 | `start_xai_device_login/0` | `Accounts.start_xai_device_login/0` |
 | `complete_xai_device_login/1` | `Accounts.complete_xai_device_login/1` |
 
-Expected final surfaces, subject to compiled verification: Root **31 names /
-37 arities**; ProviderRoutes **six/six**; Accounts **nine/13**; ProviderCatalog
+After the subsequent [evaluation surface move](LLM_EVALUATION_BOUNDARY.md),
+the current target is Root **28 names / 33 arities** and Eval **three/four**.
+The original route/account cutover left Root at 31/37. ProviderRoutes remains
+**six/six**; Accounts **nine/13**; ProviderCatalog
 unchanged **seven/nine**; Payloads unchanged **six/six**. Freeze the complete
 function/arity lists in guards. There are no extra public helpers or Root
 forwarding aliases. Private helpers use `defp`.

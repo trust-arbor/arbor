@@ -32,6 +32,7 @@ defmodule Arbor do
       {LLM.ProviderCatalog, []},
       {LLM.ProviderRoutes, []},
       {LLM.Accounts, []},
+      {LLM.Eval, []},
       {LLM.OAuth.Login.AuthorizationPrompt, []},
       {LLM.OAuth.Login.LoopbackPrompt, []},
       {LLM.OAuth.Login.DevicePrompt, []},

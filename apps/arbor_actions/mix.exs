@@ -47,8 +47,8 @@ defmodule Arbor.Actions.MixProject do
       {:arbor_trust_host, in_umbrella: true},
       {:arbor_shell, in_umbrella: true},
       {:arbor_persistence_host, in_umbrella: true},
-      # L2 — public LLM eval-subject catalog (`Arbor.LLM.eval_subject/1`).
-      # Legal: actions (L6) may depend only downward.
+      # L3 — public LLM evaluation catalog (`Arbor.LLM.Eval.subject/1`).
+      # Legal: Actions (L9) depends on lower levels.
       {:arbor_llm, "~> 0.1.0", path: "../../packages/arbor_llm", env: Mix.env()},
       {:arbor_ai, in_umbrella: true},
       {:arbor_sandbox, in_umbrella: true},

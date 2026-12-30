@@ -2,7 +2,7 @@ defmodule Arbor.LLM.Eval.SubjectTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
-  alias Arbor.LLM
+  alias Arbor.LLM.Eval
   alias Arbor.LLM.{Client, Message, ProviderRegistry, Request, Response, StreamEvent}
   alias Arbor.LLM.Eval.Subject
   alias Arbor.LLM.TestSupport.TransportContract
@@ -725,24 +725,24 @@ defmodule Arbor.LLM.Eval.SubjectTest do
     end
   end
 
-  describe "Arbor.LLM.eval_subject/1" do
+  describe "Arbor.LLM.Eval.subject/1" do
     test "resolves only the exact symbolic LLM name" do
-      assert LLM.eval_subject("llm") == Subject
-      assert LLM.eval_subject("LLM") == nil
-      assert LLM.eval_subject("Elixir.Arbor.LLM.Eval.Subject") == nil
-      assert LLM.eval_subject(:llm) == nil
-      assert LLM.eval_subject(nil) == nil
+      assert Eval.subject("llm") == Subject
+      assert Eval.subject("LLM") == nil
+      assert Eval.subject("Elixir.Arbor.LLM.Eval.Subject") == nil
+      assert Eval.subject(:llm) == nil
+      assert Eval.subject(nil) == nil
     end
 
     test "exposes the closed symbolic subject catalog names" do
-      assert LLM.eval_subject_names() == ["llm"]
+      assert Eval.subject_names() == ["llm"]
     end
 
     test "unknown strings do not intern atoms or resolve modules" do
       unknown = "unknown_eval_#{System.unique_integer([:positive, :monotonic])}"
 
       assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
-      assert LLM.eval_subject(unknown) == nil
+      assert Eval.subject(unknown) == nil
       assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
     end
   end

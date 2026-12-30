@@ -4,7 +4,7 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
   @moduletag :fast
   @moduletag :security_regression
 
-  alias Arbor.LLM
+  alias Arbor.LLM.Eval
   alias Arbor.LLM.Adapter.OAuthResponses
   alias Arbor.LLM.Eval.ProviderResolver
 
@@ -44,7 +44,7 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
               adapter_module: OAuthResponses
             }} = ProviderResolver.resolve_transport("openai_oauth")
 
-    assert :ok = LLM.preflight_eval_provider("openai_oauth")
+    assert :ok = Eval.preflight("openai_oauth")
   end
 
   test "security regression: a non-ready OAuth route fails before eval transport" do
@@ -52,7 +52,7 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
       {:error, {:eval_provider_unavailable, "xai_oauth", {:oauth_status, "login_required"}}}
 
     assert ProviderResolver.resolve_transport("xai_oauth") == expected
-    assert LLM.preflight_eval_provider("xai_oauth") == expected
+    assert Eval.preflight("xai_oauth") == expected
   end
 
   test "ordinary API providers still resolve through the provider catalog" do
@@ -73,10 +73,10 @@ defmodule Arbor.LLM.Eval.ProviderResolverTest do
   end
 
   test "preflight options are closed and typed" do
-    assert LLM.preflight_eval_provider("openai_oauth", refresh: true) ==
+    assert Eval.preflight("openai_oauth", refresh: true) ==
              {:error, {:invalid_eval_provider_options, :unsupported}}
 
-    assert LLM.preflight_eval_provider("openai_oauth", force_refresh: "yes") ==
+    assert Eval.preflight("openai_oauth", force_refresh: "yes") ==
              {:error, {:invalid_eval_provider_options, :boolean_required}}
   end
 

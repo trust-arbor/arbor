@@ -15,6 +15,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
           Arbor.LLM.ProviderCatalog,
           Arbor.LLM.ProviderRoutes,
           Arbor.LLM.Accounts,
+          Arbor.LLM.Eval,
           Arbor.LLM.OAuth.Login.AuthorizationPrompt,
           Arbor.LLM.OAuth.Login.LoopbackPrompt,
           Arbor.LLM.OAuth.Login.DevicePrompt,
@@ -52,6 +53,7 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
              {LLM.ProviderCatalog, []},
              {LLM.ProviderRoutes, []},
              {LLM.Accounts, []},
+             {LLM.Eval, []},
              {LLM.OAuth.Login.AuthorizationPrompt, []},
              {LLM.OAuth.Login.LoopbackPrompt, []},
              {LLM.OAuth.Login.DevicePrompt, []},
@@ -122,9 +124,17 @@ defmodule Arbor.LLM.BoundaryOwnershipTest do
     [definition] = Keyword.fetch!(Arbor.__info__(:attributes), Boundary)
 
     assert {LLM.Eval.Subject, []} in definition.opts[:exports]
-    assert Code.ensure_loaded?(Arbor.LLM)
-    assert function_exported?(Arbor.LLM, :preflight_eval_provider, 1)
-    assert function_exported?(Arbor.LLM, :preflight_eval_provider, 2)
+    assert Code.ensure_loaded?(Arbor.LLM.Eval)
+
+    assert Arbor.LLM.Eval.__info__(:functions) == [
+             preflight: 1,
+             preflight: 2,
+             subject: 1,
+             subject_names: 0
+           ]
+
+    refute {LLM.Eval.ProviderResolver, []} in definition.opts[:exports]
+    refute {LLM.Eval.FixtureSet, []} in definition.opts[:exports]
 
     refute function_exported?(Arbor.LLM, :resolve_eval_transport, 1)
     refute function_exported?(Arbor.LLM, :resolve_eval_fixture_transport, 1)

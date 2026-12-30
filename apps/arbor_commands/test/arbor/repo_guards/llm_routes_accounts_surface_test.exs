@@ -30,7 +30,8 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
               provider_route available_providers oauth_health oauth_external_auth_payload
               oauth_model_catalog start_openai_login complete_openai_login
               start_openai_loopback_login await_openai_loopback_login
-              start_xai_device_login complete_xai_device_login)a
+              start_xai_device_login complete_xai_device_login
+              eval_subject eval_subject_names preflight_eval_provider)a
   @remaining [
     authorize_adapter_sensitivity: 5,
     authorize_sensitivity: 3,
@@ -44,8 +45,6 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
     context_window_exceeded?: 1,
     embed_batch: 3,
     embed_batch: 4,
-    eval_subject: 1,
-    eval_subject_names: 0,
     execution_provider_identity: 2,
     external_exception_message: 1,
     generate: 1,
@@ -53,8 +52,6 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
     inspect_external_reason: 1,
     normalize_timeout_options: 1,
     normalize_timeout_options: 2,
-    preflight_eval_provider: 1,
-    preflight_eval_provider: 2,
     protect_sensitivity_request: 5,
     read_bounded_regular_file: 2,
     run_until_deadline: 4,
@@ -94,7 +91,7 @@ defmodule Arbor.RepoGuards.LLMRoutesAccountsSurfaceTest do
     end
   end
 
-  test "Root retires all fifteen names without exposing replacement helpers" do
+  test "Root retires route, account and evaluation names without exposing helpers" do
     assert Code.ensure_loaded?(Arbor.LLM)
     assert Arbor.LLM.__info__(:functions) == @remaining
   end

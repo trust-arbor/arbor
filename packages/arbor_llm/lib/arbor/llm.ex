@@ -31,8 +31,6 @@ defmodule Arbor.LLM do
 
   alias Arbor.LLM.Deadline
 
-  alias Arbor.LLM.Eval.ProviderResolver
-
   alias Arbor.LLM.LiveCompletionFormat
   alias Arbor.LLM.Message
   alias Arbor.LLM.Plugs.Usage.Budget
@@ -51,10 +49,6 @@ defmodule Arbor.LLM do
   alias Arbor.LLM.StockToolTransport
 
   alias Arbor.LLM.Tool
-
-  @eval_subjects %{
-    "llm" => Arbor.LLM.Eval.Subject
-  }
 
   @controlled_wrapper_cleanup_grace_ms 600
   @max_object_stream_bytes 1_048_576
@@ -195,28 +189,9 @@ defmodule Arbor.LLM do
   def stock_tool_transport_identity(provider),
     do: StockToolTransport.identity(provider)
 
-  @doc "Returns an LLM-owned eval subject from the closed symbolic catalog."
-  @spec eval_subject(String.t()) :: module() | nil
-  def eval_subject(name) when is_binary(name), do: Map.get(@eval_subjects, name)
-  def eval_subject(_name), do: nil
-
   @doc "Read effective provider endpoint identity and the Ollama artifact digest where available; never performs inference."
   def execution_provider_identity(provider, model),
     do: Arbor.LLM.ExecutionProviderIdentity.capture(provider, model)
-
-  @doc "Returns all registered LLM-owned eval subject symbolic names."
-  @spec eval_subject_names() :: [String.t()]
-  def eval_subject_names, do: Map.keys(@eval_subjects)
-
-  @doc """
-  Fails closed unless an eval provider is currently ready to create a persisted run.
-
-  Exact OAuth routes use local OAuth health; ordinary providers use the runtime
-  provider catalog. This check performs no OAuth refresh or provider network call.
-  """
-  @spec preflight_eval_provider(String.t(), keyword()) :: :ok | {:error, term()}
-  def preflight_eval_provider(provider, opts \\ []),
-    do: ProviderResolver.preflight(provider, opts)
 
   @doc """
   What to tell a person when a call to `provider` would be refused right now,

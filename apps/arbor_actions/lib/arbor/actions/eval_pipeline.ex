@@ -2,7 +2,7 @@ defmodule Arbor.Actions.EvalPipeline do
   @moduledoc """
   Pipeline-level evaluation operations as Jido actions.
 
-  These actions compose public lower-level facades (`Arbor.Eval`, `Arbor.LLM`,
+  These actions compose public lower-level facades (`Arbor.Eval`, `Arbor.LLM.Eval`,
   `Arbor.AI`, `Arbor.Persistence`) so they can be invoked via
   `exec target="action"` in DOT pipelines.
 
@@ -99,7 +99,7 @@ defmodule Arbor.Actions.EvalPipeline do
     Execute evaluation on dataset samples.
 
     Subject and grader names are resolved only through closed public catalogs
-    (`Arbor.Eval`, `Arbor.LLM`, `Arbor.AI`). Caller strings are never interned
+    (`Arbor.Eval`, `Arbor.LLM.Eval`, `Arbor.AI`). Caller strings are never interned
     as atoms or resolved as module names.
 
     ## Parameters
@@ -127,6 +127,7 @@ defmodule Arbor.Actions.EvalPipeline do
       ]
 
     alias Arbor.Actions
+    alias Arbor.LLM.Eval, as: LLMEval
 
     def taint_roles do
       %{dataset: :data, graders: :control, subject: :control, model: :data, provider: :data}
@@ -174,7 +175,7 @@ defmodule Arbor.Actions.EvalPipeline do
         module = Arbor.Eval.subject(name) ->
           {:ok, module}
 
-        module = Arbor.LLM.eval_subject(name) ->
+        module = LLMEval.subject(name) ->
           {:ok, module}
 
         module = Arbor.AI.eval_subject(name) ->
