@@ -52,10 +52,9 @@ defmodule Arbor.AI.SensitivityRouterPolicySurfaceTest do
     """
 
     paths = Enum.flat_map(:code.get_path(), &["-pa", List.to_string(&1)])
-    elixir = System.find_executable("elixir") || flunk("pinned Elixir unavailable")
 
     {output, exit_code} =
-      System.cmd(elixir, ["--erl", "+S 1"] ++ paths ++ ["-e", script], stderr_to_stdout: true)
+      System.cmd("elixir", ["--erl", "+S 1"] ++ paths ++ ["-e", script], stderr_to_stdout: true)
 
     assert exit_code == 0, output
     assert output =~ "sensitivity_policy_surface_ok"

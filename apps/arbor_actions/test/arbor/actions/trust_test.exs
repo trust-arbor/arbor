@@ -4,6 +4,8 @@ defmodule Arbor.Actions.TrustTest do
   """
   use ExUnit.Case, async: false
 
+  alias Arbor.Trust.Policy
+
   alias Arbor.Actions.Trust.{
     ReadProfile,
     ProposeProfile,
@@ -57,7 +59,7 @@ defmodule Arbor.Actions.TrustTest do
 
   describe "ProposeProfile" do
     test "proposes preset change", %{agent_id: agent_id} do
-      {baseline, rules} = Arbor.Trust.Policy.preset_rules(:balanced)
+      {baseline, rules} = Policy.preset_rules(:balanced)
       overlay = "arbor://test/preset_overlay"
 
       assert {:ok, result} =
@@ -219,7 +221,7 @@ defmodule Arbor.Actions.TrustTest do
       Enum.each(result.presets, fn preset ->
         assert is_atom(preset.baseline)
         assert is_map(preset.rules)
-        assert {preset.baseline, preset.rules} == Arbor.Trust.Policy.preset_rules(preset.name)
+        assert {preset.baseline, preset.rules} == Policy.preset_rules(preset.name)
         assert is_binary(preset.description)
       end)
     end

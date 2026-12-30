@@ -79,6 +79,7 @@ defmodule Arbor.Actions do
   See individual action modules for detailed documentation.
   """
 
+  alias Arbor.Trust.Policy
   alias Arbor.Actions.Coding.{DesignCheckpoint, Workspace, WorkspaceLeaseRegistry}
   alias Arbor.Actions.Coding.CodingResourceInventory
   alias Arbor.Actions.Coding.DependencyBaselineAdmission
@@ -3148,7 +3149,7 @@ defmodule Arbor.Actions do
         else: nil
 
     with true <- is_binary(scoped),
-         :block <- Arbor.Trust.Policy.effective_mode(agent_id, scoped, []) do
+         :block <- Policy.effective_mode(agent_id, scoped, []) do
       require Logger
 
       Logger.warning(

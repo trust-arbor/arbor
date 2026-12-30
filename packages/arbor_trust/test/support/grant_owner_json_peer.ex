@@ -361,6 +361,7 @@ defmodule Arbor.Trust.TestSupport.GrantOwnerJSONPeer.Provisioner do
   alias Arbor.Security.OIDC.IdentityStore
   alias Arbor.Trust
   alias Arbor.Trust.CapabilityGrantOwner
+  alias Arbor.Trust.Policy
   alias Arbor.Trust.TestSupport.GrantOwnerJSONPeer
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -392,7 +393,7 @@ defmodule Arbor.Trust.TestSupport.GrantOwnerJSONPeer.Provisioner do
           rules: %{resource => :allow}
         )
 
-      :allow = Arbor.Trust.Policy.effective_mode(target.agent_id, resource)
+      :allow = Policy.effective_mode(target.agent_id, resource)
       initial = await_status(:dormant)
 
       {:ok, _} =

@@ -1,5 +1,6 @@
 defmodule TrustStandaloneConsumer do
   @moduledoc "Independent real Trust consumer with fail-closed, per-attempt qualification gates."
+  alias Arbor.Trust.Policy
   alias Arbor.Security
   alias Arbor.Security.Configuration
   alias Arbor.Security.OIDC
@@ -122,7 +123,7 @@ defmodule TrustStandaloneConsumer do
     ensure(Arbor.Trust.healthy?(), "real activation application is not healthy")
 
     ensure(
-      Arbor.Trust.Policy.effective_mode("agent_unknown", "arbor://shell/exec/git") == :ask,
+      Policy.effective_mode("agent_unknown", "arbor://shell/exec/git") == :ask,
       "activation failed to retain conservative unknown-principal ceiling"
     )
 

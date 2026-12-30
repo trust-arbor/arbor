@@ -11,6 +11,7 @@ defmodule Arbor.Behavioral.TrustCapabilityTest do
   """
   use Arbor.Test.BehavioralCase
 
+  alias Arbor.Trust.Policy
   alias Arbor.Contracts.Security.Capability
 
   describe "scenario: capability authorization flow" do
@@ -208,13 +209,13 @@ defmodule Arbor.Behavioral.TrustCapabilityTest do
 
       case result do
         {:ok, _profile} ->
-          assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://fs/read/project/file.ex") ==
+          assert Policy.effective_mode(agent_id, "arbor://fs/read/project/file.ex") ==
                    :allow
 
-          assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://fs/read/private/key") ==
+          assert Policy.effective_mode(agent_id, "arbor://fs/read/private/key") ==
                    :ask
 
-          assert Arbor.Trust.Policy.effective_mode(agent_id, "arbor://fs/write/project/file.ex") ==
+          assert Policy.effective_mode(agent_id, "arbor://fs/write/project/file.ex") ==
                    :block
 
         {:error, _reason} ->

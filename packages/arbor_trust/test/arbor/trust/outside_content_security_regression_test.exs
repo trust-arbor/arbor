@@ -13,6 +13,7 @@ defmodule Arbor.Trust.OutsideContentSecurityRegressionTest do
   use ExUnit.Case, async: false
   @moduletag :fast
 
+  alias Arbor.Trust.Policy
   alias Arbor.Security
   alias Arbor.Trust
   alias Arbor.Trust.Store
@@ -139,7 +140,7 @@ defmodule Arbor.Trust.OutsideContentSecurityRegressionTest do
 
     # It is the profile of this agent.
     assert %{outside_content_mode: :auto, outside_content_at: nil} =
-             Arbor.Trust.Policy.explain("agent_somebody_else", @send, @alone)
+             Policy.explain("agent_somebody_else", @send, @alone)
   end
 
   test "it is no change of the agent's policy", %{agent_id: agent_id, grant: grant} do

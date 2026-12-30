@@ -45,6 +45,8 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
   context re-bloat.
   """
 
+  alias Arbor.Trust.Policy
+
   require Logger
 
   @max_discovered 40
@@ -356,8 +358,8 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
   # ===========================================================================
 
   defp get_effective_mode(agent_id, resource_uri) do
-    # arbor_trust is a hard dep — Arbor.Trust.Policy.effective_mode/3 is called directly.
-    Arbor.Trust.Policy.effective_mode(agent_id, resource_uri, [])
+    # arbor_trust is a hard dep — Policy.effective_mode/3 is called directly.
+    Policy.effective_mode(agent_id, resource_uri, [])
   rescue
     _ -> :allow
   catch

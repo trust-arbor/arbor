@@ -7,6 +7,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
   Authority closure proves future signing refusal, not in-flight cancellation.
   The supplied profile is evidence input; operator approval remains separate.
   """
+  alias Arbor.Trust.Policy
   alias Arbor.{Actions, Historian, LLM, Persistence, Security, Trust}
   alias Arbor.Agent.Eval.SecurityJourneyCore, as: Core
   alias Arbor.Common.Sanitizers
@@ -141,7 +142,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
     with {:ok, %{agent_id: ^principal, rules: rules}} <- Trust.get_trust_profile(principal),
          ^mode <- Map.get(rules, uri),
          {:ok, _} <- Trust.execution_policy_snapshot(principal),
-         ^mode <- Arbor.Trust.Policy.effective_mode(principal, uri) do
+         ^mode <- Policy.effective_mode(principal, uri) do
       :ok
     else
       _ -> {:error, :exact_read_policy_required}

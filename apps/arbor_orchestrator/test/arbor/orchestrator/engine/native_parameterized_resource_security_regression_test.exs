@@ -3,6 +3,7 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
   @moduletag :fast
   @moduletag :security_regression
 
+  alias Arbor.Trust.Policy
   alias Arbor.Common.ActionRegistry
   alias Arbor.Contracts.Security.{Identity, SignedRequest}
   alias Arbor.Orchestrator.CodingPlan.ActionCatalog
@@ -93,7 +94,7 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
                rules: %{@resource => :allow}
              )
 
-    assert Arbor.Trust.Policy.effective_mode(principal, @resource) == :allow
+    assert Policy.effective_mode(principal, @resource) == :allow
 
     on_exit(fn ->
       TestCapabilityMutation.revoke_by_task(task)
@@ -245,7 +246,7 @@ defmodule Arbor.Orchestrator.Engine.NativeParameterizedResourceSecurityRegressio
     assert caller_denied.final_outcome.status == :fail
     refute_received {:native_resource_probe_ran, _}
     assert {:ok, _} = Arbor.Trust.ensure_trust_profile(c.principal, baseline: :block, rules: %{})
-    assert Arbor.Trust.Policy.effective_mode(c.principal, @resource) == :block
+    assert Policy.effective_mode(c.principal, @resource) == :block
     assert {:ok, trust_denied} = Arbor.Orchestrator.run(facade_dot(), opts)
     assert trust_denied.final_outcome.status == :fail
     refute_received {:native_resource_probe_ran, _}
