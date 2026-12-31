@@ -56,6 +56,7 @@ defmodule Arbor.Commands.SourceCoupling.Bands do
     "arbor_trust_host" => "P",
     "arbor_ai" => "C",
     "arbor_memory" => "C",
+    "arbor_memory_host" => "C",
     "arbor_consensus" => "C",
     "arbor_actions" => "C",
     "arbor_comms" => "C",
