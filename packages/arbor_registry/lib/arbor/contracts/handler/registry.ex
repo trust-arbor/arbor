@@ -1,10 +1,12 @@
 defmodule Arbor.Contracts.Handler.Registry do
+  use Boundary, top_level?: true, deps: [], exports: []
+
   @moduledoc """
   Contract for registry instances built on RegistryBase.
 
   Defines the standard API that all Arbor registries expose.
   The actual implementation is provided by `use Arbor.Common.RegistryBase`
-  in `arbor_common`.
+  in `arbor_registry`.
 
   Registry entries are always serializable: `{name, module, metadata}`
   where name is a string, module is an atom, and metadata is a plain map.

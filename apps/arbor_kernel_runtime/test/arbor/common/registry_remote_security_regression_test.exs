@@ -4,7 +4,11 @@ defmodule Arbor.Common.RegistryRemoteSecurityRegressionTest do
   @moduletag :fast
 
   defmodule ExampleRegistry do
-    use Arbor.Common.RegistryBase, table_name: :arbor_registry_remote_security_regression
+    use Arbor.Common.RegistryBase,
+      config_provider: Arbor.Common.Config,
+      pg_scope: :arbor_registry,
+      allow_test_mutations: true,
+      table_name: :arbor_registry_remote_security_regression
   end
 
   defmodule AllowPolicy do

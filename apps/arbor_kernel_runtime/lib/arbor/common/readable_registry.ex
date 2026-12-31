@@ -19,6 +19,10 @@ defmodule Arbor.Common.ReadableRegistry do
   """
 
   use Arbor.Common.RegistryBase,
+    config_provider: Arbor.Common.Config,
+    pg_scope: :arbor_registry,
+    allow_test_mutations:
+      Application.compile_env(:arbor_kernel_runtime, :expose_test_fixtures, false),
     table_name: :readable_registry,
     require_behaviour: Arbor.Contracts.Handler.Readable
 end

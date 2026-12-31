@@ -1,9 +1,8 @@
 defmodule Arbor.Common.RegistryBase do
-  @allow_test_mutations Application.compile_env(
-                          :arbor_kernel_runtime,
-                          :expose_test_fixtures,
-                          false
-                        )
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Custody, Arbor.Contracts.Handler.Registry],
+    exports: [ConfigProvider]
 
   @moduledoc """
   Standard registry foundation for Arbor.
@@ -64,9 +63,18 @@ defmodule Arbor.Common.RegistryBase do
   - `:require_behaviour` — module that registered modules must implement (optional)
   - `:allow_overwrite` — whether re-registration overwrites (default `false`)
   - `:max_failures` — circuit breaker threshold (default `5`)
+  - `:config_provider` — optional complete ConfigProvider module. Validated
+    before registry-owned resources. Getters are resolved independently on
+    every use; nil uses unavailable policy and the unchanged 60_000 ms timeout.
+  - `:pg_scope` — optional OTP pg scope, nil or an atom; other values refuse
+    startup before registry resources. Nil performs no pg calls. An atom is
+    used best-effort under the existing OTP failure handling, including when
+    that scope is not running. The registry never starts a scope itself.
+  - `:allow_test_mutations` — only literal true enables reset/restore. The
+    default and every other value disable them.
 
-  A registry started with `:core_registration_authority` also exposes the
-  custody-bearing `register_core/4` and `lock_core/2` boot APIs. While such a
+  The custody-bearing `register_core/4` and `lock_core/2` APIs are always
+  generated. They require `:core_registration_authority` at startup. While such a
   registry is unlocked, ordinary registration and locking fail closed. The
   authority is described by an application supervision path, a registered
   process name, and a protected ETS directory containing only the digest of
@@ -78,12 +86,9 @@ defmodule Arbor.Common.RegistryBase do
     allow_overwrite = Keyword.get(opts, :allow_overwrite, false)
     max_failures = Keyword.get(opts, :max_failures, 5)
 
-    allow_test_mutations =
-      Keyword.get(
-        opts,
-        :allow_test_mutations,
-        @allow_test_mutations
-      )
+    allow_test_mutations = Keyword.get(opts, :allow_test_mutations, false)
+    config_provider = Keyword.get(opts, :config_provider)
+    pg_scope = Keyword.get(opts, :pg_scope)
 
     quote location: :keep do
       use GenServer
@@ -97,7 +102,8 @@ defmodule Arbor.Common.RegistryBase do
       @max_failures unquote(max_failures)
       @allow_test_mutations unquote(allow_test_mutations)
       @heir_name Module.concat(__MODULE__, Heir)
-      @pg_scope :arbor_registry
+      @pg_scope unquote(pg_scope)
+      @config_provider unquote(config_provider)
       @pg_group {:registry, unquote(table_name)}
       @remote_cache_ttl_ms 30_000
       # Fixed, absolute duration the old heir stays in owner state waiting
@@ -301,7 +307,10 @@ defmodule Arbor.Common.RegistryBase do
       Marking a large registry can legitimately exceed `GenServer.call/2`'s 5s
       default on slower hardware, so this operation has its own timeout.
 
-      Configure with `config :arbor_kernel_runtime, registry_lock_core_timeout: ms`.
+      `lock_core/0` reads the current timeout from the configured provider on
+      every call. Without a provider it uses 60_000 ms. Explicit timeout
+      arities pass their argument unchanged; provider faults do not select a
+      fallback deadline.
       """
       @spec lock_core(timeout()) :: :ok | {:error, term()}
       def lock_core(timeout) do
@@ -321,7 +330,10 @@ defmodule Arbor.Common.RegistryBase do
       end
 
       defp lock_core_timeout do
-        Application.get_env(:arbor_kernel_runtime, :registry_lock_core_timeout, 60_000)
+        case @config_provider do
+          nil -> 60_000
+          provider -> provider.registry_lock_core_timeout()
+        end
       end
 
       @impl Arbor.Contracts.Handler.Registry
@@ -331,7 +343,7 @@ defmodule Arbor.Common.RegistryBase do
 
       @doc """
       Clear all entries and reset core lock. Available only to registries
-      compiled with `allow_test_mutations: true` (the default in test builds).
+      compiled with explicit `allow_test_mutations: true`; the default is false.
       """
       def reset do
         GenServer.call(__MODULE__, :reset)
@@ -368,7 +380,9 @@ defmodule Arbor.Common.RegistryBase do
 
       @impl GenServer
       def init(opts) do
-        with {:ok, authority_table} <- init_core_registration_authority(opts) do
+        with :ok <- validate_config_provider(),
+             :ok <- validate_pg_scope(),
+             {:ok, authority_table} <- init_core_registration_authority(opts) do
           if authority_table != nil, do: Process.flag(:sensitive, true)
 
           result =
@@ -381,6 +395,32 @@ defmodule Arbor.Common.RegistryBase do
             {:ok, state} -> {:ok, Map.put(state, :core_registration_authority, authority_table)}
             other -> other
           end
+        end
+      end
+
+      defp validate_config_provider do
+        case @config_provider do
+          nil ->
+            :ok
+
+          provider when is_atom(provider) ->
+            if Code.ensure_loaded?(provider) and
+                 function_exported?(provider, :registry_distribution_policy, 0) and
+                 function_exported?(provider, :registry_lock_core_timeout, 0) do
+              :ok
+            else
+              {:stop, :invalid_registry_config_provider}
+            end
+
+          _ ->
+            {:stop, :invalid_registry_config_provider}
+        end
+      end
+
+      defp validate_pg_scope do
+        case @pg_scope do
+          scope when is_atom(scope) -> :ok
+          _ -> {:stop, :invalid_registry_pg_scope}
         end
       end
 
@@ -668,7 +708,7 @@ defmodule Arbor.Common.RegistryBase do
       end
 
       def handle_call(:reset, _from, state) do
-        if @allow_test_mutations do
+        if @allow_test_mutations === true do
           :ets.delete_all_objects(@table_name)
           {:reply, :ok, %{state | core_locked: false, remote_cache: %{}}}
         else
@@ -705,7 +745,7 @@ defmodule Arbor.Common.RegistryBase do
       end
 
       def handle_call({:restore, entries, core_locked}, _from, state) do
-        if @allow_test_mutations and valid_snapshot?(entries, core_locked) do
+        if @allow_test_mutations === true and valid_snapshot?(entries, core_locked) do
           :ets.delete_all_objects(@table_name)
           Enum.each(entries, &:ets.insert(@table_name, &1))
           {:reply, :ok, %{state | core_locked: core_locked, remote_cache: %{}}}
@@ -1094,12 +1134,19 @@ defmodule Arbor.Common.RegistryBase do
 
       # --- Trust Zone Bridges (safe, fail-closed) ---
 
+      defp registry_policy do
+        case @config_provider do
+          nil -> nil
+          provider -> provider.registry_distribution_policy()
+        end
+      end
+
       defp safe_local_zone, do: safe_zone(:local_zone, [])
 
       defp safe_trust_zone(node_name), do: safe_zone(:trust_zone, [node_name])
 
       defp safe_zone(callback, args) do
-        policy = Arbor.Common.Config.registry_distribution_policy()
+        policy = registry_policy()
 
         if is_atom(policy) and not is_nil(policy) and Code.ensure_loaded?(policy) and
              function_exported?(policy, callback, length(args)) do
@@ -1118,7 +1165,7 @@ defmodule Arbor.Common.RegistryBase do
 
       defp safe_can_resolve?(from_zone, entry_zone)
            when from_zone in 0..2 and entry_zone in 0..2 do
-        policy = Arbor.Common.Config.registry_distribution_policy()
+        policy = registry_policy()
 
         if is_atom(policy) and not is_nil(policy) and Code.ensure_loaded?(policy) and
              function_exported?(policy, :can_resolve?, 2) do
@@ -1135,7 +1182,10 @@ defmodule Arbor.Common.RegistryBase do
       defp safe_can_resolve?(_from_zone, _entry_zone), do: false
 
       defp safe_pg_members do
-        :pg.get_members(@pg_scope, @pg_group)
+        case @pg_scope do
+          nil -> []
+          scope -> :pg.get_members(scope, @pg_group)
+        end
       rescue
         _ -> []
       catch
@@ -1145,7 +1195,10 @@ defmodule Arbor.Common.RegistryBase do
       # --- pg Integration ---
 
       defp maybe_join_pg do
-        :pg.join(@pg_scope, @pg_group, [self()])
+        case @pg_scope do
+          nil -> :ok
+          scope -> :pg.join(scope, @pg_group, [self()])
+        end
       rescue
         _ -> :ok
       catch
@@ -1153,7 +1206,10 @@ defmodule Arbor.Common.RegistryBase do
       end
 
       defp maybe_monitor_pg do
-        :pg.monitor(@pg_scope, @pg_group)
+        case @pg_scope do
+          nil -> :ok
+          scope -> :pg.monitor(scope, @pg_group)
+        end
       rescue
         _ -> :ok
       catch

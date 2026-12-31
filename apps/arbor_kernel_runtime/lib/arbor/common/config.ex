@@ -103,6 +103,11 @@ defmodule Arbor.Common.Config do
   def registry_distribution_policy,
     do: get(:registry_distribution_policy, Arbor.Common.NodeRegistry)
 
+  @doc "Current registry core-lock call timeout (default 60_000 ms)."
+  @spec registry_lock_core_timeout() :: timeout()
+  def registry_lock_core_timeout,
+    do: Application.get_env(:arbor_kernel_runtime, :registry_lock_core_timeout, 60_000)
+
   @doc "OAuth HTTP adapter module (default `Arbor.Common.OAuth.HttpClient.Req`)."
   @spec oauth_http_client() :: term()
   defdelegate oauth_http_client, to: Arbor.Common.OAuth.Config, as: :http_client

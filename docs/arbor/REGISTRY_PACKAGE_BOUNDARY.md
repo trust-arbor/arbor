@@ -19,7 +19,7 @@ registry or authority resource; callers explicitly start instances.
 - `Arbor.Contracts.Handler.Registry`: its existing ten callbacks, a named
   top-level boundary with no child exports.
 
-The measured generated client API is18names/23arities, plus `child_spec/1`
+The measured generated client API is 18 names / 23 arities, plus `child_spec/1`
 and the standard OTP callbacks. No aliases are added:
 
 `call_remote/3`, `core_locked?/0`, `deregister/1`, `list_all/0`, `list_available/0`, `lock_core/0`, `lock_core/1`, `lock_core/2`, `record_failure/1`, `register/2`, `register/3`, `register_core/4`, `reset/0`, `reset_failures/1`, `resolve/1`, `resolve/2`, `resolve_entry/1`, `resolve_stable/1`, `restore/1`, `snapshot/0`, `start_link/0`, `start_link/1`, `validate_entry/3`
@@ -32,7 +32,7 @@ PipelineResolver, ReadableRegistry and WriteableRegistry.
 ## Host contract
 
 An absent config provider permits local startup, gives unavailable policy
-and the unchanged60_000ms `lock_core/0` default. A configured module must
+and the unchanged 60,000 ms `lock_core/0` default. A configured module must
 export both getters before registry-owned resources. Getters are read
 independently on every use. Policy faults retain unavailable/false handling;
 timeout getter faults propagate without a fallback. Explicit timeout arities

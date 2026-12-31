@@ -32,6 +32,8 @@ defmodule Arbor.Common do
       Arbor.Contracts.CapabilityMatch,
       Arbor.Contracts.CapabilityProvider,
       Arbor.Contracts.Commands,
+      Arbor.Common.RegistryBase,
+      Arbor.Contracts.Handler.Registry,
       Arbor.Contracts.Handler,
       Arbor.Contracts.LLM.ModelEntry,
       Arbor.Contracts.Skill,

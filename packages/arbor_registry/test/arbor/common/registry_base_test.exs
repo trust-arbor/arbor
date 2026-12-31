@@ -32,29 +32,35 @@ defmodule Arbor.Common.RegistryBaseTest do
   # Define test registries
   defmodule BasicRegistry do
     use Arbor.Common.RegistryBase,
+      allow_test_mutations: true,
+      pg_scope: :registry_base_test_pg,
       table_name: :test_basic_registry
   end
 
   defmodule StrictRegistry do
     use Arbor.Common.RegistryBase,
+      allow_test_mutations: true,
       table_name: :test_strict_registry,
       require_behaviour: TestBehaviour
   end
 
   defmodule OverwriteRegistry do
     use Arbor.Common.RegistryBase,
+      allow_test_mutations: true,
       table_name: :test_overwrite_registry,
       allow_overwrite: true
   end
 
   defmodule CircuitBreakerRegistry do
     use Arbor.Common.RegistryBase,
+      allow_test_mutations: true,
       table_name: :test_cb_registry,
       max_failures: 3
   end
 
   defmodule CustomValidationRegistry do
     use Arbor.Common.RegistryBase,
+      allow_test_mutations: true,
       table_name: :test_custom_validation_registry
 
     def validate_entry(name, _module, _metadata) do
@@ -988,7 +994,7 @@ defmodule Arbor.Common.RegistryBaseTest do
   describe "pg group membership" do
     setup do
       # Ensure pg scope is running (may not be if app started with start_children: false)
-      case :pg.start_link(:arbor_registry) do
+      case :pg.start_link(:registry_base_test_pg) do
         {:ok, _pid} -> :ok
         {:error, {:already_started, _pid}} -> :ok
       end
@@ -1013,7 +1019,7 @@ defmodule Arbor.Common.RegistryBaseTest do
     end
 
     test "registry joins pg group on start" do
-      members = :pg.get_members(:arbor_registry, {:registry, :test_basic_registry})
+      members = :pg.get_members(:registry_base_test_pg, {:registry, :test_basic_registry})
       registry_pid = Process.whereis(BasicRegistry)
       assert registry_pid in members
     end

@@ -39,6 +39,8 @@ defmodule Arbor.MixProject do
        path: "packages/arbor_kernel", env: Mix.env(), override: true},
       {:arbor_custody, "~> 0.1.0-dev",
        path: "packages/arbor_custody", env: Mix.env(), override: true},
+      {:arbor_registry, "~> 0.1.0-dev",
+       path: "packages/arbor_registry", env: Mix.env(), override: true},
       {:arbor_support, "~> 0.1.0-dev",
        path: "packages/arbor_support", env: Mix.env(), override: true},
       {:arbor_oauth, "~> 0.1.0-dev",

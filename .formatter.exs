@@ -15,6 +15,7 @@ breeze_locals =
   subdirectories: [
     "apps/*",
     "packages/arbor_kernel",
+    "packages/arbor_registry",
     "packages/arbor_custody",
     "packages/arbor_support",
     "packages/arbor_oauth",

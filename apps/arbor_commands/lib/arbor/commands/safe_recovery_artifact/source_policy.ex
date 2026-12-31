@@ -11,6 +11,7 @@ defmodule Arbor.Commands.SafeRecoveryArtifact.SourcePolicy do
     "packages/arbor_trust/",
     "packages/arbor_historian/",
     "packages/arbor_custody/",
+    "packages/arbor_registry/",
     "packages/arbor_support/",
     "packages/arbor_oauth/",
     "packages/arbor_capabilities/",
@@ -22,7 +23,7 @@ defmodule Arbor.Commands.SafeRecoveryArtifact.SourcePolicy do
   ]
   @app_names ~w(arbor_kernel_runtime arbor_security arbor_persistence_host arbor_trust_host arbor_historian_host)
   @package_names ~w(
-    arbor_kernel arbor_custody arbor_support arbor_oauth arbor_capabilities arbor_trust arbor_historian
+    arbor_kernel arbor_custody arbor_registry arbor_support arbor_oauth arbor_capabilities arbor_trust arbor_historian
     arbor_capabilities_signals arbor_capabilities_oidc arbor_signals
     arbor_persistence arbor_persistence_sql
   )
@@ -33,6 +34,7 @@ defmodule Arbor.Commands.SafeRecoveryArtifact.SourcePolicy do
     "packages/arbor_kernel/mix.exs",
     "apps/arbor_kernel_runtime/mix.exs",
     "packages/arbor_custody/mix.exs",
+    "packages/arbor_registry/mix.exs",
     "packages/arbor_support/mix.exs",
     "packages/arbor_support/c_src/arbor_safe_path_reader.c",
     "packages/arbor_oauth/mix.exs",
