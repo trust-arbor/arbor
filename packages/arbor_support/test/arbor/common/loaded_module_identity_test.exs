@@ -62,13 +62,14 @@ defmodule Arbor.Common.LoadedModuleIdentityTest do
   end
 
   defp compile_probe(version, dir) do
-    Code.compile_string(
-      "defmodule #{inspect(@probe)} do
-  def version, do: #{version}
-end
-",
-      Path.join(dir, "probe.ex")
-    )
+    quoted =
+      quote do
+        defmodule unquote(@probe) do
+          def version, do: unquote(version)
+        end
+      end
+
+    Code.compile_quoted(quoted, Path.join(dir, "probe.ex"))
   end
 
   defp digest(binary), do: :crypto.hash(:sha256, binary) |> Base.encode16(case: :lower)

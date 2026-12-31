@@ -25,13 +25,11 @@ defmodule Arbor.Common.SafePathNativeReaderReproducibilityTest do
     end)
     """
 
-    elixir = System.find_executable("elixir") || flunk("Elixir executable not found")
-
     for build_path <- build_paths do
       on_exit(fn -> File.rm_rf!(build_path) end)
 
       {output, status} =
-        System.cmd(elixir, ["-e", code],
+        System.cmd("elixir", ["-e", code],
           cd: @package_root,
           env: [{"MIX_BUILD_PATH", build_path}, {"MIX_ENV", "test"}],
           stderr_to_stdout: true
