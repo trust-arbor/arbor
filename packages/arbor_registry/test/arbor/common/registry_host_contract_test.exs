@@ -1,6 +1,8 @@
 defmodule Arbor.Common.RegistryHostContractTest do
   use ExUnit.Case, async: false
 
+  alias __MODULE__.{ProviderOnly, Unbound}
+
   defmodule Provider do
     @behaviour Arbor.Common.RegistryBase.ConfigProvider
 
@@ -127,7 +129,15 @@ defmodule Arbor.Common.RegistryHostContractTest do
       assert owned_tables() == before
       assert :ets.whereis(table) == :undefined
       assert Process.whereis(Module.concat(module, Heir)) == nil
-      assert {:error, unquote(error)} = module.start_link()
+
+      result =
+        Task.async(fn ->
+          Process.flag(:trap_exit, true)
+          module.start_link()
+        end)
+        |> Task.await()
+
+      assert {:error, unquote(error)} = result
     end
   end
 
@@ -283,7 +293,7 @@ defmodule Arbor.Common.RegistryHostContractTest do
       assert_receive {:trace_delivered, ^pid, ^ref}, 5_000
       {result, collect_calls(pid, [])}
     after
-      :erlang.trace(pid, false, [:call])
+      if Process.alive?(pid), do: :erlang.trace(pid, false, [:call])
       for pattern <- patterns, do: :erlang.trace_pattern(pattern, false, [:local])
       send(pid, :stop)
     end

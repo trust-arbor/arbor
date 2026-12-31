@@ -332,7 +332,7 @@ defmodule Arbor.Common.RegistryBase do
       defp lock_core_timeout do
         case @config_provider do
           nil -> 60_000
-          provider -> provider.registry_lock_core_timeout()
+          provider -> apply(provider, :registry_lock_core_timeout, [])
         end
       end
 
@@ -1137,7 +1137,7 @@ defmodule Arbor.Common.RegistryBase do
       defp registry_policy do
         case @config_provider do
           nil -> nil
-          provider -> provider.registry_distribution_policy()
+          provider -> apply(provider, :registry_distribution_policy, [])
         end
       end
 
