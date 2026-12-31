@@ -41,15 +41,16 @@ defmodule Arbor.Memory.Events do
       {:ok, events} = Arbor.Memory.Events.get_history("agent_001", limit: 50)
   """
 
-  alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
+  alias Arbor.Contracts.Security.Taint
+  alias Arbor.Contracts.Security.TaintEnvelope
   alias Arbor.Historian
   alias Arbor.Memory.ArchiveReadView
   alias Arbor.Memory.Config
   alias Arbor.Memory.Events.ContentCore
+  alias Arbor.Memory.SignalBus, as: Signals
   alias Arbor.Persistence.Core, as: PersistenceCore
   alias Arbor.Persistence.Event
   alias Arbor.Persistence.EventLog.Client, as: EventLogClient
-  alias Arbor.Memory.SignalBus, as: Signals
 
   @event_log_name :memory_events
   @event_log_backend Arbor.Persistence.EventLog.ETS

@@ -24,21 +24,20 @@ defmodule Arbor.Memory.MemoryStore do
   before namespaced keys use the bare key; their ID names the namespace.
   """
 
-  alias Arbor.Contracts.Persistence.{Record, VectorMatch, VectorRecord}
+  alias Arbor.Contracts.Persistence.Record
+  alias Arbor.Contracts.Persistence.VectorMatch
+  alias Arbor.Contracts.Persistence.VectorRecord
+  alias Arbor.Contracts.Security.Taint
   alias Arbor.Contracts.Security.TaintEnvelope
-
-  alias Arbor.Memory.{
-    AsyncWriter,
-    Config,
-    EmbeddingEvidence,
-    MemoryStoreIdentity,
-    StrictEmbeddingInput,
-    StrictVectorSeam
-  }
-
-  alias Arbor.Memory.AsyncWriter.Operation
   alias Arbor.Memory.AIProvider
-
+  alias Arbor.Memory.AsyncWriter
+  alias Arbor.Memory.AsyncWriter.Operation
+  alias Arbor.Memory.Config
+  alias Arbor.Memory.EmbeddingEvidence
+  alias Arbor.Memory.MemoryStoreIdentity
+  alias Arbor.Memory.SignalProvenance
+  alias Arbor.Memory.StrictEmbeddingInput
+  alias Arbor.Memory.StrictVectorSeam
   alias Arbor.Persistence.BufferedStore
   alias Arbor.Persistence.BufferedStore.Client, as: BufferedStoreClient
   alias Arbor.Persistence.Core
@@ -1269,7 +1268,7 @@ defmodule Arbor.Memory.MemoryStore do
         {:ok, TaintEnvelope.missing_fallback()}
 
       taint ->
-        case Arbor.Contracts.Security.Taint.canonicalize(taint) do
+        case Taint.canonicalize(taint) do
           {:ok, canonical} ->
             {:ok, canonical}
 
@@ -1863,7 +1862,7 @@ defmodule Arbor.Memory.MemoryStore do
         {:ok, %{}}
 
       taint ->
-        case Arbor.Memory.SignalProvenance.bind_durable_provenance(data, taint) do
+        case SignalProvenance.bind_durable_provenance(data, taint) do
           {:ok, envelope} when is_map(envelope) ->
             {:ok, %{"taint" => envelope}}
 
@@ -1891,7 +1890,7 @@ defmodule Arbor.Memory.MemoryStore do
     persisted = persisted_taint(metadata)
 
     {:ok, taint, status} =
-      Arbor.Memory.SignalProvenance.resolve_durable_provenance(persisted, data)
+      SignalProvenance.resolve_durable_provenance(persisted, data)
 
     {:ok, Arbor.Contracts.Security.TaintedValue.wrap(data, taint), status}
   end

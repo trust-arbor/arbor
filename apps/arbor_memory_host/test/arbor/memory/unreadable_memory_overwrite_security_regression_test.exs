@@ -8,21 +8,19 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
 
   import ExUnit.CaptureLog
 
-  alias Arbor.Memory.{
-    CodeStore,
-    IdentityConsolidator,
-    IdentityOps,
-    Preferences,
-    PreferencesStore,
-    SelfKnowledge,
-    WorkingMemory,
-    WorkingMemoryOps
-  }
-
-  alias Arbor.Memory.ReflectionProcessor.Integrations
   alias Arbor.Common.SkillLibrary
   alias Arbor.Contracts.Security.Identity
+  alias Arbor.Memory.CodeStore
+  alias Arbor.Memory.Host.SkillManifest
+  alias Arbor.Memory.IdentityConsolidator
+  alias Arbor.Memory.IdentityOps
+  alias Arbor.Memory.Preferences
+  alias Arbor.Memory.PreferencesStore
+  alias Arbor.Memory.ReflectionProcessor.Integrations
+  alias Arbor.Memory.SelfKnowledge
   alias Arbor.Memory.Test.StoredMemoryBackend, as: Backend
+  alias Arbor.Memory.WorkingMemory
+  alias Arbor.Memory.WorkingMemoryOps
   alias Arbor.Persistence.BufferedStore
 
   import Backend, only: [migrated: 2]
@@ -185,12 +183,12 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
       start_store!([record], down?: true)
       tracer = start_manifest_trace!()
 
-      assert {:error, :skill_manifest_unavailable} = Arbor.Memory.Host.SkillManifest.get(agent_id)
+      assert {:error, :skill_manifest_unavailable} = SkillManifest.get(agent_id)
       assert manifest_calls(tracer) == []
       assert Backend.record(record.key) == record
 
       Backend.set_down(false)
-      assert {:ok, manifest} = Arbor.Memory.Host.SkillManifest.get(agent_id)
+      assert {:ok, manifest} = SkillManifest.get(agent_id)
       assert [{^agent_id, active_skills}] = manifest_calls(tracer)
       :erlang.trace(self(), false, [:call])
 
@@ -232,7 +230,7 @@ defmodule Arbor.Memory.UnreadableMemoryOverwriteSecurityRegressionTest do
 
       # Without the active skills the list of versions would be wrong.
       assert {:error, :skill_manifest_unavailable} =
-               Arbor.Memory.Host.SkillManifest.get(agent_id)
+               SkillManifest.get(agent_id)
 
       assert capture_log(fn ->
                assert Arbor.Memory.WorkingMemoryOps.get_working_memory(agent_id) == nil

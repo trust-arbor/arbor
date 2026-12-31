@@ -11,9 +11,11 @@ defmodule Arbor.Orchestrator.SessionSecurityQualificationAdmissionTest do
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.LLM.Adapter.ReqLLM, as: ReqLLMAdapter
   alias Arbor.LLM.Client
+  alias Arbor.Memory.Host.SkillManifest
   alias Arbor.Orchestrator.ActionsExecutor
   alias Arbor.Orchestrator.CodingPlan.ActionCatalog
-  alias Arbor.Orchestrator.Handlers.{LlmHandler, RoutingHandler}
+  alias Arbor.Orchestrator.Handlers.LlmHandler
+  alias Arbor.Orchestrator.Handlers.RoutingHandler
   alias Arbor.Orchestrator.Session
   alias Arbor.Persistence
   alias Arbor.Security
@@ -161,7 +163,7 @@ defmodule Arbor.Orchestrator.SessionSecurityQualificationAdmissionTest do
     # profile/gate failure; none substitutes a caller-supplied profile.
     assert {:ok, %{"supported" => true}} = Arbor.Shell.agent_execution_identity()
     assert {:ok, _} = Trust.execution_policy_snapshot(identity.agent_id)
-    assert {:ok, _} = Arbor.Memory.Host.SkillManifest.get(identity.agent_id)
+    assert {:ok, _} = SkillManifest.get(identity.agent_id)
     policy = Security.execution_policy_snapshot()
 
     assert policy.identity_verification and policy.capability_signing and

@@ -62,6 +62,9 @@ defmodule Arbor.Memory.Bridge do
   alias Arbor.Common.LazyLoader
   alias Arbor.Contracts.Memory.Intent
   alias Arbor.Contracts.Memory.Percept
+  alias Arbor.Memory.SignalProviders
+  alias Arbor.Memory.Signals
+  alias Arbor.Memory.SourceIdentities
 
   require Logger
 
@@ -357,7 +360,7 @@ defmodule Arbor.Memory.Bridge do
     sources =
       with_signals(
         fn signals ->
-          sources = Arbor.Memory.SourceIdentities.resolve(agent_id)
+          sources = SourceIdentities.resolve(agent_id)
 
           signals.interrupt(target_id, reason,
             replacement_intent_id: Keyword.get(opts, :replacement_intent_id),
@@ -576,7 +579,7 @@ defmodule Arbor.Memory.Bridge do
   end
 
   # Source URI for bridge signals, scoped to agent.
-  defp bridge_source(agent_id), do: Arbor.Memory.SourceIdentities.resolve(agent_id).bridge
+  defp bridge_source(agent_id), do: SourceIdentities.resolve(agent_id).bridge
 
   # Reconstruct an Intent struct from signal data.
   defp signal_to_intent(signal) do
@@ -607,7 +610,7 @@ defmodule Arbor.Memory.Bridge do
   end
 
   defp resolve_signals_module do
-    case Arbor.Memory.SignalProviders.bus() do
+    case SignalProviders.bus() do
       {:ok, provider} -> provider
       {:error, _reason} -> nil
     end
@@ -615,13 +618,13 @@ defmodule Arbor.Memory.Bridge do
 
   defp emit_bridge_interrupt_signal(agent_id, target_id, reason) do
     if LazyLoader.exported?(Arbor.Memory.Signals, :emit_bridge_interrupt, 3) do
-      Arbor.Memory.Signals.emit_bridge_interrupt(agent_id, target_id, reason)
+      Signals.emit_bridge_interrupt(agent_id, target_id, reason)
     end
   end
 
   defp emit_bridge_interrupt_signal(agent_id, target_id, reason, sources) do
     if LazyLoader.exported?(Arbor.Memory.Signals, :emit_bridge_interrupt, 4) do
-      Arbor.Memory.Signals.emit_bridge_interrupt(agent_id, target_id, reason, sources)
+      Signals.emit_bridge_interrupt(agent_id, target_id, reason, sources)
     end
   end
 end

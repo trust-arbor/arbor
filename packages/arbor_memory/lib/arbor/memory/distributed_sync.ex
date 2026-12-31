@@ -18,10 +18,10 @@ defmodule Arbor.Memory.DistributedSync do
   use GenServer
 
   alias Arbor.Memory.GoalStore
+  alias Arbor.Memory.KnowledgeGraphStore
+  alias Arbor.Memory.SignalBus
 
   require Logger
-
-  alias Arbor.Memory.KnowledgeGraphStore
 
   @working_memory_ets :arbor_working_memory
 
@@ -191,11 +191,11 @@ defmodule Arbor.Memory.DistributedSync do
 
   defp subscribe_to_distributed_signals do
     if distributed_signals_enabled?() do
-      if Code.ensure_loaded?(Arbor.Memory.SignalBus) and Arbor.Memory.SignalBus.bus_running?() do
+      if Code.ensure_loaded?(SignalBus) and Arbor.Memory.SignalBus.bus_running?() do
         me = self()
 
         for pattern <- @subscribed_types do
-          Arbor.Memory.SignalBus.subscribe(pattern, fn signal ->
+          SignalBus.subscribe(pattern, fn signal ->
             send(me, {:signal_received, signal})
             :ok
           end)

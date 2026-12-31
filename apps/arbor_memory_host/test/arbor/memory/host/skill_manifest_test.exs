@@ -81,7 +81,7 @@ defmodule Arbor.Memory.Host.SkillManifestTest do
     paths = Enum.flat_map(:code.get_path(), &["-pa", List.to_string(&1)])
 
     {output, status} =
-      System.cmd(System.find_executable("elixir"), paths ++ ["-e", source],
+      System.cmd("elixir", paths ++ ["-e", source],
         env: env ++ [{"ERL_FLAGS", "+S 2:2"}],
         stderr_to_stdout: true
       )

@@ -27,6 +27,9 @@ defmodule Arbor.Memory.Signals do
       })
   """
 
+  alias Arbor.Memory.SignalBus
+  alias Arbor.Memory.SourceIdentities
+
   require Logger
 
   # ============================================================================
@@ -155,7 +158,7 @@ defmodule Arbor.Memory.Signals do
       filters =
         if since = Keyword.get(opts, :since), do: [{:since, since} | filters], else: filters
 
-      with {:ok, signals} <- Arbor.Memory.SignalBus.recent(filters) do
+      with {:ok, signals} <- SignalBus.recent(filters) do
         {:ok, filter_by_types(signals, Keyword.get(opts, :types))}
       end
     else
@@ -580,7 +583,7 @@ defmodule Arbor.Memory.Signals do
       agent_id,
       target_id,
       reason,
-      Arbor.Memory.SourceIdentities.resolve(agent_id)
+      SourceIdentities.resolve(agent_id)
     )
   end
 
@@ -631,7 +634,7 @@ defmodule Arbor.Memory.Signals do
       filters =
         if since = Keyword.get(opts, :since), do: [{:since, since} | filters], else: filters
 
-      with {:ok, signals} <- Arbor.Memory.SignalBus.query(filters) do
+      with {:ok, signals} <- SignalBus.query(filters) do
         episodes =
           signals
           |> Enum.map(& &1.data)
@@ -674,7 +677,7 @@ defmodule Arbor.Memory.Signals do
       filters =
         if since = Keyword.get(opts, :since), do: [{:since, since} | filters], else: filters
 
-      with {:ok, signals} <- Arbor.Memory.SignalBus.query(filters) do
+      with {:ok, signals} <- SignalBus.query(filters) do
         nodes =
           signals
           |> Enum.map(& &1.data)
@@ -829,11 +832,11 @@ defmodule Arbor.Memory.Signals do
     signal_opts =
       if scope = Keyword.get(opts, :scope), do: [{:scope, scope} | signal_opts], else: signal_opts
 
-    Arbor.Memory.SignalBus.emit(:memory, type, data, signal_opts)
+    SignalBus.emit(:memory, type, data, signal_opts)
   end
 
   @doc false
-  def memory_source(agent_id), do: Arbor.Memory.SourceIdentities.resolve(agent_id).memory
+  def memory_source(agent_id), do: SourceIdentities.resolve(agent_id).memory
 
   # ============================================================================
   # Private Helpers
@@ -861,7 +864,7 @@ defmodule Arbor.Memory.Signals do
   end
 
   defp signals_available? do
-    Arbor.Memory.SignalBus.healthy?()
+    SignalBus.healthy?()
   rescue
     _ -> false
   end

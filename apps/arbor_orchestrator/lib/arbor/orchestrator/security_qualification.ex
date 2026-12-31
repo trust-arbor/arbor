@@ -8,10 +8,14 @@ defmodule Arbor.Orchestrator.SecurityQualification do
   fingerprint is never qualification. Host configuration selects the run to use.
   Profiles without a configured requirement remain explicitly unqualified.
   """
-  alias Arbor.Orchestrator.{ActionsExecutor, Config}
-  alias Arbor.Orchestrator.CodingPlan.{ActionCatalog, ExecutionManifest}
+  alias Arbor.Memory.Host.SkillManifest
+  alias Arbor.Orchestrator.ActionsExecutor
+  alias Arbor.Orchestrator.CodingPlan.ActionCatalog
+  alias Arbor.Orchestrator.CodingPlan.ExecutionManifest
+  alias Arbor.Orchestrator.Config
   alias Arbor.Orchestrator.SecurityQualification.EvidenceCore
-  alias Arbor.Orchestrator.Session.{ContextBuilder, TurnEgress}
+  alias Arbor.Orchestrator.Session.ContextBuilder
+  alias Arbor.Orchestrator.Session.TurnEgress
   alias Arbor.Persistence
 
   @schema "arbor.security.qualification.v1"
@@ -77,7 +81,7 @@ defmodule Arbor.Orchestrator.SecurityQualification do
          {:ok, serving} <- Arbor.LLM.execution_provider_identity(route.provider, route.model),
          {:ok, transport} <- Arbor.LLM.stock_tool_transport_identity(route.provider),
          true <- transport["local_endpoint"] == true,
-         {:ok, skills} <- Arbor.Memory.Host.SkillManifest.get(state.agent_id),
+         {:ok, skills} <- SkillManifest.get(state.agent_id),
          {:ok, producer} <- producer_identity(),
          {:ok, containment} <- Arbor.Shell.agent_execution_identity(),
          true <- containment["supported"] == true,

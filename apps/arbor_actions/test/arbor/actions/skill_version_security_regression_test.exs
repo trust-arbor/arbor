@@ -6,6 +6,7 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
   alias Arbor.Common.SkillLibrary
   alias Arbor.Contracts.Security.Identity
   alias Arbor.Memory
+  alias Arbor.Memory.Host.SkillManifest
   alias Arbor.Security
 
   @moduletag :fast
@@ -148,7 +149,7 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
 
     assert result.heartbeat_prompt =~ "UNAPPROVED_SKILL_INSTRUCTIONS"
     refute result.heartbeat_prompt =~ "FORGED_COPY"
-    assert {:ok, manifest} = Arbor.Memory.Host.SkillManifest.get(owner)
+    assert {:ok, manifest} = SkillManifest.get(owner)
     assert [%{version_digest: ^digest, approval_id: id}] = manifest.active_versions
     assert id == cap.id
     assert Enum.all?(manifest.implementation, &(byte_size(&1.loaded_md5) == 32))

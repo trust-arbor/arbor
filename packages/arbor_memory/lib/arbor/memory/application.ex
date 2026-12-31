@@ -3,6 +3,9 @@ defmodule Arbor.Memory.Application do
 
   use Application
 
+  alias Arbor.Memory.SignalProviders
+  alias Arbor.Memory.SourceIdentities
+
   @graph_ets :arbor_memory_graphs
   @working_memory_ets :arbor_working_memory
   @preferences_ets :arbor_preferences
@@ -15,8 +18,8 @@ defmodule Arbor.Memory.Application do
 
   @impl true
   def start(_type, _args) do
-    with {:ok, _prefixes} <- Arbor.Memory.SourceIdentities.prefixes(),
-         :ok <- Arbor.Memory.SignalProviders.validate(),
+    with {:ok, _prefixes} <- SourceIdentities.prefixes(),
+         :ok <- SignalProviders.validate(),
          {:ok, _fingerprint} <-
            Arbor.Memory.MutationAdmission.RuntimeIdentity.bootstrap() do
       children =
