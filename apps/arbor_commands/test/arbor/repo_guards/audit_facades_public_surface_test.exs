@@ -6,11 +6,6 @@ defmodule Arbor.RepoGuards.AuditFacadesPublicSurfaceTest do
   @root Path.expand("../../../../..", __DIR__)
   @invocation_facade Arbor.Security.InvocationProvenance
   @expected_imports %{
-    Arbor.Actions => [
-      {@invocation_facade, :run, 2},
-      {@invocation_facade, :current_id, 0},
-      {@invocation_facade, :admit_effect, 0}
-    ],
     Arbor.AI.AcpSession.Handler => [
       {@invocation_facade, :run, 2},
       {@invocation_facade, :admit_effect, 0}
@@ -58,6 +53,15 @@ defmodule Arbor.RepoGuards.AuditFacadesPublicSurfaceTest do
 
       assert MapSet.subset?(MapSet.new(expected), MapSet.new(imports))
     end
+
+    Arbor.RepoGuards.RuntimePortAssertions.assert_runtime_port(
+      Arbor.Actions,
+      :invocation_audit,
+      @invocation_facade,
+      run: 2,
+      current_id: 0,
+      admit_effect: 0
+    )
 
     bypasses =
       for {module, imports} <- production_imports,

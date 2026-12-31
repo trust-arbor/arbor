@@ -586,7 +586,7 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
   # Map capability URIs to the tool names that fall under them.
   # Uses the ActionRegistry (name → module) + canonical URI map (module → URI).
   defp resolve_tools_for_uris(uris) do
-    actions_mod = Module.concat([:Arbor, :Actions])
+    actions_mod = Arbor.Actions.Catalog
     registry_mod = Module.concat([:Arbor, :Common, :ActionRegistry])
 
     if Code.ensure_loaded?(actions_mod) and Code.ensure_loaded?(registry_mod) and

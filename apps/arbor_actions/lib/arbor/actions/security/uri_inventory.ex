@@ -147,7 +147,7 @@ defmodule Arbor.Actions.Security.UriInventory do
 
     action_prefixes =
       if Code.ensure_loaded?(Arbor.Actions) and
-           function_exported?(Arbor.Actions, :action_namespace_uri_prefixes, 0) do
+           function_exported?(Arbor.Actions, :capability_uri_prefixes, 0) do
         Arbor.Actions.capability_uri_prefixes()
       else
         []
@@ -160,7 +160,7 @@ defmodule Arbor.Actions.Security.UriInventory do
 
   defp action_uri_prefixes do
     if Code.ensure_loaded?(Arbor.Actions) and
-         function_exported?(Arbor.Actions, :action_namespace_uri_prefixes, 0) do
+         function_exported?(Arbor.Actions, :capability_uri_prefixes, 0) do
       Arbor.Actions.capability_uri_prefixes()
     else
       []

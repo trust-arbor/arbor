@@ -630,7 +630,9 @@ defmodule Arbor.Actions.Coding.WorkspaceRetentionTest do
              )
 
     assert {:ok, receipt} =
-             Actions.settle_coding_workspaces(task_id, principal_id, server: server)
+             Arbor.Actions.Host.Workspaces.settle_coding_workspaces(task_id, principal_id,
+               server: server
+             )
 
     assert receipt["status"] == "settled"
     assert receipt["settled_count"] == 1

@@ -56,7 +56,7 @@ defmodule Arbor.Actions.Security.Detectors.UriRegistration do
 
     action_prefixes =
       if Code.ensure_loaded?(Arbor.Actions) and
-           function_exported?(Arbor.Actions, :action_namespace_uri_prefixes, 0) do
+           function_exported?(Arbor.Actions, :capability_uri_prefixes, 0) do
         Arbor.Actions.capability_uri_prefixes()
       else
         []

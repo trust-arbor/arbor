@@ -104,10 +104,10 @@ defmodule Arbor.AI.ToolAuthorization do
       :unauthorized
   end
 
-  # Resolve a tool name to its canonical authorization URI via Arbor.Actions.
-  # arbor_ai is standalone — must use Code.ensure_loaded?/apply bridge.
+  # Resolve through the passive runtime's named catalogue. Keep the existing
+  # unavailable bridge result when the host composition is not present.
   defp resolve_tool_uri(tool_name) do
-    mod = Module.concat([:Arbor, :Actions])
+    mod = Arbor.Actions.Catalog
 
     if Code.ensure_loaded?(mod) and function_exported?(mod, :tool_name_to_canonical_uri, 1) do
       # credo:disable-for-next-line Credo.Check.Refactor.Apply

@@ -157,3 +157,14 @@ Draft strict dev/test compilation passes. Isolated unbound and bound probes pass
 the unbound metadata case first failed by raising instead of returning the
 approved tuple error, then passed after the scoped implementation correction.
 No final family qualification, clean exact-head review or merge credit yet.
+
+The first committed-head guard run found two static-import assumptions that no
+longer described compiled ports. The migrated guards scan Core as well as the
+host, preserve every broker/backdoor prohibition, verify exact selected public
+facades, and inspect compiled role calls plus the private Config forwarder. A
+compiled wrong-role control prevents a role mismatch from receiving credit.
+Five consumer migration failures were reproduced before their fixes: URI lookup
+feature checks, two ActionCase-inherited aliases, a moved-file test locator and
+reflective tool discovery. Focused correction checks pass6guard tests and32Actions
+tests. The failed broad run is retained without pass credit. Source review01
+exceeded Grok's context and returned no verdict; it is not a clean review.

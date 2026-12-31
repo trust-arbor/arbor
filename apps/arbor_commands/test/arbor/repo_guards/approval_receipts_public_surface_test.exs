@@ -6,16 +6,12 @@ defmodule Arbor.RepoGuards.ApprovalReceiptsPublicSurfaceTest do
   @root Path.expand("../../../../..", __DIR__)
   @consumers [
     {:arbor_actions, "apps/arbor_actions/lib"},
+    {:arbor_action_runtime, "packages/arbor_action_runtime/lib"},
     {:arbor_trust, "packages/arbor_trust/lib"}
   ]
   @facade Arbor.Security.ApprovalReceipts
   @broker Arbor.Security.ApprovalReceiptBroker
   @expected_imports %{
-    Arbor.Actions => [
-      {@facade, :argument_digest, 1},
-      {@facade, :run_approved, 6},
-      {@facade, :run_unapproved, 1}
-    ],
     Arbor.Actions.Shell => [{@facade, :argument_digest, 1}],
     Arbor.Trust.ApprovalGuard => [
       {@facade, :confirm_consumed, 5},
@@ -59,6 +55,15 @@ defmodule Arbor.RepoGuards.ApprovalReceiptsPublicSurfaceTest do
 
       assert MapSet.subset?(MapSet.new(expected), MapSet.new(imports))
     end
+
+    Arbor.RepoGuards.RuntimePortAssertions.assert_runtime_port(
+      Arbor.Actions,
+      :approval_receipts,
+      @facade,
+      argument_digest: 1,
+      run_approved: 6,
+      run_unapproved: 1
+    )
 
     bypasses =
       for {module, imports} <- production_imports,

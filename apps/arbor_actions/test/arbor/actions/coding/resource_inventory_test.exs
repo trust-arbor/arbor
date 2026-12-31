@@ -147,7 +147,7 @@ defmodule Arbor.Actions.Coding.ResourceInventoryTest do
     server = start_registry("public-server-selection")
 
     assert {:error, :invalid_coding_resource_inventory_options} =
-             Actions.coding_resource_inventory(server: server)
+             Arbor.Actions.Host.Validation.coding_resource_inventory(server: server)
   end
 
   defp start_registry(label) do

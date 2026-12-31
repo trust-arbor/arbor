@@ -183,7 +183,7 @@ defmodule Arbor.Actions.Tool do
 
     # Fallback when CapabilityResolver is unavailable: substring match on action names
     defp fallback_search(query, limit, executor_mod) do
-      actions_mod = Module.concat([:Arbor, :Actions])
+      actions_mod = Arbor.Actions.Catalog
 
       if Code.ensure_loaded?(actions_mod) and function_exported?(actions_mod, :all_actions, 0) do
         query_lower = String.downcase(query)
@@ -226,10 +226,10 @@ defmodule Arbor.Actions.Tool do
       Config.llm_tool_adapter()
     end
 
-    # Prefer central Arbor.Actions.pipeline_internal_action?/1; local fallback
+    # Prefer central Arbor.Actions.Catalog.pipeline_internal_action?/1; local fallback
     # keeps FindTools resilient if the facade is mid-upgrade.
     defp pipeline_internal_action?(module) when is_atom(module) do
-      actions_mod = Module.concat([:Arbor, :Actions])
+      actions_mod = Arbor.Actions.Catalog
 
       if Code.ensure_loaded?(actions_mod) and
            function_exported?(actions_mod, :pipeline_internal_action?, 1) do

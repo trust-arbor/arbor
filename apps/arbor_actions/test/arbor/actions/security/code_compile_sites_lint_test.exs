@@ -100,7 +100,7 @@ defmodule Arbor.Actions.Security.CodeCompileSitesLintTest do
   defp find_app_root(dir) do
     cond do
       File.exists?(Path.join(dir, "mix.exs")) and
-          File.exists?(Path.join([dir, "lib", "arbor_actions.ex"])) ->
+          File.regular?(Path.join([dir, "lib", "arbor", "actions", "application.ex"])) ->
         dir
 
       Path.dirname(dir) == dir ->

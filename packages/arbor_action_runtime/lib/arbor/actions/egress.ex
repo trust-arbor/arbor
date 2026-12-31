@@ -50,9 +50,8 @@ defmodule Arbor.Actions.Egress do
   `gate_decision/2` turns a resolved tier into the gate's intent:
 
   - `:on_host` → `:allow` (never gated)
-  - `:on_premises` → `:allow`, unless the operator opts in via
-    `config :arbor_actions, :gate_on_premises_egress, true` (default off — the
-    homelab/data-sovereignty model)
+  - `:on_premises` → `:allow`, unless the selected host policy opts in, or
+    the caller explicitly supplies `gate_on_premises: true`
   - `:external_provider` → `:ask`
   - `:external_peer` → `:advise` (telemetry-only in 1.0; enforcement deferred)
   - `:none` → `:allow`
@@ -162,8 +161,9 @@ defmodule Arbor.Actions.Egress do
   (the shared, name-independent mapping) that reads the `:on_premises` gating
   flag from config. Pass `gate_on_premises: bool` to override.
 
-  The flag default is `false` (homelab/data-sovereignty model). The enforcer
-  (`Arbor.Security` auth path) reads the same `:gate_on_premises_egress` key.
+  Without an explicit option, the compiled policy provider supplies the flag.
+  An unavailable provider raises the bounded unconfigured error; the package
+  does not invent a standalone policy value.
   """
   @spec gate_decision(Classification.egress_tier(), keyword()) :: gate()
   def gate_decision(tier, opts \\ []) do

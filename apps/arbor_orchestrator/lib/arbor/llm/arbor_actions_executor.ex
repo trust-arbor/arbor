@@ -22,7 +22,7 @@ defmodule Arbor.LLM.ArborActionsExecutor do
   # compile-time directive, must be replaced with apply/3.
   @actions_executor_mod Arbor.Orchestrator.ActionsExecutor
 
-  @actions_mod Module.concat([:Arbor, :Actions])
+  @actions_mod Arbor.Actions.Catalog
 
   @doc """
   Get OpenAI-format tool definitions for the specified action names.
