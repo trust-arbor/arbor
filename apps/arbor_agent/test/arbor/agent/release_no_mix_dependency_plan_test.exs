@@ -34,6 +34,14 @@ defmodule Arbor.Agent.ReleaseNoMixDependencyPlanTest do
     assert Keyword.fetch!(kernel_options, :path) == kernel_source
     assert File.regular?(Path.join(kernel_source, "mix.exs"))
 
+    assert [memory_options] = Keyword.get_values(library_dependencies, :arbor_memory)
+    assert Keyword.fetch!(memory_options, :path) == Path.join(@root, "packages/arbor_memory")
+
+    assert [memory_host_options] = Keyword.get_values(library_dependencies, :arbor_memory_host)
+
+    assert Keyword.fetch!(memory_host_options, :path) ==
+             Path.join(@root, "apps/arbor_memory_host")
+
     Enum.each(library_dependencies, fn {application, options} ->
       owners =
         for scope <- ["apps", "packages"],
