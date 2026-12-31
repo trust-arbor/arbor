@@ -1912,7 +1912,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 900_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     refute Map.has_key?(validate, "param.max_original_batches_per_window")
     assert validate["param.stage_timeout"] == 900_000
@@ -2150,7 +2150,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 120_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == 120_000
   end
@@ -2174,7 +2174,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 1_500_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == 1_500_000
   end
@@ -2197,7 +2197,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == stage_max
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == stage_max
 
@@ -2227,7 +2227,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 5_000_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == 5_000_000
   end

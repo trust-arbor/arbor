@@ -217,7 +217,7 @@ There is no `ARBOR_CODE_REVIEW_*` env overlay. The factory loads the
 packaged reviewed pipeline:
 
 ```elixir
-{:ok, pipeline} = Arbor.Actions.reviewed_pipeline("code_review_council")
+{:ok, pipeline} = Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
 pipeline.path
 # .../priv/pipelines/code-review-council.dot
 ```
@@ -286,7 +286,7 @@ On the live node (Tidewave `project_eval` or `./bin/mix arbor.rpc`):
 
 ```elixir
 # 1. Packaged graph is readable and still has ten reviewer nodes.
-{:ok, pipeline} = Arbor.Actions.reviewed_pipeline("code_review_council")
+{:ok, pipeline} = Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
 {:ok, graph} = Arbor.Orchestrator.parse(File.read!(pipeline.path))
 
 reviewers =

@@ -37,9 +37,20 @@ defmodule Arbor.Actions.Host.CrossApp do
   `max_original_batches_per_window`. Direct action calls may omit the field.
   Callers must not import `Arbor.Actions.Coding.CrossApp.Core` or restate `20`.
   """
-  @spec cross_app_max_original_batches_per_window() :: pos_integer()
-  def cross_app_max_original_batches_per_window do
+  @spec original_batch_pin() :: pos_integer()
+  def original_batch_pin do
     Arbor.Actions.Coding.CrossApp.Core.max_original_batches_per_window()
+  end
+
+  @doc """
+  Reviewed finite maximum for optional `max_original_batches_per_window` input.
+
+  Derived from the current 20-file original-batch producer ceiling. Coding-plan
+  profiles must not restate the numeric result.
+  """
+  @spec original_batch_ceiling() :: pos_integer()
+  def original_batch_ceiling do
+    Arbor.Actions.Coding.CrossApp.Core.maximum_original_batches_per_window()
   end
 
   @doc "Canonical digest of Core-normalized CrossApp configuration."

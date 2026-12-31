@@ -36,7 +36,7 @@ defmodule Arbor.Orchestrator.CodingPlan.Profiles do
   # or restate the numeric product here.
   @cross_app_stage_timeout_max_ms Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
   # Compiler-owned original-batch work-unit pin. Never restate 20 here.
-  @cross_app_max_original_batches_per_window Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+  @cross_app_max_original_batches_per_window Arbor.Actions.Host.CrossApp.original_batch_pin()
 
   # Security-regression per-revision Mix child hard max from Actions facade
   # (intensive Shell spawn-capable ceiling). Never restate the number.

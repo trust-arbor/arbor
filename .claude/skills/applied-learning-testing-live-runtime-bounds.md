@@ -67,7 +67,7 @@ routing; mutation tests must remove or bypass each increment and fail before exe
 
 <!-- applied-learning: caller-configurable-resource-bounds-need-a-system-enforced-ceiling -->
 <a id="applied-learning-caller-configurable-resource-bounds-need-a-system-enforced-ceiling"></a>
-**Caller-configurable resource bounds need a system-enforced ceiling.** Adding `max_output_bytes`, `max_rows`, or a similar positive option does not make execution bounded if an agent can pass an arbitrarily large integer. Define a conservative default and a non-bypassable hard maximum at the enforcing layer, clamp or reject larger values consistently, mirror the maximum in schema-bounded adapters, and classify the parameter as control when it governs termination or resource use (found 2026-07-11 reviewing bounded shell output).
+**Caller-configurable resource bounds need a system-enforced ceiling.** Adding `max_output_bytes`, `max_rows`, or a similar positive option does not make execution bounded if an agent can pass an arbitrarily large integer. Define a conservative default and a non-bypassable hard maximum at the enforcing layer, clamp or reject larger values consistently, mirror the maximum in schema-bounded adapters, and classify the parameter as control when it governs termination or resource use. A producer's work-unit pin and the maximum admitted input are separate contracts; compare delegates and representative values before treating similarly named facade methods as aliases (found 2026-07-11 reviewing bounded shell output).
 
 <!-- applied-learning: when-work-moves-into-a-shared-loader-remove-obsolete-outer-processing-passes -->
 <a id="applied-learning-when-work-moves-into-a-shared-loader-remove-obsolete-outer-processing-passes"></a>

@@ -3340,7 +3340,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflightTest do
 
     assert Enum.any?(absent_opt_errors, &(&1["code"] == "validation_parameter_violation"))
 
-    window_pin = Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+    window_pin = Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     for {kind, mutated_value} <- [
           {"removed", :delete},

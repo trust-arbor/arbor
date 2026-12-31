@@ -115,3 +115,13 @@ The original wrong temporary leaf build path and exact-two census-helper
 assumption remain recorded as failed verification attempts, without pass credit.
 
 Grok cleared the full prerequisite source diff at `8d8f261c5` and separately returned CLEAN_DESIGN for V3 with no findings. All earlier design findings were resolved in the draft. Neither verdict is a family-completion or merge authorization without final implementation qualification.
+
+## CrossApp work-unit contracts
+
+The compiler-owned original-batch pin and the maximum admitted input are distinct
+operations. The host exposes `CrossApp.original_batch_pin/0` (the existing 20)
+and `CrossApp.original_batch_ceiling/0` (the existing derived 343), with no aliases.
+The first migration incorrectly combined the similarly named Root methods;
+the existing semantic test caught it. Both original delegates and their callers
+must remain distinct. CrossApp now has 21 public names; Root's planned 23/29
+surface is unchanged. Only the genuinely redundant URI projection name retires.

@@ -316,7 +316,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ProfilesTest do
                "result_adapter" => "cross_app_v1",
                "static_parameters" => %{
                  "max_original_batches_per_window" =>
-                   Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+                   Arbor.Actions.Host.CrossApp.original_batch_pin()
                },
                "timeout_budget_param" => "stage_timeout",
                "timeout_budget_source" => "budgets.wall_clock_ms",
