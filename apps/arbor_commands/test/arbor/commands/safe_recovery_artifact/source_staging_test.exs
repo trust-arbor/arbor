@@ -122,6 +122,41 @@ defmodule Arbor.Commands.SafeRecoveryArtifact.SourceStagingTest do
   end
 
   @tag :fast
+  test "Registry inputs require the canonical package and retain exact root boundaries" do
+    oid = String.duplicate("e", 40)
+    project = "packages/arbor_registry/mix.exs"
+    source = "packages/arbor_registry/lib/arbor/common/registry_base.ex"
+    test_source = "packages/arbor_registry/test/registry_test.exs"
+    adjacent = "packages/arbor_registry_other/lib/registry.ex"
+    embedded = "apps/arbor_registry/lib/registry.ex"
+
+    extras =
+      Enum.map([source, test_source, adjacent, embedded], fn path ->
+        %{path: path, mode: "100644", oid: oid}
+      end)
+
+    required = required_triples(oid)
+    assert project in SourcePolicy.required_files()
+    assert {:ok, paths} = SourcePolicy.select(required ++ extras)
+    assert source in paths
+    assert test_source in paths
+    refute adjacent in paths
+    refute embedded in paths
+
+    assert {:error, :missing_required_input} =
+             SourcePolicy.select(Enum.reject(required, &(&1.path == project)) ++ extras)
+
+    assert SourcePolicy.ignored_generated_extra?("packages/arbor_registry/cover/report.html")
+
+    refute SourcePolicy.ignored_generated_extra?(
+             "packages/arbor_registry_other/cover/report.html"
+           )
+
+    refute SourcePolicy.ignored_generated_extra?("packages/arbor_registry/coverup/report.html")
+    refute SourcePolicy.ignored_generated_extra?("apps/arbor_registry/cover/report.html")
+  end
+
+  @tag :fast
   test "Custody generated tooling exceptions retain exact directory and owner boundaries" do
     for path <- [
           "packages/arbor_custody/.elixir_ls/build/cache",
@@ -807,6 +842,8 @@ defmodule Arbor.Commands.SafeRecoveryArtifact.SourceStagingTest do
       {"packages/arbor_kernel/lib/a.ex", "arbor_kernel\n"},
       {"packages/arbor_custody/mix.exs", "custody\n"},
       {"packages/arbor_custody/lib/custody.ex", "custody source\n"},
+      {"packages/arbor_registry/mix.exs", "registry\n"},
+      {"packages/arbor_registry/lib/registry.ex", "registry source\n"},
       {"packages/arbor_support/mix.exs", "support\n"},
       {"packages/arbor_support/lib/support.ex", "support source\n"},
       {"packages/arbor_support/c_src/arbor_safe_path_reader.c", "native source\n"},
