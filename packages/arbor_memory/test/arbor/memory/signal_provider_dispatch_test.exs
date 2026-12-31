@@ -1,8 +1,8 @@
 defmodule Arbor.Memory.SignalProviderDispatchTest do
   use ExUnit.Case, async: false
 
-  alias Arbor.Memory.{SignalBus, SignalProvenance}
   alias Arbor.Contracts.Security.Taint
+  alias Arbor.Memory.{SignalBus, SignalProvenance}
 
   defmodule Recording do
     @moduledoc false

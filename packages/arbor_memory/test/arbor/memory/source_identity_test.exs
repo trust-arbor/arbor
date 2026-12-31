@@ -253,7 +253,7 @@ defmodule Arbor.Memory.SourceIdentityTest do
     paths = Enum.flat_map(:code.get_path(), &["-pa", List.to_string(&1)])
 
     {output, status} =
-      System.cmd(System.find_executable("elixir"), paths ++ ["-e", setup <> source],
+      System.cmd("elixir", paths ++ ["-e", setup <> source],
         env: env,
         stderr_to_stdout: true
       )
