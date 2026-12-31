@@ -769,7 +769,7 @@ defmodule Arbor.Common.RegistryBase do
                :ets.lookup(table, :authority),
              ^caller_pid <- Process.whereis(expected_name),
              {:ok, ^caller_pid} <-
-               Arbor.Common.supervised_registered_child_pid(
+               Arbor.Custody.supervised_registered_child_pid(
                  application,
                  child_path,
                  expected_name,
