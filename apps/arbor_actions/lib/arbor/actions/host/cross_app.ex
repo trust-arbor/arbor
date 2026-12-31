@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Host.CrossApp do
+  alias Arbor.Actions.Coding.CrossApp.Core
+
   @moduledoc "Product CrossApp operations owned by the Actions host."
 
   @doc """
@@ -12,7 +14,7 @@ defmodule Arbor.Actions.Host.CrossApp do
   """
   @spec cross_app_maximum_test_stage_timeout_ms() :: pos_integer()
   def cross_app_maximum_test_stage_timeout_ms do
-    Arbor.Actions.Coding.CrossApp.Core.maximum_test_stage_timeout()
+    Core.maximum_test_stage_timeout()
   end
 
   @doc """
@@ -27,7 +29,7 @@ defmodule Arbor.Actions.Host.CrossApp do
   """
   @spec cross_app_maximum_stage_timeout_ms() :: pos_integer()
   def cross_app_maximum_stage_timeout_ms do
-    Arbor.Actions.Coding.CrossApp.Core.maximum_stage_timeout()
+    Core.maximum_stage_timeout()
   end
 
   @doc """
@@ -39,7 +41,7 @@ defmodule Arbor.Actions.Host.CrossApp do
   """
   @spec original_batch_pin() :: pos_integer()
   def original_batch_pin do
-    Arbor.Actions.Coding.CrossApp.Core.max_original_batches_per_window()
+    Core.max_original_batches_per_window()
   end
 
   @doc """
@@ -50,26 +52,26 @@ defmodule Arbor.Actions.Host.CrossApp do
   """
   @spec original_batch_ceiling() :: pos_integer()
   def original_batch_ceiling do
-    Arbor.Actions.Coding.CrossApp.Core.maximum_original_batches_per_window()
+    Core.maximum_original_batches_per_window()
   end
 
   @doc "Canonical digest of Core-normalized CrossApp configuration."
   @spec coding_cross_app_configuration_digest(map()) ::
           {:ok, String.t()} | {:error, atom()}
   def coding_cross_app_configuration_digest(params) do
-    Arbor.Actions.Coding.CrossApp.Core.configuration_digest(params)
+    Core.configuration_digest(params)
   end
 
   @doc "Project a complete path-bearing CrossApp batch plan to compact validation batches."
   @spec coding_cross_app_compact_batch_plan(term()) :: {:ok, [map()]} | {:error, term()}
   def coding_cross_app_compact_batch_plan(batches) do
-    Arbor.Actions.Coding.CrossApp.Core.compact_batch_plan(batches)
+    Core.compact_batch_plan(batches)
   end
 
   @doc "Construct a passed receipt for one full original CrossApp batch."
   @spec coding_cross_app_passed_batch_receipt(term()) :: {:ok, map()} | {:error, term()}
   def coding_cross_app_passed_batch_receipt(batch) do
-    Arbor.Actions.Coding.CrossApp.Core.passed_batch_receipt(batch)
+    Core.passed_batch_receipt(batch)
   end
 
   @doc "Admit a closed CrossApp identities map."

@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.ActionsExecutor do
+  alias Arbor.Actions.Scheduler, as: RoutineAdmission
+
   @moduledoc """
   Core action execution engine for the orchestrator.
 
@@ -1959,7 +1961,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   end
 
   defp prepare_routine_request(module, params, principal, boundary) do
-    case Arbor.Actions.Scheduler.prepare_request(module, params, principal) do
+    case RoutineAdmission.prepare_request(module, params, principal) do
       :not_a_routine_action ->
         {:ok, nil}
 

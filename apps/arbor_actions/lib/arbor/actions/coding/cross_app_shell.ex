@@ -46,8 +46,8 @@ defmodule Arbor.Actions.Coding.CrossApp.Shell do
   alias Arbor.Actions.Coding.CandidateMaterializationShell
   alias Arbor.Actions.Coding.CandidateSourceCore
   alias Arbor.Actions.Coding.CrossApp.Core
-  alias Arbor.Actions.Coding.CrossApp.ProgressCore
   alias Arbor.Actions.Coding.CrossApp.Parser
+  alias Arbor.Actions.Coding.CrossApp.ProgressCore
   alias Arbor.Actions.Coding.CrossApp.StaticReceiptBoundary
   alias Arbor.Actions.Coding.Workspace
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry

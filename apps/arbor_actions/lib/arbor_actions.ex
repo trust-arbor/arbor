@@ -88,9 +88,9 @@ defmodule Arbor.Actions do
   alias Arbor.Common.SafePath
   alias Arbor.Common.SensitiveData
   alias Arbor.Contracts.Security.AuthContext
-  alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Contracts.Security.CapabilityProfile
   alias Arbor.Contracts.Security.Classification
+  alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Contracts.Tool.CallFailure
   alias Arbor.Security.ApprovalReceipts
   alias Arbor.Signals

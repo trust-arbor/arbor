@@ -1,12 +1,12 @@
 defmodule Arbor.Actions.Host.Validation do
   @moduledoc "Product Validation operations owned by the Actions host."
 
-  alias Arbor.Actions.Coding.Workspace
-  alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
   alias Arbor.Actions.Coding.CodingResourceInventory
   alias Arbor.Actions.Coding.DependencyBaselineAdmission
   alias Arbor.Actions.Coding.ToolchainIdentityCore
   alias Arbor.Actions.Coding.ValidationRuntimeAdmissionCore
+  alias Arbor.Actions.Coding.Workspace
+  alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
   alias Arbor.Actions.Config
 
   @doc "Return a bounded, read-only coding resource inventory for reconciliation."
