@@ -8,6 +8,7 @@ defmodule Arbor.Support.PrerequisiteAdoptionTest do
     Arbor.Common.Sanitizers.PromptInjection => [Arbor.Contracts],
     Arbor.Common.SensitivityClassifier => [Arbor.Common.SensitiveData],
     Arbor.Common.LazyLoader => [],
+    Arbor.Common.LoadedModuleIdentity => [],
     Arbor.Common.Time => []
   }
 

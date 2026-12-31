@@ -7,6 +7,8 @@ defmodule Arbor.Common.LoadedModuleIdentity do
   object-code MD5 before those bytes are safe to identify executable code.
   """
 
+  use Boundary, top_level?: true, deps: [], exports: []
+
   @spec sha256(module()) :: {:ok, String.t()} | {:error, atom()}
   def sha256(module) when is_atom(module) do
     with loaded_md5_before when is_binary(loaded_md5_before) <- loaded_md5(module),

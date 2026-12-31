@@ -5,13 +5,21 @@ and pagination cursors for Elixir. This passive package owns the existing
 `Arbor.Common.SafePath`, `Arbor.Common.SafeAtom`, `Arbor.Common.SensitiveData`,
 `Arbor.Common.SensitivityClassifier`, `Arbor.Common.PromptSanitizer`,
 `Arbor.Common.Sanitizers.PromptInjection`, `Arbor.Common.Pagination.Cursor`,
-`Arbor.Common.LazyLoader` and `Arbor.Common.Time` modules. Their public
+`Arbor.Common.LazyLoader`, `Arbor.Common.Time` and
+`Arbor.Common.LoadedModuleIdentity` modules. Their public
 functions, error vocabulary, nested struct and exception identities, and
 algorithms are unchanged. The time helper formats timestamps and durations
 for display and prompts.
 
 `LazyLoader.exported?/3` checks whether an optional module is loadable and
 exports a function. It starts no process and keeps the existing module name.
+
+`LoadedModuleIdentity.sha256/1` identifies the retrievable BEAM bytes only when
+both loaded-code MD5 observations match those bytes. Missing object code and
+loaded/object mismatches fail closed with the existing errors. Its module name
+and algorithm are preserved from Kernel Runtime; it starts no process and has
+no host dependency. Rebuilding can change BEAM metadata and therefore the
+identity; active fingerprinted work needs its normal deployment/restart boundary.
 
 ```elixir
 {:arbor_support, "~> 0.1.0-dev"}

@@ -39,6 +39,7 @@ defmodule Arbor.Common do
       Arbor.Contracts.Skill,
       Arbor.Contracts.SkillLibrary,
       Arbor.Common.OAuth,
+      Arbor.Common.LoadedModuleIdentity,
       Arbor.Common.PromptSanitizer,
       Arbor.Common.SafeAtom,
       Arbor.Common.SafePath,

@@ -34,6 +34,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         Arbor.Contracts.Skill,
         Arbor.Contracts.SkillLibrary,
         Arbor.Common.OAuth,
+        Arbor.Common.LoadedModuleIdentity,
         Arbor.Common.PromptSanitizer,
         Arbor.Common.SafeAtom,
         Arbor.Common.SafePath,
@@ -66,6 +67,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
     },
     Arbor.Common.SafeAtom => %{app: :arbor_support, deps: [], exports: []},
     Arbor.Common.LazyLoader => %{app: :arbor_support, deps: [], exports: []},
+    Arbor.Common.LoadedModuleIdentity => %{app: :arbor_support, deps: [], exports: []},
     Arbor.Common.SafePath => %{
       app: :arbor_support,
       deps: [],

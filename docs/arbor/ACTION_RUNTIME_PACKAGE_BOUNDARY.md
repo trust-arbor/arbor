@@ -12,9 +12,9 @@ The final generic surface must separate execution, catalog queries, binding meta
 
 ## Passive code-identity prerequisite
 
-The actual compiled owner of `Arbor.Common.LoadedModuleIdentity` is currently Kernel Runtime. Its three direct compiled consumers are `Arbor.Actions`, `Arbor.Common`, and `Arbor.Orchestrator.CodingPlan.ExecutionManifest`. All three owners already declare a normal Support dependency.
+Before this slice, Main `1ddbffdb8` assigns `Arbor.Common.LoadedModuleIdentity` to Kernel Runtime. Its three direct compiled consumers are `Arbor.Actions`, `Arbor.Common`, and `Arbor.Orchestrator.CodingPlan.ExecutionManifest`. All three owners already declare a normal Support dependency.
 
-Move the one implementation to `packages/arbor_support/lib/arbor/common/loaded_module_identity.ex`. Its public surface is exactly `sha256/1`; the independent strict Boundary root has `deps: []` and `exports: []`. Support stays L1 with its existing normal Kernel dependency and OTP crypto application. There is no new dependency, host callback, process or product default.
+The candidate moves the one implementation to `packages/arbor_support/lib/arbor/common/loaded_module_identity.ex`. Its public surface is exactly `sha256/1`; the independent strict Boundary root has `deps: []` and `exports: []`. Support stays L1 with its existing normal Kernel dependency and OTP crypto application. There is no new dependency, host callback, process or product default.
 
 Preserve the module name, returned SHA-256 bytes and error vocabulary. Preserve the before/after loaded-module MD5 comparison against retrievable object bytes. Keep the existing Common convenience operation for its current callers; introduce no new alias. The source move must delete the Kernel Runtime file and leave one source and composed BEAM owner. Because build source metadata can affect BEAM identities, this is a deployment/restart boundary for active fingerprinted work, not a promise that old execution manifests keep matching a rebuilt module.
 
