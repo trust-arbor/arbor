@@ -7,6 +7,7 @@ defmodule Arbor.Kernel.BoundaryConfigurationTest do
 
   @production_boundaries %{
     Arbor.Kernel => %{deps: [], exports: []},
+    Arbor.Common.CapabilityProviders.ActionCapabilityURI => %{deps: [], exports: []},
     Subject => %{deps: [], exports: []},
     Arbor.Types => %{deps: [], exports: :all},
     Arbor.Identifiers => %{deps: [Arbor.Types], exports: :all},

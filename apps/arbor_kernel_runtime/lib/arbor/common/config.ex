@@ -35,7 +35,8 @@ defmodule Arbor.Common.Config do
   @doc """
   Module implementing `Arbor.Common.CapabilityProviders.ActionCapabilityURI`, or `nil`.
   """
-  @spec action_capability_uri_module() :: module() | nil
+  @spec action_capability_uri_module() ::
+          Arbor.Common.CapabilityProviders.ActionCapabilityURI.provider() | nil
   def action_capability_uri_module, do: get(:action_capability_uri_module, nil)
 
   @doc """

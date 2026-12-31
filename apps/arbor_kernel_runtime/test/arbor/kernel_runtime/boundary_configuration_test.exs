@@ -35,6 +35,7 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         Arbor.Contracts.SkillLibrary,
         Arbor.Common.OAuth,
         Arbor.Common.LoadedModuleIdentity,
+        Arbor.Common.CapabilityProviders.ActionCapabilityURI,
         Arbor.Common.PromptSanitizer,
         Arbor.Common.SafeAtom,
         Arbor.Common.SafePath,
@@ -59,6 +60,11 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
       exports: [ConfigProvider]
     },
     Arbor.Contracts.Handler.Registry => %{app: :arbor_registry, deps: [], exports: []},
+    Arbor.Common.CapabilityProviders.ActionCapabilityURI => %{
+      app: :arbor_kernel,
+      deps: [],
+      exports: []
+    },
     Arbor.Common.Pagination.Cursor => %{app: :arbor_support, deps: [], exports: []},
     Arbor.Common.OAuth => %{
       app: :arbor_oauth,

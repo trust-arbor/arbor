@@ -40,6 +40,7 @@ defmodule Arbor.Common do
       Arbor.Contracts.SkillLibrary,
       Arbor.Common.OAuth,
       Arbor.Common.LoadedModuleIdentity,
+      Arbor.Common.CapabilityProviders.ActionCapabilityURI,
       Arbor.Common.PromptSanitizer,
       Arbor.Common.SafeAtom,
       Arbor.Common.SafePath,
