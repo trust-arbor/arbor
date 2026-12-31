@@ -1,4 +1,8 @@
 defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+  alias Arbor.Actions.Host.Review, as: HostReview
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: true
 
   alias Arbor.Contracts.Coding.{CandidateMaterialization, Plan, WorkPacket}
@@ -463,7 +467,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     wall_ms = 5_400_000
     interaction_wait_ms = 5_400_000
     reserve_ms = 1_110_000
-    design_max = Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
+    design_max = HostReview.coding_design_checkpoint_max_timeout_ms()
     now = System.system_time(:millisecond)
 
     plan =
@@ -501,7 +505,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
   end
 
   test "design-required task size is preflighted before checkpoint execution", ctx do
-    max_bytes = Arbor.Actions.Host.Review.coding_design_checkpoint_max_task_bytes()
+    max_bytes = HostReview.coding_design_checkpoint_max_task_bytes()
     oversized_task = String.duplicate("x", max_bytes + 1)
 
     design_required =
@@ -617,7 +621,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
              "design_artifact_load.design"
 
     assert open["param.timeout"] ==
-             Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
+             HostReview.coding_design_checkpoint_max_timeout_ms()
 
     assert open["timeout_budget.cap_key"] == "coding_budget.interaction_wait_ms"
 
@@ -659,7 +663,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert design_prompt =~ "hard admission limit"
 
     assert design_prompt =~
-             "hard admission limit is #{Arbor.Actions.Host.Review.coding_design_max_bytes()} bytes"
+             "hard admission limit is #{HostReview.coding_design_max_bytes()} bytes"
 
     assert design_prompt =~ "exactly one string field"
     assert design_prompt =~ ~s({"design":)
@@ -686,7 +690,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert repair_prompt =~ "hard admission limit"
 
     assert repair_prompt =~
-             "hard admission limit is #{Arbor.Actions.Host.Review.coding_design_max_bytes()} bytes"
+             "hard admission limit is #{HostReview.coding_design_max_bytes()} bytes"
 
     assert repair_prompt =~ "exactly one string field"
     assert repair_prompt =~ ~s({"design":)
@@ -704,7 +708,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert rework_expression =~ "hard admission limit"
 
     assert rework_expression =~
-             "hard admission limit is #{Arbor.Actions.Host.Review.coding_design_max_bytes()} bytes"
+             "hard admission limit is #{HostReview.coding_design_max_bytes()} bytes"
 
     assert rework_expression =~ "exactly one string field"
     assert rework_expression =~ ~s({"design":)
@@ -1408,8 +1412,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
              "timeout_budget.reserve_key",
              "timeout_budget.param"
            ]) == %{
-             "param.timeout" =>
-               Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms(),
+             "param.timeout" => HostReview.coding_design_checkpoint_max_timeout_ms(),
              "timeout_budget.deadline_key" => "session.run_deadline_unix_ms",
              "timeout_budget.cap_key" => "coding_budget.interaction_wait_ms",
              "timeout_budget.reserve_key" => "coding_budget.worker_completion_reserve_ms",
@@ -1730,7 +1733,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert validate["context_keys"] == "review_attestation_id"
     assert {:ok, pinned} = Jason.decode(validate["param.pinned_params_json"])
     assert {:ok, intensive} = Arbor.Shell.spawn_capable_max_timeout_ms(:intensive)
-    assert intensive == Arbor.Actions.Host.Validation.security_regression_maximum_timeout_ms()
+    assert intensive == HostValidation.security_regression_maximum_timeout_ms()
     assert pinned["timeout"] == 900_000
     assert pinned["timeout"] == min(intensive, plan.budgets["wall_clock_ms"])
     assert pinned["stage_timeout"] == plan.budgets["wall_clock_ms"]
@@ -1850,8 +1853,8 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
 
   test "security regression pins intensive per-revision timeout and two-revision stage to wall",
        ctx do
-    timeout_max = Arbor.Actions.Host.Validation.security_regression_maximum_timeout_ms()
-    stage_max = Arbor.Actions.Host.Validation.security_regression_maximum_stage_timeout_ms()
+    timeout_max = HostValidation.security_regression_maximum_timeout_ms()
+    stage_max = HostValidation.security_regression_maximum_stage_timeout_ms()
     wall = timeout_max + 300_000
 
     plan =
@@ -1912,7 +1915,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 900_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.original_batch_pin()
+             HostCrossApp.original_batch_pin()
 
     refute Map.has_key?(validate, "param.max_original_batches_per_window")
     assert validate["param.stage_timeout"] == 900_000
@@ -2150,7 +2153,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 120_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.original_batch_pin()
+             HostCrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == 120_000
   end
@@ -2174,13 +2177,13 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 1_500_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.original_batch_pin()
+             HostCrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == 1_500_000
   end
 
   test "cross_app whole-stage timeout never exceeds the Actions hard max", ctx do
-    stage_max = Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+    stage_max = HostCrossApp.cross_app_maximum_stage_timeout_ms()
 
     plan =
       plan!(%{
@@ -2197,15 +2200,15 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == stage_max
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.original_batch_pin()
+             HostCrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == stage_max
 
     assert pinned["test_stage_timeout"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms()
+             HostCrossApp.cross_app_maximum_test_stage_timeout_ms()
 
     assert pinned["stage_timeout"] ==
-             Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+             HostCrossApp.cross_app_maximum_stage_timeout_ms()
 
     assert pinned["test_stage_timeout"] > pinned["timeout"]
     assert pinned["stage_timeout"] > pinned["test_stage_timeout"]
@@ -2227,7 +2230,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CompilerTest do
     assert pinned["stage_timeout"] == 5_000_000
 
     assert pinned["max_original_batches_per_window"] ==
-             Arbor.Actions.Host.CrossApp.original_batch_pin()
+             HostCrossApp.original_batch_pin()
 
     assert validate["param.stage_timeout"] == 5_000_000
   end

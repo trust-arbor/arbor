@@ -1,4 +1,7 @@
 defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflightTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   use ExUnit.Case, async: true
 
   alias Arbor.Contracts.Coding.{CandidateMaterialization, Plan, WorkPacket}
@@ -571,7 +574,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflightTest do
     refute graph.nodes["open_design_checkpoint"].attrs["context_keys"] =~ "design_attempt,design,"
 
     assert graph.nodes["open_design_checkpoint"].attrs["param.timeout"] ==
-             Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
+             HostReview.coding_design_checkpoint_max_timeout_ms()
 
     assert graph.nodes["open_design_checkpoint"].attrs["timeout_budget.cap_key"] ==
              "coding_budget.interaction_wait_ms"
@@ -3340,7 +3343,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflightTest do
 
     assert Enum.any?(absent_opt_errors, &(&1["code"] == "validation_parameter_violation"))
 
-    window_pin = Arbor.Actions.Host.CrossApp.original_batch_pin()
+    window_pin = HostCrossApp.original_batch_pin()
 
     for {kind, mutated_value} <- [
           {"removed", :delete},

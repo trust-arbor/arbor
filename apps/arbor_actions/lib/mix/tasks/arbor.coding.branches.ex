@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Coding.Branches do
+  alias Arbor.Actions.Host.Branches, as: HostBranches
+
   @shortdoc "Audit or explicitly apply a reviewed coding-branch manifest"
 
   @moduledoc """
@@ -91,9 +93,9 @@ defmodule Mix.Tasks.Arbor.Coding.Branches do
       ]
       |> Enum.reject(fn {_key, value} -> is_nil(value) end)
 
-    case Arbor.Actions.Host.Branches.audit_coding_branches(repo, destination, audit_opts) do
+    case HostBranches.audit_coding_branches(repo, destination, audit_opts) do
       {:ok, manifest} ->
-        {:ok, json} = Arbor.Actions.Host.Branches.encode_coding_branch_manifest(manifest)
+        {:ok, json} = HostBranches.encode_coding_branch_manifest(manifest)
         emit_audit(json, opts[:output])
 
       {:error, reason} ->
@@ -125,9 +127,9 @@ defmodule Mix.Tasks.Arbor.Coding.Branches do
          true <- stat.type == :regular,
          true <- stat.size <= 32 * 1024 * 1024,
          {:ok, bytes} <- File.read(path),
-         {:ok, manifest} <- Arbor.Actions.Host.Branches.decode_coding_branch_manifest(bytes),
+         {:ok, manifest} <- HostBranches.decode_coding_branch_manifest(bytes),
          {:ok, report} <-
-           Arbor.Actions.Host.Branches.settle_coding_branches(manifest, expected_sha256) do
+           HostBranches.settle_coding_branches(manifest, expected_sha256) do
       {:ok, json} = Jason.encode(report)
       Mix.shell().info(json)
     else

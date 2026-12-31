@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.SecurityRegression.CoreTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Coding.SecurityRegression.Core
@@ -24,7 +26,7 @@ defmodule Arbor.Actions.Coding.SecurityRegression.CoreTest do
     assert Core.maximum_timeout() == intensive
 
     assert Core.maximum_timeout() ==
-             Arbor.Actions.Host.Validation.security_regression_maximum_timeout_ms()
+             HostValidation.security_regression_maximum_timeout_ms()
 
     assert Core.maximum_timeout() > Arbor.Shell.spawn_capable_max_timeout_ms()
 
@@ -87,7 +89,7 @@ defmodule Arbor.Actions.Coding.SecurityRegression.CoreTest do
     assert Core.maximum_stage_timeout() == stage_max
 
     assert Core.maximum_stage_timeout() ==
-             Arbor.Actions.Host.Validation.security_regression_maximum_stage_timeout_ms()
+             HostValidation.security_regression_maximum_stage_timeout_ms()
 
     assert {:ok, %{stage_timeout: ^stage_max}} =
              Core.new(%{

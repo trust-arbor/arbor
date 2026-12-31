@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.ExecutionManifest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   @moduledoc """
   Deterministic compile-to-run bindings for reviewed coding graphs.
 
@@ -686,7 +688,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ExecutionManifest do
   end
 
   defp reviewed_nested_graph(id) do
-    case Arbor.Actions.Host.Review.reviewed_pipeline(id) do
+    case HostReview.reviewed_pipeline(id) do
       {:ok, reviewed_pipeline} ->
         {:ok, reviewed_pipeline}
 

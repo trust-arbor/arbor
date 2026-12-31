@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.Handlers.ExecHandlerTaintTest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   @moduledoc """
   Taint bridge regression tests (taint-tracking-rebuild Phase 2).
 
@@ -480,7 +482,7 @@ defmodule Arbor.Orchestrator.Handlers.ExecHandlerTaintTest do
       reserve_ms = 360_000
       approval_ms = 90_000
       interaction_wait_ms = wall_ms
-      design_max = Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
+      design_max = HostReview.coding_design_checkpoint_max_timeout_ms()
       now = System.system_time(:millisecond)
 
       context =
@@ -521,7 +523,7 @@ defmodule Arbor.Orchestrator.Handlers.ExecHandlerTaintTest do
       wall_ms = 5_400_000
       interaction_wait_ms = 5_400_000
       reserve_ms = 1_110_000
-      design_max = Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
+      design_max = HostReview.coding_design_checkpoint_max_timeout_ms()
       now = System.system_time(:millisecond)
 
       context =

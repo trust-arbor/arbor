@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.DesignCheckpointTest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Coding.DesignCheckpoint
@@ -101,7 +103,7 @@ defmodule Arbor.Actions.Coding.DesignCheckpointTest do
     max = DesignCheckpoint.max_timeout_ms()
 
     assert max == 3_600_000
-    assert max == Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
+    assert max == HostReview.coding_design_checkpoint_max_timeout_ms()
     assert DesignCheckpoint.timeout(%{}, %{timeout: max}) == {:ok, max}
     assert DesignCheckpoint.timeout(%{}, %{"timeout" => max}) == {:ok, max}
 

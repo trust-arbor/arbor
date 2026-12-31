@@ -1,4 +1,7 @@
 defmodule Arbor.Actions.Coding.CrossApp.Shell do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   @moduledoc """
   Imperative shell for cross-app dependency-surface validation.
 
@@ -839,7 +842,7 @@ defmodule Arbor.Actions.Coding.CrossApp.Shell do
              resolved
            ),
          {:ok, receipt, digest} <-
-           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(
+           HostCrossApp.coding_cross_app_static_receipt_new(
              identities,
              static_checks
            ),
@@ -1066,10 +1069,10 @@ defmodule Arbor.Actions.Coding.CrossApp.Shell do
 
   defp observe_live_frozen_binding_digests(context) do
     with {:ok, work_packet_digest} <- fetch_work_packet_digest(context),
-         {:ok, toolchain} <- Arbor.Actions.Host.Validation.coding_toolchain_identity(),
-         {:ok, wrapper_digest} <- Arbor.Actions.Host.Validation.coding_mix_wrapper_digest(),
+         {:ok, toolchain} <- HostValidation.coding_toolchain_identity(),
+         {:ok, wrapper_digest} <- HostValidation.coding_mix_wrapper_digest(),
          {:ok, baseline_digest} <-
-           Arbor.Actions.Host.Validation.coding_dependency_baseline_digest() do
+           HostValidation.coding_dependency_baseline_digest() do
       {:ok,
        %{
          "work_packet_digest" => work_packet_digest,

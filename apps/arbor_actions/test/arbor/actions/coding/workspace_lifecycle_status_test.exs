@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
+  alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
+
   use Arbor.Actions.ActionCase, async: true
 
   alias Arbor.Actions
@@ -64,7 +66,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
     start_supervised!({WorkspaceLeaseRegistry, name: server, retention_journal: :disabled})
 
     assert {:ok, status} =
-             Arbor.Actions.Host.Workspaces.coding_workspace_lifecycle_status(server: server)
+             HostWorkspaces.coding_workspace_lifecycle_status(server: server)
 
     assert status["journal"] == %{"status" => "disabled"}
   end
@@ -89,7 +91,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
     end)
 
     assert {:ok, status} =
-             Arbor.Actions.Host.Workspaces.coding_workspace_lifecycle_status(server: server)
+             HostWorkspaces.coding_workspace_lifecycle_status(server: server)
 
     encoded = Jason.encode!(status)
 
@@ -124,7 +126,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
     replace_registry_state(server, &Map.put(&1, :retained_by_id, retained_by_id))
 
     assert {:ok, status} =
-             Arbor.Actions.Host.Workspaces.coding_workspace_lifecycle_status(server: server)
+             HostWorkspaces.coding_workspace_lifecycle_status(server: server)
 
     assert length(status["failure_counts"]) == 8
 

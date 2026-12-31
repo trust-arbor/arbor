@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator do
+  alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
+
   @moduledoc """
   DOT-based pipeline orchestration runtime for Arbor.
 
@@ -728,7 +730,7 @@ defmodule Arbor.Orchestrator do
   @spec expected_coding_worktree_path(String.t(), String.t()) ::
           {:ok, String.t()} | {:error, term()}
   def expected_coding_worktree_path(worktree_base_dir, branch_name) do
-    Arbor.Actions.Host.Workspaces.coding_worktree_path(worktree_base_dir, branch_name)
+    HostWorkspaces.coding_worktree_path(worktree_base_dir, branch_name)
   end
 
   @doc "Cancel a production coding pipeline by its trusted execution context."

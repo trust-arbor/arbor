@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use Arbor.Actions.ActionCase, async: false
   @moduletag :fast
 
@@ -217,7 +219,7 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       assert resolved == base_commit
 
       assert {:ok, %{"matched" => true}} =
-               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+               HostValidation.coding_dependency_baseline_admission(
                  repo_path,
                  base_commit
                )
@@ -240,7 +242,7 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
                Arbor.Actions.Coding.Workspace.resolve_base_ref(repo_path, "feature-base")
 
       assert {:ok, %{"matched" => true}} =
-               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+               HostValidation.coding_dependency_baseline_admission(
                  repo_path,
                  "feature-base"
                )
@@ -256,7 +258,7 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       FakeDigestSource.set_digest(expected_digest)
 
       result =
-        Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(repo_path, base_commit)
+        HostValidation.coding_dependency_baseline_admission(repo_path, base_commit)
 
       assert {:error, :digest_mismatch} = result
       refute inspect(result) =~ actual_digest
@@ -273,7 +275,7 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       FakeDigestSource.set_unavailable()
 
       assert {:error, :baseline_unavailable} =
-               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+               HostValidation.coding_dependency_baseline_admission(
                  repo_path,
                  base_commit
                )
@@ -286,13 +288,13 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       FakeDigestSource.set_digest(mix_lock_digest(contents))
 
       assert {:error, :mix_lock_unreadable_at_base_commit} =
-               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+               HostValidation.coding_dependency_baseline_admission(
                  repo_path,
                  initial_commit
                )
 
       result =
-        Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+        HostValidation.coding_dependency_baseline_admission(
           repo_path,
           "missing-ref"
         )
@@ -302,7 +304,7 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       refute inspect(result) =~ repo_path
 
       assert {:error, :base_ref_unresolvable} =
-               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+               HostValidation.coding_dependency_baseline_admission(
                  :not_a_path,
                  "HEAD"
                )

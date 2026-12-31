@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.CrossApp.ProgressFacadeTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   use ExUnit.Case, async: true
   alias Arbor.Actions.Coding.CrossApp.ProgressCore
   alias Arbor.Contracts.Coding.ValidationCapacityHandoff
@@ -14,27 +16,27 @@ defmodule Arbor.Actions.Coding.CrossApp.ProgressFacadeTest do
   @candidate_tree_oid String.duplicate("3", 40)
 
   test "progress facade delegates match ProgressCore and stay JSON-clean" do
-    assert Arbor.Actions.Host.CrossApp.coding_cross_app_progress_schema_version() ==
+    assert HostCrossApp.coding_cross_app_progress_schema_version() ==
              ProgressCore.schema_version()
 
-    assert Arbor.Actions.Host.CrossApp.coding_cross_app_progress_limits() == ProgressCore.limits()
+    assert HostCrossApp.coding_cross_app_progress_limits() == ProgressCore.limits()
 
     assert {:ok, state} =
-             Arbor.Actions.Host.CrossApp.coding_cross_app_progress_new(fresh_bindings())
+             HostCrossApp.coding_cross_app_progress_new(fresh_bindings())
 
-    assert Arbor.Actions.Host.CrossApp.coding_cross_app_progress_show(state) ==
+    assert HostCrossApp.coding_cross_app_progress_show(state) ==
              ProgressCore.show(state)
 
     assert {:ok, _} =
-             Jason.encode(Arbor.Actions.Host.CrossApp.coding_cross_app_progress_show(state))
+             Jason.encode(HostCrossApp.coding_cross_app_progress_show(state))
 
     assert {:ok, ^state} =
-             Arbor.Actions.Host.CrossApp.coding_cross_app_progress_admit(state, fresh_bindings())
+             HostCrossApp.coding_cross_app_progress_admit(state, fresh_bindings())
 
     [first, second] = plan()
 
     assert {:ok, completed} =
-             Arbor.Actions.Host.CrossApp.coding_cross_app_progress_advance(
+             HostCrossApp.coding_cross_app_progress_advance(
                state,
                fresh_bindings(),
                %{
@@ -49,7 +51,7 @@ defmodule Arbor.Actions.Coding.CrossApp.ProgressFacadeTest do
     refute Jason.encode!(completed) =~ "authority"
 
     assert {:error, :malformed_state} =
-             Arbor.Actions.Host.CrossApp.coding_cross_app_progress_new(:nope)
+             HostCrossApp.coding_cross_app_progress_new(:nope)
   end
 
   defp plan do

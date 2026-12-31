@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: false
 
   @moduletag :fast
@@ -157,7 +159,7 @@ defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
         "driver" => "unavailable"
       })
 
-      assert {:ok, envelope} = Arbor.Actions.Host.Validation.coding_validation_runtime_admission()
+      assert {:ok, envelope} = HostValidation.coding_validation_runtime_admission()
       assert envelope["state"] == "unavailable"
       assert envelope["probe"] == "skipped"
       assert envelope["host_os"] in ["linux", "macos", "unknown"]
@@ -175,7 +177,7 @@ defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
         {:ok, %{"state" => "available", "driver" => "podman"}}
       )
 
-      assert {:ok, envelope} = Arbor.Actions.Host.Validation.coding_validation_runtime_admission()
+      assert {:ok, envelope} = HostValidation.coding_validation_runtime_admission()
       assert envelope["state"] == "pinned"
       assert envelope["driver"] == "podman"
       assert envelope["probe"] == "passed"
@@ -190,7 +192,7 @@ defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
 
       Process.put(:validation_runtime_probe, {:error, :apple_container_unavailable})
 
-      assert {:ok, envelope} = Arbor.Actions.Host.Validation.coding_validation_runtime_admission()
+      assert {:ok, envelope} = HostValidation.coding_validation_runtime_admission()
       assert envelope["driver"] == "apple_container"
       assert envelope["probe"] == "failed"
       assert_received :probed

@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizon do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   @moduledoc """
   Fail-closed coding-run authority-horizon preflight and projection shell.
 
@@ -504,7 +506,7 @@ defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizon do
     do: {:error, :invalid_nested_graph_entry}
 
   defp nested_source(id) do
-    case Arbor.Actions.Host.Review.reviewed_pipeline(id) do
+    case HostReview.reviewed_pipeline(id) do
       {:ok, reviewed} ->
         source =
           cond do

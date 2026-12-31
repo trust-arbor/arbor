@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.ReadinessTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: false
 
   alias Arbor.Contracts.Coding.Plan
@@ -286,7 +288,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReadinessTest do
       live_opts(ctx,
         coding_dependency_baseline_admission: fn repo, ref ->
           send(test_pid, {:baseline_called, repo, ref})
-          Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(repo, ref)
+          HostValidation.coding_dependency_baseline_admission(repo, ref)
         end,
         acp_provider_readiness: fn _provider, _model -> send(test_pid, :acp_called) end,
         coding_toolchain_identity: fn -> send(test_pid, :toolchain_called) end,

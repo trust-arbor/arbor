@@ -1,4 +1,6 @@
 defmodule Arbor.Commands.CodingG3C2CancellationAndCleanupTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   @moduledoc """
   G3C2 proofs: cancel a live recovered CrossApp coding run during an active
   validation window and between capacity windows. Lives in arbor_commands so
@@ -450,7 +452,7 @@ defmodule Arbor.Commands.CodingG3C2CancellationAndCleanupTest do
     assert_convergence(fixture, store, runner_pid)
 
     {:ok, expected_digest} =
-      Arbor.Actions.Host.CrossApp.coding_cross_app_digest(held_progress["passed_receipts"])
+      HostCrossApp.coding_cross_app_digest(held_progress["passed_receipts"])
 
     final_progress = published_progress!(fixture)
     assert final_progress["status"] == "in_progress"

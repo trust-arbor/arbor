@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.ArtifactStoreTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   use ExUnit.Case, async: true
 
   import Bitwise
@@ -2247,7 +2249,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStoreTest do
     other_task_id = "task_static_receipt_other"
 
     assert {:ok, _admitted} =
-             Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(bundle.receipt)
+             HostCrossApp.coding_cross_app_static_receipt_admit(bundle.receipt)
 
     assert {:error, :static_receipt_task_identity_mismatch} =
              ArtifactStore.archive_cross_app_task_static_receipt(
@@ -2577,7 +2579,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStoreTest do
                bundle.digest
              )
 
-    limits = Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_limits()
+    limits = HostCrossApp.coding_cross_app_static_receipt_limits()
     File.write!(path, :binary.copy("x", limits["max_static_receipt_json_bytes"] + 1))
     File.chmod!(path, 0o600)
 
@@ -2644,11 +2646,11 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStoreTest do
     File.mkdir_p!(base)
     excerpt = String.duplicate(<<0>>, 2_000)
     bundle = static_receipt_bundle(excerpt: excerpt)
-    limits = Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_limits()
+    limits = HostCrossApp.coding_cross_app_static_receipt_limits()
     path = static_receipt_path(base, bundle.task_id)
 
     assert {:ok, _admitted} =
-             Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(bundle.receipt)
+             HostCrossApp.coding_cross_app_static_receipt_admit(bundle.receipt)
 
     assert {:ok, descriptor} =
              ArtifactStore.archive_cross_app_task_static_receipt(
@@ -3186,10 +3188,10 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStoreTest do
     checks = static_receipt_checks(excerpt)
 
     {:ok, receipt, digest} =
-      Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(identities, checks)
+      HostCrossApp.coding_cross_app_static_receipt_new(identities, checks)
 
-    {:ok, admitted} = Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(receipt)
-    {:ok, ^digest} = Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted)
+    {:ok, admitted} = HostCrossApp.coding_cross_app_static_receipt_admit(receipt)
+    {:ok, ^digest} = HostCrossApp.coding_cross_app_static_receipt_digest(admitted)
 
     %{
       task_id: task_id,

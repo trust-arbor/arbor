@@ -1,4 +1,7 @@
 defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   @moduledoc """
   Pure semantic preflight for compiled coding graphs.
 
@@ -3387,7 +3390,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
          "target" => "action",
          "action" => "coding_design_checkpoint_open",
          "context_keys" => context_keys,
-         "param.timeout" => Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms(),
+         "param.timeout" => HostReview.coding_design_checkpoint_max_timeout_ms(),
          "timeout_budget.deadline_key" => "session.run_deadline_unix_ms",
          "timeout_budget.cap_key" => "coding_budget.interaction_wait_ms",
          "timeout_budget.reserve_key" => "coding_budget.worker_completion_reserve_ms",
@@ -3517,8 +3520,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
                  "work_packet,packet_digest,session.task_id,task,plan_review_context_json," <>
                    "plan_fingerprint,design_artifact,design_digest," <>
                    "design_attempt,session.run_deadline_unix_ms",
-               "param.timeout" =>
-                 Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms(),
+               "param.timeout" => HostReview.coding_design_checkpoint_max_timeout_ms(),
                "timeout_budget.deadline_key" => "session.run_deadline_unix_ms",
                "timeout_budget.cap_key" => "coding_budget.interaction_wait_ms",
                "timeout_budget.reserve_key" => "coding_budget.worker_completion_reserve_ms",
@@ -5239,7 +5241,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
           "timeout" => validation_timeout_ms,
           "test_stage_timeout" => validation_test_stage_timeout_ms,
           "stage_timeout" => validation_stage_timeout_ms,
-          "max_original_batches_per_window" => Arbor.Actions.Host.CrossApp.original_batch_pin()
+          "max_original_batches_per_window" => HostCrossApp.original_batch_pin()
         },
         "param.stage_timeout" => validation_stage_timeout_ms
       },
@@ -5327,7 +5329,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
           "timeout" => validation_timeout_ms,
           "test_stage_timeout" => validation_test_stage_timeout_ms,
           "stage_timeout" => validation_stage_timeout_ms,
-          "max_original_batches_per_window" => Arbor.Actions.Host.CrossApp.original_batch_pin()
+          "max_original_batches_per_window" => HostCrossApp.original_batch_pin()
         },
         "param.stage_timeout" => validation_stage_timeout_ms
       },

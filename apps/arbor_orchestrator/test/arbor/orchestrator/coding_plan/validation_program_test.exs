@@ -1,4 +1,7 @@
 defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: true
 
   alias Arbor.Orchestrator.CodingPlan.{Profiles, ValidationProgram}
@@ -36,8 +39,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
              "coding_plan_work_packet_digest"
            ],
            "static_parameters" => %{
-             "max_original_batches_per_window" =>
-               Arbor.Actions.Host.CrossApp.original_batch_pin(),
+             "max_original_batches_per_window" => HostCrossApp.original_batch_pin(),
              "stage_timeout" => 900_000,
              "test_stage_timeout" => 900_000,
              "timeout" => 900_000
@@ -106,36 +108,35 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
         {"contract_change", 9_000_000,
          %{
            "timeout" => 1_200_000,
-           "stage_timeout" =>
-             Arbor.Actions.Host.Validation.contract_change_maximum_stage_timeout_ms()
+           "stage_timeout" => HostValidation.contract_change_maximum_stage_timeout_ms()
          }},
         {"cross_app", 120_000,
          %{
-           "max_original_batches_per_window" => Arbor.Actions.Host.CrossApp.original_batch_pin(),
+           "max_original_batches_per_window" => HostCrossApp.original_batch_pin(),
            "timeout" => 120_000,
            "test_stage_timeout" => 120_000,
            "stage_timeout" => 120_000
          }},
         {"cross_app", 1_500_000,
          %{
-           "max_original_batches_per_window" => Arbor.Actions.Host.CrossApp.original_batch_pin(),
+           "max_original_batches_per_window" => HostCrossApp.original_batch_pin(),
            "timeout" => 1_200_000,
            "test_stage_timeout" => 1_500_000,
            "stage_timeout" => 1_500_000
          }},
         {"cross_app", 5_000_000,
          %{
-           "max_original_batches_per_window" => Arbor.Actions.Host.CrossApp.original_batch_pin(),
+           "max_original_batches_per_window" => HostCrossApp.original_batch_pin(),
            "timeout" => 1_200_000,
            "test_stage_timeout" => 4_200_000,
            "stage_timeout" => 5_000_000
          }},
         {"cross_app", 8_000_000,
          %{
-           "max_original_batches_per_window" => Arbor.Actions.Host.CrossApp.original_batch_pin(),
+           "max_original_batches_per_window" => HostCrossApp.original_batch_pin(),
            "timeout" => 1_200_000,
            "test_stage_timeout" => 4_200_000,
-           "stage_timeout" => Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+           "stage_timeout" => HostCrossApp.cross_app_maximum_stage_timeout_ms()
          }}
       ]
 
@@ -342,7 +343,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
                ValidationProgram.build(strategy!("cross_app"), %{"wall_clock_ms" => 900_000})
 
       assert program["static_parameters"]["max_original_batches_per_window"] ==
-               Arbor.Actions.Host.CrossApp.original_batch_pin()
+               HostCrossApp.original_batch_pin()
 
       dropped =
         update_in(
@@ -391,7 +392,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
     end
 
     test "returns the largest timeout-named static parameter for compound programs" do
-      stage_max = Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+      stage_max = HostCrossApp.cross_app_maximum_stage_timeout_ms()
 
       assert {:ok, program} =
                ValidationProgram.build(strategy!("cross_app"), %{"wall_clock_ms" => 8_000_000})

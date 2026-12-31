@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.ExecutionManifestSecurityRegressionTest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   use ExUnit.Case, async: false
 
   alias Arbor.Actions.TestFixtures.{
@@ -716,7 +718,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ExecutionManifestSecurityRegressionTest 
   end
 
   defp code_review_council_dot do
-    {:ok, %{source: source}} = Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
+    {:ok, %{source: source}} = HostReview.reviewed_pipeline("code_review_council")
     source
   end
 

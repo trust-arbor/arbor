@@ -1,4 +1,6 @@
 defmodule Arbor.ActionsTest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   use ExUnit.Case, async: true
   @moduletag :fast
 
@@ -111,24 +113,24 @@ defmodule Arbor.ActionsTest do
   end
 
   test "coding design admission limit is exposed through the public facade" do
-    assert Arbor.Actions.Host.Review.coding_design_max_bytes() ==
+    assert HostReview.coding_design_max_bytes() ==
              Arbor.Contracts.Coding.DesignArtifactDescriptor.max_bytes()
 
-    assert Arbor.Actions.Host.Review.coding_design_max_bytes() == 32_768
+    assert HostReview.coding_design_max_bytes() == 32_768
   end
 
   test "coding design checkpoint task limit is exposed through the public facade" do
-    assert Arbor.Actions.Host.Review.coding_design_checkpoint_max_task_bytes() ==
+    assert HostReview.coding_design_checkpoint_max_task_bytes() ==
              Arbor.Actions.Coding.DesignCheckpoint.max_task_bytes()
 
-    assert Arbor.Actions.Host.Review.coding_design_checkpoint_max_task_bytes() == 16_384
+    assert HostReview.coding_design_checkpoint_max_task_bytes() == 16_384
   end
 
   test "coding design checkpoint max timeout is exposed through the public facade" do
-    assert Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms() ==
+    assert HostReview.coding_design_checkpoint_max_timeout_ms() ==
              Arbor.Actions.Coding.DesignCheckpoint.max_timeout_ms()
 
-    assert Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms() == 3_600_000
+    assert HostReview.coding_design_checkpoint_max_timeout_ms() == 3_600_000
   end
 
   describe "runtime_descriptor/1" do
@@ -364,7 +366,7 @@ defmodule Arbor.ActionsTest do
 
   describe "reviewed_pipeline/1" do
     test "returns the packaged code-review council artifact through the public facade" do
-      assert {:ok, pipeline} = Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
+      assert {:ok, pipeline} = HostReview.reviewed_pipeline("code_review_council")
       assert pipeline.id == "code_review_council"
       assert pipeline.source_id == "arbor_actions:priv/pipelines/code-review-council.dot"
 
@@ -381,7 +383,7 @@ defmodule Arbor.ActionsTest do
 
     test "fails closed for an unknown reviewed pipeline" do
       assert {:error, {:unknown_reviewed_pipeline, "unknown_pipeline"}} =
-               Arbor.Actions.Host.Review.reviewed_pipeline("unknown_pipeline")
+               HostReview.reviewed_pipeline("unknown_pipeline")
     end
   end
 

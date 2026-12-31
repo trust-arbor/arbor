@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Coding.CrossApp.Core
@@ -33,9 +35,9 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     assert test_stage_ceiling == 4_200_000
 
     assert test_stage_ceiling ==
-             Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms()
+             HostCrossApp.cross_app_maximum_test_stage_timeout_ms()
 
-    assert whole_stage_ceiling == Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+    assert whole_stage_ceiling == HostCrossApp.cross_app_maximum_stage_timeout_ms()
 
     # Per-op derives from intensive Shell; aggregate stage is a separate Actions max.
     assert Core.maximum_timeout() == intensive_ceiling
@@ -109,12 +111,12 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     assert Core.max_original_batches_per_window() == 20
 
     assert Core.max_original_batches_per_window() ==
-             Arbor.Actions.Host.CrossApp.original_batch_pin()
+             HostCrossApp.original_batch_pin()
 
     assert Core.minimum_original_batches_per_window() == 1
     ceiling = Core.maximum_original_batches_per_window()
 
-    assert ceiling == Arbor.Actions.Host.CrossApp.original_batch_ceiling()
+    assert ceiling == HostCrossApp.original_batch_ceiling()
 
     assert {:ok, %{max_original_batches_per_window: 20}} =
              Core.new(%{workspace_id: "ws_opaque", max_original_batches_per_window: 20})
@@ -3011,10 +3013,10 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     assert Core.maximum_stage_timeout() ==
              3 * Core.maximum_timeout() + Core.maximum_test_stage_timeout()
 
-    assert Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms() ==
+    assert HostCrossApp.cross_app_maximum_stage_timeout_ms() ==
              Core.maximum_stage_timeout()
 
-    assert Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms() ==
+    assert HostCrossApp.cross_app_maximum_test_stage_timeout_ms() ==
              Core.maximum_test_stage_timeout()
   end
 

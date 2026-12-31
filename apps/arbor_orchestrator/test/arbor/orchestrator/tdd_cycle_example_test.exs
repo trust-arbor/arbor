@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.TDDCycleExampleTest do
+  alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
+
   @moduledoc """
   Demo runner for `specs/pipelines/examples/tdd-cycle.dot`. Sets up a
   fresh tmp mix project, pre-writes a held-out acceptance test from
@@ -207,7 +209,7 @@ defmodule Arbor.Orchestrator.TDDCycleExampleTest do
     Application.put_env(:arbor_actions, :mix_shell_module, Arbor.Actions.TestMixShell)
 
     on_exit(fn ->
-      settlement = Arbor.Actions.Host.Workspaces.settle_coding_workspaces(task_id, agent_id)
+      settlement = HostWorkspaces.settle_coding_workspaces(task_id, agent_id)
       restore_workspace_registry()
 
       if prior_mix_shell do

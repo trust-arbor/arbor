@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.BranchAuditTest do
+  alias Arbor.Actions.Host.Branches, as: HostBranches
+
   use Arbor.Actions.ActionCase, async: false
   import Bitwise
   alias Arbor.Actions.Coding.BranchAuditCheckpoint
@@ -19,7 +21,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     progress = self()
 
     assert {:ok, baseline} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                proof_fun: fn _repo, _branch, _destination ->
                  {:error, {:not_adopted, :live_observation}}
                end
@@ -30,7 +32,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     write_verified_checkpoint!(checkpoint, baseline, [unique], forged)
 
     assert {:ok, resumed} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, branch, _destination ->
                  send(progress, {:proof_call, branch["ref"]})
@@ -68,7 +70,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     progress = self()
 
     assert {:ok, baseline} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                proof_fun: fn _repo, _branch, _destination ->
                  {:error, {:not_adopted, :live_observation}}
                end
@@ -87,7 +89,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     calls = :counters.new(1, [:atomics])
 
     assert {:ok, resumed} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                max_proof_attempts: 1,
                proof_fun: fn _repo, _branch, _destination ->
@@ -128,7 +130,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     failure = {:invalid_input, {:git_command_failed, 137}}
 
     assert {:ok, first} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination -> {:error, failure} end,
                progress: fn snapshot -> send(progress, {:progress, snapshot}) end
@@ -153,7 +155,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     calls = :counters.new(1, [:atomics])
 
     assert {:ok, _second} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination ->
                  :counters.add(calls, 1, 1)
@@ -184,13 +186,13 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     range_failure = {:range_too_large, :destination, 256}
 
     assert {:ok, first} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination -> {:error, range_failure} end
              )
 
     assert {:ok, second} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination -> raise "range cache miss" end
              )
@@ -203,7 +205,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     progress = self()
 
     assert {:ok, _manifest} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                max_proof_attempts: 1,
                proof_fun: fn _repo, _branch, _destination ->
                  {:error, {:range_too_large, :destination, 256}}
@@ -237,7 +239,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     failure = {:range_too_large, :patch_evidence_bytes, 32 * 1024 * 1024}
 
     assert {:ok, _first} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination -> {:error, failure} end
              )
@@ -249,7 +251,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     calls = :counters.new(1, [:atomics])
 
     assert {:ok, _second} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination ->
                  :counters.add(calls, 1, 1)
@@ -275,7 +277,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     cadence = Arbor.Actions.Coding.BranchAudit.checkpoint_cadence()
 
     assert catch_throw(
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                checkpoint_writer: fn path, cache ->
                  send(self(), {:checkpoint_write, length(cache["entries"])})
@@ -296,7 +298,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     resumed_calls = :counters.new(1, [:atomics])
 
     assert {:ok, _manifest} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                checkpoint: checkpoint,
                proof_fun: fn _repo, _branch, _destination ->
                  :counters.add(resumed_calls, 1, 1)
@@ -311,8 +313,8 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     repo = build_fixture(Path.join(tmp_dir, "repo"))
     before = refs(repo)
 
-    assert {:ok, first} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
-    assert {:ok, second} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, first} = HostBranches.audit_coding_branches(repo, "main")
+    assert {:ok, second} = HostBranches.audit_coding_branches(repo, "main")
 
     assert first["manifest_sha256"] == second["manifest_sha256"]
     assert refs(repo) == before
@@ -345,7 +347,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
         )
     end)
 
-    assert {:ok, manifest} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, manifest} = HostBranches.audit_coding_branches(repo, "main")
 
     for ref <- [
           "refs/heads/main",
@@ -361,11 +363,11 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
 
   test "digest and destination drift fail closed before any effect", %{tmp_dir: tmp_dir} do
     repo = build_fixture(Path.join(tmp_dir, "repo"))
-    assert {:ok, manifest} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, manifest} = HostBranches.audit_coding_branches(repo, "main")
     before = refs(repo)
 
     assert {:error, :reviewed_branch_audit_drift} =
-             Arbor.Actions.Host.Branches.settle_coding_branches(
+             HostBranches.settle_coding_branches(
                manifest,
                String.duplicate("0", 64)
              )
@@ -376,7 +378,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     add_commit(repo, "destination-drift.txt", "destination drift\n", "destination drift")
 
     assert {:error, :destination_drift} =
-             Arbor.Actions.Host.Branches.settle_coding_branches(
+             HostBranches.settle_coding_branches(
                manifest,
                manifest["manifest_sha256"]
              )
@@ -388,7 +390,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     tmp_dir: tmp_dir
   } do
     repo = build_fixture(Path.join(tmp_dir, "repo"))
-    assert {:ok, manifest} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, manifest} = HostBranches.audit_coding_branches(repo, "main")
     before = refs(repo)
 
     unique_retirement =
@@ -424,7 +426,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
       reviewed = resign(tampered)
 
       assert {:error, _reason} =
-               Arbor.Actions.Host.Branches.settle_coding_branches(
+               HostBranches.settle_coding_branches(
                  reviewed,
                  reviewed["manifest_sha256"]
                )
@@ -437,14 +439,14 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     tmp_dir: tmp_dir
   } do
     repo = build_fixture(Path.join(tmp_dir, "repo"))
-    assert {:ok, manifest} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, manifest} = HostBranches.audit_coding_branches(repo, "main")
     retire = Enum.find(manifest["branches"], &(&1["ref"] == "refs/heads/merged"))
     assert retire["action"] == "archive_and_retire"
 
     delete_branch(repo, "merged")
 
     assert {:ok, report} =
-             Arbor.Actions.Host.Branches.settle_coding_branches(
+             HostBranches.settle_coding_branches(
                manifest,
                manifest["manifest_sha256"]
              )
@@ -456,7 +458,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
 
   test "CAS race preserves the branch after exact-tip archive", %{tmp_dir: tmp_dir} do
     repo = build_fixture(Path.join(tmp_dir, "repo"))
-    assert {:ok, manifest} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, manifest} = HostBranches.audit_coding_branches(repo, "main")
     retire = Enum.find(manifest["branches"], &(&1["ref"] == "refs/heads/merged"))
     replacement = git!(repo, ["rev-parse", "main"])
 
@@ -468,7 +470,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     )
 
     assert {:ok, report} =
-             Arbor.Actions.Host.Branches.settle_coding_branches(
+             HostBranches.settle_coding_branches(
                manifest,
                manifest["manifest_sha256"]
              )
@@ -488,11 +490,11 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     tmp_dir: tmp_dir
   } do
     repo = build_replay_fixture(Path.join(tmp_dir, "repo"))
-    assert {:ok, first_manifest} = Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+    assert {:ok, first_manifest} = HostBranches.audit_coding_branches(repo, "main")
     first_entry = Enum.find(first_manifest["branches"], &(&1["ref"] == "refs/heads/merged"))
 
     assert {:ok, first_report} =
-             Arbor.Actions.Host.Branches.settle_coding_branches(
+             HostBranches.settle_coding_branches(
                first_manifest,
                first_manifest["manifest_sha256"]
              )
@@ -507,14 +509,14 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     git!(repo, ["branch", "merged", new_oid])
 
     assert {:ok, second_manifest} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main")
+             HostBranches.audit_coding_branches(repo, "main")
 
     second_entry = Enum.find(second_manifest["branches"], &(&1["ref"] == first_entry["ref"]))
     assert second_entry["oid"] == new_oid
     assert second_entry["action"] == "archive_and_retire"
 
     assert {:ok, second_report} =
-             Arbor.Actions.Host.Branches.settle_coding_branches(
+             HostBranches.settle_coding_branches(
                second_manifest,
                second_manifest["manifest_sha256"]
              )
@@ -547,7 +549,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     before_refs = refs(repo)
 
     assert {:ok, manifest} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                registry_server: :missing,
                journal_path: journal
              )
@@ -573,7 +575,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     before = refs(repo)
 
     assert {:error, {:retention_inventory_unavailable, :retention_inventory_parent_permissions}} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                registry_server: :missing,
                journal_path: journal
              )
@@ -604,7 +606,7 @@ defmodule Arbor.Actions.Coding.BranchAuditTest do
     before = refs(repo)
 
     assert {:error, :invalid_retention_branch} =
-             Arbor.Actions.Host.Branches.audit_coding_branches(repo, "main",
+             HostBranches.audit_coding_branches(repo, "main",
                registry_server: :missing,
                journal_path: journal
              )

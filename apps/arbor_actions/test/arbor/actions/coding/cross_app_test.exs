@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.CrossAppTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   use Arbor.Actions.ActionCase, async: false
 
   import Bitwise
@@ -120,7 +122,7 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
                test_stage_timeout: 1_800_000
              })
 
-    assert Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms() == 4_200_000
+    assert HostCrossApp.cross_app_maximum_test_stage_timeout_ms() == 4_200_000
 
     # Whole-validation budget includes three pre-test children in addition to
     # the test-stage ceiling, so it is intentionally larger.
@@ -130,10 +132,10 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
                stage_timeout: 4_200_001
              })
 
-    maximum_stage_timeout = Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+    maximum_stage_timeout = HostCrossApp.cross_app_maximum_stage_timeout_ms()
 
     assert maximum_stage_timeout >
-             Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms()
+             HostCrossApp.cross_app_maximum_test_stage_timeout_ms()
 
     assert {:error, :invalid_stage_timeout} =
              Arbor.Actions.Coding.CrossApp.Core.new(%{
@@ -1170,7 +1172,7 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
       Map.put(bundle.identities, "toolchain_digest", String.duplicate("e", 64))
 
     {:ok, other_receipt, other_digest} =
-      Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(
+      HostCrossApp.coding_cross_app_static_receipt_new(
         other_identities,
         successful_static_checks()
       )
@@ -1204,7 +1206,7 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
     stale_identities = Map.put(bundle.identities, "candidate_tree_oid", stale_tree)
 
     {:ok, stale_receipt, stale_digest} =
-      Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(
+      HostCrossApp.coding_cross_app_static_receipt_new(
         stale_identities,
         successful_static_checks()
       )
@@ -1737,7 +1739,7 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
       |> Map.put("wrapper_digest", String.duplicate("4", 64))
 
     {:ok, receipt, static_digest} =
-      Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(
+      HostCrossApp.coding_cross_app_static_receipt_new(
         identities,
         successful_static_checks()
       )

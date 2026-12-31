@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingChangePipelineTest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   @moduledoc """
   Structural + deterministic execution tests for coding-change-v1.dot.
 
@@ -152,6 +154,9 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
   # ---------------------------------------------------------------------------
 
   defmodule FakeActionsExecutor do
+    alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+    alias Arbor.Actions.Host.Review, as: HostReview
+
     @moduledoc false
 
     def execute(name, args, _workdir, _opts) do
@@ -530,8 +535,7 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
 
           {:oversized_design_then_bounded_repair, 0} ->
             Jason.encode!(%{
-              "design" =>
-                String.duplicate("x", Arbor.Actions.Host.Review.coding_design_max_bytes() + 1)
+              "design" => String.duplicate("x", HostReview.coding_design_max_bytes() + 1)
             })
 
           {:design_repair_mutates_workspace, 0} ->
@@ -1397,7 +1401,7 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
            binding_digest != progress_digest do
         {:error, "static_receipt_drift"}
       else
-        case Arbor.Actions.Host.CrossApp.coding_cross_app_progress_admit(tampered, bindings) do
+        case HostCrossApp.coding_cross_app_progress_admit(tampered, bindings) do
           {:ok, _admitted} ->
             {:error, "tampered progress was incorrectly admitted"}
 
@@ -1456,7 +1460,7 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
         "per_batch_budget_ms" => 1_000
       }
 
-      {:ok, fresh} = Arbor.Actions.Host.CrossApp.coding_cross_app_progress_new(bindings)
+      {:ok, fresh} = HostCrossApp.coding_cross_app_progress_new(bindings)
       [first, second] = plan
 
       {:ok, remaining_digest} =
@@ -1482,7 +1486,7 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
       handoff = Arbor.Contracts.Coding.ValidationCapacityHandoff.to_map(descriptor)
 
       {:ok, progress} =
-        Arbor.Actions.Host.CrossApp.coding_cross_app_progress_advance(fresh, bindings, %{
+        HostCrossApp.coding_cross_app_progress_advance(fresh, bindings, %{
           "schema_version" => 1,
           "new_receipts" => [Map.put(first, "outcome", "passed")],
           "disposition" => %{
@@ -3364,12 +3368,12 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
       refute initial_prompt =~ "12,000 UTF-8 bytes"
 
       assert initial_prompt =~
-               "hard admission limit is #{Arbor.Actions.Host.Review.coding_design_max_bytes()} bytes"
+               "hard admission limit is #{HostReview.coding_design_max_bytes()} bytes"
 
       assert repair_prompt =~ "condense an oversized design"
 
       assert repair_prompt =~
-               "hard admission limit is #{Arbor.Actions.Host.Review.coding_design_max_bytes()} bytes"
+               "hard admission limit is #{HostReview.coding_design_max_bytes()} bytes"
 
       assert implementation_prompt =~ "IMPLEMENTATION PHASE"
 

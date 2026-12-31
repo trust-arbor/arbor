@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodeReviewCouncilPipelineTest do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   use ExUnit.Case, async: true
 
   @moduletag :code_review_council
@@ -22,7 +24,7 @@ defmodule Arbor.Orchestrator.CodeReviewCouncilPipelineTest do
 
   defp load_graph do
     {:ok, %{source: dot_content}} =
-      Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
+      HostReview.reviewed_pipeline("code_review_council")
 
     assert {:ok, graph} = Arbor.Orchestrator.parse(dot_content)
     graph

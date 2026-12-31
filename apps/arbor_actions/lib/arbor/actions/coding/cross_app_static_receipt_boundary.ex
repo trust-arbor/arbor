@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.CrossApp.StaticReceiptBoundary do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   @moduledoc """
   Process-local MFA boundary for Engine-native CrossApp static receipts.
 
@@ -96,9 +98,9 @@ defmodule Arbor.Actions.Coding.CrossApp.StaticReceiptBoundary do
     with :ok <- admit_digest(digest),
          {:ok, source} <- source(context),
          {:ok, raw} <- call_source(source, digest),
-         {:ok, admitted} <- Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(raw),
+         {:ok, admitted} <- HostCrossApp.coding_cross_app_static_receipt_admit(raw),
          {:ok, canonical_digest} <-
-           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted),
+           HostCrossApp.coding_cross_app_static_receipt_digest(admitted),
          :ok <- match_static_receipt_digest(canonical_digest, digest) do
       {:ok, admitted}
     end

@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: false
 
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
@@ -437,7 +439,7 @@ defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
   end
 
   defp global_registry_inventory! do
-    case Arbor.Actions.Host.Validation.coding_resource_inventory(max_items: 256) do
+    case HostValidation.coding_resource_inventory(max_items: 256) do
       {:ok, %{"truncated" => false} = inventory} ->
         inventory
 

@@ -1,4 +1,6 @@
 defmodule Arbor.Commands.CodingReadinessRecordReplayCanaryTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   @moduledoc """
   Phase B readiness record/replay canary exit gate.
 
@@ -526,7 +528,7 @@ defmodule Arbor.Commands.CodingReadinessRecordReplayCanaryTest do
   defp global_registry_snapshot do
     case Process.whereis(WorkspaceLeaseRegistry) do
       nil -> :absent
-      _pid -> {:present, Arbor.Actions.Host.Validation.coding_resource_inventory(max_items: 256)}
+      _pid -> {:present, HostValidation.coding_resource_inventory(max_items: 256)}
     end
   end
 

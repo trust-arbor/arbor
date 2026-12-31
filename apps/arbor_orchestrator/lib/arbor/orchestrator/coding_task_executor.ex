@@ -1,4 +1,7 @@
 defmodule Arbor.Orchestrator.CodingTaskExecutor do
+  alias Arbor.Actions.Host.Branches, as: HostBranches
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   @moduledoc """
   `Arbor.Contracts.Agent.TaskExecutor` for the packaged coding-change pipeline.
 
@@ -898,11 +901,11 @@ defmodule Arbor.Orchestrator.CodingTaskExecutor do
          {:ok, candidate} <-
            verified_adoption_candidate(result, root, exec_ctx.task_id, agent_id),
          {:ok, proof} <-
-           Arbor.Actions.Host.Branches.prove_coding_branch_adoption(candidate, destination_ref),
+           HostBranches.prove_coding_branch_adoption(candidate, destination_ref),
          {:ok, adoption_descriptor} <-
            archive_adoption_evidence(root, exec_ctx.task_id, candidate, proof),
          {:ok, settlement} <-
-           Arbor.Actions.Host.Branches.settle_coding_branch_adoption(candidate, proof) do
+           HostBranches.settle_coding_branch_adoption(candidate, proof) do
       adoption = Map.merge(proof, settlement)
 
       case adoption_branch_lifecycle(result, adoption) do
@@ -6258,7 +6261,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutor do
   # Facade errors, non-integers, and unknown versions fail closed.
   defp supported_cross_app_progress_schema?(version)
        when is_integer(version) and not is_boolean(version) and version >= 1 do
-    case Arbor.Actions.Host.CrossApp.coding_cross_app_progress_schema_version() do
+    case HostCrossApp.coding_cross_app_progress_schema_version() do
       current when is_integer(current) and not is_boolean(current) and current >= 1 ->
         version === 1 or version === current
 

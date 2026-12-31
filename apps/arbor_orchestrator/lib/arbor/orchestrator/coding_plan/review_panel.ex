@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.ReviewPanel do
+  alias Arbor.Actions.Host.Review, as: HostReview
+
   @moduledoc """
   Shell for `ReviewPanelCore`: loads the reviewed code-review council graph,
   extracts its seats (nodes that pin an `llm_provider`), asks the LLM facade
@@ -67,7 +69,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReviewPanel do
   # -- private --------------------------------------------------------------
 
   defp council_source do
-    case Arbor.Actions.Host.Review.reviewed_pipeline(@council_pipeline_id) do
+    case HostReview.reviewed_pipeline(@council_pipeline_id) do
       {:ok, %{source: source}} when is_binary(source) -> {:ok, source}
       {:ok, %{path: path}} when is_binary(path) -> File.read(path)
       {:ok, source} when is_binary(source) -> {:ok, source}

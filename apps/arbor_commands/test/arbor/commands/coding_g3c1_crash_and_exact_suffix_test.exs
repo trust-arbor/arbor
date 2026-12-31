@@ -1,4 +1,6 @@
 defmodule Arbor.Commands.CodingG3C1CrashAndExactSuffixTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+
   @moduledoc """
   G3C1 proofs: crash-before-checkpoint rerun of one original CrossApp batch,
   and capacity-checkpoint exact-suffix resume through production TaskStore
@@ -434,7 +436,7 @@ defmodule Arbor.Commands.CodingG3C1CrashAndExactSuffixTest do
     assert length(final_progress["passed_receipts"]) == 2
 
     {:ok, expected_digest} =
-      Arbor.Actions.Host.CrossApp.coding_cross_app_digest(final_progress["passed_receipts"])
+      HostCrossApp.coding_cross_app_digest(final_progress["passed_receipts"])
 
     assert final_progress["passed_receipts_digest"] == expected_digest
     assert lineage_snapshot(published_payload!(fixture)) == lineage

@@ -1,4 +1,7 @@
 defmodule Arbor.Orchestrator.CodingPlan.ProfilesTest do
+  alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use ExUnit.Case, async: true
 
   alias Arbor.Contracts.Coding.Plan
@@ -188,10 +191,10 @@ defmodule Arbor.Orchestrator.CodingPlan.ProfilesTest do
       assert {:ok, security} = Profiles.fetch_executable("security_regression")
       assert security["executable"]
 
-      security_timeout = Arbor.Actions.Host.Validation.security_regression_maximum_timeout_ms()
+      security_timeout = HostValidation.security_regression_maximum_timeout_ms()
 
       security_stage_ceiling =
-        Arbor.Actions.Host.Validation.security_regression_maximum_stage_timeout_ms()
+        HostValidation.security_regression_maximum_stage_timeout_ms()
 
       assert security["validation_strategy"] == %{
                "action" => "coding_security_regression_validate",
@@ -297,8 +300,8 @@ defmodule Arbor.Orchestrator.CodingPlan.ProfilesTest do
 
       assert {:ok, intensive_ceiling} = Arbor.Shell.spawn_capable_max_timeout_ms(:intensive)
       standard_ceiling = Arbor.Shell.spawn_capable_max_timeout_ms()
-      test_stage_ceiling = Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms()
-      whole_stage_ceiling = Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
+      test_stage_ceiling = HostCrossApp.cross_app_maximum_test_stage_timeout_ms()
+      whole_stage_ceiling = HostCrossApp.cross_app_maximum_stage_timeout_ms()
       assert intensive_ceiling == 1_200_000
       assert test_stage_ceiling == 4_200_000
       assert whole_stage_ceiling == 3 * intensive_ceiling + test_stage_ceiling
@@ -315,8 +318,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ProfilesTest do
                ],
                "result_adapter" => "cross_app_v1",
                "static_parameters" => %{
-                 "max_original_batches_per_window" =>
-                   Arbor.Actions.Host.CrossApp.original_batch_pin()
+                 "max_original_batches_per_window" => HostCrossApp.original_batch_pin()
                },
                "timeout_budget_param" => "stage_timeout",
                "timeout_budget_source" => "budgets.wall_clock_ms",
@@ -382,7 +384,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ProfilesTest do
       assert {:ok, 120_000} = Profiles.validation_stage_timeout(security, 120_000)
 
       assert {:ok, contract_change} = Profiles.fetch_executable("contract_change")
-      contract_stage = Arbor.Actions.Host.Validation.contract_change_maximum_stage_timeout_ms()
+      contract_stage = HostValidation.contract_change_maximum_stage_timeout_ms()
 
       assert contract_change["validation_strategy"]["action"] ==
                "coding_contract_change_validate"

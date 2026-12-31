@@ -1,4 +1,6 @@
 defmodule Arbor.Commands.CodingBenchmark.Adapter do
+  alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
+
   @moduledoc false
 
   alias Arbor.Commands.CodingBenchmark.{ApprovalObservations, Git, Runtime}
@@ -110,7 +112,7 @@ defmodule Arbor.Commands.CodingBenchmark.Adapter do
   def settle_task_workspaces(task_id) when is_binary(task_id) and task_id != "" do
     with {:ok, principal_id} <- configured_principal_id(),
          {:ok, _acp_receipt} <- settle_task_acp_sessions(task_id, principal_id) do
-      Arbor.Actions.Host.Workspaces.settle_coding_workspaces(task_id, principal_id)
+      HostWorkspaces.settle_coding_workspaces(task_id, principal_id)
     end
   end
 

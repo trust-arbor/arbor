@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.SecurityRegressionTest do
+  alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
+
   use Arbor.Actions.ActionCase, async: false
 
   alias Arbor.Actions.Coding.SecurityRegression.Validate
@@ -2804,7 +2806,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     reused_branch = "test/attestation-owner-death-reused"
 
     {:ok, reused_path} =
-      Arbor.Actions.Host.Workspaces.coding_worktree_path(worktree_base, reused_branch)
+      HostWorkspaces.coding_worktree_path(worktree_base, reused_branch)
 
     File.mkdir_p!(worktree_base)
     git!(repo, ["worktree", "add", "-b", reused_branch, reused_path])
@@ -3000,7 +3002,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     assert_retained_inactive!(workspace_id, fixture.context)
 
     assert {:ok, _} =
-             Arbor.Actions.Host.Workspaces.reactivate_retained_coding_workspace(
+             HostWorkspaces.reactivate_retained_coding_workspace(
                workspace_id,
                fixture.context.task_id,
                fixture.context.agent_id
@@ -3478,7 +3480,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     reused_branch = "test/attestation-reused-retain"
 
     {:ok, reused_path} =
-      Arbor.Actions.Host.Workspaces.coding_worktree_path(worktree_base, reused_branch)
+      HostWorkspaces.coding_worktree_path(worktree_base, reused_branch)
 
     File.mkdir_p!(worktree_base)
     git!(repo, ["worktree", "add", "-b", reused_branch, reused_path])
