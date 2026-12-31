@@ -66,9 +66,9 @@ defmodule Arbor.RepoGuards.ActionRuntimeProductSurfaceTest do
     contract_change_maximum_timeout_ms:
       {Arbor.Actions.Host.Validation, :contract_change_maximum_timeout_ms, [0]},
     cross_app_max_original_batches_per_window:
-      {Arbor.Actions.Host.CrossApp, :cross_app_max_original_batches_per_window, [0]},
+      {Arbor.Actions.Host.CrossApp, :original_batch_pin, [0]},
     cross_app_maximum_original_batches_per_window:
-      {Arbor.Actions.Host.CrossApp, :cross_app_max_original_batches_per_window, [0]},
+      {Arbor.Actions.Host.CrossApp, :original_batch_ceiling, [0]},
     cross_app_maximum_stage_timeout_ms:
       {Arbor.Actions.Host.CrossApp, :cross_app_maximum_stage_timeout_ms, [0]},
     cross_app_maximum_test_stage_timeout_ms:

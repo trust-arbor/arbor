@@ -109,12 +109,12 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     assert Core.max_original_batches_per_window() == 20
 
     assert Core.max_original_batches_per_window() ==
-             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.original_batch_pin()
 
     assert Core.minimum_original_batches_per_window() == 1
     ceiling = Core.maximum_original_batches_per_window()
 
-    assert ceiling == Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
+    assert ceiling == Arbor.Actions.Host.CrossApp.original_batch_ceiling()
 
     assert {:ok, %{max_original_batches_per_window: 20}} =
              Core.new(%{workspace_id: "ws_opaque", max_original_batches_per_window: 20})
