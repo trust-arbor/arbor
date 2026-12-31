@@ -27,6 +27,8 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         Arbor.Contracts.CapabilityMatch,
         Arbor.Contracts.CapabilityProvider,
         Arbor.Contracts.Commands,
+        Arbor.Common.RegistryBase,
+        Arbor.Contracts.Handler.Registry,
         Arbor.Contracts.Handler,
         Arbor.Contracts.LLM.ModelEntry,
         Arbor.Contracts.Skill,
@@ -50,6 +52,12 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
       ],
       exports: :all
     },
+    Arbor.Common.RegistryBase => %{
+      app: :arbor_registry,
+      deps: [Arbor.Custody, Arbor.Contracts.Handler.Registry],
+      exports: [ConfigProvider]
+    },
+    Arbor.Contracts.Handler.Registry => %{app: :arbor_registry, deps: [], exports: []},
     Arbor.Common.Pagination.Cursor => %{app: :arbor_support, deps: [], exports: []},
     Arbor.Common.OAuth => %{
       app: :arbor_oauth,
