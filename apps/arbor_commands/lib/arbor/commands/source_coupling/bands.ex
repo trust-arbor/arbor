@@ -60,6 +60,7 @@ defmodule Arbor.Commands.SourceCoupling.Bands do
     "arbor_memory_host" => "C",
     "arbor_consensus" => "C",
     "arbor_actions" => "C",
+    "arbor_action_runtime" => "C",
     "arbor_comms" => "C",
     "arbor_scheduler" => "C",
     "arbor_orchestrator" => "C",
