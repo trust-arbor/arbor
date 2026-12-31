@@ -79,6 +79,7 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
     {"identity_consolidator.ex", :apply_accepted_change, 2} => :mutation,
     {"identity_consolidator.ex", :rollback, 2} => :mutation,
     {"identity_consolidator.ex", :get_self_knowledge, 1} => :read,
+    {"identity_consolidator.ex", :self_knowledge_for_update, 1} => :read,
     {"identity_consolidator.ex", :delete_agent_content, 1} => :cleanup,
     {"identity_consolidator.ex", :agent_content_absent?, 1} => :cleanup,
     {"identity_consolidator.ex", :consolidate, 2} => :adjacent,
@@ -115,6 +116,22 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
     {"relationship_store.ex", :delete_all, 1} => :cleanup,
     {"relationship_store.ex", :absent?, 1} => :cleanup
   }
+
+  # Port dispatch effects retain callback identity, rather than collapse into call/4.
+  @relationship_port_callbacks [
+    put_relationship: 2,
+    fetch_relationship: 2,
+    fetch_relationship_by_name: 2,
+    list_relationships: 2,
+    update_relationship: 3,
+    delete_relationship: 2,
+    touch_relationship: 2,
+    count_relationships: 1,
+    fetch_primary_relationship: 1,
+    delete_all_relationships: 1,
+    relationships_absent?: 1
+  ]
+  @relationship_mutations ~w(put_relationship update_relationship delete_relationship touch_relationship delete_all_relationships)a
 
   @accepted_effect_sites MapSet.new([
                            {"preferences_store.ex", {:commit_preferences, 3},
@@ -205,16 +222,17 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
                             {Arbor.Memory.MutationAdmission, :acquire, 1}},
                            {"relationship_store.ex", {:with_fresh_admission, 2},
                             {Arbor.Memory.MutationAdmission, :release, 1}},
-                           {"relationship_store.ex", {:persist_put, 2},
-                            {Arbor.Persistence, :put_relationship, 2}},
-                           {"relationship_store.ex", {:persist_update, 3},
-                            {Arbor.Persistence, :update_relationship, 3}},
-                           {"relationship_store.ex", {:persist_delete, 2},
-                            {Arbor.Persistence, :delete_relationship, 2}},
-                           {"relationship_store.ex", {:persist_touch, 2},
-                            {Arbor.Persistence, :touch_relationship, 2}},
+                           {"relationship_store.ex", {:persist_put, 3},
+                            {Arbor.Memory.Ports.RelationshipPersistence, :put_relationship, 2}},
+                           {"relationship_store.ex", {:persist_update, 4},
+                            {Arbor.Memory.Ports.RelationshipPersistence, :update_relationship, 3}},
+                           {"relationship_store.ex", {:persist_delete, 3},
+                            {Arbor.Memory.Ports.RelationshipPersistence, :delete_relationship, 2}},
+                           {"relationship_store.ex", {:persist_touch, 3},
+                            {Arbor.Memory.Ports.RelationshipPersistence, :touch_relationship, 2}},
                            {"relationship_store.ex", {:delete_all, 1},
-                            {Arbor.Persistence, :delete_all_relationships, 1}}
+                            {Arbor.Memory.Ports.RelationshipPersistence,
+                             :delete_all_relationships, 1}}
                          ])
 
   @tag :integration
@@ -679,6 +697,81 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
     assert detect_forbidden(Code.string_to_quoted!(source)) == []
   end
 
+  @tag :fast
+  test "relationship port direct and piped mutations retain callback identity" do
+    for callback <- @relationship_mutations do
+      arity = Keyword.fetch!(@relationship_port_callbacks, callback)
+      args = Enum.map_join(1..arity, ", ", &"arg#{&1}")
+
+      source = """
+      defmodule PortMutation do
+        alias Arbor.Memory.RelationshipPersistenceProvider, as: Provider
+        def direct(provider, #{args}), do: Provider.call(provider, :#{callback}, [#{args}], :unit)
+        def piped(provider, #{args}), do: provider |> Provider.call(:#{callback}, [#{args}], :unit)
+      end
+      """
+
+      inv = inventory("port_fixture.ex", Code.string_to_quoted!(source))
+
+      expected =
+        MapSet.new(
+          for caller <- [:direct, :piped],
+              do:
+                {"port_fixture.ex", {caller, arity + 1},
+                 {Arbor.Memory.Ports.RelationshipPersistence, callback, arity}}
+        )
+
+      assert inv.effects == expected
+      assert inv.forbidden == []
+    end
+  end
+
+  @tag :fast
+  test "relationship port unknown or dynamic dispatch cannot disappear from inventory" do
+    calls = [
+      "Provider.call(provider, :unknown_mutation, [agent], :unit)",
+      "Provider.call(provider, operation, [agent], :unit)",
+      "Provider.call(provider, :put_relationship, args, :record)",
+      "Provider.call(provider, :put_relationship, [agent], :record)",
+      "provider |> Provider.call(operation, [agent], :unit)",
+      "Arbor.Memory.RelationshipPersistenceProvider.call(provider, operation, args, :unit)",
+      "Provider.call(:put_relationship, [agent], :unit)"
+    ]
+
+    for call <- calls do
+      source = """
+      defmodule PortUnknown do
+        alias Arbor.Memory.RelationshipPersistenceProvider, as: Provider
+        def go(provider, agent, operation, args), do: #{call}
+      end
+      """
+
+      inv = inventory("port_fixture.ex", Code.string_to_quoted!(source))
+
+      assert {"port_fixture.ex", {:go, 4}, {:unclassified_relationship_dispatch, :call, 4}} in inv.effects
+    end
+  end
+
+  @tag :fast
+  test "relationship port reads retain their nonmutation classification" do
+    for {callback, arity} <- @relationship_port_callbacks,
+        callback not in @relationship_mutations do
+      args = Enum.map_join(1..arity, ", ", &"arg#{&1}")
+
+      source = """
+      defmodule PortRead do
+        alias Arbor.Memory.RelationshipPersistenceProvider, as: Provider
+        def direct(provider, #{args}), do: Provider.call(provider, :#{callback}, [#{args}], :record)
+        def piped(provider, #{args}), do: provider |> Provider.call(:#{callback}, [#{args}], :record)
+      end
+      """
+
+      inv = inventory("port_fixture.ex", Code.string_to_quoted!(source))
+      assert inv.effects == MapSet.new()
+      assert inv.forbidden == []
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # Behavioral helpers
   # ---------------------------------------------------------------------------
@@ -926,6 +1019,7 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
 
   defp inventory(file, ast) do
     aliases = collect_aliases(ast)
+    ast = normalize_relationship_pipes(ast, aliases)
     imports = collect_imports(ast)
     attrs = collect_attributes(ast)
 
@@ -1003,6 +1097,9 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
       end
     else
       case expand_alias_node(mod_ast, aliases) do
+        Arbor.Memory.RelationshipPersistenceProvider when fun == :call ->
+          relationship_dispatch_effect(args)
+
         Arbor.Memory.MutationAdmission
         when fun in [:acquire, :release, :status] ->
           {:ok, {Arbor.Memory.MutationAdmission, fun, arity}}
@@ -1036,6 +1133,42 @@ defmodule Arbor.Memory.FourDomainMutationInventoryClosureTest do
   end
 
   defp effect_callee(_node, _aliases, _attrs), do: :error
+
+  defp normalize_relationship_pipes(ast, aliases) do
+    Macro.prewalk(ast, fn
+      {:|>, _, [provider, {{:., dot_meta, [mod_ast, :call]}, call_meta, args}]} = node
+      when is_list(args) ->
+        if expand_alias_node(mod_ast, aliases) == Arbor.Memory.RelationshipPersistenceProvider do
+          {{:., dot_meta, [mod_ast, :call]}, call_meta, [provider | args]}
+        else
+          node
+        end
+
+      node ->
+        node
+    end)
+  end
+
+  defp relationship_dispatch_effect([_provider, callback, arguments, _kind])
+       when is_atom(callback) and is_list(arguments) do
+    arity = length(arguments)
+
+    cond do
+      Keyword.get(@relationship_port_callbacks, callback) != arity ->
+        unclassified_relationship_dispatch()
+
+      callback in @relationship_mutations ->
+        {:ok, {Arbor.Memory.Ports.RelationshipPersistence, callback, arity}}
+
+      true ->
+        :error
+    end
+  end
+
+  defp relationship_dispatch_effect(_args), do: unclassified_relationship_dispatch()
+
+  defp unclassified_relationship_dispatch,
+    do: {:ok, {:unclassified_relationship_dispatch, :call, 4}}
 
   defp resolve_ets_table({:@, _, [{name, _, _}]}, attrs) when is_atom(name) do
     case Map.fetch(attrs, name) do
