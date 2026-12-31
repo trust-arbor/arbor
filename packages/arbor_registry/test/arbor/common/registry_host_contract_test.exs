@@ -79,7 +79,10 @@ defmodule Arbor.Common.RegistryHostContractTest do
   end
 
   test "provider and pg scope are independent explicit host options" do
-    start_supervised!({:pg, :registry_host_contract_pg})
+    start_supervised!(%{
+      id: :registry_host_contract_pg,
+      start: {:pg, :start_link, [:registry_host_contract_pg]}
+    })
 
     for name <- [:Unbound, :ProviderOnly, :ScopeOnly, :Both] do
       module = start_registry(name)
