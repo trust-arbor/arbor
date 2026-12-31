@@ -35,15 +35,23 @@ defmodule Arbor.Common.LoadedModuleIdentityTest do
 
   test "security regression: loaded and retrievable BEAM bytes must agree", %{dir: dir} do
     [{@probe, original}] = compile_probe(1, dir)
+    :code.purge(@probe)
+    :code.delete(@probe)
+    :code.purge(@probe)
+    [{@probe, replacement}] = compile_probe(2, dir)
     assert LoadedModuleIdentity.sha256(@probe) == {:error, :module_object_code_unavailable}
 
     beam_path = Path.join(dir, "#{@probe}.beam")
     File.write!(beam_path, original)
+    assert {:module, @probe} = :code.load_binary(@probe, String.to_charlist(beam_path), original)
+    assert apply(@probe, :version, []) == 1
     assert LoadedModuleIdentity.sha256(@probe) == {:ok, digest(original)}
 
     :code.purge(@probe)
-    :code.delete(@probe)
-    [{@probe, replacement}] = compile_probe(2, dir)
+
+    assert {:module, @probe} =
+             :code.load_binary(@probe, String.to_charlist(beam_path), replacement)
+
     assert apply(@probe, :version, []) == 2
     assert {@probe, ^original, _path} = :code.get_object_code(@probe)
     assert LoadedModuleIdentity.sha256(@probe) == {:error, :loaded_object_code_mismatch}

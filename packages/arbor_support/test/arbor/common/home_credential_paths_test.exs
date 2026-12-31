@@ -9,7 +9,7 @@ defmodule Arbor.Common.HomeCredentialPathsTest do
     entries = HomeCredentialPaths.entries()
     ids = Enum.map(entries, & &1.id)
 
-    assert entries != []
+    assert [_ | _] = entries
     assert ids == Enum.uniq(ids)
 
     for entry <- entries do
