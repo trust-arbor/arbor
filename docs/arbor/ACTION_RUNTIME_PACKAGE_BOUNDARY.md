@@ -37,3 +37,81 @@ Finish the module and public-function dispositions; audit process-owned ActionAu
 The unapplied URI alias draft keeps the existing `capability_uri_prefixes/0` entry and removes only its redundant name. It may be incorporated into the coherent surface migration, preserving all URI values and registration admission. It has no test or merge credit until exercised on the actual branch.
 
 Before merge: fresh exact-head Grok review; strict dev/test builds with forced moved-package manifests; owning and affected suites; repository guards; contract census; committed-state coupling check; inventories and recovery checks; rollback rehearsal and release/boot evidence, with any retained debt reported explicitly. No push or deletion is authorized by this work.
+
+## Proposed generic export list
+
+The production import-table audit also includes 162 callers inside the current
+Actions app; those become cross-library consumers and must migrate in the same
+adoption. The public entries below are proposals, not implemented exports.
+
+The proposed `Arbor.Actions` boundary exports the named facades `Catalog`,
+`Observations` and `Taint`, plus each selected provider behavior explicitly.
+`ActionAuthorization`, enforcement/configuration engines and event routing stay
+private. The exact behavior-module list follows the completed port audit; no
+`:all` export or host app dependency is allowed.
+
+### Arbor.Actions — 23 names / 29 arities
+
+`action_namespace_capability_profiles/0`, `approval_wait_ms/0`, `asked_resource/3`, `auth_scope/1`, `authorization_admission_owner/1`, `authorize_and_execute/3`, `authorize_and_execute/4`, `authorize_and_execute_with_outcome/3`, `authorize_and_execute_with_outcome/4`, `authorize_and_execute_with_receipt/3`, `authorize_and_execute_with_receipt/4`, `authorize_facade_op/2`, `authorized_principal/2`, `batch_call/1`, `canonical_uri_for/2`, `capability_uri_prefixes/0`, `channel_authority_operation/1`, `execute_action/2`, `execute_action/3`, `execute_approved/4`, `execute_batch/1`, `execute_batch/2`, `execution_binding_digest/1`, `execution_dependencies/1`, `execution_idempotency/1`, `execution_idempotency/2`, `execution_policy_snapshot/0`, `runtime_descriptor/1`, `unauthorized_message/1`.
+
+### Arbor.Actions.Catalog — 12 / 12
+
+`action_module_to_name/1`, `all_actions/0`, `all_tools/0`, `discoverable_tool_names/1`, `exposed_actions/0`, `list_actions/0`, `list_exposed_actions/0`, `name_to_module/1`, `pipeline_internal_action?/1`, `tool_modules_for_agent/1`, `tool_name_to_canonical_uri/1`, `tools_for_category/1`.
+
+### Arbor.Actions.Observations — 4 / 4
+
+`emit_completed/2`, `emit_event/2`, `emit_failed/2`, `emit_started/2`.
+
+`Arbor.Actions.Taint` keeps its existing eight names/nine arities and adds only
+`enforce/3`, so the host native-notice gate can reach the public policy check
+without exporting the private enforcement engine. Proposed count: nine/ten.
+
+Entry ownership does not imply body ownership. The fixed catalog, URI/profile
+and channel maps, concrete module naming, file-resource helpers, native admission
+and privacy classification remain host-owned. Generic entries consume explicit
+host providers/data. Trust CapabilityProfile construction stays in the host.
+
+## Selected provider and standalone contract
+
+The reviewed candidate design selects required provider modules through one
+compiled Config module, including test compositions, with no runtime fallback.
+It preserves the two-field policy snapshot by including the complete Core,
+compiled host-application and selected-provider application inventories, plus
+Config itself. Snapshot and enforcement use one live host taint-policy getter.
+The operator/test tradeoff is explicit: changing a provider requires a rebuild.
+An alternative retains runtime provider selection with a versioned, explicit
+role-to-provider snapshot binding; that needs its own binding-consistency design.
+Hysun selected compiled bindings on 2026-12-31 after Grok cleared the revised design. The alternative runtime/versioned design is not selected. Implementation remains pending.
+
+The standalone recommendation is passive startup, with unavailable required ports
+refusing calls before effects; pure operations remain available. Value-only
+catalog/URI/snapshot operations raise a bounded unavailable error rather than
+invent valid empty data. The alternative refuses startup without complete
+bindings. Hysun selected passive startup with the described closed unavailable outcomes on 2026-12-31. Implementation must preserve that exact scope; the refuse-startup alternative is not selected.
+
+Required admission/audit/taint/durable security events are separate from optional
+observation. Preserve special admission at its existing branch point, after all
+principal/resource/code/exposure checks and inside source/receipt scopes; its
+continuation is only the current authorized execution path. Preserve native
+custody cleanup and private event projections. Durable taint_blocked,
+taint_reduced and egress_observed events never use the optional emitter.
+
+## Shared URI-contract prerequisite
+
+The preserved `Arbor.Common.CapabilityProviders.ActionCapabilityURI` now has one
+passive Kernel owner on the candidate. Its sole `canonical_uri_for/2` callback is
+unchanged; Common consumes its provider type and Actions implements it. The actual
+census proves those two production consumers, plus the Commands ownership test;
+there is no grandfather or guard change. Kernel remains L0. No runtime callback,
+new default or dependency edge was introduced by this prerequisite.
+
+At `8d8f261c5`, strict dev/test builds and forced Kernel manifests pass. The warm
+Kernel owning suite passes 225 tests (one skipped); focused consumers pass 31;
+full Kernel Runtime passes 1,698 tests/eight doctests (ten excluded); all 226
+repository guards pass. Census passes and source coupling remains 107. Scoped
+Credo exits 18 with the same 24 retained findings and zero new findings; no global
+quality waiver. These are prerequisite receipts, not full-family qualification.
+The original wrong temporary leaf build path and exact-two census-helper
+assumption remain recorded as failed verification attempts, without pass credit.
+
+Grok cleared the full prerequisite source diff at `8d8f261c5` and separately returned CLEAN_DESIGN for V3 with no findings. All earlier design findings were resolved in the draft. Neither verdict is a family-completion or merge authorization without final implementation qualification.
