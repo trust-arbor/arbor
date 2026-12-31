@@ -20,6 +20,16 @@ Preserve the module name, returned SHA-256 bytes and error vocabulary. Preserve 
 
 Shared Registry is already a separate passive L1 library with normal Custody dependency. Keep the six product instances in Kernel Runtime; ActionRuntime will use an explicitly selected registry rather than copy RegistryBase.
 
+## Standalone Support build prerequisite
+
+Cold default builds expose a pre-existing Support generator defect on Main: its
+absolute inside-project source registration does not match Mix's relative
+compiler callback key. The candidate normalizes only source registration,
+retaining the physical build directories, native bytes, compiler flags and
+runtime behavior. A committed regression exercises real internal and external
+build directories; a Main source snapshot reproduces the original cold failure.
+This is build correctness, not a runtime default or policy change.
+
 ## Work still required before the family merge
 
 Finish the module and public-function dispositions; audit process-owned ActionAuthorization and descriptor/checkpoint/MFA/ETF identities; define host-selected catalog and admission ports with preserved code binding; obtain any required standalone-default/policy decisions; move the generic implementation and owned contracts once; switch consumers and delete embedded generic sources together. Keep concrete product effects with their host owner. Do not silently import Kernel Runtime or another host from the new package.

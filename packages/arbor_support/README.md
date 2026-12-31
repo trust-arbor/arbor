@@ -79,7 +79,9 @@ Generated data and Elixir source live under
 that source directory after Mix applies dependency build-path overrides. This
 uses the pinned build-only `Mix.ProjectStack.merge_config/1` internal to
 append and deduplicate the generated directory without discarding existing
-`elixirc_paths`. It changes no configuration when invoked for another app;
+`elixirc_paths`. Source registration uses Mix's relative keys for generated
+files inside the project and absolute keys for external build roots. Both the
+default standalone build and externally selected build directories are supported. It changes no configuration when invoked for another app;
 `clean/0` only removes this package's generated and legacy outputs. Runtime
 code has no Mix dependency.
 

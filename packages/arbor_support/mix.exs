@@ -90,7 +90,9 @@ defmodule Mix.Tasks.Compile.ArborSafePathReader do
     # Register against the final Mix build path, before Boundary/Elixir compile.
     # This pinned Mix internal is build-only; runtime code never loads Mix.
     paths = Mix.Project.config()[:elixirc_paths] || ["lib"]
-    Mix.ProjectStack.merge_config(elixirc_paths: Enum.uniq(paths ++ [generated_dir()]))
+    # Mix uses relative source keys inside the project and absolute keys outside it.
+    generated = Path.relative_to(generated_dir(), File.cwd!())
+    Mix.ProjectStack.merge_config(elixirc_paths: Enum.uniq(paths ++ [generated]))
   end
 
   defp compile_and_embed! do
