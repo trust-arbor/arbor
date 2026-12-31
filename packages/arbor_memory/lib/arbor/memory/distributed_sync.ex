@@ -191,7 +191,7 @@ defmodule Arbor.Memory.DistributedSync do
 
   defp subscribe_to_distributed_signals do
     if distributed_signals_enabled?() do
-      if Code.ensure_loaded?(SignalBus) and Arbor.Memory.SignalBus.bus_running?() do
+      if Code.ensure_loaded?(SignalBus) and SignalBus.bus_running?() do
         me = self()
 
         for pattern <- @subscribed_types do
