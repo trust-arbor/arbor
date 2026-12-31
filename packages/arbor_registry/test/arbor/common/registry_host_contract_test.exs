@@ -1,7 +1,7 @@
 defmodule Arbor.Common.RegistryHostContractTest do
   use ExUnit.Case, async: false
 
-  alias __MODULE__.{ProviderOnly, Unbound}
+  alias __MODULE__.{ProviderOnly, ScopeOnly, Unbound}
 
   defmodule Provider do
     @behaviour Arbor.Common.RegistryBase.ConfigProvider
@@ -152,6 +152,26 @@ defmodule Arbor.Common.RegistryHostContractTest do
     assert {:ok, %{heir_pid: heir}} = result
     on_exit(fn -> if Process.alive?(heir), do: Process.exit(heir, :kill) end)
     assert calls == []
+  end
+
+  test "the startup trace observes real pg calls for an explicit running scope" do
+    start_supervised!(%{
+      id: :registry_host_contract_pg,
+      start: {:pg, :start_link, [:registry_host_contract_pg]}
+    })
+
+    {result, calls} =
+      traced_calls(fn -> ScopeOnly.init([]) end, [
+        {:pg, :join, 3},
+        {:pg, :monitor, 2},
+        {:pg, :get_members, 2}
+      ])
+
+    assert {:ok, %{heir_pid: heir}} = result
+    on_exit(fn -> if Process.alive?(heir), do: Process.exit(heir, :kill) end)
+    group = {:registry, table(:ScopeOnly)}
+    assert Enum.any?(calls, &match?({:pg, :join, [:registry_host_contract_pg, ^group, [_]]}, &1))
+    assert {:pg, :monitor, [:registry_host_contract_pg, group]} in calls
   end
 
   test "unbound lock_core retains its default and explicit arities bypass the provider" do
