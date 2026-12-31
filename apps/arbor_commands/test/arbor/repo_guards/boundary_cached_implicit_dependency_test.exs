@@ -122,10 +122,23 @@ defmodule Arbor.RepoGuards.BoundaryCachedImplicitDependencyTest do
     allowed = ~w(PATH HOME USER LOGNAME LANG LC_ALL TZ)
     removed = for {key, _} <- System.get_env(), key not in allowed, do: {key, nil}
 
+    # A literal shell executes this fixed script file, with no -c string.
+    # It resolves the script after cd, including when Mix runs from an app.
     {output, status} =
-      System.cmd("./bin/mix", args,
+      System.cmd("/bin/sh", ["bin/mix" | args],
         cd: root,
-        env: removed ++ [{"MIX_ENV", "dev"}, {"ERL_FLAGS", "+S 2:2"}],
+        env:
+          removed ++
+            [
+              {"PATH", "/usr/bin:/bin"},
+              {"MIX_ENV", "dev"},
+              {"ERL_FLAGS", "+S 2:2"},
+              {"ARBOR_MIX_CONTAINED", "1"},
+              {"ARBOR_ERLANG_ROOT", List.to_string(:code.root_dir())},
+              {"ARBOR_ELIXIR_ROOT", Path.expand("../..", List.to_string(:code.lib_dir(:elixir)))},
+              {"MIX_BUILD_PATH", Path.join(root, "_build")},
+              {"MIX_DEPS_PATH", Path.join(root, "deps")}
+            ],
         stderr_to_stdout: true
       )
 
