@@ -43,7 +43,7 @@ defmodule Arbor.KernelRuntime.TrustHistorianPackageAdoptionTest do
       assert root_project =~ "path: \"packages/arbor_#{family}\""
 
       for consumer <-
-            ~w(arbor_agent arbor_actions arbor_memory arbor_orchestrator arbor_dashboard) do
+            ~w(arbor_agent arbor_actions arbor_memory_host arbor_orchestrator arbor_dashboard) do
         source = File.read!(Path.join(@root, "apps/#{consumer}/mix.exs"))
         assert source =~ "../../packages/arbor_#{family}"
         assert source =~ "{:arbor_#{family}_host, in_umbrella: true}"
