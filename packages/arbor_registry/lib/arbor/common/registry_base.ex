@@ -4,6 +4,8 @@ defmodule Arbor.Common.RegistryBase do
     deps: [Arbor.Custody, Arbor.Contracts.Handler.Registry],
     exports: [ConfigProvider]
 
+  alias __MODULE__.ConfigProvider
+
   @moduledoc """
   Standard registry foundation for Arbor.
 
@@ -331,7 +333,7 @@ defmodule Arbor.Common.RegistryBase do
 
       defp lock_core_timeout,
         do:
-          Arbor.Common.RegistryBase.ConfigProvider.read(
+          ConfigProvider.read(
             @config_provider,
             :registry_lock_core_timeout
           )
@@ -399,7 +401,7 @@ defmodule Arbor.Common.RegistryBase do
       end
 
       defp validate_config_provider,
-        do: Arbor.Common.RegistryBase.ConfigProvider.validate(@config_provider)
+        do: ConfigProvider.validate(@config_provider)
 
       defp validate_pg_scope do
         case @pg_scope do
@@ -1120,7 +1122,7 @@ defmodule Arbor.Common.RegistryBase do
 
       defp registry_policy,
         do:
-          Arbor.Common.RegistryBase.ConfigProvider.read(
+          ConfigProvider.read(
             @config_provider,
             :registry_distribution_policy
           )

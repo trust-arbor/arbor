@@ -34,26 +34,33 @@ defmodule Arbor.Common.RegistryHostContractTest do
     def can_resolve?(_, _), do: true
   end
 
-  for {name, opts} <- [
-        {:Unbound, []},
-        {:ProviderOnly, [config_provider: Provider]},
-        {:ScopeOnly, [pg_scope: :registry_host_contract_pg]},
-        {:Both, [config_provider: Provider, pg_scope: :registry_host_contract_pg]},
-        {:StoppedScope, [pg_scope: :registry_host_contract_stopped_pg]},
-        {:MissingProvider, [config_provider: :registry_host_contract_missing_provider]},
-        {:PartialProviderRegistry, [config_provider: PartialProvider]},
-        {:InvalidProvider, [config_provider: "invalid"]},
-        {:InvalidScope, [pg_scope: "invalid"]},
-        {:Enabled, [allow_test_mutations: true]},
-        {:Disabled, [allow_test_mutations: false]},
-        {:Truthy, [allow_test_mutations: :yes]},
-        {:NilFlag, [allow_test_mutations: nil]},
-        {:NumberFlag, [allow_test_mutations: 1]},
-        {:StringFlag, [allow_test_mutations: "true"]},
-        {:MapFlag, [allow_test_mutations: %{}]}
-      ] do
+  @fixtures [
+    {:Unbound, :registry_host_contract_Unbound, []},
+    {:ProviderOnly, :registry_host_contract_ProviderOnly, [config_provider: Provider]},
+    {:ScopeOnly, :registry_host_contract_ScopeOnly, [pg_scope: :registry_host_contract_pg]},
+    {:Both, :registry_host_contract_Both,
+     [config_provider: Provider, pg_scope: :registry_host_contract_pg]},
+    {:StoppedScope, :registry_host_contract_StoppedScope,
+     [pg_scope: :registry_host_contract_stopped_pg]},
+    {:MissingProvider, :registry_host_contract_MissingProvider,
+     [config_provider: :registry_host_contract_missing_provider]},
+    {:PartialProviderRegistry, :registry_host_contract_PartialProviderRegistry,
+     [config_provider: PartialProvider]},
+    {:InvalidProvider, :registry_host_contract_InvalidProvider, [config_provider: "invalid"]},
+    {:InvalidScope, :registry_host_contract_InvalidScope, [pg_scope: "invalid"]},
+    {:Enabled, :registry_host_contract_Enabled, [allow_test_mutations: true]},
+    {:Disabled, :registry_host_contract_Disabled, [allow_test_mutations: false]},
+    {:Truthy, :registry_host_contract_Truthy, [allow_test_mutations: :yes]},
+    {:NilFlag, :registry_host_contract_NilFlag, [allow_test_mutations: nil]},
+    {:NumberFlag, :registry_host_contract_NumberFlag, [allow_test_mutations: 1]},
+    {:StringFlag, :registry_host_contract_StringFlag, [allow_test_mutations: "true"]},
+    {:MapFlag, :registry_host_contract_MapFlag, [allow_test_mutations: %{}]}
+  ]
+
+  @fixture_tables Map.new(@fixtures, fn {name, table, _opts} -> {name, table} end)
+
+  for {name, table, opts} <- @fixtures do
     module = Module.concat(__MODULE__, name)
-    table = String.to_atom("registry_host_contract_#{name}")
 
     Module.create(
       module,
@@ -280,7 +287,7 @@ defmodule Arbor.Common.RegistryHostContractTest do
     module
   end
 
-  defp table(name), do: String.to_atom("registry_host_contract_#{name}")
+  defp table(name), do: Map.fetch!(@fixture_tables, name)
 
   defp owned_tables do
     :ets.all() |> Enum.filter(&(:ets.info(&1, :owner) == self())) |> MapSet.new()
