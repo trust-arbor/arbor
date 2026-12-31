@@ -14,14 +14,21 @@ defmodule Arbor.Actions.Application do
   alias Arbor.Actions.Config
 
   @impl true
-  def start(_type, _args) do
+  def start(type, args) do
+    with {:ok, _} <- Application.ensure_all_started(:arbor_action_runtime),
+         :ok <- Arbor.Actions.Composition.validate() do
+      start_host(type, args)
+    end
+  end
+
+  defp start_host(_type, _args) do
     children = supervision_children()
 
     opts = [strategy: :one_for_one, name: Arbor.Actions.Supervisor]
 
     case Supervisor.start_link(children, opts) do
       {:ok, pid} ->
-        Arbor.Actions.register_action_uri_prefixes()
+        Arbor.Actions.Host.Resources.register_action_uri_prefixes()
         {:ok, pid}
 
       other ->

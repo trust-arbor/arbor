@@ -334,11 +334,11 @@ defmodule Arbor.Actions.Shell do
       # signals, approval creation, registry, or process work.
       with {:ok, _prepared} <- Arbor.Shell.prepare_agent_command(command, opts),
            {:ok, agent_id} <- Actions.authorized_principal(context, __MODULE__) do
-        Actions.emit_started(__MODULE__, params)
+        Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
         case call_shell(agent_id, command, opts, context) do
           {:ok, result} when is_map(result) ->
-            Actions.emit_completed(__MODULE__, result)
+            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
 
             {:ok,
              %{
@@ -358,14 +358,14 @@ defmodule Arbor.Actions.Shell do
             {:ok, :pending_approval, proposal_id}
 
           {:error, :unauthorized} ->
-            Actions.emit_failed(__MODULE__, :unauthorized)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, :unauthorized)
 
             {:error,
              "Shell execution unauthorized (missing capability or policy denied). " <>
                "If an approval was expected, the request was not escalated — check trust rules and grants."}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, format_error(reason)}
         end
       else

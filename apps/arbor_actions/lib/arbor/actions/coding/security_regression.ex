@@ -39,7 +39,6 @@ defmodule Arbor.Actions.Coding.SecurityRegression.Validate do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.SecurityRegression.Core
   alias Arbor.Actions.Coding.SecurityRegression.Shell
 
@@ -56,13 +55,13 @@ defmodule Arbor.Actions.Coding.SecurityRegression.Validate do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(params, context) when is_map(params) and is_map(context) do
-    Actions.emit_started(__MODULE__, %{
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{
       review_attestation_id: param(params, :review_attestation_id)
     })
 
     with {:ok, input} <- Core.new(params),
          {:ok, result} <- Shell.run(input, context) do
-      Actions.emit_completed(__MODULE__, %{
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
         review_attestation_id: input.review_attestation_id,
         passed: result.passed,
         reason: result.reason
@@ -71,7 +70,7 @@ defmodule Arbor.Actions.Coding.SecurityRegression.Validate do
       {:ok, result}
     else
       {:error, reason} ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         {:error, reason}
     end
   end

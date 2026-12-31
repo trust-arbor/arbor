@@ -315,8 +315,6 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     @doc """
     Declares taint roles for File.Read parameters.
 
@@ -351,7 +349,7 @@ defmodule Arbor.Actions.File do
       if is_binary(path) and path != "" do
         case Arbor.Actions.File.validate_read_path(path, context) do
           {:ok, safe_path} ->
-            Actions.emit_started(__MODULE__, params)
+            Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
             case Arbor.Actions.File.read_authorized_file(context, safe_path) do
               {:ok, content, opened_path} ->
@@ -363,7 +361,7 @@ defmodule Arbor.Actions.File do
                   size: byte_size(content)
                 }
 
-                Actions.emit_completed(__MODULE__, %{
+                Arbor.Actions.Observations.emit_completed(__MODULE__, %{
                   path: opened_path,
                   size: byte_size(content)
                 })
@@ -371,12 +369,12 @@ defmodule Arbor.Actions.File do
                 {:ok, result}
 
               {:error, reason} ->
-                Actions.emit_failed(__MODULE__, reason)
+                Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
                 {:error, "Failed to read file '#{path}': #{format_posix_error(reason)}"}
             end
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to read file '#{path}': #{format_posix_error(reason)}"}
         end
       else
@@ -448,8 +446,6 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     @doc """
     Declares taint roles for File.Write parameters.
 
@@ -475,7 +471,10 @@ defmodule Arbor.Actions.File do
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path, content: content} = params, context) do
       with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :write) do
-        Actions.emit_started(__MODULE__, %{path: safe_path, size: byte_size(content)})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{
+          path: safe_path,
+          size: byte_size(content)
+        })
 
         create_dirs = params[:create_dirs] || false
         mode = params[:mode] || :write
@@ -498,11 +497,11 @@ defmodule Arbor.Actions.File do
               bytes_written: byte_size(content)
             }
 
-            Actions.emit_completed(__MODULE__, result)
+            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to write file '#{safe_path}': #{format_posix_error(reason)}"}
         end
       end
@@ -557,13 +556,11 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path} = params, context) do
       with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :list) do
-        Actions.emit_started(__MODULE__, params)
+        Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
         include_hidden = params[:include_hidden] || false
         include_dirs = Map.get(params, :include_dirs, true)
@@ -582,11 +579,15 @@ defmodule Arbor.Actions.File do
               count: length(entries)
             }
 
-            Actions.emit_completed(__MODULE__, %{path: safe_path, count: length(entries)})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              path: safe_path,
+              count: length(entries)
+            })
+
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to list directory '#{safe_path}': #{format_posix_error(reason)}"}
         end
       end
@@ -653,8 +654,6 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{pattern: pattern} = params, context) do
@@ -665,7 +664,7 @@ defmodule Arbor.Actions.File do
       with :ok <- require_authorized_base(context, base_path),
            {:ok, safe_base, readable?} <- authorize_glob(context, base_path),
            :ok <- reject_pattern_escape(pattern, safe_base) do
-        Actions.emit_started(__MODULE__, params)
+        Arbor.Actions.Observations.emit_started(__MODULE__, params)
         match_dot = params[:match_dot] || false
 
         full_pattern =
@@ -689,7 +688,11 @@ defmodule Arbor.Actions.File do
           count: length(matches)
         }
 
-        Actions.emit_completed(__MODULE__, %{pattern: full_pattern, count: length(matches)})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          pattern: full_pattern,
+          count: length(matches)
+        })
+
         {:ok, result}
       end
     end
@@ -783,13 +786,11 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path} = params, context) do
       with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :read) do
-        Actions.emit_started(__MODULE__, params)
+        Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
         result =
           case File.stat(safe_path) do
@@ -809,7 +810,11 @@ defmodule Arbor.Actions.File do
               %{path: safe_path, exists: true, type: :unknown, size: nil}
           end
 
-        Actions.emit_completed(__MODULE__, %{path: safe_path, exists: result.exists})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          path: safe_path,
+          exists: result.exists
+        })
+
         {:ok, result}
       end
     end
@@ -874,8 +879,6 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path, old_string: old_string, new_string: new_string} = params, context) do
@@ -884,7 +887,7 @@ defmodule Arbor.Actions.File do
       with {:ok, safe_path} <- Arbor.Actions.File.authorize_path(context, path, :write),
            :ok <-
              (
-               Actions.emit_started(__MODULE__, %{path: safe_path})
+               Arbor.Actions.Observations.emit_started(__MODULE__, %{path: safe_path})
                :ok
              ),
            {:ok, content} <- read_file(safe_path),
@@ -897,11 +900,15 @@ defmodule Arbor.Actions.File do
           preview: generate_preview(new_content, new_string)
         }
 
-        Actions.emit_completed(__MODULE__, %{path: safe_path, replacements_made: count})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          path: safe_path,
+          replacements_made: count
+        })
+
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -1079,8 +1086,6 @@ defmodule Arbor.Actions.File do
         ]
       ]
 
-    alias Arbor.Actions
-
     # Provenance (taint-tracking-rebuild Phase 1): search matches are file
     # content from disk — untrusted when the searched path is foreign/shared.
     @doc false
@@ -1098,7 +1103,11 @@ defmodule Arbor.Actions.File do
       with {:ok, safe_path, readable?} <- Arbor.Actions.File.authorize_search(context, path),
            :ok <-
              (
-               Actions.emit_started(__MODULE__, %{path: safe_path, pattern: pattern})
+               Arbor.Actions.Observations.emit_started(__MODULE__, %{
+                 path: safe_path,
+                 pattern: pattern
+               })
+
                :ok
              ),
            {:ok, search_pattern} <- compile_pattern(pattern, use_regex),
@@ -1111,11 +1120,15 @@ defmodule Arbor.Actions.File do
           count: length(matches)
         }
 
-        Actions.emit_completed(__MODULE__, %{path: path, count: length(matches)})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          path: path,
+          count: length(matches)
+        })
+
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

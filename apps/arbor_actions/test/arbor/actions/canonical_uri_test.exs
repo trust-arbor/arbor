@@ -13,29 +13,30 @@ defmodule Arbor.Actions.CanonicalUriTest do
       start_supervised!({UriRegistry, []})
     end
 
-    :ok = Actions.register_action_uri_prefixes()
+    :ok = Arbor.Actions.Host.Resources.register_action_uri_prefixes()
     :ok
   end
 
   describe "canonical_uri_for/2" do
     test "security regression: retired coding macro is not registered or discoverable" do
-      refute Arbor.Actions.Coding.ProduceReviewableChange in Actions.all_actions()
-      refute Arbor.Actions.Coding.ProduceReviewableChange in Actions.list_actions().coding
+      refute Arbor.Actions.Coding.ProduceReviewableChange in Arbor.Actions.Catalog.all_actions()
+
+      refute Arbor.Actions.Coding.ProduceReviewableChange in Arbor.Actions.Catalog.list_actions().coding
 
       assert {:error, :unknown_action} =
-               Actions.name_to_module("coding_produce_reviewable_change")
+               Arbor.Actions.Catalog.name_to_module("coding_produce_reviewable_change")
 
       assert {:error, :unknown_action} =
-               Actions.name_to_module("coding.produce_reviewable_change")
+               Arbor.Actions.Catalog.name_to_module("coding.produce_reviewable_change")
 
-      refute "arbor://action/coding/produce_reviewable_change" in Actions.action_namespace_uri_prefixes()
+      refute "arbor://action/coding/produce_reviewable_change" in Actions.capability_uri_prefixes()
 
       refute UriRegistry.registered?("arbor://action/coding/produce_reviewable_change")
     end
 
     test "registered actions do not use the retired plural action namespace" do
       legacy_uris =
-        Actions.all_actions()
+        Arbor.Actions.Catalog.all_actions()
         |> Enum.map(&{&1, Actions.canonical_uri_for(&1, %{})})
         |> Enum.filter(fn {_module, uri} -> String.starts_with?(uri, @legacy_action_prefix) end)
 
@@ -116,53 +117,57 @@ defmodule Arbor.Actions.CanonicalUriTest do
     test "security regression validator is registered under its exact canonical URI" do
       validator = Arbor.Actions.Coding.SecurityRegression.Validate
 
-      assert validator in Actions.all_actions()
-      assert {:ok, ^validator} = Actions.name_to_module("coding_security_regression_validate")
+      assert validator in Arbor.Actions.Catalog.all_actions()
+
+      assert {:ok, ^validator} =
+               Arbor.Actions.Catalog.name_to_module("coding_security_regression_validate")
 
       assert Actions.canonical_uri_for(validator, %{}) ==
                "arbor://action/coding/security_regression/validate"
 
-      assert "arbor://action/coding/security_regression/validate" in Actions.action_namespace_uri_prefixes()
+      assert "arbor://action/coding/security_regression/validate" in Actions.capability_uri_prefixes()
     end
 
     test "cross-app validator is registered under its exact canonical URI" do
       validator = Arbor.Actions.Coding.CrossApp.Validate
 
-      assert validator in Actions.all_actions()
-      assert {:ok, ^validator} = Actions.name_to_module("coding_cross_app_validate")
+      assert validator in Arbor.Actions.Catalog.all_actions()
+      assert {:ok, ^validator} = Arbor.Actions.Catalog.name_to_module("coding_cross_app_validate")
 
       assert Actions.canonical_uri_for(validator, %{}) ==
                "arbor://action/coding/cross_app/validate"
 
-      assert "arbor://action/coding/cross_app/validate" in Actions.action_namespace_uri_prefixes()
+      assert "arbor://action/coding/cross_app/validate" in Actions.capability_uri_prefixes()
     end
 
     test "contract-change validator is registered under its exact canonical URI" do
       validator = Arbor.Actions.Coding.ContractChange.Validate
 
-      assert validator in Actions.all_actions()
-      assert {:ok, ^validator} = Actions.name_to_module("coding_contract_change_validate")
+      assert validator in Arbor.Actions.Catalog.all_actions()
+
+      assert {:ok, ^validator} =
+               Arbor.Actions.Catalog.name_to_module("coding_contract_change_validate")
 
       assert Actions.canonical_uri_for(validator, %{}) ==
                "arbor://action/coding/contract_change/validate"
 
-      assert "arbor://action/coding/contract_change/validate" in Actions.action_namespace_uri_prefixes()
+      assert "arbor://action/coding/contract_change/validate" in Actions.capability_uri_prefixes()
     end
 
     test "review ledger decision action is registered under its exact canonical URI" do
       action = Arbor.Actions.Consensus.DecideReview
 
-      assert action in Actions.all_actions()
-      assert {:ok, ^action} = Actions.name_to_module("consensus_decide_review")
+      assert action in Arbor.Actions.Catalog.all_actions()
+      assert {:ok, ^action} = Arbor.Actions.Catalog.name_to_module("consensus_decide_review")
 
       assert Actions.canonical_uri_for(action, %{}) ==
                "arbor://action/consensus/decide_review"
 
-      assert "arbor://action/consensus/decide_review" in Actions.action_namespace_uri_prefixes()
+      assert "arbor://action/consensus/decide_review" in Actions.capability_uri_prefixes()
     end
 
     test "action namespace URI prefixes are generated and registered without a broad prefix" do
-      prefixes = Actions.action_namespace_uri_prefixes()
+      prefixes = Actions.capability_uri_prefixes()
 
       assert "arbor://action/git/status" in prefixes
       assert "arbor://action/git/pr" in prefixes
@@ -181,7 +186,7 @@ defmodule Arbor.Actions.CanonicalUriTest do
         |> Map.new(&{&1.uri_prefix, &1})
 
       assert profile_by_uri |> Map.keys() |> Enum.sort() ==
-               Actions.action_namespace_uri_prefixes()
+               Actions.capability_uri_prefixes()
 
       assert %CapabilityProfile{owner: :arbor_actions, effect_class: :read} =
                profile_by_uri["arbor://action/browser/navigate"]
@@ -226,15 +231,15 @@ defmodule Arbor.Actions.CanonicalUriTest do
 
   describe "tool_name_to_canonical_uri/1" do
     test "returns fallback singular action URIs for known unmapped tools" do
-      assert Actions.tool_name_to_canonical_uri("browser.navigate") ==
+      assert Arbor.Actions.Catalog.tool_name_to_canonical_uri("browser.navigate") ==
                {:ok, "arbor://action/browser/navigate"}
 
-      assert Actions.tool_name_to_canonical_uri("security_run_dependency_scan") ==
+      assert Arbor.Actions.Catalog.tool_name_to_canonical_uri("security_run_dependency_scan") ==
                {:ok, "arbor://action/security/run_dependency_scan"}
     end
 
     test "returns error for unknown tools instead of minting a URI string" do
-      assert Actions.tool_name_to_canonical_uri("does.not.exist") == :error
+      assert Arbor.Actions.Catalog.tool_name_to_canonical_uri("does.not.exist") == :error
     end
   end
 end

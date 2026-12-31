@@ -125,3 +125,35 @@ The first migration incorrectly combined the similarly named Root methods;
 the existing semantic test caught it. Both original delegates and their callers
 must remain distinct. CrossApp now has 21 public names; Root's planned 23/29
 surface is unchanged. Only the genuinely redundant URI projection name retires.
+
+## Physical candidate implementation (not yet qualified)
+
+Five generic implementations now have one source owner under
+`packages/arbor_action_runtime`: Actions, Taint, Egress, TaintEnforcement and
+TaintEvents. Catalog and Observations are the named public owners of their
+operations. Composition.validate/0 is one explicit host-startup operation,
+exported as a separate named module; it does not enlarge Root's 23/29 surface.
+The host owns the fixed catalogue, URI/profile/channel maps, resource validation,
+file addressing, native admission and observation projections. Core owns the
+new ActionRuntime provider behaviours, with explicit contract exports.
+
+The retained Coding/Factory, Judge, consensus review and heartbeat contracts are
+owned by the concrete product implementation still in Actions. They are not
+runtime-engine contracts: they reference LLM usage data, Capabilities validation
+or retained coding identities. An attempted bulk move was rejected during a draft
+compile and reversed without content changes. They must travel with those later
+implementations, not force their dependencies into passive Core. The existing
+shared URI behaviour remains Kernel-owned; no new contract entered Kernel.
+
+Measured direct runtime consumers are Actions, AI, Agent, Gateway and Orchestrator.
+AI can normally depend on the passive L3 runtime without a host cycle; the other
+consumers declare the package compile-only and retain their normal Actions-host
+dependency. Catalogue reflection in AI and Gateway has an explicit named owner.
+Existing late runtime Security-provider override tests are migrated to the
+approved compiled-selection contract, with unavailable/raising/exiting authority
+coverage preserved in separately rebuilt isolated compositions.
+
+Draft strict dev/test compilation passes. Isolated unbound and bound probes pass;
+the unbound metadata case first failed by raising instead of returning the
+approved tuple error, then passed after the scoped implementation correction.
+No final family qualification, clean exact-head review or merge credit yet.

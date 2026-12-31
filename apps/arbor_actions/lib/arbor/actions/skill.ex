@@ -69,8 +69,6 @@ defmodule Arbor.Actions.Skill do
         hybrid: [type: :boolean, default: true, doc: "Use hybrid search when available"]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles, do: %{query: :control, limit: :data, category: :data, hybrid: :data}
 
     @impl true
@@ -80,7 +78,7 @@ defmodule Arbor.Actions.Skill do
       opts = [limit: limit, hybrid: params[:hybrid] != false]
       opts = if params[:category], do: Keyword.put(opts, :category, params[:category]), else: opts
 
-      Actions.emit_started(__MODULE__, %{query: query, limit: limit})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query, limit: limit})
 
       lib = skill_library_module()
 
@@ -105,7 +103,7 @@ defmodule Arbor.Actions.Skill do
           |> Map.merge(lib.approval_status(skill_field(skill, :name), context[:agent_id]))
         end)
 
-      Actions.emit_completed(__MODULE__, %{count: length(summaries)})
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(summaries)})
       {:ok, %{results: summaries, count: length(summaries)}}
     end
 
@@ -209,7 +207,7 @@ defmodule Arbor.Actions.Skill do
 
       unauthorized =
         Enum.reject(tools, fn tool ->
-          with {:ok, uri} <- Arbor.Actions.tool_name_to_canonical_uri(tool),
+          with {:ok, uri} <- Arbor.Actions.Catalog.tool_name_to_canonical_uri(tool),
                {:ok, :authorized} <-
                  security.authorize(agent_id, uri, :execute, verify_identity: false) do
             true
@@ -244,7 +242,6 @@ defmodule Arbor.Actions.Skill do
         skill_name: [type: :string, required: true, doc: "Name of the skill to deactivate"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Config
     alias Arbor.Memory.WorkingMemory
 
@@ -256,16 +253,23 @@ defmodule Arbor.Actions.Skill do
       agent_id = context[:agent_id] || "unknown"
       memory = Config.memory_module()
 
-      Actions.emit_started(__MODULE__, %{skill_name: skill_name, agent_id: agent_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+        skill_name: skill_name,
+        agent_id: agent_id
+      })
 
       with %{} = wm <- memory.load_working_memory(agent_id),
            updated = WorkingMemory.deactivate_skill(wm, skill_name),
            :ok <- memory.save_working_memory(agent_id, updated) do
-        Actions.emit_completed(__MODULE__, %{skill_name: skill_name, agent_id: agent_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          skill_name: skill_name,
+          agent_id: agent_id
+        })
+
         {:ok, %{deactivated: true, name: skill_name}}
       else
         {:error, reason} = error ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           error
       end
     end
@@ -289,7 +293,6 @@ defmodule Arbor.Actions.Skill do
       tags: ["skill", "list", "active", "memory"],
       schema: []
 
-    alias Arbor.Actions
     alias Arbor.Memory.WorkingMemory
 
     def taint_roles, do: %{}
@@ -298,7 +301,7 @@ defmodule Arbor.Actions.Skill do
     def run(_params, context) do
       agent_id = context[:agent_id] || "unknown"
 
-      Actions.emit_started(__MODULE__, %{agent_id: agent_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{agent_id: agent_id})
 
       case active_skills(agent_id) do
         {:ok, skills} ->
@@ -312,11 +315,15 @@ defmodule Arbor.Actions.Skill do
               |> Map.merge(SkillLibrary.approval_status(skill.name, agent_id, skill))
             end)
 
-          Actions.emit_completed(__MODULE__, %{count: length(summaries), agent_id: agent_id})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            count: length(summaries),
+            agent_id: agent_id
+          })
+
           {:ok, %{skills: summaries, count: length(summaries)}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Cannot read the active skills: #{inspect(reason)}"}
       end
     end
@@ -364,8 +371,6 @@ defmodule Arbor.Actions.Skill do
         approve: [type: :boolean, default: false, doc: "Preview (false) or import (true)"]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles, do: %{path: {:control, requires: [:path_traversal]}, approve: :data}
 
     @impl true
@@ -373,7 +378,7 @@ defmodule Arbor.Actions.Skill do
       path = params[:path]
       approve = params[:approve] || false
 
-      Actions.emit_started(__MODULE__, %{path: path, approve: approve})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{path: path, approve: approve})
 
       importer = Arbor.Common.SkillImporter
 
@@ -381,11 +386,19 @@ defmodule Arbor.Actions.Skill do
         # credo:disable-for-next-line Credo.Check.Refactor.Apply
         case apply(importer, :import_from_directory, [path, [approve: approve]]) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{path: path, count: result[:count] || 0})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              path: path,
+              count: result[:count] || 0
+            })
+
             {:ok, result}
 
           {:error, reason} = error ->
-            Actions.emit_failed(__MODULE__, %{path: path, reason: inspect(reason)})
+            Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+              path: path,
+              reason: inspect(reason)
+            })
+
             error
         end
       else

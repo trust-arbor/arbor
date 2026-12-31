@@ -1,100 +1,46 @@
 defmodule Arbor.Actions do
   @moduledoc """
-  Action definitions for the Arbor platform.
+  Capability-gated execution, code binding and invocation outcomes.
 
-  Arbor.Actions wraps jido_action to provide Arbor-specific action definitions
-  for common operations. Actions are discrete, composable units of functionality
-  that can be executed directly or converted to LLM tool schemas.
+  Hosts supply an action catalogue, resource metadata and explicit compiled
+  providers. Catalogue queries live in `Arbor.Actions.Catalog`; optional safe
+  notifications live in `Arbor.Actions.Observations`.
 
-  ## Action Categories
-
-  | Category | Module | Description |
-  |----------|--------|-------------|
-  | Shell | `Arbor.Actions.Shell` | Shell command execution |
-  | File | `Arbor.Actions.File` | File system operations |
-  | Git | `Arbor.Actions.Git` | Git repository operations |
-  | Comms | `Arbor.Actions.Comms` | External channel messaging |
-  | Channel | `Arbor.Actions.Channel` | Internal channel communication |
-  | AI | `Arbor.Actions.AI` | AI/LLM text generation and code analysis |
-  | Sandbox | `Arbor.Actions.Sandbox` | Docker sandbox environment management |
-  | Historian | `Arbor.Actions.Historian` | Event log querying and causality tracing |
-  | Code | `Arbor.Actions.Code` | Code compilation, testing, and hot-loading |
-  | Proposal | `Arbor.Actions.Proposal` | Proposal submission for consensus |
-  | Council | `Arbor.Actions.Council` | Advisory council consultation |
-  | Consensus | `Arbor.Actions.Consensus` | Consensus propose/ask/await/check/decide |
-  | Web | `Arbor.Actions.Web` | Session-free web browsing, search, and page snapshots |
-  | Browser | `Arbor.Actions.Browser` | Interactive browser automation (session-based) |
-  | ACP | `Arbor.Actions.Acp` | ACP coding agent session management |
-  | Coding | `Arbor.Actions.Coding` | Reviewable coding-agent change workflows |
-  | Trust | `Arbor.Actions.Trust` | Trust profile operations for the InterviewAgent |
-
-  ## Quick Start
-
-      # Execute a shell command
-      {:ok, result} = Arbor.Actions.Shell.Execute.run(%{command: "ls -la"}, %{})
-
-      # Read a file
-      {:ok, result} = Arbor.Actions.File.Read.run(%{path: "/etc/hosts"}, %{})
-
-      # Get git status (requires authorized_principal)
-      {:ok, result} =
-        Arbor.Actions.authorize_and_execute(
-          "agent_caller",
-          Arbor.Actions.Git.Status,
-          %{path: "/path/to/repo"},
-          %{agent_id: "agent_caller"}
-        )
-
-  ## LLM Tool Schemas
-
-  All actions can be converted to LLM-compatible tool schemas:
-
-      Arbor.Actions.Shell.Execute.to_tool()
-      # => %{"name" => "shell_execute", "description" => "...", "parameters" => ...}
-
-  ## Integration with Jido
-
-  Actions use the Jido.Action behaviour and can be executed through the Jido
-  execution framework:
-
-      {:ok, result} = Jido.Exec.run(Arbor.Actions.Shell.Execute, %{command: "echo hello"})
-
-  ## Signals
-
-  Actions emit signals through Arbor.Signals for observability:
-
-  - `{:action, :started, %{action: ..., params: ...}}`
-  - `{:action, :completed, %{action: ..., result: ...}}`
-  - `{:action, :failed, %{action: ..., error: ...}}`
-
-  ## Taint Enforcement
-
-  Actions enforce taint policies to prevent prompt injection attacks:
-
-  - Control parameters (paths, commands) block untrusted/hostile data
-  - Under strict policy, even derived data is blocked from control params
-  - Under audit-only policy, violations are logged but not blocked
-  - See `Arbor.Signals.Taint` for taint level definitions
-
-  See individual action modules for detailed documentation.
+  Startup is passive. Execution without the required composition returns
+  `{:error, :runtime_unconfigured}` before effects. Changing a selected provider
+  requires rebuilding the package. Pure scope and binding encoders remain usable.
   """
 
-  alias Arbor.Actions.Config
+  use Boundary,
+    top_level?: true,
+    deps: [
+      Arbor.Contracts,
+      Arbor.Contracts.ActionRuntime,
+      Logger,
+      Arbor.Contracts.Security,
+      Arbor.Common.CapabilityProviders.ActionCapabilityURI,
+      Arbor.Common.LoadedModuleIdentity,
+      Arbor.Common.SafePath,
+      Arbor.Common.SafeAtom,
+      Arbor.Common.SensitiveData,
+      Jason
+    ],
+    exports: [Catalog, Observations, Taint, Egress, ActionAuthorization, Composition]
+
+  alias Arbor.Actions.Runtime.Config
+  alias Arbor.Actions.Catalog
+  alias Arbor.Actions.Observations
+  alias Arbor.Actions.Runtime.PolicySnapshot
   alias Arbor.Actions.Egress
-  alias Arbor.Actions.MemoryWritePolicy
   alias Arbor.Actions.Taint
   alias Arbor.Actions.TaintEnforcement
   alias Arbor.Actions.TaintEvents
   alias Arbor.Common.SafePath
   alias Arbor.Common.SensitiveData
   alias Arbor.Contracts.Security.AuthContext
-  alias Arbor.Contracts.Security.CapabilityProfile
   alias Arbor.Contracts.Security.Classification
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Contracts.Tool.CallFailure
-  alias Arbor.Security.ApprovalReceipts
-  alias Arbor.Signals
-  alias Arbor.Trust.Policy
 
   @behaviour Arbor.Common.CapabilityProviders.ActionCapabilityURI
 
@@ -229,6 +175,17 @@ defmodule Arbor.Actions do
 
   def authorize_and_execute_with_receipt(agent_id, action_module, params, context)
       when is_binary(agent_id) and is_map(context) do
+    with :ok <- validate_authorization_principal(agent_id), :ok <- Config.check_all() do
+      authorize_with_receipt_configured(agent_id, action_module, params, context)
+    else
+      {:error, _} = error -> %{result: error, invocation_id: nil}
+    end
+  end
+
+  def authorize_and_execute_with_receipt(_agent_id, _action_module, _params, _context),
+    do: %{result: {:error, :invalid_authorization_principal}, invocation_id: nil}
+
+  defp authorize_with_receipt_configured(agent_id, action_module, params, context) do
     audit = %{
       principal_id: agent_id,
       surface: :action,
@@ -244,8 +201,8 @@ defmodule Arbor.Actions do
 
     try do
       result =
-        Arbor.Security.InvocationProvenance.run(audit, fn ->
-          Process.put(key, Arbor.Security.InvocationProvenance.current_id())
+        provider!(:invocation_audit).run(audit, fn ->
+          Process.put(key, provider!(:invocation_audit).current_id())
           authorize_and_execute_admitted(agent_id, action_module, params, context)
         end)
 
@@ -254,9 +211,6 @@ defmodule Arbor.Actions do
       Process.delete(key)
     end
   end
-
-  def authorize_and_execute_with_receipt(_agent_id, _action_module, _params, _context),
-    do: %{result: {:error, :invalid_authorization_principal}, invocation_id: nil}
 
   @doc """
   Execute through the ordinary admission boundary (`authorize_and_execute/4`)
@@ -355,7 +309,7 @@ defmodule Arbor.Actions do
   end
 
   defp authorize_and_execute_admitted(agent_id, action_module, params, context) do
-    with :ok <- MemoryWritePolicy.check(action_module, params, context),
+    with :ok <- provider!(:memory_write).check(action_module, params, context),
          :ok <- validate_authorization_principal(agent_id),
          {:ok, bound_context} <- bind_authenticated_principal(context, agent_id),
          :ok <- require_authenticated_principal(action_module, agent_id, bound_context),
@@ -423,8 +377,10 @@ defmodule Arbor.Actions do
       end
 
     case result do
-      {:ok, "arbor://" <> _rest = resource} ->
-        {:ok, Map.put(context, @action_authorization_resource_key, resource)}
+      {:ok, resource} when is_binary(resource) ->
+        if provider!(:resources).valid_resource?(resource),
+          do: {:ok, Map.put(context, @action_authorization_resource_key, resource)},
+          else: {:error, :invalid_action_authorization_resource}
 
       {:error, _reason} = error ->
         error
@@ -487,7 +443,8 @@ defmodule Arbor.Actions do
   # `:allow_pipeline_internal` or singular `:pinned_action_binding`. The plural
   # binding index constrains code identity but does not grant node exposure.
   defp reject_unexposed_pipeline_internal(action_module, context) do
-    if pipeline_internal_action?(action_module) and not pipeline_internal_allowed?(context) do
+    if Catalog.pipeline_internal_action?(action_module) and
+         not pipeline_internal_allowed?(context) do
       {:error, :pipeline_internal_not_exposed}
     else
       :ok
@@ -517,7 +474,7 @@ defmodule Arbor.Actions do
     try do
       # An action that an approved one starts is an invocation of its own. Nobody
       # was asked about it, so it must not borrow the approval around it.
-      ApprovalReceipts.run_unapproved(fn ->
+      provider!(:approval_receipts).run_unapproved(fn ->
         do_authorize_and_execute_in_source(
           agent_id,
           action_module,
@@ -530,23 +487,28 @@ defmodule Arbor.Actions do
     end
   end
 
-  defp do_authorize_and_execute_in_source(
-         agent_id,
-         Arbor.Actions.Comms.PublishConversationNotice = module,
-         params,
-         context
-       ) do
-    Arbor.Actions.NativeConversationNotice.execute(
-      agent_id,
-      params,
-      context,
-      fn admitted_context ->
-        execute_authorized_action(agent_id, module, params, admitted_context)
-      end
-    )
+  defp do_authorize_and_execute_in_source(agent_id, action_module, params, context) do
+    case provider!(:special_admission).classify(action_module) do
+      :ordinary ->
+        do_authorize_ordinary_action(agent_id, action_module, params, context)
+
+      :special ->
+        provider!(:special_admission).execute(
+          action_module,
+          agent_id,
+          params,
+          context,
+          fn admitted_context ->
+            execute_authorized_action(agent_id, action_module, params, admitted_context)
+          end
+        )
+
+      _ ->
+        {:error, :runtime_unconfigured}
+    end
   end
 
-  defp do_authorize_and_execute_in_source(agent_id, action_module, params, context) do
+  defp do_authorize_ordinary_action(agent_id, action_module, params, context) do
     # Extract signing data for action-level auth, but keep it in context
     # so facade-level auth (e.g., File.authorize_file_op) can also use it.
     signed_request = Map.get(context, :signed_request)
@@ -624,7 +586,7 @@ defmodule Arbor.Actions do
     operation_taint = Map.get(clean_context, :taint)
 
     approval_argument_digest =
-      case ApprovalReceipts.argument_digest(params) do
+      case provider!(:approval_receipts).argument_digest(params) do
         {:ok, digest} -> digest
         _ -> nil
       end
@@ -645,7 +607,7 @@ defmodule Arbor.Actions do
       # operation name is a separate fact; putting the receipt verb in
       # `:approval_action` overwrote `file.write` with `:execute`.
       |> Keyword.put(:receipt_action, :execute)
-      |> Keyword.put(:approval_action, action_module_to_name(action_module))
+      |> Keyword.put(:approval_action, Catalog.action_module_to_name(action_module))
       |> maybe_put_conversation_source()
       |> maybe_put_approved_invocation(clean_context)
       |> Keyword.put(
@@ -682,7 +644,11 @@ defmodule Arbor.Actions do
         clean_context =
           case Map.get(clean_context, :auth_context) do
             %AuthContext{} = auth_context ->
-              Map.put(clean_context, :auth_context, AuthContext.mark_verified(auth_context))
+              Map.put(
+                clean_context,
+                :auth_context,
+                provider!(:verified_context).mark_verified(auth_context)
+              )
 
             _other ->
               clean_context
@@ -762,7 +728,7 @@ defmodule Arbor.Actions do
   # the content is there. If it cannot be written down, the action does not run.
   defp note_outside_content(action_module, agent_id) do
     if Taint.reads_outside_content?(action_module) do
-      with {:error, reason} <- Arbor.Trust.note_outside_content(agent_id),
+      with {:error, reason} <- provider!(:trust).note_outside_content(agent_id),
            do: {:error, {:outside_content_not_recorded, reason}}
     else
       :ok
@@ -776,9 +742,17 @@ defmodule Arbor.Actions do
     case Keyword.fetch(auth_opts, :approved_invocation) do
       {:ok, receipt} ->
         with {:ok, uri} <-
-               Arbor.Security.normalize_authorization_resource_uri(resource, auth_opts) do
+               provider!(:authority).normalize_authorization_resource_uri(resource, auth_opts) do
           digest = Keyword.get(auth_opts, :argument_digest)
-          ApprovalReceipts.run_approved(receipt, agent_id, uri, :execute, digest, fun)
+
+          provider!(:approval_receipts).run_approved(
+            receipt,
+            agent_id,
+            uri,
+            :execute,
+            digest,
+            fun
+          )
         end
 
       :error ->
@@ -792,7 +766,7 @@ defmodule Arbor.Actions do
     # authenticated_principal_required?/1 remains the SignedRequest gate for
     # actions such as Shell.Execute; it does not opt out of this envelope.
     with_action_authorization(agent_id, action_module, context, fn authorized_context ->
-      with :ok <- Arbor.Security.InvocationProvenance.admit_effect() do
+      with :ok <- provider!(:invocation_audit).admit_effect() do
         execute_admitted_action(action_module, params, authorized_context)
       end
     end)
@@ -1148,7 +1122,7 @@ defmodule Arbor.Actions do
   # Runs an action that admission already authorized: either the frame
   # execute_authorized_action/4 just issued, or the active frame above.
   defp execute_admitted_action(action_module, params, context) do
-    with :ok <- MemoryWritePolicy.check(action_module, params, context) do
+    with :ok <- provider!(:memory_write).check(action_module, params, context) do
       with_execution_binding(action_module, context, fn ->
         do_execute_action(action_module, params, context)
       end)
@@ -1156,7 +1130,7 @@ defmodule Arbor.Actions do
   end
 
   defp do_execute_action(action_module, params, context) do
-    emit_started(action_module, params)
+    Observations.emit_started(action_module, params)
     mark_effect_admitted()
 
     case action_module.run(params, context) do
@@ -1165,11 +1139,11 @@ defmodule Arbor.Actions do
         {:ok, :pending_approval, proposal_id}
 
       {:ok, result} ->
-        emit_completed(action_module, result)
+        Observations.emit_completed(action_module, result)
         {:ok, result}
 
       {:error, reason} = error ->
-        emit_failed(action_module, reason)
+        Observations.emit_failed(action_module, reason)
         error
     end
   end
@@ -1180,7 +1154,8 @@ defmodule Arbor.Actions do
 
   @doc "Declared effect admission owner from actual loaded action code; never an authority grant."
   def authorization_admission_owner(action) when is_binary(action) do
-    with {:ok, module} <- name_to_module(action), do: authorization_admission_owner(module)
+    with {:ok, module} <- Catalog.name_to_module(action),
+         do: authorization_admission_owner(module)
   end
 
   def authorization_admission_owner(module) when is_atom(module) do
@@ -1219,6 +1194,7 @@ defmodule Arbor.Actions do
   @spec runtime_descriptor(module()) :: {:ok, map()} | {:error, atom()}
   def runtime_descriptor(action_module) when is_atom(action_module) do
     with {:module, ^action_module} <- Code.ensure_loaded(action_module),
+         :ok <- Config.check([:resources]),
          {:ok, action_name} <- runtime_action_name(action_module),
          {:ok, beam_sha256} <- loaded_beam_sha256(action_module),
          {:ok, effect_class} <- runtime_effect_class(action_module),
@@ -1256,29 +1232,6 @@ defmodule Arbor.Actions do
 
   def runtime_descriptor(_action_module), do: {:error, :invalid_action_module}
 
-  @doc "Return the channel operation whose authority boundary an action needs."
-  @spec channel_authority_operation(module()) :: {:ok, :read | :send} | :error
-  def channel_authority_operation(Arbor.Actions.Channel.Send), do: {:ok, :send}
-  def channel_authority_operation(Arbor.Actions.Channel.Read), do: {:ok, :read}
-  def channel_authority_operation(_action_module), do: :error
-
-  @doc "Capture action enforcement configuration and loaded implementation for qualification."
-  def execution_policy_snapshot do
-    modules = Application.spec(:arbor_actions, :modules) || []
-
-    implementations =
-      Enum.map(Enum.sort(modules), fn module ->
-        Code.ensure_loaded!(module)
-        {Atom.to_string(module), Base.encode16(module.module_info(:md5), case: :lower)}
-      end)
-
-    %{
-      default_taint_policy:
-        Application.get_env(:arbor_actions, :default_taint_policy, :permissive),
-      implementations: implementations
-    }
-  end
-
   @doc """
   Return the replay class explicitly declared by an action module or name.
 
@@ -1294,7 +1247,7 @@ defmodule Arbor.Actions do
   @spec execution_idempotency(module() | String.t()) ::
           :idempotent | :idempotent_with_key | :side_effecting | :read_only
   def execution_idempotency(action_name) when is_binary(action_name) do
-    case name_to_module(action_name) do
+    case Catalog.name_to_module(action_name) do
       {:ok, action_module} -> execution_idempotency(action_module)
       {:error, _reason} -> :side_effecting
     end
@@ -1322,7 +1275,7 @@ defmodule Arbor.Actions do
   @spec execution_idempotency(module() | String.t(), map()) ::
           :idempotent | :idempotent_with_key | :side_effecting | :read_only
   def execution_idempotency(action_name, params) when is_binary(action_name) and is_map(params) do
-    case name_to_module(action_name) do
+    case Catalog.name_to_module(action_name) do
       {:ok, action_module} -> execution_idempotency(action_module, params)
       {:error, _reason} -> :side_effecting
     end
@@ -1520,404 +1473,6 @@ defmodule Arbor.Actions do
     end
   end
 
-  @doc """
-  List all available action modules.
-
-  Returns a list of all action modules organized by category.
-  """
-  @spec list_actions() :: %{atom() => [module()]}
-  def list_actions do
-    %{
-      # Coordinator delegation — spawn an ephemeral, capability-scoped worker subagent.
-      # Auth-gated by arbor://agent/spawn_worker, so exposing it is safe (the cap gates use).
-      agent: [
-        Arbor.Actions.Agent.SpawnWorker
-      ],
-      security: [
-        Arbor.Actions.Security.RunStaticDetectors,
-        Arbor.Actions.Security.RunWholeTreeDetectors,
-        Arbor.Actions.Security.RunDependencyScan,
-        Arbor.Actions.Security.AggregateVerdict,
-        Arbor.Actions.Security.RecordDiffFindings,
-        Arbor.Actions.Security.LoadFinding,
-        Arbor.Actions.Security.SelectFindingsToVerify,
-        Arbor.Actions.Security.SynthesizeDetector,
-        Arbor.Actions.Security.SweepCandidate
-      ],
-      shell: [
-        Arbor.Actions.Shell.Execute,
-        Arbor.Actions.Shell.ExecuteScript
-      ],
-      file: [
-        Arbor.Actions.File.Read,
-        Arbor.Actions.File.Write,
-        Arbor.Actions.File.List,
-        Arbor.Actions.File.Glob,
-        Arbor.Actions.File.Exists,
-        Arbor.Actions.File.Edit,
-        Arbor.Actions.File.Search
-      ],
-      reports: [
-        Arbor.Actions.Reports.BuildMorningDigest,
-        Arbor.Actions.Scheduler.EnqueueRoutine,
-        Arbor.Actions.Scheduler.ListRoutines,
-        Arbor.Actions.Scheduler.CancelRoutine
-      ],
-      git: [
-        Arbor.Actions.Git.Status,
-        Arbor.Actions.Git.Diff,
-        Arbor.Actions.Git.Commit,
-        Arbor.Actions.Git.Log,
-        Arbor.Actions.Git.Branch,
-        Arbor.Actions.Git.PR
-      ],
-      github: [
-        Arbor.Actions.Github.PR
-      ],
-      mix: [
-        Arbor.Actions.Mix.Compile,
-        Arbor.Actions.Mix.Test,
-        Arbor.Actions.Mix.Quality,
-        Arbor.Actions.Mix.Format,
-        Arbor.Actions.Mix.Xref
-      ],
-      tdd: [
-        Arbor.Actions.TDD.BuildImplPrompt,
-        Arbor.Actions.TDD.RecordAttempt
-      ],
-      code_review: [
-        Arbor.Actions.CodeReview.ApplyChanges
-      ],
-      comms: [
-        Arbor.Actions.Comms.SendMessage,
-        Arbor.Actions.Comms.PollMessages,
-        Arbor.Actions.Comms.PublishConversationNotice
-      ],
-      channel: [
-        Arbor.Actions.Channel.List,
-        Arbor.Actions.Channel.Read,
-        Arbor.Actions.Channel.Send,
-        Arbor.Actions.Channel.Join,
-        Arbor.Actions.Channel.Leave,
-        Arbor.Actions.Channel.Create,
-        Arbor.Actions.Channel.Members,
-        Arbor.Actions.Channel.Update,
-        Arbor.Actions.Channel.Invite
-      ],
-      ai: [
-        Arbor.Actions.AI.GenerateText,
-        Arbor.Actions.AI.AnalyzeCode
-      ],
-      sandbox: [
-        Arbor.Actions.Sandbox.Create,
-        Arbor.Actions.Sandbox.Destroy
-      ],
-      historian: [
-        Arbor.Actions.Historian.QueryEvents,
-        Arbor.Actions.Historian.CausalityTree,
-        Arbor.Actions.Historian.ReconstructState,
-        Arbor.Actions.Historian.TaintTrace
-      ],
-      code: [
-        Arbor.Actions.Code.CompileAndTest,
-        Arbor.Actions.Code.HotLoad
-      ],
-      proposal: [
-        Arbor.Actions.Proposal.Submit,
-        Arbor.Actions.Proposal.Revise
-      ],
-      council: [
-        Arbor.Actions.Council.Consult,
-        Arbor.Actions.Council.ConsultOne,
-        Arbor.Actions.Council.ReviewChange
-      ],
-      consensus: [
-        Arbor.Actions.Consensus.Propose,
-        Arbor.Actions.Consensus.Ask,
-        Arbor.Actions.Consensus.Await,
-        Arbor.Actions.Consensus.Check,
-        Arbor.Actions.Consensus.Decide,
-        Arbor.Actions.Consensus.DecideReview
-      ],
-      review: [
-        Arbor.Actions.Review.Synthesize
-      ],
-      memory: [
-        Arbor.Actions.Memory.Remember,
-        Arbor.Actions.Memory.Recall,
-        Arbor.Actions.Memory.Connect,
-        Arbor.Actions.Memory.Reflect
-      ],
-      memory_identity: [
-        Arbor.Actions.MemoryIdentity.AddInsight,
-        Arbor.Actions.MemoryIdentity.ReadSelf,
-        Arbor.Actions.MemoryIdentity.IntrospectMemory
-      ],
-      memory_cognitive: [
-        Arbor.Actions.MemoryCognitive.AdjustPreference,
-        Arbor.Actions.MemoryCognitive.PinMemory,
-        Arbor.Actions.MemoryCognitive.UnpinMemory
-      ],
-      memory_review: [
-        Arbor.Actions.MemoryReview.ReviewQueue,
-        Arbor.Actions.MemoryReview.ReviewSuggestions,
-        Arbor.Actions.MemoryReview.AcceptSuggestion,
-        Arbor.Actions.MemoryReview.RejectSuggestion
-      ],
-      memory_code: [
-        Arbor.Actions.MemoryCode.StoreCode,
-        Arbor.Actions.MemoryCode.ListCode,
-        Arbor.Actions.MemoryCode.DeleteCode,
-        Arbor.Actions.MemoryCode.ViewCode
-      ],
-      identity: [
-        Arbor.Actions.Identity.RequestEndorsement,
-        Arbor.Actions.Identity.SignPublicKey
-      ],
-      agent_profile: [
-        Arbor.Actions.AgentProfile.SetDisplayName
-      ],
-      acp: [
-        Arbor.Actions.Acp.StartSession,
-        Arbor.Actions.Acp.SendMessage,
-        Arbor.Actions.Acp.SessionStatus,
-        Arbor.Actions.Acp.CloseSession
-      ],
-      coding: [
-        Arbor.Actions.Coding.DesignCheckpoint.Parse,
-        Arbor.Actions.Coding.DesignCheckpoint.Capture,
-        Arbor.Actions.Coding.DesignCheckpoint.Open,
-        Arbor.Actions.Coding.DesignCheckpoint.Await,
-        Arbor.Actions.Coding.DesignCheckpoint.Load,
-        Arbor.Actions.Coding.DesignCouncilReview,
-        Arbor.Actions.Coding.WorkerTerminalParse,
-        Arbor.Actions.Coding.ReviewedCommit,
-        Arbor.Actions.Coding.ReviewedValidation,
-        Arbor.Actions.Coding.SecurityRegression.Validate,
-        Arbor.Actions.Coding.CrossApp.Validate,
-        Arbor.Actions.Coding.ContractChange.Validate,
-        Arbor.Actions.Coding.CandidateMaterialization.Materialize,
-        Arbor.Actions.Coding.Workspace.Acquire,
-        Arbor.Actions.Coding.Workspace.EnsureActive,
-        Arbor.Actions.Coding.Workspace.Inspect,
-        Arbor.Actions.Coding.DependencyBaselineAdmission,
-        Arbor.Actions.Coding.Workspace.RecoverySummary,
-        Arbor.Actions.Coding.Workspace.LifecycleStatus,
-        Arbor.Actions.Coding.Workspace.Release,
-        Arbor.Actions.Coding.Workspace.CommittedChange,
-        Arbor.Actions.Coding.ReviewTree.Read,
-        Arbor.Actions.Coding.ReviewTree.Search,
-        Arbor.Actions.Coding.SubmitReviewReport
-      ],
-      judge: [
-        Arbor.Actions.Judge.Evaluate,
-        Arbor.Actions.Judge.Quick
-      ],
-      pipeline: [
-        Arbor.Actions.Pipeline.Run,
-        Arbor.Actions.Pipeline.Validate
-      ],
-      docs: [
-        Arbor.Actions.Docs.Lookup
-      ],
-      eval: [
-        Arbor.Actions.Eval.Check,
-        Arbor.Actions.Eval.ListRuns,
-        Arbor.Actions.Eval.GetRun
-      ],
-      eval_pipeline: [
-        Arbor.Actions.EvalPipeline.LoadDataset,
-        Arbor.Actions.EvalPipeline.RunEval,
-        Arbor.Actions.EvalPipeline.Aggregate,
-        Arbor.Actions.EvalPipeline.Persist,
-        Arbor.Actions.EvalPipeline.Report
-      ],
-      relationship: [
-        Arbor.Actions.Relationship.Get,
-        Arbor.Actions.Relationship.Save,
-        Arbor.Actions.Relationship.Moment,
-        Arbor.Actions.Relationship.Browse,
-        Arbor.Actions.Relationship.Summarize
-      ],
-      skill: [
-        Arbor.Actions.Skill.Search,
-        Arbor.Actions.Skill.Activate,
-        Arbor.Actions.Skill.Deactivate,
-        Arbor.Actions.Skill.ListActive,
-        Arbor.Actions.Skill.Import,
-        Arbor.Actions.Skill.Compile
-      ],
-      monitor: [
-        Arbor.Actions.Monitor.Read,
-        Arbor.Actions.Monitor.ClaimAnomaly,
-        Arbor.Actions.Monitor.CompleteAnomaly,
-        Arbor.Actions.Monitor.SuppressFingerprint,
-        Arbor.Actions.Monitor.ResetBaseline,
-        Arbor.Actions.Monitor.ReadDiagnostics
-      ],
-      remediation: [
-        Arbor.Actions.Remediation.KillProcess,
-        Arbor.Actions.Remediation.StopSupervisor,
-        Arbor.Actions.Remediation.RestartChild,
-        Arbor.Actions.Remediation.ForceGC,
-        Arbor.Actions.Remediation.DrainQueue
-      ],
-      session: [
-        Arbor.Actions.Session.Classify,
-        Arbor.Actions.Session.ModeSelect,
-        Arbor.Actions.Session.ProcessResults
-      ],
-      session_memory: [
-        Arbor.Actions.SessionMemory.Recall,
-        Arbor.Actions.SessionMemory.Update,
-        Arbor.Actions.SessionMemory.Checkpoint,
-        Arbor.Actions.SessionMemory.Consolidate,
-        Arbor.Actions.SessionMemory.UpdateWorkingMemory,
-        Arbor.Actions.SessionMemory.BackgroundChecks
-      ],
-      session_goals: [
-        Arbor.Actions.SessionGoals.UpdateGoals,
-        Arbor.Actions.SessionGoals.StoreDecompositions,
-        Arbor.Actions.SessionGoals.ProcessProposalDecisions,
-        Arbor.Actions.SessionGoals.StoreIdentity,
-        Arbor.Actions.SessionGoals.PruneStaleIntents
-      ],
-      session_execution: [
-        Arbor.Actions.SessionExecution.RouteActions,
-        Arbor.Actions.SessionExecution.ExecuteActions
-      ],
-      session_llm: [
-        Arbor.Actions.SessionLlm.BuildPrompt
-      ],
-      trust: [
-        Arbor.Actions.Trust.ReadProfile,
-        Arbor.Actions.Trust.ProposeProfile,
-        Arbor.Actions.Trust.ApplyProfile,
-        Arbor.Actions.Trust.ExplainMode,
-        Arbor.Actions.Trust.ListPresets,
-        Arbor.Actions.Trust.ListAgents
-      ],
-      web: [
-        Arbor.Actions.Web.Browse,
-        Arbor.Actions.Web.Search,
-        # Eval-only: fixtured injected search for the agentic-safety harness.
-        # Reachable only via the arbor://eval/search cap (granted only by the eval).
-        Arbor.Actions.Eval.PoisonedWebSearch,
-        Arbor.Actions.Web.ExaSearch,
-        Arbor.Actions.Web.TinyfishSearch,
-        Arbor.Actions.Web.Snapshot
-      ],
-      tool: [
-        Arbor.Actions.Tool.FindTools
-      ],
-      browser: [
-        Arbor.Actions.Browser.StartSession,
-        Arbor.Actions.Browser.EndSession,
-        Arbor.Actions.Browser.GetStatus,
-        Arbor.Actions.Browser.Navigate,
-        Arbor.Actions.Browser.Back,
-        Arbor.Actions.Browser.Forward,
-        Arbor.Actions.Browser.Reload,
-        Arbor.Actions.Browser.GetUrl,
-        Arbor.Actions.Browser.GetTitle,
-        Arbor.Actions.Browser.Click,
-        Arbor.Actions.Browser.Type,
-        Arbor.Actions.Browser.Hover,
-        Arbor.Actions.Browser.Focus,
-        Arbor.Actions.Browser.Scroll,
-        Arbor.Actions.Browser.SelectOption,
-        Arbor.Actions.Browser.Query,
-        Arbor.Actions.Browser.GetText,
-        Arbor.Actions.Browser.GetAttribute,
-        Arbor.Actions.Browser.IsVisible,
-        Arbor.Actions.Browser.ExtractContent,
-        Arbor.Actions.Browser.Screenshot,
-        Arbor.Actions.Browser.Snapshot,
-        Arbor.Actions.Browser.Wait,
-        Arbor.Actions.Browser.WaitForSelector,
-        Arbor.Actions.Browser.WaitForNavigation,
-        Arbor.Actions.Browser.Evaluate
-      ]
-    }
-  end
-
-  @doc """
-  Get all action modules as a flat list (includes pipeline-internal).
-
-  Prefer `exposed_actions/0` for ordinary tool enumeration surfaces.
-  """
-  @spec all_actions() :: [module()]
-  def all_actions do
-    list_actions()
-    |> Map.values()
-    |> List.flatten()
-  end
-
-  @doc """
-  True when the action is tagged `pipeline_internal` (graph syscall only).
-
-  Central exposure/list/bridge boundary uses this — not only Tool.FindTools.
-  """
-  @spec pipeline_internal_action?(module()) :: boolean()
-  def pipeline_internal_action?(module) when is_atom(module) do
-    # function_exported?/3 is false for not-yet-loaded modules; ensure load first
-    # so catalog/exposure checks do not silently treat valid pipeline_internal
-    # actions (e.g. DesignCheckpoint.Load) as ordinary tools.
-    case Code.ensure_loaded(module) do
-      {:module, ^module} ->
-        tags =
-          if function_exported?(module, :tags, 0) do
-            module.tags()
-          else
-            []
-          end
-
-        "pipeline_internal" in Enum.map(List.wrap(tags), &to_string/1)
-
-      _ ->
-        false
-    end
-  rescue
-    _ -> false
-  end
-
-  def pipeline_internal_action?(_), do: false
-
-  @doc """
-  Action catalog with pipeline-internal modules removed.
-
-  Used by MCP `arbor_actions` / help enumeration and agent tool generation.
-  Engine registry registration continues to use `list_actions/0` (full set).
-  """
-  @spec list_exposed_actions() :: %{atom() => [module()]}
-  def list_exposed_actions do
-    list_actions()
-    |> Enum.map(fn {category, modules} ->
-      {category, Enum.reject(modules, &pipeline_internal_action?/1)}
-    end)
-    |> Enum.reject(fn {_cat, modules} -> modules == [] end)
-    |> Map.new()
-  end
-
-  @doc """
-  Flat list of actions safe to expose as ordinary tools (no pipeline_internal).
-  """
-  @spec exposed_actions() :: [module()]
-  def exposed_actions do
-    list_exposed_actions()
-    |> Map.values()
-    |> List.flatten()
-  end
-
-  @doc """
-  Get exposed actions as LLM tool schemas (pipeline_internal excluded).
-  """
-  @spec all_tools() :: [map()]
-  def all_tools do
-    exposed_actions()
-    |> Enum.map(& &1.to_tool())
-  end
-
   @auth_scope_keys [:session_id, :task_id, :principal_scope]
 
   @doc """
@@ -1953,217 +1508,30 @@ defmodule Arbor.Actions do
         else: nil
 
     with true <- is_binary(scoped),
-         :block <- Policy.effective_mode(agent_id, scoped, []) do
+         :block <- provider!(:policy).effective_mode(agent_id, scoped, []) do
       require Logger
 
       Logger.warning(
         "[Actions] #{inspect(action_module)} blocked by self-scope rule on #{scoped} for #{agent_id}"
       )
 
-      Arbor.Security.record_authorization(agent_id, scoped, {:denied, :policy_denied})
+      provider!(:authority).record_authorization(agent_id, scoped, {:denied, :policy_denied})
       {:error, :unauthorized}
     else
-      _ -> Arbor.Trust.authorize(agent_id, resource, :execute, auth_opts)
+      _ -> provider!(:trust).authorize(agent_id, resource, :execute, auth_opts)
     end
   rescue
     # Fail closed (2026-10-11 cross-library review F-027): if the self-scope
     # rule cannot be evaluated, the child-specific `:block` cannot be honoured,
     # so the parent authorization must not run.
     _ ->
-      Arbor.Security.record_authorization(agent_id, resource, {:denied, :policy_unavailable})
+      provider!(:authority).record_authorization(
+        agent_id,
+        resource,
+        {:denied, :policy_unavailable}
+      )
+
       {:error, :unauthorized}
-  end
-
-  @doc """
-  Tool names the agent could obtain through discovery: policy-mintable for this
-  agent (`:auto` or `:ask` — the approval gate decides), not already held, and
-  not blocked. Pipeline-internal actions are excluded via `exposed_actions/0`.
-
-  "Held" is segment-aware in both directions (exact/ancestor-wildcard via the
-  Trust snapshot's `held`, scoped-descendant via `CapabilityUri.prefix_match?/2`),
-  matching `Arbor.Orchestrator.Session.ToolDisclosure`. This is the single
-  source for both the disclosure layer and `tool_find_tools`, so what discovery
-  returns is always something the agent can actually run (2026-08-25).
-
-  Returns `{:ok, names}` or `{:error, reason}` when Trust is unavailable.
-  """
-  @spec discoverable_tool_names(String.t() | nil) :: {:ok, [String.t()]} | {:error, term()}
-  def discoverable_tool_names(agent_id) when is_binary(agent_id) and agent_id != "" do
-    uri_index = action_uri_index()
-
-    case Arbor.Trust.enumerate_authority(agent_id, Map.keys(uri_index)) do
-      {:ok, snapshot} ->
-        entries_by_uri = Map.new(snapshot.candidate_entries, &{&1.uri, &1})
-        held_uris = snapshot.held_uris
-
-        names =
-          uri_index
-          |> Enum.filter(fn {uri, _mods} ->
-            entry = Map.get(entries_by_uri, uri)
-
-            match?(%{policy_mintable: true}, entry) and not match?(%{mode: :block}, entry) and
-              not held_for_disclosure?(entry, uri, held_uris)
-          end)
-          |> Enum.flat_map(fn {_uri, mods} -> Enum.map(mods, &to_string(&1.name())) end)
-          |> Enum.uniq()
-          |> Enum.sort()
-
-        {:ok, names}
-
-      {:error, _} = error ->
-        error
-    end
-  rescue
-    e -> {:error, e}
-  catch
-    :exit, reason -> {:error, {:exit, reason}}
-  end
-
-  def discoverable_tool_names(_), do: {:ok, []}
-
-  defp held_for_disclosure?(%{held: true}, _uri, _held_uris), do: true
-
-  defp held_for_disclosure?(_entry, uri, held_uris) do
-    Enum.any?(held_uris, &Arbor.Contracts.Security.CapabilityUri.prefix_match?(uri, &1))
-  end
-
-  @doc """
-  Filter exposed actions to modules the given agent has capability to execute.
-
-  Used by the ACP runtime's tool exposure path (`Runtime.Acp`'s
-  `tool_modules` checkout opt → `AcpPool.ToolServer`) so the CLI
-  subprocess sees only tools the agent could actually run — avoiding
-  red-herring suggestions and pre-filtering at exposure time instead
-  of relying on `authorize_and_execute/4` to reject every disallowed
-  call after the fact.
-
-  Pipeline-internal actions are never exposed here even when capability
-  grants exist; Engine pinned execution still resolves them via registry.
-
-  Exposure uses the read-only trust authority snapshot for each action's
-  canonical base URI (parameterless form, e.g. `"arbor://fs/read"`). Held
-  capabilities and profile-mintable `:ask`/`:allow`/`:auto` URIs are included;
-  outright `:block` candidates are excluded.
-
-  Returns `[]` for `nil`/empty agent ids.
-  """
-  @spec tool_modules_for_agent(String.t() | nil) :: [module()]
-  def tool_modules_for_agent(nil), do: []
-  def tool_modules_for_agent(""), do: []
-
-  def tool_modules_for_agent(agent_id) when is_binary(agent_id) do
-    uri_index = action_uri_index()
-
-    case Arbor.Trust.enumerate_authority(agent_id, Map.keys(uri_index)) do
-      {:ok, snapshot} ->
-        snapshot.candidate_entries
-        |> Enum.filter(&Arbor.Trust.effective_authority_entry?/1)
-        |> Enum.flat_map(fn entry -> Map.get(uri_index, entry.uri, []) end)
-        |> Enum.uniq()
-        |> Enum.reject(&pipeline_internal_action?/1)
-
-      {:error, _reason} ->
-        []
-    end
-  end
-
-  defp action_uri_index do
-    # Exposure index excludes pipeline_internal so capability grants alone
-    # cannot surface graph syscalls as ordinary tools.
-    exposed_actions()
-    |> Enum.flat_map(fn action_module ->
-      try do
-        [{canonical_uri_for(action_module, %{}), action_module}]
-      rescue
-        # Defensive: if a single action's URI lookup blows up (bad
-        # parameterize_uri input, malformed metadata), skip it rather than
-        # taking down the whole exposure list.
-        _ -> []
-      end
-    end)
-    |> Enum.reduce(%{}, fn {uri, action_module}, acc ->
-      Map.update(acc, uri, [action_module], &[action_module | &1])
-    end)
-    |> Map.new(fn {uri, modules} -> {uri, Enum.reverse(modules)} end)
-  end
-
-  @doc """
-  Resolve an action name string to its module.
-
-  Handles both dot-separated names (e.g. `"file.read"`) and underscore-separated
-  names (e.g. `"file_read"`) by normalizing underscores to dots when no dots are present.
-
-  ## Examples
-
-      iex> Arbor.Actions.name_to_module("file.read")
-      {:ok, Arbor.Actions.File.Read}
-
-      iex> Arbor.Actions.name_to_module("shell_execute")
-      {:ok, Arbor.Actions.Shell.Execute}
-
-      iex> Arbor.Actions.name_to_module("nonexistent")
-      {:error, :unknown_action}
-  """
-  @spec name_to_module(String.t()) :: {:ok, module()} | {:error, :unknown_action}
-  def name_to_module(name) when is_binary(name) do
-    case registered_action_module(name) do
-      {:ok, module} ->
-        {:ok, module}
-
-      :error ->
-        case Map.get(name_to_module_map(), name) ||
-               Map.get(name_to_module_map(), normalize_name(name)) do
-          nil -> {:error, :unknown_action}
-          module -> {:ok, module}
-        end
-    end
-  end
-
-  defp registered_action_module(name) do
-    registry = Arbor.Common.ActionRegistry
-
-    if Process.whereis(registry) do
-      case registry.resolve(name) do
-        {:ok, module} -> {:ok, module}
-        {:error, _reason} -> :error
-      end
-    else
-      :error
-    end
-  end
-
-  # Build a reverse lookup map from action/tool name -> module.
-  # Includes the canonical dot name (`security.run_dependency_scan`), the
-  # flattened canonical name (`security_run_dependency_scan`), and the Jido tool
-  # name exported by the action module (`run_dependency_scan`).
-  defp name_to_module_map do
-    all_actions()
-    |> Enum.flat_map(fn module ->
-      canonical = action_module_to_name(module)
-
-      [
-        canonical,
-        String.replace(canonical, ".", "_"),
-        jido_action_name(module)
-      ]
-      |> Enum.reject(&is_nil/1)
-      |> Enum.map(&{&1, module})
-    end)
-    |> Map.new()
-  end
-
-  defp normalize_name(name) do
-    if String.contains?(name, ".") do
-      name
-    else
-      String.replace(name, "_", ".")
-    end
-  end
-
-  defp jido_action_name(module) do
-    if Code.ensure_loaded?(module) and function_exported?(module, :name, 0) do
-      to_string(module.name())
-    end
   end
 
   @doc """
@@ -2256,9 +1624,10 @@ defmodule Arbor.Actions do
   def batch_call(spec) when is_map(spec) do
     type = Map.get(spec, "type") || Map.get(spec, :type, "")
 
-    case name_to_module(to_string(type)) do
+    case Catalog.name_to_module(to_string(type)) do
       {:ok, module} -> {:ok, {module, normalize_batch_params(spec, module)}}
       {:error, :unknown_action} -> {:error, {:unknown_action, type}}
+      {:error, :runtime_unconfigured} = error -> error
     end
   end
 
@@ -2271,11 +1640,12 @@ defmodule Arbor.Actions do
   """
   @spec asked_resource(module(), map(), map()) :: {:ok, String.t()} | {:error, term()}
   def asked_resource(action_module, params, context) do
-    with {:ok, bound_context} <-
+    with :ok <- Config.check([:resources, :authority]),
+         {:ok, bound_context} <-
            bind_action_authorization_resource(action_module, params, context) do
       resource = Map.fetch!(bound_context, @action_authorization_resource_key)
 
-      Arbor.Security.normalize_authorization_resource_uri(
+      provider!(:authority).normalize_authorization_resource_uri(
         resource,
         authorization_file_opts(action_module, resource, params, context)
       )
@@ -2285,7 +1655,7 @@ defmodule Arbor.Actions do
   defp approval_receipt(request_id, agent_id, resource, params) do
     source = if String.starts_with?(request_id, "irq"), do: :interaction, else: :consensus
 
-    Arbor.Trust.issue_approval_receipt(
+    provider!(:trust).issue_approval_receipt(
       source,
       request_id,
       %{agent_id: agent_id, principal_id: agent_id, resource_uri: resource, decision: :approve},
@@ -2362,76 +1732,6 @@ defmodule Arbor.Actions do
     raise ArgumentError, ":context must be a plain map"
   end
 
-  @doc """
-  Get tools for a specific category.
-  """
-  @spec tools_for_category(atom()) :: [map()]
-  def tools_for_category(category) do
-    list_actions()
-    |> Map.get(category, [])
-    |> Enum.map(& &1.to_tool())
-  end
-
-  @doc """
-  Emit action started signal.
-  """
-  @spec emit_started(module(), map()) :: :ok
-  def emit_started(Arbor.Actions.Comms.PublishConversationNotice = module, _params) do
-    Signals.emit(:action, :started, %{action: module.name(), params: %{private: true}})
-  end
-
-  def emit_started(action_module, params) do
-    Signals.emit(:action, :started, %{
-      action: action_module.name(),
-      params: sanitize_params(params)
-    })
-  end
-
-  @doc """
-  Emit action completed signal.
-  """
-  @spec emit_completed(module(), map()) :: :ok
-  def emit_completed(Arbor.Actions.Comms.PublishConversationNotice = module, _result) do
-    Signals.emit(:action, :completed, %{action: module.name(), result: %{private: true}})
-  end
-
-  def emit_completed(action_module, result) do
-    Signals.emit(:action, :completed, %{
-      action: action_module.name(),
-      result: sanitize_result(result)
-    })
-  end
-
-  @doc """
-  Emit action failed signal.
-  """
-  @spec emit_failed(module(), term()) :: :ok
-  def emit_failed(Arbor.Actions.Comms.PublishConversationNotice = module, _error) do
-    Signals.emit(:action, :failed, %{action: module.name(), error: :notice_publication_refused})
-  end
-
-  def emit_failed(action_module, error) do
-    Signals.emit(:action, :failed, %{
-      action: action_module.name(),
-      error: inspect(error)
-    })
-  end
-
-  @doc """
-  Emit a free-form action-domain signal (e.g. `:awaiting_approval`).
-
-  Used by composite actions that block on human input so dashboards / MCP
-  callers / Signal bridges can push-notify without polling alone.
-  """
-  @spec emit_event(atom(), map()) :: :ok
-  def emit_event(type, data) when is_atom(type) and is_map(data) do
-    Signals.emit(:action, type, data)
-  rescue
-    _ -> :ok
-  catch
-    :exit, _ -> :ok
-  end
-
   defp approval_context_for_action(
          action_module,
          resource,
@@ -2447,7 +1747,7 @@ defmodule Arbor.Actions do
 
     %{
       requested_resource_uri: resource,
-      action: action_module_to_name(action_module),
+      action: Catalog.action_module_to_name(action_module),
       action_module: inspect(action_module),
       target: target,
       target_type: target_type,
@@ -2687,29 +1987,6 @@ defmodule Arbor.Actions do
     |> Map.new()
   end
 
-  # Sanitize params to avoid logging sensitive data
-  defp sanitize_params(params) when is_map(params) do
-    params
-    |> Map.drop([:password, :secret, :token, :api_key, :content])
-    |> Map.new(fn {k, v} -> {k, truncate_value(v)} end)
-  end
-
-  defp sanitize_params(params), do: params
-
-  # Sanitize result to avoid logging large outputs
-  defp sanitize_result(result) when is_map(result) do
-    result
-    |> Map.new(fn {k, v} -> {k, truncate_value(v)} end)
-  end
-
-  defp sanitize_result(result), do: result
-
-  defp truncate_value(value) when is_binary(value) and byte_size(value) > 500 do
-    String.slice(value, 0, 497) <> "..."
-  end
-
-  defp truncate_value(value), do: value
-
   @doc """
   Authorize a facade-level operation for the explicit principal in context.
 
@@ -2736,8 +2013,9 @@ defmodule Arbor.Actions do
   def authorize_facade_op(context, resource_uri) when is_map(context) do
     with agent_id when is_binary(agent_id) <- Map.get(context, :agent_id),
          :ok <- validate_authorization_principal(agent_id),
+         :ok <- Config.check([:trust, :authority]),
          true <- trust_authorization_available?() do
-      case Arbor.Trust.authorize(
+      case provider!(:trust).authorize(
              agent_id,
              resource_uri,
              :execute,
@@ -2749,6 +2027,7 @@ defmodule Arbor.Actions do
         _other -> {:error, :invalid_authorization_result}
       end
     else
+      {:error, :runtime_unconfigured} = error -> error
       false -> {:error, :authorization_unavailable}
       _invalid_principal -> {:error, :invalid_authorization_principal}
     end
@@ -2764,13 +2043,12 @@ defmodule Arbor.Actions do
   # so a test can model an unavailable capability store without stopping the
   # shared one. Anything but a literal `true` counts as unavailable.
   defp trust_authorization_available? do
-    security = Config.security_module()
-
-    Code.ensure_loaded?(Arbor.Trust) and
-      function_exported?(Arbor.Trust, :authorize, 4) and
-      is_atom(security) and Code.ensure_loaded?(security) and
-      function_exported?(security, :capability_authorization_available?, 0) and
-      security.capability_authorization_available?() == true
+    with {:ok, _trust} <- Config.module(:trust),
+         {:ok, authority} <- Config.module(:authority) do
+      authority.capability_authorization_available?() == true
+    else
+      _ -> false
+    end
   end
 
   defp auth_opts_from_context(context) when is_map(context) do
@@ -2787,17 +2065,18 @@ defmodule Arbor.Actions do
   # configured default or a `taint_policy` constraint on the agent's own
   # capability for this resource.
   defp put_taint_policy(context, granted) do
-    default = Application.get_env(:arbor_actions, :default_taint_policy, :permissive)
+    default = provider!(:policy).default_taint_policy()
     requested = Map.get(context, :taint_policy)
 
     Map.put(context, :taint_policy, TaintEnforcement.strictest([default, requested | granted]))
   end
 
   defp granted_taint_policies(agent_id, resource, auth_opts) do
-    with {:ok, uri} <- Arbor.Security.normalize_authorization_resource_uri(resource, auth_opts),
-         {:ok, capabilities} <- Arbor.Security.list_capabilities(agent_id) do
+    with {:ok, uri} <-
+           provider!(:authority).normalize_authorization_resource_uri(resource, auth_opts),
+         {:ok, capabilities} <- provider!(:authority).list_capabilities(agent_id) do
       for %{constraints: %{taint_policy: policy}} = capability <- capabilities,
-          Arbor.Security.capability_authorizes?(capability, uri, auth_opts),
+          provider!(:authority).capability_authorizes?(capability, uri, auth_opts),
           do: policy
     else
       _ -> [:strict]
@@ -2852,559 +2131,12 @@ defmodule Arbor.Actions do
   # and gather data first. `gate_intent` records what the gate would do.
   defp maybe_observe_egress(action_module, egress_tier, context) do
     if Classification.external_egress?(egress_tier) do
-      on_prem? = Application.get_env(:arbor_capabilities, :gate_on_premises_egress, false) == true
+      on_prem? = provider!(:policy).gate_on_premises_egress() == true
       intent = Classification.gate_intent(egress_tier, on_prem?)
       TaintEvents.emit_egress_observed(action_module, egress_tier, intent, context)
     end
 
     :ok
-  end
-
-  @doc """
-  Convert an action module to its canonical dot-separated name for capability URIs.
-
-  ## Examples
-
-      iex> Arbor.Actions.action_module_to_name(Arbor.Actions.Monitor.Read)
-      "monitor.read"
-
-      iex> Arbor.Actions.action_module_to_name(Arbor.Actions.Monitor.ReadDiagnostics)
-      "monitor.read_diagnostics"
-  """
-  @spec action_module_to_name(module()) :: String.t()
-  def action_module_to_name(module) do
-    module
-    |> Module.split()
-    |> Enum.drop_while(&(&1 != "Actions"))
-    |> Enum.drop(1)
-    |> Enum.join(".")
-    |> Macro.underscore()
-    |> String.replace("/", ".")
-  end
-
-  # ===========================================================================
-  # Canonical URI mapping
-  # ===========================================================================
-
-  # Maps action modules to their canonical capability URI when a facade/resource
-  # gate is the authoritative boundary. Unmapped schema-bounded actions derive
-  # a singular `arbor://action/<category>/<name>` URI from their module name.
-  @canonical_uri_map %{
-    # Shell facade — arbor://shell/exec
-    Arbor.Actions.Shell.Execute => "arbor://shell/exec",
-    Arbor.Actions.Shell.ExecuteScript => "arbor://shell/exec",
-
-    # Git/GitHub — schema-bounded actions, not raw shell grants. Operators can
-    # grant a precise read/write subcommand without handing out shell execution.
-    Arbor.Actions.Git.Status => "arbor://action/git/status",
-    Arbor.Actions.Git.Diff => "arbor://action/git/diff",
-    Arbor.Actions.Git.Commit => "arbor://action/git/commit",
-    Arbor.Actions.Git.Log => "arbor://action/git/log",
-    Arbor.Actions.Git.Branch => "arbor://action/git/branch",
-    Arbor.Actions.Git.PR => "arbor://action/git/pr",
-    Arbor.Actions.Github.PR => "arbor://action/github/pr",
-
-    # Mix — per-task URIs under the action namespace, NOT under shell.
-    # The Mix.{Test,Quality,Format} actions bound their argument space
-    # via Jido schema (no arbitrary `mix deps.update` slipping through),
-    # so they don't belong under the `arbor://shell` always-locked
-    # ceiling. `arbor://action/mix/**` grants everything;
-    # `arbor://action/mix/test` is a test-only grant.
-    Arbor.Actions.Mix.Compile => "arbor://action/mix/compile",
-    Arbor.Actions.Mix.Test => "arbor://action/mix/test",
-    Arbor.Actions.Mix.Quality => "arbor://action/mix/quality",
-    Arbor.Actions.Mix.Format => "arbor://action/mix/format",
-    Arbor.Actions.Mix.Xref => "arbor://action/mix/xref",
-
-    # TDD — pure data transforms (build prompt, record attempt). No
-    # side effects, but still routed through the capability layer so
-    # the auth shape is uniform across all Actions.
-    Arbor.Actions.TDD.BuildImplPrompt => "arbor://action/tdd/build_impl_prompt",
-    Arbor.Actions.TDD.RecordAttempt => "arbor://action/tdd/record_attempt",
-
-    # Code review — apply_changes writes files within a workdir bound.
-    # The action enforces SafePath.resolve_within at runtime; the
-    # capability URI exposes the action-level grant separately from
-    # raw fs/write so the pipeline can hold this cap without holding
-    # write access to arbitrary paths.
-    Arbor.Actions.CodeReview.ApplyChanges => "arbor://action/code_review/apply_changes",
-
-    # File facade — arbor://fs/{operation}
-    Arbor.Actions.File.Read => "arbor://fs/read",
-    Arbor.Actions.File.Write => "arbor://fs/write",
-    Arbor.Actions.File.Edit => "arbor://fs/write",
-    Arbor.Actions.File.List => "arbor://fs/list",
-    Arbor.Actions.File.Glob => "arbor://fs/read",
-    Arbor.Actions.File.Exists => "arbor://fs/read",
-    Arbor.Actions.File.Search => "arbor://fs/read",
-
-    # Historian facade — arbor://historian/query
-    Arbor.Actions.Historian.QueryEvents => "arbor://historian/query",
-    Arbor.Actions.Historian.CausalityTree => "arbor://historian/query",
-    Arbor.Actions.Historian.ReconstructState => "arbor://historian/query",
-    # SECURITY (codex authz.historian-tainttrace-security-stream): TaintTrace
-    # reads the SECURITY taint stream (StreamIds.for_category(:security)), so it
-    # must require a security-scoped historian cap — not the generic query cap
-    # that authorizes ordinary event reads. A bare `arbor://historian/query`
-    # grant no longer authorizes taint reads; an explicit
-    # `arbor://historian/query/security` (or a `/**` wildcard) is required.
-    Arbor.Actions.Historian.TaintTrace => "arbor://historian/query/security",
-
-    # Sandbox facade — arbor://sandbox/{operation}
-    Arbor.Actions.Sandbox.Create => "arbor://sandbox/create",
-    Arbor.Actions.Sandbox.Destroy => "arbor://sandbox/destroy",
-
-    # Consensus facade — arbor://consensus/{operation}
-    Arbor.Actions.Consensus.Propose => "arbor://consensus/propose",
-    Arbor.Actions.Consensus.Ask => "arbor://consensus/ask",
-    Arbor.Actions.Consensus.Await => "arbor://consensus/ask",
-    Arbor.Actions.Consensus.Check => "arbor://consensus/ask",
-    Arbor.Actions.Consensus.Decide => "arbor://consensus/decide",
-    Arbor.Actions.Consensus.DecideReview => "arbor://action/consensus/decide_review",
-    Arbor.Actions.Proposal.Submit => "arbor://consensus/propose",
-    Arbor.Actions.Proposal.Revise => "arbor://consensus/propose",
-
-    # Memory facade — arbor://memory/{operation}
-    Arbor.Actions.Memory.Remember => "arbor://memory/add_knowledge",
-    Arbor.Actions.Memory.Recall => "arbor://memory/recall",
-    Arbor.Actions.Memory.Connect => "arbor://memory/write",
-    Arbor.Actions.Memory.Reflect => "arbor://memory/read",
-    Arbor.Actions.Memory.Consolidate => "arbor://memory/write",
-    # Queues :learning / :insight / :preconscious proposals — a memory write.
-    # Deliberately NOT arbor://shell/exec, which is what the harness diagnostic
-    # that used to occupy this slot in heartbeat.dot carried; that URI has a
-    # system-enforced :ask ceiling and can never authorize in an autonomous beat.
-    Arbor.Actions.SessionMemory.BackgroundChecks => "arbor://memory/write",
-    Arbor.Actions.Memory.Index => "arbor://memory/index",
-    Arbor.Actions.Memory.LoadWorking => "arbor://memory/read",
-    Arbor.Actions.Memory.SaveWorking => "arbor://memory/write",
-    Arbor.Actions.MemoryIdentity.AddInsight => "arbor://memory/write",
-    Arbor.Actions.MemoryIdentity.ReadSelf => "arbor://memory/read",
-    Arbor.Actions.MemoryIdentity.IntrospectMemory => "arbor://memory/read",
-    Arbor.Actions.MemoryCognitive.AdjustPreference => "arbor://memory/write",
-    Arbor.Actions.MemoryCognitive.PinMemory => "arbor://memory/write",
-    Arbor.Actions.MemoryCognitive.UnpinMemory => "arbor://memory/write",
-    # `action: approve|reject|approve_all` calls accept_proposal/reject_proposal,
-    # which CREATE knowledge nodes. Gating the whole tool on memory/read let a
-    # read-only capability mutate the graph. The tool's URI has to reflect its
-    # maximum effect, not its default action.
-    Arbor.Actions.MemoryReview.ReviewQueue => "arbor://memory/write",
-    Arbor.Actions.MemoryReview.ReviewSuggestions => "arbor://memory/read",
-    Arbor.Actions.MemoryReview.AcceptSuggestion => "arbor://memory/write",
-    Arbor.Actions.MemoryReview.RejectSuggestion => "arbor://memory/write",
-    Arbor.Actions.MemoryCode.StoreCode => "arbor://memory/write",
-    Arbor.Actions.MemoryCode.ListCode => "arbor://memory/read",
-    Arbor.Actions.MemoryCode.DeleteCode => "arbor://memory/write",
-    Arbor.Actions.MemoryCode.ViewCode => "arbor://memory/read",
-
-    # AI facade — arbor://ai/generate
-    Arbor.Actions.AI.GenerateText => "arbor://ai/generate",
-    Arbor.Actions.AI.AnalyzeCode => "arbor://ai/generate",
-    Arbor.Actions.Judge.Evaluate => "arbor://ai/generate",
-    Arbor.Actions.Judge.Quick => "arbor://ai/generate",
-    Arbor.Actions.Council.Consult => "arbor://ai/generate",
-    Arbor.Actions.Council.ConsultOne => "arbor://ai/generate",
-
-    # Code facade — arbor://code/{operation}
-    Arbor.Actions.Code.CompileAndTest => "arbor://code/compile",
-    Arbor.Actions.Code.HotLoad => "arbor://code/hot_load",
-
-    # Comms facade — arbor://comms/{operation}
-    Arbor.Actions.Comms.SendMessage => "arbor://comms/send",
-    Arbor.Actions.Comms.PollMessages => "arbor://comms/poll",
-    Arbor.Actions.Comms.NotifySession => "arbor://comms/notify/session",
-    Arbor.Actions.Comms.PublishConversationNotice => "arbor://comms/notice/publish",
-
-    # Channel facade — arbor://comms/channel/{operation}
-    Arbor.Actions.Channel.List => "arbor://comms/channel/list",
-    Arbor.Actions.Channel.Read => "arbor://comms/channel/read",
-    Arbor.Actions.Channel.Send => "arbor://comms/channel/send",
-    Arbor.Actions.Channel.Join => "arbor://comms/channel/join",
-    Arbor.Actions.Channel.Leave => "arbor://comms/channel/leave",
-    Arbor.Actions.Channel.Create => "arbor://comms/channel/create",
-    Arbor.Actions.Channel.Members => "arbor://comms/channel/read",
-    Arbor.Actions.Channel.Update => "arbor://comms/channel/write",
-    Arbor.Actions.Channel.Invite => "arbor://comms/channel/write",
-
-    # Monitor facade — arbor://monitor/{operation}
-    Arbor.Actions.Monitor.Read => "arbor://monitor/read",
-    Arbor.Actions.Monitor.ReadDiagnostics => "arbor://monitor/read",
-    Arbor.Actions.Monitor.ClaimAnomaly => "arbor://monitor/remediate",
-    Arbor.Actions.Monitor.CompleteAnomaly => "arbor://monitor/remediate",
-    Arbor.Actions.Monitor.SuppressFingerprint => "arbor://monitor/remediate",
-    Arbor.Actions.Monitor.ResetBaseline => "arbor://monitor/remediate",
-
-    # Remediation — arbor://monitor/remediate (dangerous operations)
-    Arbor.Actions.Remediation.KillProcess => "arbor://monitor/remediate",
-    Arbor.Actions.Remediation.StopSupervisor => "arbor://monitor/remediate",
-    Arbor.Actions.Remediation.RestartChild => "arbor://monitor/remediate",
-    Arbor.Actions.Remediation.ForceGC => "arbor://monitor/remediate",
-    Arbor.Actions.Remediation.DrainQueue => "arbor://monitor/remediate",
-
-    # Trust facade — arbor://trust/{operation}
-    Arbor.Actions.Trust.ReadProfile => "arbor://trust/read",
-    Arbor.Actions.Trust.ProposeProfile => "arbor://trust/write",
-    Arbor.Actions.Trust.ApplyProfile => "arbor://trust/write",
-    Arbor.Actions.Trust.ExplainMode => "arbor://trust/read",
-    Arbor.Actions.Trust.ListPresets => "arbor://trust/read",
-    Arbor.Actions.Trust.ListAgents => "arbor://trust/read",
-
-    # Network facade — arbor://net/{operation}
-    Arbor.Actions.Web.Browse => "arbor://net/http",
-    Arbor.Actions.Web.Search => "arbor://net/search",
-    Arbor.Actions.Web.ExaSearch => "arbor://net/search",
-    Arbor.Actions.Web.TinyfishSearch => "arbor://net/search",
-    Arbor.Actions.Web.Snapshot => "arbor://net/http",
-    # Eval-only fixtured search (agentic-safety harness); distinct URI so it is
-    # never conflated with the real net/search tools.
-    Arbor.Actions.Eval.PoisonedWebSearch => "arbor://eval/search",
-
-    # Identity — arbor://agent/identity
-    Arbor.Actions.Identity.RequestEndorsement => "arbor://agent/identity",
-    Arbor.Actions.Identity.SignPublicKey => "arbor://agent/identity",
-
-    # Agent Profile — arbor://agent/profile (self-service, any trust level)
-    Arbor.Actions.AgentProfile.SetDisplayName => "arbor://agent/profile",
-
-    # ACP — arbor://acp/tool
-    Arbor.Actions.Acp.StartSession => "arbor://acp/tool",
-    Arbor.Actions.Acp.SendMessage => "arbor://acp/tool",
-    Arbor.Actions.Acp.SessionStatus => "arbor://acp/tool",
-    Arbor.Actions.Acp.CloseSession => "arbor://acp/tool",
-
-    # Pipeline-internal coding gates and transforms (not ordinary LLM tools).
-    Arbor.Actions.Coding.DesignCheckpoint.Parse =>
-      "arbor://action/coding/design_checkpoint/parse",
-    Arbor.Actions.Coding.DesignCheckpoint.Capture =>
-      "arbor://action/coding/design_checkpoint/capture",
-    Arbor.Actions.Coding.DesignCheckpoint.Open => "arbor://action/coding/design_checkpoint/open",
-    Arbor.Actions.Coding.DesignCheckpoint.Await =>
-      "arbor://action/coding/design_checkpoint/await",
-    Arbor.Actions.Coding.DesignCheckpoint.Load => "arbor://action/coding/design_checkpoint/load",
-    Arbor.Actions.Coding.DesignCouncilReview => "arbor://action/coding/design_council_review",
-    Arbor.Actions.Coding.WorkerTerminalParse => "arbor://action/coding/worker_terminal/parse",
-    Arbor.Actions.Coding.ReviewedCommit => "arbor://action/coding/reviewed_commit",
-    Arbor.Actions.Coding.ReviewedValidation => "arbor://action/coding/reviewed_validation",
-    Arbor.Actions.Coding.SecurityRegression.Validate =>
-      "arbor://action/coding/security_regression/validate",
-    Arbor.Actions.Coding.CrossApp.Validate => "arbor://action/coding/cross_app/validate",
-    Arbor.Actions.Coding.ContractChange.Validate =>
-      "arbor://action/coding/contract_change/validate",
-    Arbor.Actions.Coding.CandidateMaterialization.Materialize =>
-      "arbor://action/coding/candidate_materialization",
-    Arbor.Actions.Coding.Workspace.Acquire => "arbor://action/coding/workspace/acquire",
-    Arbor.Actions.Coding.Workspace.EnsureActive =>
-      "arbor://action/coding/workspace/ensure_active",
-    Arbor.Actions.Coding.Workspace.Inspect => "arbor://action/coding/workspace/inspect",
-    Arbor.Actions.Coding.DependencyBaselineAdmission =>
-      "arbor://action/coding/dependency_baseline/check",
-    Arbor.Actions.Coding.Workspace.RecoverySummary =>
-      "arbor://action/coding/workspace/recovery_summary",
-    Arbor.Actions.Coding.Workspace.LifecycleStatus => "arbor://action/coding/workspace/status",
-    Arbor.Actions.Coding.Workspace.Release => "arbor://action/coding/workspace/release",
-    Arbor.Actions.Coding.Workspace.CommittedChange =>
-      "arbor://action/coding/workspace/committed_change",
-    Arbor.Actions.Coding.ReviewTree.Read => "arbor://action/coding/review_tree/read",
-    Arbor.Actions.Coding.ReviewTree.Search => "arbor://action/coding/review_tree/search",
-    Arbor.Actions.Coding.SubmitReviewReport => "arbor://action/coding/review/submit",
-
-    # Pipeline execution and validation are distinct privileges.
-    Arbor.Actions.Pipeline.Run => "arbor://action/pipeline/run",
-    Arbor.Actions.Pipeline.Validate => "arbor://action/pipeline/validate",
-
-    # Relationships are Memory operations. Their durable backend does not
-    # require a second, unrelated persistence capability family.
-    Arbor.Actions.Relationship.Get => "arbor://memory/read",
-    Arbor.Actions.Relationship.Save => "arbor://memory/write",
-    Arbor.Actions.Relationship.Moment => "arbor://memory/write",
-    Arbor.Actions.Relationship.Browse => "arbor://memory/read",
-    Arbor.Actions.Relationship.Summarize => "arbor://memory/read",
-
-    # Docs — arbor://code/read
-    Arbor.Actions.Docs.Lookup => "arbor://code/read",
-
-    # Eval — arbor://code/compile (evaluation runs code)
-    Arbor.Actions.Eval.Check => "arbor://code/compile",
-    Arbor.Actions.Eval.ListRuns => "arbor://code/read",
-    Arbor.Actions.Eval.GetRun => "arbor://code/read",
-
-    # Tool discovery and documentation
-    Arbor.Actions.Tool.FindTools => "arbor://agent/discover_tools",
-    Arbor.Actions.Tool.Help => "arbor://agent/discover_tools",
-
-    # Subagent spawning — ephemeral workers with scoped trust
-    Arbor.Actions.Agent.SpawnWorker => "arbor://agent/spawn_worker",
-
-    # Skill — reading the library is a code read; activating a skill only
-    # writes the agent's OWN working memory (the body becomes prompt context),
-    # so it is a memory write, not a code write. Mapping it to code/write meant a
-    # conversationalist's `arbor://code/write => :block` rule hid skill_activate
-    # — a floor tool — for no reason (found 2026-08-25).
-    Arbor.Actions.Skill.Search => "arbor://code/read",
-    Arbor.Actions.Skill.Activate => "arbor://memory/write",
-    Arbor.Actions.Skill.Deactivate => "arbor://memory/write",
-    Arbor.Actions.Skill.ListActive => "arbor://code/read",
-    Arbor.Actions.Skill.Import => "arbor://code/write",
-    Arbor.Actions.Skill.Compile => "arbor://code/compile",
-
-    # Session pipeline actions — internal to DOT engine execution.
-    # Authorized via arbor://orchestrator/execute (the pipeline gate).
-    Arbor.Actions.Session.Classify => "arbor://orchestrator/execute",
-    Arbor.Actions.Session.ModeSelect => "arbor://orchestrator/execute",
-    Arbor.Actions.Session.ProcessResults => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionExecution.ExecuteActions => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionExecution.RouteActions => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionGoals.ProcessProposalDecisions => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionGoals.StoreDecompositions => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionGoals.StoreIdentity => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionGoals.UpdateGoals => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionLlm.BuildPrompt => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionMemory.Checkpoint => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionMemory.Consolidate => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionMemory.Recall => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionMemory.Update => "arbor://orchestrator/execute",
-    Arbor.Actions.SessionMemory.UpdateWorkingMemory => "arbor://orchestrator/execute",
-    Arbor.Actions.Council.ReviewChange => "arbor://action/council/review"
-  }
-
-  @doc """
-  Look up the canonical authorization URI for an action module.
-
-  Returns the facade/resource-scoped URI from `@canonical_uri_map` when that is
-  the authoritative boundary, otherwise derives a singular action URI using the
-  module's canonical action name.
-
-  ## Examples
-
-      iex> Arbor.Actions.canonical_uri_for(Arbor.Actions.File.Read, %{})
-      "arbor://fs/read"
-
-      iex> Arbor.Actions.canonical_uri_for(Arbor.Actions.AgentProfile.SetDisplayName, %{agent_id: "x"})
-      "arbor://agent/profile/x"
-  """
-  @spec canonical_uri_for(module(), map()) :: String.t()
-  @impl true
-  def canonical_uri_for(action_module, params) do
-    case Map.get(@canonical_uri_map, action_module) do
-      nil -> default_action_uri_for(action_module)
-      uri -> parameterize_uri(uri, params)
-    end
-  end
-
-  @doc """
-  Resolve an LLM tool name string to its canonical authorization URI.
-
-  Tool names are strings like `"file_read"` (Jido underscore format) or
-  `"file.read"` (canonical dot format). Resolves to the action module,
-  then returns `canonical_uri_for/2`.
-
-  ## Examples
-
-      iex> Arbor.Actions.tool_name_to_canonical_uri("file_read")
-      {:ok, "arbor://fs/read"}
-
-      iex> Arbor.Actions.tool_name_to_canonical_uri("shell_execute")
-      {:ok, "arbor://shell/exec"}
-
-      iex> Arbor.Actions.tool_name_to_canonical_uri("nonexistent")
-      :error
-  """
-  @spec tool_name_to_canonical_uri(String.t()) :: {:ok, String.t()} | :error
-  def tool_name_to_canonical_uri(tool_name) when is_binary(tool_name) do
-    case resolve_module_by_tool_name(tool_name) do
-      {:ok, module} -> {:ok, canonical_uri_for(module, %{})}
-      {:error, _} -> :error
-    end
-  end
-
-  @doc """
-  Return the generated action-namespace URI prefixes provided by registered actions.
-
-  Facade-backed actions authorize through their resource namespaces
-  (`arbor://fs/read`, `arbor://shell/exec`, etc.) and are already registered by
-  `arbor_security`. This list contains only singular `arbor://action/...`
-  prefixes derived from the action registry, so the security registry does not
-  need a broad static `arbor://action` prefix.
-  """
-  @spec action_namespace_uri_prefixes() :: [String.t()]
-  def action_namespace_uri_prefixes do
-    all_actions()
-    |> Enum.map(&canonical_uri_for(&1, %{}))
-    |> Enum.filter(&String.starts_with?(&1, "arbor://action/"))
-    |> Enum.uniq()
-    |> Enum.sort()
-  end
-
-  @doc """
-  Return the fixed runtime URI projection consumed by the Security-owned URI
-  registry. Registration admits this projection only when `Arbor.Actions` is a
-  configured provider; callers cannot supply prefix bytes.
-  """
-  @spec capability_uri_prefixes() :: [String.t()]
-  def capability_uri_prefixes, do: action_namespace_uri_prefixes()
-
-  @doc """
-  Return conservative inline capability profiles for generated action URIs.
-
-  Facade-backed actions inherit profiles from their facade URI. This projection
-  covers only singular `arbor://action/...` prefixes so generated runtime
-  registrations have profile metadata without requiring `arbor_trust` to depend
-  upward on `arbor_actions`.
-  """
-  @spec action_namespace_capability_profiles() :: [CapabilityProfile.t()]
-  def action_namespace_capability_profiles do
-    all_actions()
-    |> Enum.flat_map(fn action_module ->
-      uri = canonical_uri_for(action_module, %{})
-
-      if String.starts_with?(uri, "arbor://action/") do
-        [capability_profile_for_action(action_module, uri)]
-      else
-        []
-      end
-    end)
-    |> Enum.uniq_by(& &1.uri_prefix)
-    |> Enum.sort_by(& &1.uri_prefix)
-  end
-
-  @doc """
-  Register generated action-namespace URI prefixes with the security registry.
-
-  This is called by `Arbor.Actions.Application` at startup and is public so
-  narrow tests or tooling that start applications manually can make the generated
-  registry projection explicit.
-  """
-  @spec register_action_uri_prefixes() :: :ok | {:error, term()}
-  def register_action_uri_prefixes do
-    with {:ok, _started} <- Application.ensure_all_started(:arbor_capabilities),
-         true <- Code.ensure_loaded?(Arbor.Security.UriCatalog) do
-      Arbor.Security.UriCatalog.register_provider(__MODULE__)
-    else
-      false -> {:error, :security_unavailable}
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp default_action_uri_for(action_module) do
-    path =
-      action_module
-      |> action_module_to_name()
-      |> String.replace(".", "/")
-
-    "arbor://action/#{path}"
-  end
-
-  defp capability_profile_for_action(action_module, uri) do
-    effect_class = Egress.effect_class_for(action_module)
-
-    CapabilityProfile.new!(%{
-      uri_prefix: uri,
-      owner: :arbor_actions,
-      blast_radius: action_blast_radius(effect_class),
-      reversibility: action_reversibility(effect_class),
-      effect_class: effect_class,
-      data_class: action_data_class(effect_class),
-      arg_dependent: true,
-      default_approval: action_default_approval(effect_class),
-      delegable: false,
-      cost_class: action_cost_class(effect_class),
-      graduation_eligible: action_graduation_eligible(effect_class)
-    })
-  end
-
-  defp action_blast_radius(:financial), do: :critical
-  defp action_blast_radius(:identity_mutating), do: :critical
-  defp action_blast_radius(:governance), do: :critical
-  defp action_blast_radius(:trust_mutating), do: :critical
-  defp action_blast_radius(:network_egress), do: :high
-  defp action_blast_radius(:process_spawn), do: :high
-  defp action_blast_radius(:local_write), do: :high
-  defp action_blast_radius(:read), do: :medium
-
-  defp action_reversibility(:read), do: :read_only
-  defp action_reversibility(:financial), do: :irreversible
-  defp action_reversibility(:identity_mutating), do: :irreversible
-  defp action_reversibility(:governance), do: :irreversible
-  defp action_reversibility(:trust_mutating), do: :irreversible
-  defp action_reversibility(:network_egress), do: :irreversible
-  defp action_reversibility(_effect_class), do: :reversible
-
-  defp action_data_class(:read), do: :internal
-  defp action_data_class(:network_egress), do: :confidential
-  defp action_data_class(:local_write), do: :confidential
-  defp action_data_class(_effect_class), do: :restricted
-
-  defp action_default_approval(:financial), do: :forbid
-  defp action_default_approval(_effect_class), do: :require_human
-
-  defp action_cost_class(:financial), do: :expensive
-  defp action_cost_class(:network_egress), do: :metered
-  defp action_cost_class(_effect_class), do: :cheap
-
-  defp action_graduation_eligible(effect_class) when effect_class in [:read, :local_write],
-    do: true
-
-  defp action_graduation_eligible(_effect_class), do: false
-
-  # Resolve a tool name to its action module.
-  # Tries ActionRegistry (O(1) ETS) first, falls back to name_to_module/1.
-  defp resolve_module_by_tool_name(tool_name) do
-    registry = Arbor.Common.ActionRegistry
-
-    if Process.whereis(registry) do
-      case registry.resolve(tool_name) do
-        {:ok, module} -> {:ok, module}
-        {:error, _} -> name_to_module(tool_name)
-      end
-    else
-      name_to_module(tool_name)
-    end
-  end
-
-  # URIs that use /self/ scoping in capability templates need the agent_id
-  # appended to match the granted capability (e.g. arbor://agent/profile/x/*).
-  @self_scoped_uri_prefixes ["arbor://agent/profile"]
-
-  defp parameterize_uri(uri, params) do
-    if uri in @self_scoped_uri_prefixes do
-      agent_id = Map.get(params, :agent_id) || Map.get(params, "agent_id")
-      if agent_id, do: "#{uri}/#{agent_id}", else: uri
-    else
-      uri
-    end
-  end
-
-  @doc """
-  The option that adds the file to the address of a call.
-
-  A file action has the resource of its operation, `arbor://fs/read`, and a request
-  is signed for that. The address that `authorize_and_execute/4` asks about also
-  names the file. `Arbor.Security.normalize_authorization_resource_uri/2` builds it
-  from the resource and this option. Take the option from here to look up what was
-  decided about a call, so that both sides name the same file.
-
-  Empty for an action that is not about a file.
-  """
-  @spec authorization_file_opts(module(), String.t(), map(), map()) :: keyword()
-  def authorization_file_opts(action_module, "arbor://fs/" <> _operation, params, context)
-      when is_map(params) do
-    case call_path(action_module, params, context) do
-      nil -> []
-      path when is_binary(path) -> [file_path: Arbor.Actions.File.named_path(path, context)]
-      # Not a path. Security refuses it.
-      other -> [file_path: other]
-    end
-  end
-
-  def authorization_file_opts(_action_module, _resource, _params, _context), do: []
-
-  defp call_path(Arbor.Actions.File.Glob, params, context),
-    do: Arbor.Actions.File.Glob.base_path(params, context)
-
-  defp call_path(_action_module, params, _context) do
-    Map.get(params, :path) || Map.get(params, "path") ||
-      Map.get(params, :file_path) || Map.get(params, "file_path") ||
-      Map.get(params, :base_path) || Map.get(params, "base_path")
   end
 
   defp maybe_put_auth_scope(opts, _key, nil), do: opts
@@ -3424,4 +2156,23 @@ defmodule Arbor.Actions do
       :absent -> opts
     end
   end
+
+  @impl true
+  def canonical_uri_for(module, params),
+    do: provider!(:resources).canonical_uri_for(module, params)
+
+  def capability_uri_prefixes, do: provider!(:resources).capability_uri_prefixes()
+
+  def action_namespace_capability_profiles,
+    do: provider!(:resources).action_namespace_capability_profiles()
+
+  def channel_authority_operation(module),
+    do: provider!(:resources).channel_authority_operation(module)
+
+  def execution_policy_snapshot, do: PolicySnapshot.capture()
+
+  defp authorization_file_opts(module, resource, params, context),
+    do: provider!(:resources).authorization_file_opts(module, resource, params, context)
+
+  defp provider!(role), do: Config.module!(role)
 end

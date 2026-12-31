@@ -145,7 +145,7 @@ defmodule Arbor.Actions.Historian do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
-      Actions.emit_started(__MODULE__, sanitize_params(params))
+      Arbor.Actions.Observations.emit_started(__MODULE__, sanitize_params(params))
 
       case query(params, context) do
         {:ok, events} ->
@@ -154,18 +154,18 @@ defmodule Arbor.Actions.Historian do
             count: length(events)
           }
 
-          Actions.emit_completed(__MODULE__, %{count: length(events)})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(events)})
           {:ok, result}
 
         {:ok, :pending_approval, proposal_id} ->
           {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
 
         {:error, {:unauthorized, _} = reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -299,7 +299,10 @@ defmodule Arbor.Actions.Historian do
     def run(%{event_id: event_id} = params, context) do
       max_depth = params[:max_depth] || 10
 
-      Actions.emit_started(__MODULE__, %{event_id: event_id, max_depth: max_depth})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+        event_id: event_id,
+        max_depth: max_depth
+      })
 
       # Use causality_chain from Historian.Timeline
       opts = [max_depth: max_depth]
@@ -313,7 +316,7 @@ defmodule Arbor.Actions.Historian do
             depth: 0
           }
 
-          Actions.emit_completed(__MODULE__, %{depth: 0})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{depth: 0})
           {:ok, result}
 
         {:ok, chain} when is_list(chain) ->
@@ -323,14 +326,14 @@ defmodule Arbor.Actions.Historian do
             depth: length(chain)
           }
 
-          Actions.emit_completed(__MODULE__, %{depth: result.depth})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{depth: result.depth})
           {:ok, result}
 
         {:ok, :pending_approval, proposal_id} ->
           {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -424,7 +427,7 @@ defmodule Arbor.Actions.Historian do
     def run(%{stream: stream, as_of: as_of_str} = params, context) do
       include_events = params[:include_events] || false
 
-      Actions.emit_started(__MODULE__, %{stream: stream})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{stream: stream})
 
       with {:ok, as_of} <- parse_datetime(as_of_str),
            {:ok, events} <- fetch_events_up_to(stream, as_of, context) do
@@ -438,7 +441,7 @@ defmodule Arbor.Actions.Historian do
 
         result = if include_events, do: Map.put(result, :events, events), else: result
 
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           stream: stream,
           event_count: length(events)
         })
@@ -449,7 +452,7 @@ defmodule Arbor.Actions.Historian do
           {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -598,7 +601,7 @@ defmodule Arbor.Actions.Historian do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, sanitize_params(params))
+      Arbor.Actions.Observations.emit_started(__MODULE__, sanitize_params(params))
 
       result =
         case params.query_type do
@@ -623,7 +626,7 @@ defmodule Arbor.Actions.Historian do
 
       case result do
         {:ok, data} ->
-          Actions.emit_completed(__MODULE__, %{
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
             query_type: params.query_type,
             count: result_count(data)
           })
@@ -631,7 +634,7 @@ defmodule Arbor.Actions.Historian do
           {:ok, wrap_result(params.query_type, data)}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

@@ -179,7 +179,7 @@ defmodule Arbor.Actions.Agent.SpawnWorkerTest do
       {:ok, _profile} = Arbor.Trust.ensure_trust_profile(worker_id)
 
       refused =
-        Arbor.Actions.all_actions()
+        Arbor.Actions.Catalog.all_actions()
         |> Enum.map(&Arbor.Actions.canonical_uri_for(&1, %{}))
         |> Enum.uniq()
         |> Enum.reject(fn uri ->

@@ -169,7 +169,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ActionCatalog do
   end
 
   defp fallback_modules do
-    Arbor.Actions.list_actions()
+    Arbor.Actions.Catalog.list_actions()
     |> modules_from_facade()
   rescue
     exception ->

@@ -379,14 +379,14 @@ defmodule Arbor.Actions.Web do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
           with {:ok, format} <- normalize_format(params[:format]) do
-            Actions.emit_started(__MODULE__, %{url: url})
+            Arbor.Actions.Observations.emit_started(__MODULE__, %{url: url})
 
             case Web.fetch_page(url, [receive_timeout: 60_000], context) do
               {:ok, page} ->
                 content = Web.page_content(page.body, format)
                 result = %{url: page.url, content: content, format: format}
 
-                Actions.emit_completed(__MODULE__, %{
+                Arbor.Actions.Observations.emit_completed(__MODULE__, %{
                   url: page.url,
                   content_length: String.length(content)
                 })
@@ -394,7 +394,7 @@ defmodule Arbor.Actions.Web do
                 {:ok, result}
 
               {:error, reason} ->
-                Actions.emit_failed(__MODULE__, reason)
+                Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
                 {:error, format_error(reason)}
             end
           end
@@ -503,11 +503,11 @@ defmodule Arbor.Actions.Web do
     def run(%{query: query} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, %{query: query})
+          Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query})
 
           case SearchWeb.run(params, %{}) do
             {:ok, result} ->
-              Actions.emit_completed(__MODULE__, %{
+              Arbor.Actions.Observations.emit_completed(__MODULE__, %{
                 query: query,
                 result_count: result[:count] || 0
               })
@@ -515,7 +515,7 @@ defmodule Arbor.Actions.Web do
               {:ok, result}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, format_error(reason)}
           end
 
@@ -599,7 +599,7 @@ defmodule Arbor.Actions.Web do
     def run(%{query: query} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, %{query: query})
+          Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query})
 
           case System.get_env("EXA_API_KEY") do
             key when is_binary(key) and key != "" ->
@@ -607,7 +607,7 @@ defmodule Arbor.Actions.Web do
 
             _ ->
               err = "EXA_API_KEY not set"
-              Actions.emit_failed(__MODULE__, err)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, err)
               {:error, err}
           end
 
@@ -655,17 +655,21 @@ defmodule Arbor.Actions.Web do
             cost_dollars: response["costDollars"]
           }
 
-          Actions.emit_completed(__MODULE__, %{query: query, result_count: result.count})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            query: query,
+            result_count: result.count
+          })
+
           {:ok, result}
 
         {:ok, %{status: status, body: body}} ->
           err = "Exa search failed: HTTP #{status}: #{inspect(body)}"
-          Actions.emit_failed(__MODULE__, err)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, err)
           {:error, err}
 
         {:error, reason} ->
           err = "Exa request failed: #{inspect(reason)}"
-          Actions.emit_failed(__MODULE__, err)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, err)
           {:error, err}
       end
     end
@@ -756,7 +760,7 @@ defmodule Arbor.Actions.Web do
     def run(%{query: query} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, %{query: query})
+          Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query})
 
           case System.get_env("TINYFISH_API_KEY") do
             key when is_binary(key) and key != "" ->
@@ -764,7 +768,7 @@ defmodule Arbor.Actions.Web do
 
             _ ->
               err = "TINYFISH_API_KEY not set"
-              Actions.emit_failed(__MODULE__, err)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, err)
               {:error, err}
           end
 
@@ -793,12 +797,12 @@ defmodule Arbor.Actions.Web do
 
         {:ok, %{status: status, body: body}} ->
           err = "Tinyfish search failed: HTTP #{status}: #{inspect(body)}"
-          Actions.emit_failed(__MODULE__, err)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, err)
           {:error, err}
 
         {:error, reason} ->
           err = "Tinyfish request failed: #{inspect(reason)}"
-          Actions.emit_failed(__MODULE__, err)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, err)
           {:error, err}
       end
     end
@@ -819,7 +823,10 @@ defmodule Arbor.Actions.Web do
           }
         end)
 
-      Actions.emit_completed(__MODULE__, %{query: query, result_count: length(formatted)})
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        query: query,
+        result_count: length(formatted)
+      })
 
       %{
         query: query,
@@ -969,14 +976,14 @@ defmodule Arbor.Actions.Web do
     def run(%{url: url} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, %{url: url})
+          Arbor.Actions.Observations.emit_started(__MODULE__, %{url: url})
 
           case Web.fetch_page(url, [receive_timeout: 60_000], context) do
             {:ok, page} ->
               result = Web.snapshot_result(page.url, page.body, params)
               content_length = String.length(result.content)
 
-              Actions.emit_completed(__MODULE__, %{
+              Arbor.Actions.Observations.emit_completed(__MODULE__, %{
                 url: page.url,
                 content_length: content_length,
                 has_links: is_list(result[:links]),
@@ -986,7 +993,7 @@ defmodule Arbor.Actions.Web do
               {:ok, result}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, format_error(reason)}
           end
 

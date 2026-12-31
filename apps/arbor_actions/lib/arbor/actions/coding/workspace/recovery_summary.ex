@@ -46,7 +46,6 @@ defmodule Arbor.Actions.Coding.Workspace.RecoverySummary do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.Workspace
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
   alias Arbor.Actions.Git
@@ -81,14 +80,14 @@ defmodule Arbor.Actions.Coding.Workspace.RecoverySummary do
         context
       )
       when is_binary(workspace_id) and is_binary(task) and is_binary(pending_prompt) do
-    Actions.emit_started(__MODULE__, %{workspace_id: workspace_id})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
     with {:ok, lease} <- authorized_lease(workspace_id, context),
          {:ok, input} <- normalize_input(task, pending_prompt, params),
          {:ok, git_state} <- collect_git_state(lease),
          prompt <- build_prompt(git_state, input),
          :ok <- require_bounded_prompt(prompt) do
-      Actions.emit_completed(__MODULE__, %{
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
         workspace_id: workspace_id,
         commit_count: length(git_state.commits)
       })
@@ -96,7 +95,7 @@ defmodule Arbor.Actions.Coding.Workspace.RecoverySummary do
       {:ok, %{workspace_id: workspace_id, recovery_prompt: prompt}}
     else
       {:error, reason} ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         {:error, reason}
     end
   end

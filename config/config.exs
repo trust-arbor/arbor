@@ -24,6 +24,28 @@ config :arbor_llm,
   ]
 
 # Product-owned tool discovery keeps both historical definition lookup and formatting.
+config :arbor_action_runtime,
+  host_applications: [:arbor_actions],
+  topics: %{action: :action, security: :security},
+  providers: %{
+    authority: Arbor.Security,
+    verified_context: Arbor.Contracts.Security.AuthContext,
+    uri_comparison: Arbor.Contracts.Security.CapabilityUri,
+    trust: Arbor.Trust,
+    policy: Arbor.Actions.Host.Policy,
+    invocation_audit: Arbor.Security.InvocationProvenance,
+    approval_receipts: Arbor.Security.ApprovalReceipts,
+    registry: Arbor.Actions.Host.Registry,
+    taint: Arbor.Signals.Taint,
+    catalogue: Arbor.Actions.Host.Catalogue,
+    resources: Arbor.Actions.Host.Resources,
+    memory_write: Arbor.Actions.MemoryWritePolicy,
+    special_admission: Arbor.Actions.Host.SpecialAdmission,
+    observation_payload: Arbor.Actions.Host.ObservationPayload,
+    durable_signals: Arbor.Signals,
+    signals: Arbor.Signals
+  }
+
 config :arbor_actions, llm_tool_adapter: Arbor.LLM.ArborActionsExecutor
 
 # Live OpenCode Zen evaluation opens a fresh, nonrenewing session for each

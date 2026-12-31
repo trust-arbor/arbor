@@ -72,7 +72,6 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.Materialize do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.CandidateMaterializationShell
   alias Arbor.Actions.Coding.Workspace
 
@@ -111,7 +110,9 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.Materialize do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(params, context) when is_map(params) and is_map(context) do
-    Actions.emit_started(__MODULE__, %{workspace_id: param(params, :workspace_id)})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      workspace_id: param(params, :workspace_id)
+    })
 
     result =
       with :ok <- reject_forbidden_params(params),
@@ -154,11 +155,14 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.Materialize do
 
     case result do
       {:ok, payload} ->
-        Actions.emit_completed(__MODULE__, %{workspace_id: payload["workspace_id"]})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          workspace_id: payload["workspace_id"]
+        })
+
         {:ok, payload}
 
       {:error, reason} = error ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         error
     end
   end

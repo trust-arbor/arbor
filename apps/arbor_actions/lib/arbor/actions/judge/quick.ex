@@ -44,7 +44,6 @@ defmodule Arbor.Actions.Judge.Quick do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Judge.Evaluate
 
   def taint_roles do
@@ -63,7 +62,7 @@ defmodule Arbor.Actions.Judge.Quick do
     domain = params[:domain] || infer_domain(content)
     mode = params[:mode] || infer_mode(content)
 
-    Actions.emit_started(__MODULE__, %{domain: domain, mode: mode})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{domain: domain, mode: mode})
 
     eval_params =
       params
@@ -72,7 +71,7 @@ defmodule Arbor.Actions.Judge.Quick do
 
     case Evaluate.run(eval_params, context) do
       {:ok, result} ->
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           domain: domain,
           mode: mode,
           overall_score: result.verdict.overall_score
@@ -81,7 +80,11 @@ defmodule Arbor.Actions.Judge.Quick do
         {:ok, result}
 
       {:error, _} = error ->
-        Actions.emit_failed(__MODULE__, %{domain: domain, reason: "evaluation_failed"})
+        Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+          domain: domain,
+          reason: "evaluation_failed"
+        })
+
         error
     end
   end

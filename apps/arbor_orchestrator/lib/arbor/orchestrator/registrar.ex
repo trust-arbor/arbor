@@ -121,7 +121,7 @@ defmodule Arbor.Orchestrator.Registrar do
 
   defp register_actions(failures) do
     if Process.whereis(ActionRegistry) != nil do
-      actions = Arbor.Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
 
       action_failures =
         Enum.flat_map(actions, fn {category, modules} ->

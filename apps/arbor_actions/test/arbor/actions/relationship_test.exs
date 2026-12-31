@@ -117,25 +117,25 @@ defmodule Arbor.Actions.RelationshipTest do
 
   describe "facade registration" do
     test "relationship category exists in list_actions" do
-      actions = Arbor.Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
       assert Map.has_key?(actions, :relationship)
       assert length(actions[:relationship]) == 5
     end
 
     test "name_to_module resolves relationship actions via generated names" do
-      assert {:ok, Get} == Arbor.Actions.name_to_module("relationship.get")
-      assert {:ok, Save} == Arbor.Actions.name_to_module("relationship.save")
-      assert {:ok, Moment} == Arbor.Actions.name_to_module("relationship.moment")
-      assert {:ok, Browse} == Arbor.Actions.name_to_module("relationship.browse")
-      assert {:ok, Summarize} == Arbor.Actions.name_to_module("relationship.summarize")
+      assert {:ok, Get} == Arbor.Actions.Catalog.name_to_module("relationship.get")
+      assert {:ok, Save} == Arbor.Actions.Catalog.name_to_module("relationship.save")
+      assert {:ok, Moment} == Arbor.Actions.Catalog.name_to_module("relationship.moment")
+      assert {:ok, Browse} == Arbor.Actions.Catalog.name_to_module("relationship.browse")
+      assert {:ok, Summarize} == Arbor.Actions.Catalog.name_to_module("relationship.summarize")
     end
 
     test "name_to_module resolves underscore-separated names" do
       # Underscore-only names get underscores converted to dots
-      assert {:ok, Get} == Arbor.Actions.name_to_module("relationship_get")
-      assert {:ok, Save} == Arbor.Actions.name_to_module("relationship_save")
-      assert {:ok, Browse} == Arbor.Actions.name_to_module("relationship_browse")
-      assert {:ok, Summarize} == Arbor.Actions.name_to_module("relationship_summarize")
+      assert {:ok, Get} == Arbor.Actions.Catalog.name_to_module("relationship_get")
+      assert {:ok, Save} == Arbor.Actions.Catalog.name_to_module("relationship_save")
+      assert {:ok, Browse} == Arbor.Actions.Catalog.name_to_module("relationship_browse")
+      assert {:ok, Summarize} == Arbor.Actions.Catalog.name_to_module("relationship_summarize")
     end
   end
 end

@@ -13,8 +13,8 @@ defmodule Arbor.Actions.SessionExecutionTest do
     test "session_exec_* are graph syscalls, not ordinary tools" do
       for module <- [SessionExecution.RouteActions, SessionExecution.ExecuteActions] do
         assert "pipeline_internal" in Enum.map(module.tags(), &to_string/1)
-        assert Arbor.Actions.pipeline_internal_action?(module)
-        refute module in Arbor.Actions.exposed_actions()
+        assert Arbor.Actions.Catalog.pipeline_internal_action?(module)
+        refute module in Arbor.Actions.Catalog.exposed_actions()
       end
     end
   end

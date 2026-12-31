@@ -240,7 +240,7 @@ defmodule Arbor.Actions.Comms do
     end
 
     defp do_run(params, attachments) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel = params.channel
       senders = Application.get_env(:arbor_actions, :channel_senders, %{})
@@ -263,18 +263,18 @@ defmodule Arbor.Actions.Comms do
           case module.send_message(params.to, message, opts) do
             :ok ->
               result = %{channel: channel, to: params.to, status: :sent}
-              Actions.emit_completed(__MODULE__, result)
+              Arbor.Actions.Observations.emit_completed(__MODULE__, result)
               {:ok, result}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Send failed on #{channel}: #{inspect(reason)}"}
           end
 
         :error ->
           available = senders |> Map.keys() |> Enum.join(", ")
           error = "Unknown channel :#{channel}. Available: #{available}"
-          Actions.emit_failed(__MODULE__, error)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, error)
           {:error, error}
       end
     end
@@ -339,7 +339,7 @@ defmodule Arbor.Actions.Comms do
 
     @impl true
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel = params.channel
       receivers = Application.get_env(:arbor_actions, :channel_receivers, %{})
@@ -357,18 +357,18 @@ defmodule Arbor.Actions.Comms do
                 messages: messages
               }
 
-              Actions.emit_completed(__MODULE__, result)
+              Arbor.Actions.Observations.emit_completed(__MODULE__, result)
               {:ok, result}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Poll failed on #{channel}: #{inspect(reason)}"}
           end
 
         :error ->
           available = receivers |> Map.keys() |> Enum.join(", ")
           error = "Unknown channel :#{channel}. Available: #{available}"
-          Actions.emit_failed(__MODULE__, error)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, error)
           {:error, error}
       end
     end
@@ -447,7 +447,7 @@ defmodule Arbor.Actions.Comms do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       agent_id = context_get(context, :agent_id, "session.agent_id")
       session_id = context_get(context, :session_id, "session.session_id")
@@ -466,11 +466,11 @@ defmodule Arbor.Actions.Comms do
       Arbor.Signals.emit(:agent, :notification, data)
 
       result = %{status: :notified, kind: kind, agent_id: agent_id}
-      Actions.emit_completed(__MODULE__, result)
+      Arbor.Actions.Observations.emit_completed(__MODULE__, result)
       {:ok, result}
     rescue
       e ->
-        Actions.emit_failed(__MODULE__, Exception.message(e))
+        Arbor.Actions.Observations.emit_failed(__MODULE__, Exception.message(e))
         {:error, "notify_session failed: #{Exception.message(e)}"}
     end
 

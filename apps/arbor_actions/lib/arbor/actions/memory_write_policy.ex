@@ -1,4 +1,5 @@
 defmodule Arbor.Actions.MemoryWritePolicy do
+  @behaviour Arbor.Contracts.ActionRuntime.MemoryWrite
   @moduledoc """
   Pure admission for the Session-owned private-turn memory write restriction.
 

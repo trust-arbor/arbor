@@ -172,7 +172,7 @@ defmodule Arbor.Actions.Egress do
 
   defp gate_on_premises?(opts) do
     Keyword.get_lazy(opts, :gate_on_premises, fn ->
-      Application.get_env(:arbor_capabilities, :gate_on_premises_egress, false)
+      Arbor.Actions.Runtime.Config.module!(:policy).gate_on_premises_egress()
     end)
   end
 end

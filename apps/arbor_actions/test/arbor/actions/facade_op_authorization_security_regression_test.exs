@@ -68,26 +68,20 @@ defmodule Arbor.Actions.FacadeOpAuthorizationSecurityRegressionTest do
     end
   end
 
-  describe "security regression: authorize_facade_op without authority" do
-    test "an unavailable capability store is refused, not passed through", %{agent_id: agent_id} do
-      # The agent holds a real grant, so the only thing standing between this
-      # call and :ok is the availability check.
-      grant!(agent_id)
-      Application.put_env(:arbor_actions, :security_module, UnavailableSecurity)
-
-      assert {:error, :authorization_unavailable} =
-               Actions.authorize_facade_op(%{agent_id: agent_id}, @resource)
-    end
-
-    test "a missing, raising or exiting Security facade is refused", %{agent_id: agent_id} do
+  describe "compiled authority selection" do
+    test "late legacy provider writes cannot redirect the selected authority", %{
+      agent_id: agent_id
+    } do
       grant!(agent_id)
 
-      for security <- [RaisingSecurity, ExitingSecurity, Arbor.Actions.DefinitelyMissingSecurity] do
+      for security <- [
+            UnavailableSecurity,
+            RaisingSecurity,
+            ExitingSecurity,
+            Arbor.Actions.DefinitelyMissingSecurity
+          ] do
         Application.put_env(:arbor_actions, :security_module, security)
-
-        assert {:error, :authorization_unavailable} =
-                 Actions.authorize_facade_op(%{agent_id: agent_id}, @resource),
-               "#{inspect(security)} was not treated as unavailable"
+        assert :ok = Actions.authorize_facade_op(%{agent_id: agent_id}, @resource)
       end
     end
   end

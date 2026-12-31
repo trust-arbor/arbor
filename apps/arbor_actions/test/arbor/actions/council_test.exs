@@ -2462,7 +2462,7 @@ defmodule Arbor.Actions.CouncilTest do
 
   describe "action registration" do
     test "actions are registered in list_actions/0" do
-      actions = Arbor.Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
       assert :council in Map.keys(actions)
       assert Council.Consult in actions[:council]
       assert Council.ConsultOne in actions[:council]
@@ -2470,7 +2470,7 @@ defmodule Arbor.Actions.CouncilTest do
     end
 
     test "actions appear in all_actions/0" do
-      all = Arbor.Actions.all_actions()
+      all = Arbor.Actions.Catalog.all_actions()
       assert Council.Consult in all
       assert Council.ConsultOne in all
       assert Council.ReviewChange in all

@@ -515,7 +515,6 @@ defmodule Arbor.Actions.Coding.ReviewTree do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.ReviewTree
     alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
@@ -538,7 +537,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
       revision_raw = map_value(params, :revision)
       path_raw = map_value(params, :path)
 
-      Actions.emit_started(__MODULE__, %{
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
         review_snapshot_id: review_snapshot_id,
         revision: revision_raw,
         path: path_raw
@@ -573,7 +572,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
 
       case result do
         %{} = ok ->
-          Actions.emit_completed(__MODULE__, %{
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
             review_snapshot_id: review_snapshot_id,
             path: ok.path,
             size: ok.size
@@ -582,7 +581,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
           {:ok, ok}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -675,7 +674,6 @@ defmodule Arbor.Actions.Coding.ReviewTree do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.ReviewTree
     alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
@@ -698,7 +696,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
       query_raw = map_value(params, :query)
       limit_raw = map_value(params, :limit)
 
-      Actions.emit_started(__MODULE__, %{
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
         review_snapshot_id: review_snapshot_id,
         revision: revision_raw
       })
@@ -732,7 +730,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
 
       case result do
         %{} = ok ->
-          Actions.emit_completed(__MODULE__, %{
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
             review_snapshot_id: review_snapshot_id,
             match_count: ok.match_count,
             truncated: ok.truncated
@@ -741,7 +739,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
           {:ok, ok}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

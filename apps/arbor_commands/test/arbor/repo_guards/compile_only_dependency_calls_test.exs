@@ -35,6 +35,7 @@ defmodule Arbor.RepoGuards.CompileOnlyDependencyCallsTest do
     arbor_persistence_sql: :arbor_persistence_host,
     arbor_persistence_eventstore: :arbor_persistence_host,
     arbor_llm: :arbor_llm_host,
+    arbor_action_runtime: :arbor_actions,
     arbor_memory: :arbor_memory_host
   }
 

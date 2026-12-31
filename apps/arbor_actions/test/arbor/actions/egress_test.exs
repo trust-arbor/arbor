@@ -57,7 +57,7 @@ defmodule Arbor.Actions.EgressTest do
   # address leaves the machine.
   test "only reading the web counts as fetching" do
     fetching =
-      for {_category, modules} <- Arbor.Actions.list_actions(),
+      for {_category, modules} <- Arbor.Actions.Catalog.list_actions(),
           module <- modules,
           Egress.fetches_only?(module),
           do: module

@@ -117,7 +117,7 @@ defmodule Arbor.Actions.Tool.FindToolsTest do
 
   describe "registration" do
     test "FindTools is in list_actions under :tool category" do
-      actions = Arbor.Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
       assert Arbor.Actions.Tool.FindTools in actions[:tool]
     end
 

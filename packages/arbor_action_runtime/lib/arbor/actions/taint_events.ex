@@ -37,7 +37,7 @@ defmodule Arbor.Actions.TaintEvents do
       )
   """
 
-  alias Arbor.Signals
+  alias Arbor.Actions.Runtime.Config
 
   @doc """
   Emit a signal when tainted data is blocked from a control parameter.
@@ -72,7 +72,7 @@ defmodule Arbor.Actions.TaintEvents do
   """
   @spec emit_taint_propagated(module(), atom(), atom(), map()) :: :ok
   def emit_taint_propagated(action_module, input_taint, output_taint, context) do
-    Signals.emit(:security, :taint_propagated, %{
+    emit_optional(:taint_propagated, %{
       action: action_module_to_string(action_module),
       input_taint: input_taint,
       output_taint: output_taint,
@@ -108,7 +108,7 @@ defmodule Arbor.Actions.TaintEvents do
   """
   @spec emit_taint_audited(module(), atom(), atom(), map()) :: :ok
   def emit_taint_audited(action_module, param, taint_level, context) do
-    Signals.emit(:security, :taint_audited, %{
+    emit_optional(:taint_audited, %{
       action: action_module_to_string(action_module),
       parameter: to_string(param),
       taint_level: taint_level,
@@ -134,7 +134,7 @@ defmodule Arbor.Actions.TaintEvents do
       action: action_module_to_string(action_module),
       egress_tier: egress_tier,
       gate_intent: intent,
-      enforcing: Application.get_env(:arbor_capabilities, :egress_gate_enforcing, false) == true,
+      enforcing: Config.module!(:policy).egress_gate_enforcing() == true,
       taint_level: extract_taint_level(get_in_context(context, :taint)),
       taint_source: get_in_context(context, :taint_source),
       agent_id: Map.get(context, :agent_id)
@@ -147,12 +147,20 @@ defmodule Arbor.Actions.TaintEvents do
   # where the host has a store for it. Without one the event is still delivered live,
   # and that is not a failure.
   defp emit_durable_security(type, data) do
-    Code.ensure_loaded!(Signals)
+    with {:ok, signals} <- Config.module(:durable_signals) do
+      case signals.durable_emit(Config.topic!(:security), type, data) do
+        :ok -> :ok
+        {:error, :restricted_durable_encryption_unavailable} -> :ok
+        {:error, _reason} = error -> error
+      end
+    end
+  end
 
-    case Signals.durable_emit(:security, type, data) do
-      :ok -> :ok
-      {:error, :restricted_durable_encryption_unavailable} -> :ok
-      {:error, _reason} = error -> error
+  defp emit_optional(type, data) do
+    with {:ok, signals} <- Config.module(:signals) do
+      signals.emit(Config.topic!(:security), type, data)
+    else
+      _ -> :ok
     end
   end
 

@@ -22,21 +22,20 @@ defmodule Arbor.Actions.Browser.StartSession do
       adapter: [type: :atom, doc: "Browser adapter to use (default: Vibium)"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       case JidoBrowser.Actions.StartSession.run(params, %{}) do
         {:ok, result} ->
-          Actions.emit_completed(__MODULE__, %{adapter: result[:adapter]})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{adapter: result[:adapter]})
           {:ok, result}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, Browser.format_error(reason)}
       end
     end)
@@ -61,22 +60,21 @@ defmodule Arbor.Actions.Browser.EndSession do
     tags: ["browser", "session", "end"],
     schema: []
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.EndSession.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -102,22 +100,21 @@ defmodule Arbor.Actions.Browser.GetStatus do
     tags: ["browser", "session", "status"],
     schema: []
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.GetStatus.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{url: result[:url]})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{url: result[:url]})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

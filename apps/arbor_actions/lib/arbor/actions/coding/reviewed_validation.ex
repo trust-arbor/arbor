@@ -208,7 +208,7 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
   def run(params, context) when is_map(params) and is_map(context) do
-    Actions.emit_started(__MODULE__, %{})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
     # Outer coding_reviewed_validation is pipeline-internal and must already be
     # admitted by the Engine pin / allow_pipeline_internal path. Approval is
@@ -256,14 +256,14 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
 
     case result do
       {:ok, payload} = ok ->
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           interaction_outcome: payload["interaction_outcome"]
         })
 
         ok
 
       {:error, reason} = err ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         err
     end
   end
@@ -383,7 +383,7 @@ defmodule Arbor.Actions.Coding.ReviewedValidation do
 
   defp resolve_pinned_module(%{action: action_name}) do
     with {:ok, expected_module} <- allowed_validator_module(action_name),
-         {:ok, resolved} <- Actions.name_to_module(action_name),
+         {:ok, resolved} <- Arbor.Actions.Catalog.name_to_module(action_name),
          true <- resolved == expected_module do
       {:ok, expected_module}
     else

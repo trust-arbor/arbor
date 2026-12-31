@@ -1,6 +1,6 @@
 defmodule Arbor.Actions.NativeConversationNotice do
   @moduledoc false
-  alias Arbor.Actions.{Comms.PublishConversationNotice, TaintEnforcement}
+  alias Arbor.Actions.{Comms.PublishConversationNotice, Taint}
 
   def execute(principal, params, context, run) when is_function(run, 1) do
     # Private native worker custody is separate from action/context labels. The
@@ -13,7 +13,7 @@ defmodule Arbor.Actions.NativeConversationNotice do
             %{principal_id: ^principal, prepared: prepared, capability: cap, resource: resource}} <-
              Arbor.Security.Notices.prepare(params, source_taints(clean_taint)),
            :ok <- Arbor.Trust.check_notice_publication_policy(cap, principal, resource),
-           :ok <- TaintEnforcement.check(PublishConversationNotice, params, clean_taint),
+           :ok <- Taint.enforce(PublishConversationNotice, params, clean_taint),
            :ok <- Arbor.Security.Notices.activate(prepared) do
         run.(context)
       else

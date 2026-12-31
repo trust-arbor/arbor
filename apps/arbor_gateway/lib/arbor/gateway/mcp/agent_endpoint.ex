@@ -382,7 +382,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpoint do
   end
 
   defp discover_all_actions do
-    Arbor.Actions.all_actions()
+    Arbor.Actions.Catalog.all_actions()
   rescue
     e ->
       Logger.debug("[AgentEndpoint] discover_all_actions failed: #{Exception.message(e)}")

@@ -50,7 +50,6 @@ defmodule Arbor.Actions.MemoryIdentity do
         evidence: [type: :string, doc: "Evidence supporting the insight"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -60,7 +59,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -72,20 +71,24 @@ defmodule Arbor.Actions.MemoryIdentity do
 
         case Arbor.Memory.IdentityOps.add_insight(agent_id, params.content, category, opts) do
           {:ok, %Arbor.Memory.SelfKnowledge{} = sk} ->
-            Actions.emit_completed(__MODULE__, %{category: category})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{category: category})
             {:ok, %{category: category, stored: true, type: :self_knowledge, version: sk.version}}
 
           {:ok, node_id} when is_binary(node_id) ->
-            Actions.emit_completed(__MODULE__, %{category: category, node_id: node_id})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              category: category,
+              node_id: node_id
+            })
+
             {:ok, %{category: category, stored: true, type: :knowledge_node, node_id: node_id}}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -130,7 +133,6 @@ defmodule Arbor.Actions.MemoryIdentity do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @source_paths %{
@@ -148,7 +150,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -163,11 +165,11 @@ defmodule Arbor.Actions.MemoryIdentity do
             %{data: result}
           end
 
-        Actions.emit_completed(__MODULE__, %{aspect: aspect})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{aspect: aspect})
         {:ok, Map.put(result, :aspect, aspect)}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -192,7 +194,6 @@ defmodule Arbor.Actions.MemoryIdentity do
       tags: ["memory", "introspect", "stats", "diagnostics"],
       schema: []
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
     alias Arbor.Memory.IndexOps
     alias Arbor.Memory.KnowledgeOps
@@ -204,7 +205,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -248,11 +249,11 @@ defmodule Arbor.Actions.MemoryIdentity do
               result
           end
 
-        Actions.emit_completed(__MODULE__, %{sections: Map.keys(result)})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{sections: Map.keys(result)})
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

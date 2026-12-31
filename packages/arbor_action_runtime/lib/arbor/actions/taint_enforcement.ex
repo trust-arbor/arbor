@@ -74,7 +74,7 @@ defmodule Arbor.Actions.TaintEnforcement do
       # API and crashes on a struct, so normalize to the level first — mirrors
       # what `Taint.check_params` does internally via extract_level/1.
       input_level = taint_level(input_taint)
-      output_taint = Arbor.Signals.Taint.propagate([input_level])
+      output_taint = Arbor.Actions.Runtime.Config.module!(:taint).propagate([input_level])
       TaintEvents.emit_taint_propagated(action_module, input_level, output_taint, context)
     else
       :ok

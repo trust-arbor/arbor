@@ -1985,7 +1985,12 @@ defmodule Arbor.Gateway.MCP.Handler do
   # call sites (list_actions, authorize_and_execute, all_actions) keep failing
   # CLOSED on any exception/exit (e.g. authorize_and_execute → "## Error").
   defp call_actions(function, args) do
-    {:ok, apply(Arbor.Actions, function, args)}
+    owner =
+      if function in [:list_exposed_actions, :list_actions, :all_actions, :exposed_actions],
+        do: Arbor.Actions.Catalog,
+        else: Arbor.Actions
+
+    {:ok, apply(owner, function, args)}
   rescue
     e -> {:error, {:exception, Exception.message(e)}}
   catch
@@ -2054,7 +2059,7 @@ defmodule Arbor.Gateway.MCP.Handler do
         # Fallback: resolve then reject pipeline_internal.
         case find_action_module(action_name) do
           {:ok, mod} ->
-            if Arbor.Actions.pipeline_internal_action?(mod) do
+            if Arbor.Actions.Catalog.pipeline_internal_action?(mod) do
               {:error, :pipeline_internal_not_exposed}
             else
               {:ok, mod}
@@ -2068,7 +2073,7 @@ defmodule Arbor.Gateway.MCP.Handler do
 
   defp pipeline_internal_name?(name) when is_binary(name) do
     case find_action_module(name) do
-      {:ok, mod} -> Arbor.Actions.pipeline_internal_action?(mod)
+      {:ok, mod} -> Arbor.Actions.Catalog.pipeline_internal_action?(mod)
       _ -> false
     end
   end
@@ -2076,7 +2081,8 @@ defmodule Arbor.Gateway.MCP.Handler do
   defp filter_pipeline_internal_map(actions_map) when is_map(actions_map) do
     actions_map
     |> Enum.map(fn {category, modules} ->
-      {category, Enum.reject(List.wrap(modules), &Arbor.Actions.pipeline_internal_action?/1)}
+      {category,
+       Enum.reject(List.wrap(modules), &Arbor.Actions.Catalog.pipeline_internal_action?/1)}
     end)
     |> Enum.reject(fn {_c, modules} -> modules == [] end)
     |> Map.new()

@@ -22,7 +22,7 @@ defmodule Arbor.Orchestrator.Pipelines.SessionCheckpointRetirementTest do
 
     def execute(action, params, _workdir, opts)
         when action in ["session_memory.update", "session_memory.checkpoint"] do
-      {:ok, module} = Arbor.Actions.name_to_module(action)
+      {:ok, module} = Arbor.Actions.Catalog.name_to_module(action)
 
       # The public facade authorizes this principal (granted in setup); these
       # graph syscalls are pipeline-internal, as an Engine exec node runs them.

@@ -44,7 +44,6 @@ defmodule Arbor.Actions.Tool do
         limit: [type: :integer, default: 10, doc: "Max tools to return"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Config
 
     require Logger
@@ -56,7 +55,7 @@ defmodule Arbor.Actions.Tool do
       query = params[:query]
       limit = params[:limit] || 10
 
-      Actions.emit_started(__MODULE__, %{query: query, limit: limit})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query, limit: limit})
 
       resolver = Arbor.Common.CapabilityResolver
       executor_mod = executor_module()
@@ -95,7 +94,10 @@ defmodule Arbor.Actions.Tool do
 
       tool_names = Enum.map(tools, fn t -> get_in(t, ["function", "name"]) end)
 
-      Actions.emit_completed(__MODULE__, %{count: length(tools), tool_names: tool_names})
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        count: length(tools),
+        tool_names: tool_names
+      })
 
       # Prompt-shape the result: the model sees this map serialized as the tool
       # result. Give it an imperative summary so it CALLS what it found instead of
@@ -115,7 +117,7 @@ defmodule Arbor.Actions.Tool do
     defp obtainable_names(context) do
       case context[:agent_id] || context["agent_id"] do
         id when is_binary(id) and id != "" ->
-          case Actions.discoverable_tool_names(id) do
+          case Arbor.Actions.Catalog.discoverable_tool_names(id) do
             {:ok, names} -> MapSet.new(names)
             {:error, _} -> MapSet.new()
           end

@@ -84,7 +84,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
 
   test "existing public Actions catalog owns MemoryReview aliases and capability resources" do
     for {names, module, uri} <- action_cases(), name <- names do
-      assert {:ok, ^module} = Actions.name_to_module(to_string(name))
+      assert {:ok, ^module} = Arbor.Actions.Catalog.name_to_module(to_string(name))
       assert Actions.canonical_uri_for(module, %{}) == uri
     end
   end

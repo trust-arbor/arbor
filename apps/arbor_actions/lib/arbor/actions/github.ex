@@ -77,7 +77,7 @@ defmodule Arbor.Actions.Github do
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path, title: title} = params, context) do
       with {:ok, principal_id} <- Actions.authorized_principal(context, __MODULE__) do
-        Actions.emit_started(__MODULE__, %{path: path, title: title})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{path: path, title: title})
 
         args = build_args(params)
 
@@ -92,11 +92,11 @@ defmodule Arbor.Actions.Github do
               draft?: params[:draft] == true
             }
 
-            Actions.emit_completed(__MODULE__, %{path: path, url: url})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{path: path, url: url})
             {:ok, output}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, format_error(reason)}
         end
       else

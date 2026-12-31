@@ -3290,18 +3290,23 @@ defmodule Arbor.Actions.Git do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, params)
+          Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
           with {:ok, branch_result} <- git_command(path, ["branch", "--show-current"]),
                {:ok, status_result} <- git_command(path, ["status", "--porcelain", "-b"]) do
             status = parse_status(status_result.stdout, branch_result.stdout)
 
             result = Map.put(status, :path, path)
-            Actions.emit_completed(__MODULE__, %{path: path, is_clean: status.is_clean})
+
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              path: path,
+              is_clean: status.is_clean
+            })
+
             {:ok, result}
           else
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Failed to get git status: #{reason}"}
           end
 
@@ -3465,14 +3470,14 @@ defmodule Arbor.Actions.Git do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, params)
+          Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
           case build_diff_args(params) do
             {:ok, args} ->
               run_diff(path, params, args)
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Failed to get git diff: #{inspect(reason)}"}
           end
 
@@ -3496,11 +3501,11 @@ defmodule Arbor.Actions.Git do
               output
             end
 
-          Actions.emit_completed(__MODULE__, %{path: path})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{path: path})
           {:ok, output}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to get git diff: #{reason}"}
       end
     end
@@ -3681,7 +3686,7 @@ defmodule Arbor.Actions.Git do
     end
 
     defp commit_authorized(path, message, params) do
-      Actions.emit_started(__MODULE__, %{path: path, message: message})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{path: path, message: message})
 
       # Stage files if specified
       with {:ok, message} <- normalize_message(message),
@@ -3697,11 +3702,11 @@ defmodule Arbor.Actions.Git do
           output: commit_result.stdout
         }
 
-        Actions.emit_completed(__MODULE__, %{path: path, commit_hash: hash})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{path: path, commit_hash: hash})
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to create commit: #{reason}"}
       end
     end
@@ -3955,7 +3960,7 @@ defmodule Arbor.Actions.Git do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, params)
+          Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
           case build_log_args(params) do
             {:ok, args} -> run_log(path, params, args)
@@ -3983,11 +3988,15 @@ defmodule Arbor.Actions.Git do
             count: length(commits)
           }
 
-          Actions.emit_completed(__MODULE__, %{path: path, count: length(commits)})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            path: path,
+            count: length(commits)
+          })
+
           {:ok, output}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to get git log: #{reason}"}
       end
     end
@@ -4138,7 +4147,7 @@ defmodule Arbor.Actions.Git do
     def run(%{path: path, mode: :list} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, params)
+          Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
           with {:ok, branches_result} <- git_command(path, ["branch", "--list"]),
                {:ok, current_result} <- git_command(path, ["branch", "--show-current"]) do
@@ -4155,11 +4164,15 @@ defmodule Arbor.Actions.Git do
               current: String.trim(current_result.stdout)
             }
 
-            Actions.emit_completed(__MODULE__, %{path: path, count: length(branches)})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              path: path,
+              count: length(branches)
+            })
+
             {:ok, result}
           else
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Failed to list branches: #{reason}"}
           end
 
@@ -4171,18 +4184,18 @@ defmodule Arbor.Actions.Git do
     def run(%{path: path, mode: :create, name: name} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, params)
+          Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
           with :ok <- Git.validate_branch_name(name),
                :ok <- validate_optional_ref(params[:from]),
                args = ["switch", "-c", name, "--"] ++ List.wrap(params[:from]),
                {:ok, _result} <- git_command(path, args) do
             result = %{path: path, mode: :create, branch: name}
-            Actions.emit_completed(__MODULE__, %{path: path, branch: name})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{path: path, branch: name})
             {:ok, result}
           else
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Failed to create branch '#{name}': #{inspect(reason)}"}
           end
 
@@ -4194,16 +4207,16 @@ defmodule Arbor.Actions.Git do
     def run(%{path: path, mode: :switch, name: name} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Actions.emit_started(__MODULE__, params)
+          Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
           with :ok <- Git.validate_branch_name(name),
                {:ok, _result} <- git_command(path, ["switch", "--", name]) do
             result = %{path: path, mode: :switch, branch: name}
-            Actions.emit_completed(__MODULE__, %{path: path, branch: name})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{path: path, branch: name})
             {:ok, result}
           else
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, "Failed to switch to branch '#{name}': #{inspect(reason)}"}
           end
 
@@ -4353,7 +4366,7 @@ defmodule Arbor.Actions.Git do
     end
 
     defp pr_authorized(path, title, params, context) do
-      Actions.emit_started(__MODULE__, %{
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
         path: path,
         title: title,
         remote: Config.get(params, :remote, "origin")
@@ -4374,12 +4387,12 @@ defmodule Arbor.Actions.Git do
            {:ok, response} <- post_request(request, provider, token, context),
            {:ok, result} <- normalize_response(provider, response, params) do
         completed = Map.merge(result, %{provider: provider, owner: owner, repo: repo, head: head})
-        Actions.emit_completed(__MODULE__, Map.drop(completed, [:body]))
+        Arbor.Actions.Observations.emit_completed(__MODULE__, Map.drop(completed, [:body]))
         {:ok, completed}
       else
         {:error, reason} ->
           safe_reason = redact(reason, nil)
-          Actions.emit_failed(__MODULE__, safe_reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, safe_reason)
           {:error, safe_reason}
       end
     end

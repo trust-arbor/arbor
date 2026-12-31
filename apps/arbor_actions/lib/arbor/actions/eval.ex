@@ -84,7 +84,6 @@ defmodule Arbor.Actions.Eval do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Eval, as: EvalActions
 
     def taint_roles do
@@ -98,7 +97,7 @@ defmodule Arbor.Actions.Eval do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, %{
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
         has_code: is_binary(params[:code]),
         has_file: is_binary(params[:file])
       })
@@ -115,7 +114,7 @@ defmodule Arbor.Actions.Eval do
           check_count: length(results)
         }
 
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           passed: all_passed,
           violation_count: violation_count,
           check_count: length(results)
@@ -124,7 +123,7 @@ defmodule Arbor.Actions.Eval do
         {:ok, result}
       else
         {:error, reason} = error ->
-          Actions.emit_failed(__MODULE__, %{reason: inspect(reason)})
+          Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
           error
       end
     end
@@ -182,7 +181,6 @@ defmodule Arbor.Actions.Eval do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Eval, as: EvalActions
 
     def taint_roles do
@@ -196,7 +194,7 @@ defmodule Arbor.Actions.Eval do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, %{})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
       filters = EvalActions.build_filters(params)
 
@@ -209,11 +207,11 @@ defmodule Arbor.Actions.Eval do
             count: length(limited)
           }
 
-          Actions.emit_completed(__MODULE__, %{count: result.count})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: result.count})
           {:ok, result}
 
         {:error, reason} = error ->
-          Actions.emit_failed(__MODULE__, %{reason: inspect(reason)})
+          Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
           error
       end
     end
@@ -250,7 +248,6 @@ defmodule Arbor.Actions.Eval do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Eval, as: EvalActions
 
     def taint_roles do
@@ -264,7 +261,7 @@ defmodule Arbor.Actions.Eval do
     def run(params, _context) do
       run_id = params[:run_id]
 
-      Actions.emit_started(__MODULE__, %{run_id: run_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{run_id: run_id})
 
       case EvalActions.get_eval_run(run_id) do
         {:ok, run_data} ->
@@ -273,14 +270,14 @@ defmodule Arbor.Actions.Eval do
             found: true
           }
 
-          Actions.emit_completed(__MODULE__, %{run_id: run_id})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{run_id: run_id})
           {:ok, result}
 
         {:error, :not_found} ->
           {:ok, %{run: nil, found: false}}
 
         {:error, reason} = error ->
-          Actions.emit_failed(__MODULE__, %{
+          Arbor.Actions.Observations.emit_failed(__MODULE__, %{
             run_id: run_id,
             reason: inspect(reason)
           })

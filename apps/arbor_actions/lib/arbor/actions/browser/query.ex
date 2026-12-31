@@ -19,7 +19,6 @@ defmodule Arbor.Actions.Browser.Query do
       limit: [type: :integer, default: 10, doc: "Maximum number of elements to return"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, limit: :data}
@@ -28,11 +27,11 @@ defmodule Arbor.Actions.Browser.Query do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.Query.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
               selector: selector,
               count: length(result[:elements] || [])
             })
@@ -40,7 +39,7 @@ defmodule Arbor.Actions.Browser.Query do
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -69,7 +68,6 @@ defmodule Arbor.Actions.Browser.GetText do
       all: [type: :boolean, default: false, doc: "Get text from all matching elements"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, all: :data}
@@ -78,15 +76,15 @@ defmodule Arbor.Actions.Browser.GetText do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.GetText.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -115,7 +113,6 @@ defmodule Arbor.Actions.Browser.GetAttribute do
       attribute: [type: :string, required: true, doc: "Attribute name to retrieve"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, attribute: :control}
@@ -124,15 +121,18 @@ defmodule Arbor.Actions.Browser.GetAttribute do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector, attribute: params.attribute})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{
+          selector: selector,
+          attribute: params.attribute
+        })
 
         case JidoBrowser.Actions.GetAttribute.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -160,7 +160,6 @@ defmodule Arbor.Actions.Browser.IsVisible do
       selector: [type: :string, required: true, doc: "CSS selector for the element"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control}
@@ -169,15 +168,19 @@ defmodule Arbor.Actions.Browser.IsVisible do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.IsVisible.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector, visible: result[:visible]})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              selector: selector,
+              visible: result[:visible]
+            })
+
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

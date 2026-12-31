@@ -2021,14 +2021,14 @@ defmodule Arbor.Actions.AcpTest do
 
   describe "name_to_module integration" do
     test "acp actions are discoverable by name" do
-      assert {:ok, Acp.StartSession} = Arbor.Actions.name_to_module("acp.start_session")
-      assert {:ok, Acp.SendMessage} = Arbor.Actions.name_to_module("acp.send_message")
-      assert {:ok, Acp.SessionStatus} = Arbor.Actions.name_to_module("acp.session_status")
-      assert {:ok, Acp.CloseSession} = Arbor.Actions.name_to_module("acp.close_session")
+      assert {:ok, Acp.StartSession} = Arbor.Actions.Catalog.name_to_module("acp.start_session")
+      assert {:ok, Acp.SendMessage} = Arbor.Actions.Catalog.name_to_module("acp.send_message")
+      assert {:ok, Acp.SessionStatus} = Arbor.Actions.Catalog.name_to_module("acp.session_status")
+      assert {:ok, Acp.CloseSession} = Arbor.Actions.Catalog.name_to_module("acp.close_session")
     end
 
     test "acp actions appear in list_actions with unchanged canonical URIs" do
-      actions = Arbor.Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
       assert Map.has_key?(actions, :acp)
       assert length(actions[:acp]) == 4
 

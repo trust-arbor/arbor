@@ -124,6 +124,8 @@ defmodule ArborAgent.MixProject do
        path: "../../packages/arbor_historian", runtime: false, env: Mix.env()},
       {:arbor_historian_host, in_umbrella: true},
       {:arbor_actions, in_umbrella: true},
+      {:arbor_action_runtime, "~> 0.1.0",
+       path: "../../packages/arbor_action_runtime", runtime: false, env: Mix.env()},
       # L3 — public spawn-capable timeout ceiling for legacy coding envelope bounds.
       {:arbor_shell, in_umbrella: true},
       {:arbor_ai, in_umbrella: true},

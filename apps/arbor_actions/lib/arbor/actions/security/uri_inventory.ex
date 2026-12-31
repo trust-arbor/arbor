@@ -148,7 +148,7 @@ defmodule Arbor.Actions.Security.UriInventory do
     action_prefixes =
       if Code.ensure_loaded?(Arbor.Actions) and
            function_exported?(Arbor.Actions, :action_namespace_uri_prefixes, 0) do
-        Arbor.Actions.action_namespace_uri_prefixes()
+        Arbor.Actions.capability_uri_prefixes()
       else
         []
       end
@@ -161,7 +161,7 @@ defmodule Arbor.Actions.Security.UriInventory do
   defp action_uri_prefixes do
     if Code.ensure_loaded?(Arbor.Actions) and
          function_exported?(Arbor.Actions, :action_namespace_uri_prefixes, 0) do
-      Arbor.Actions.action_namespace_uri_prefixes()
+      Arbor.Actions.capability_uri_prefixes()
     else
       []
     end
@@ -171,8 +171,8 @@ defmodule Arbor.Actions.Security.UriInventory do
 
   defp action_namespaces do
     if Code.ensure_loaded?(Arbor.Actions) and
-         function_exported?(Arbor.Actions, :all_actions, 0) do
-      Arbor.Actions.all_actions()
+         function_exported?(Arbor.Actions.Catalog, :all_actions, 0) do
+      Arbor.Actions.Catalog.all_actions()
       |> Enum.map(fn m ->
         try do
           Arbor.Actions.canonical_uri_for(m, %{})

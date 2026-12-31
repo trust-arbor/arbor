@@ -393,19 +393,19 @@ defmodule Arbor.Actions.ChannelTest do
 
   describe "action name resolution" do
     test "action_module_to_name produces correct URIs" do
-      assert Arbor.Actions.action_module_to_name(Channel.List) == "channel.list"
-      assert Arbor.Actions.action_module_to_name(Channel.Read) == "channel.read"
-      assert Arbor.Actions.action_module_to_name(Channel.Send) == "channel.send"
-      assert Arbor.Actions.action_module_to_name(Channel.Join) == "channel.join"
-      assert Arbor.Actions.action_module_to_name(Channel.Leave) == "channel.leave"
-      assert Arbor.Actions.action_module_to_name(Channel.Create) == "channel.create"
-      assert Arbor.Actions.action_module_to_name(Channel.Members) == "channel.members"
-      assert Arbor.Actions.action_module_to_name(Channel.Update) == "channel.update"
-      assert Arbor.Actions.action_module_to_name(Channel.Invite) == "channel.invite"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.List) == "channel.list"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Read) == "channel.read"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Send) == "channel.send"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Join) == "channel.join"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Leave) == "channel.leave"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Create) == "channel.create"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Members) == "channel.members"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Update) == "channel.update"
+      assert Arbor.Actions.Catalog.action_module_to_name(Channel.Invite) == "channel.invite"
     end
 
     test "channel actions are registered in list_actions" do
-      actions = Arbor.Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
       assert Map.has_key?(actions, :channel)
       assert length(actions.channel) == 9
     end

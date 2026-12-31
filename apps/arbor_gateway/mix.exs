@@ -85,6 +85,8 @@ defmodule ArborGateway.MixProject do
       {:arbor_support, "~> 0.1.0-dev", path: "../../packages/arbor_support", env: Mix.env()},
       {:arbor_signals, path: "../../packages/arbor_signals", runtime: false, env: Mix.env()},
       {:arbor_actions, in_umbrella: true},
+      {:arbor_action_runtime, "~> 0.1.0",
+       path: "../../packages/arbor_action_runtime", runtime: false, env: Mix.env()},
       {:arbor_kernel_runtime, in_umbrella: true},
       {:arbor_memory, "~> 0.1.0",
        path: "../../packages/arbor_memory", runtime: false, env: Mix.env()},

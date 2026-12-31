@@ -41,7 +41,7 @@ defmodule Arbor.Agent.SimpleAgentMissingAuthorityProbeTest do
     Process.register(self(), __MODULE__)
     {:ok, registry} = Arbor.Common.ActionRegistry.start_link()
     :ok = Arbor.Common.ActionRegistry.register("missing_authority_probe", Probe)
-    assert {:ok, Probe} = Arbor.Actions.name_to_module("missing_authority_probe")
+    assert {:ok, Probe} = Arbor.Actions.Catalog.name_to_module("missing_authority_probe")
 
     Client.set_default_client(
       Client.new(

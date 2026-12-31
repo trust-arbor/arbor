@@ -68,7 +68,7 @@ defmodule Arbor.Actions.BrowserTest do
     end
 
     test "facade lists all 26 browser actions" do
-      browser_actions = Arbor.Actions.list_actions()[:browser]
+      browser_actions = Arbor.Actions.Catalog.list_actions()[:browser]
       assert length(browser_actions) == 26
     end
   end

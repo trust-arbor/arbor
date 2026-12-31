@@ -305,7 +305,7 @@ defmodule Arbor.Orchestrator.FeatureTest do
 
   test "compiled full catalog and namespace references equal pure physical producers" do
     actual_actions = apply(@feature, :action_modules, [])
-    assert Enum.sort(actual_actions) == Enum.sort(Arbor.Actions.all_actions())
+    assert Enum.sort(actual_actions) == Enum.sort(Arbor.Actions.Catalog.all_actions())
     assert length(actual_actions) == 212
     assert length(Enum.uniq(actual_actions)) == 212
     actual_uris = apply(@feature, :uri_prefixes, [])

@@ -13,15 +13,22 @@ defmodule Arbor.Actions.Coding.ReviewTreeTest do
 
   describe "discovery and canonical URIs" do
     test "review tree actions are registered under coding with precise URIs" do
-      coding = Actions.list_actions().coding
+      coding = Arbor.Actions.Catalog.list_actions().coding
 
       assert ReviewTree.Read in coding
       assert ReviewTree.Search in coding
 
-      assert {:ok, ReviewTree.Read} = Actions.name_to_module("coding_review_tree_read")
-      assert {:ok, ReviewTree.Search} = Actions.name_to_module("coding_review_tree_search")
-      assert {:ok, ReviewTree.Read} = Actions.name_to_module("coding.review_tree.read")
-      assert {:ok, ReviewTree.Search} = Actions.name_to_module("coding.review_tree.search")
+      assert {:ok, ReviewTree.Read} =
+               Arbor.Actions.Catalog.name_to_module("coding_review_tree_read")
+
+      assert {:ok, ReviewTree.Search} =
+               Arbor.Actions.Catalog.name_to_module("coding_review_tree_search")
+
+      assert {:ok, ReviewTree.Read} =
+               Arbor.Actions.Catalog.name_to_module("coding.review_tree.read")
+
+      assert {:ok, ReviewTree.Search} =
+               Arbor.Actions.Catalog.name_to_module("coding.review_tree.search")
 
       assert Actions.canonical_uri_for(ReviewTree.Read, %{}) ==
                "arbor://action/coding/review_tree/read"

@@ -158,11 +158,15 @@ defmodule Arbor.Actions.MemorySuggestionReviewTest do
   end
 
   test "public tool discovery and name resolution expose the queued suggestion reader" do
-    assert ReviewSuggestions in Actions.exposed_actions()
-    assert Enum.any?(Actions.all_tools(), &(&1[:name] == "memory_review_suggestions"))
+    assert ReviewSuggestions in Arbor.Actions.Catalog.exposed_actions()
+
+    assert Enum.any?(
+             Arbor.Actions.Catalog.all_tools(),
+             &(&1[:name] == "memory_review_suggestions")
+           )
 
     for name <- ["memory_review_suggestions", "memory_review.review_suggestions"] do
-      assert {:ok, ReviewSuggestions} = Actions.name_to_module(name)
+      assert {:ok, ReviewSuggestions} = Arbor.Actions.Catalog.name_to_module(name)
     end
   end
 

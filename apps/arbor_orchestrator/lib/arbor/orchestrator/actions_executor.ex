@@ -274,10 +274,10 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   """
   @spec build_action_map() :: %{String.t() => module()}
   def build_action_map do
-    Arbor.Actions.all_actions()
+    Arbor.Actions.Catalog.all_actions()
     |> Enum.flat_map(fn module ->
       tool = module.to_tool()
-      canonical = Arbor.Actions.action_module_to_name(module)
+      canonical = Arbor.Actions.Catalog.action_module_to_name(module)
       # Include both canonical (dot) and Jido (underscore) names
       if canonical == tool.name do
         [{canonical, module}]
@@ -793,7 +793,9 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
 
   # `action_params/3` has made the path absolute already.
   defp file_opts(action_module, resource, params, agent_id) do
-    Arbor.Actions.authorization_file_opts(action_module, resource, params, %{agent_id: agent_id})
+    Arbor.Actions.Host.Resources.authorization_file_opts(action_module, resource, params, %{
+      agent_id: agent_id
+    })
   end
 
   defp maybe_put_opt(opts, _key, nil), do: opts

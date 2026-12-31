@@ -37,7 +37,7 @@ defmodule Arbor.Orchestrator.Feature do
 
   alias Arbor.Orchestrator.Config
 
-  @action_modules Arbor.Actions.all_actions()
+  @action_modules Arbor.Actions.Catalog.all_actions()
   @uri_prefixes Arbor.Actions.capability_uri_prefixes()
   @known_store_producers [Arbor.Persistence.BufferedStore, Arbor.Persistence.EventLog.ETS]
   @invalid_snapshot "invalid or incomplete orchestrator feature snapshot"

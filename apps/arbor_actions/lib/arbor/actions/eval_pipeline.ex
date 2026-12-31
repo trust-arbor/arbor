@@ -49,7 +49,6 @@ defmodule Arbor.Actions.EvalPipeline do
         workdir: [type: :string, doc: "Working directory for relative paths"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.File, as: FileActions
     alias Arbor.Actions.EvalPipeline
 
@@ -59,7 +58,7 @@ defmodule Arbor.Actions.EvalPipeline do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, %{path: params.path})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{path: params.path})
 
       workdir = params[:workdir] || "."
       resolved = EvalPipeline.resolve_path(params.path, workdir)
@@ -72,15 +71,15 @@ defmodule Arbor.Actions.EvalPipeline do
 
       with {:ok, authorized_path} <- FileActions.authorize_file_op(context, resolved, :read),
            {:ok, samples} <- Arbor.Eval.load_dataset(authorized_path, load_opts) do
-        Actions.emit_completed(__MODULE__, %{count: length(samples)})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(samples)})
         {:ok, %{dataset: samples, count: length(samples), path: authorized_path}}
       else
         {:error, {:unauthorized, _} = reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to load dataset: #{inspect(reason)}"}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to load dataset: #{inspect(reason)}"}
       end
     end
@@ -126,7 +125,6 @@ defmodule Arbor.Actions.EvalPipeline do
         provider: [type: :string, doc: "Provider name for subject"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.LLM.Eval, as: LLMEval
 
     def taint_roles do
@@ -138,7 +136,7 @@ defmodule Arbor.Actions.EvalPipeline do
 
     @impl true
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, %{sample_count: length(params.dataset)})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{sample_count: length(params.dataset)})
 
       with {:ok, subject_module} <- resolve_subject(params[:subject]),
            {:ok, grader_modules} <- resolve_graders(params.graders) do
@@ -157,11 +155,15 @@ defmodule Arbor.Actions.EvalPipeline do
 
         passed = Enum.count(results, & &1["passed"])
 
-        Actions.emit_completed(__MODULE__, %{count: length(results), passed: passed})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          count: length(results),
+          passed: passed
+        })
+
         {:ok, %{results: results, count: length(results), passed: passed}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Eval run failed: #{inspect(reason)}"}
       end
     end
@@ -251,15 +253,13 @@ defmodule Arbor.Actions.EvalPipeline do
         threshold: [type: :float, doc: "Minimum primary metric value to pass"]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles, do: %{results: :data, metrics: :control, threshold: :data}
 
     def effect_class, do: :read
 
     @impl true
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, %{result_count: length(params.results)})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{result_count: length(params.results)})
 
       metric_names =
         (params[:metrics] || "accuracy,mean_score")
@@ -280,7 +280,7 @@ defmodule Arbor.Actions.EvalPipeline do
           threshold -> primary_value >= threshold
         end
 
-      Actions.emit_completed(__MODULE__, %{metrics: metrics, passed: passed})
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{metrics: metrics, passed: passed})
       {:ok, %{metrics: metrics, passed: passed, primary_metric: primary_metric}}
     end
   end
@@ -319,8 +319,6 @@ defmodule Arbor.Actions.EvalPipeline do
         metadata: [type: :map, default: %{}, doc: "Additional metadata"]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{results: :data, metrics: :data, domain: :control, model: :data, provider: :data}
     end
@@ -329,7 +327,7 @@ defmodule Arbor.Actions.EvalPipeline do
 
     @impl true
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, %{domain: params.domain})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{domain: params.domain})
 
       results = params.results
       metrics = params[:metrics] || %{}
@@ -361,11 +359,11 @@ defmodule Arbor.Actions.EvalPipeline do
       case Arbor.Persistence.create_eval_run(run_attrs) do
         {:ok, _} ->
           persist_results(run_id, results)
-          Actions.emit_completed(__MODULE__, %{run_id: run_id})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{run_id: run_id})
           {:ok, %{run_id: run_id, status: "persisted"}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Persist failed: #{inspect(reason)}"}
       end
     end
@@ -504,7 +502,6 @@ defmodule Arbor.Actions.EvalPipeline do
         workdir: [type: :string, doc: "Working directory for relative output paths"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.File, as: FileActions
     alias Arbor.Actions.EvalPipeline
 
@@ -516,7 +513,7 @@ defmodule Arbor.Actions.EvalPipeline do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, %{format: params[:format] || "terminal"})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{format: params[:format] || "terminal"})
 
       results = params.results
       metrics = params[:metrics] || %{}
@@ -525,7 +522,7 @@ defmodule Arbor.Actions.EvalPipeline do
 
       case params[:output_path] do
         nil ->
-          Actions.emit_completed(__MODULE__, %{format: format})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{format: format})
           {:ok, %{report: report, format: format}}
 
         output_path ->
@@ -540,15 +537,19 @@ defmodule Arbor.Actions.EvalPipeline do
       with {:ok, authorized_path} <- FileActions.authorize_file_op(context, resolved, :write),
            :ok <- ensure_parent_dir(authorized_path),
            :ok <- File.write(authorized_path, report) do
-        Actions.emit_completed(__MODULE__, %{format: format, path: authorized_path})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          format: format,
+          path: authorized_path
+        })
+
         {:ok, %{report: report, format: format, path: authorized_path}}
       else
         {:error, {:unauthorized, _} = reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to write report: #{inspect(reason)}"}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, "Failed to write report: #{inspect(reason)}"}
       end
     end

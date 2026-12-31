@@ -27,18 +27,18 @@ defmodule Arbor.Actions.Coding.PipelineInternalExposureSecurityRegressionTest do
     refute :code.is_loaded(@target)
 
     # No preceding load of @target in this test body.
-    assert Arbor.Actions.pipeline_internal_action?(@target)
+    assert Arbor.Actions.Catalog.pipeline_internal_action?(@target)
     assert {:file, _path} = :code.is_loaded(@target)
 
-    refute @target in Arbor.Actions.exposed_actions()
+    refute @target in Arbor.Actions.Catalog.exposed_actions()
 
-    exposed_catalog = Arbor.Actions.list_exposed_actions()
+    exposed_catalog = Arbor.Actions.Catalog.list_exposed_actions()
 
     refute Enum.any?(Map.values(exposed_catalog), fn modules ->
              @target in modules
            end)
 
     # Still present in the full (engine) catalog.
-    assert @target in Arbor.Actions.list_actions()[:coding]
+    assert @target in Arbor.Actions.Catalog.list_actions()[:coding]
   end
 end

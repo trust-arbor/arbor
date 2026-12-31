@@ -141,7 +141,7 @@ defmodule Arbor.Agent.IntentDispatcher do
   defp resolve_action(%Intent{action: nil}), do: {:error, :intent_missing_action}
 
   defp resolve_action(%Intent{action: action_name} = intent) do
-    case Arbor.Actions.name_to_module(to_string(action_name)) do
+    case Arbor.Actions.Catalog.name_to_module(to_string(action_name)) do
       {:ok, module} ->
         {:ok, module, :named}
 

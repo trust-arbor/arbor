@@ -227,7 +227,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
   """
   @spec discoverable_tools(String.t()) :: {:ok, [String.t()]} | :fallback
   def discoverable_tools(agent_id) do
-    case Arbor.Actions.discoverable_tool_names(agent_id) do
+    case Arbor.Actions.Catalog.discoverable_tool_names(agent_id) do
       {:ok, names} -> {:ok, names -- @base_tools}
       {:error, _} -> :fallback
     end
@@ -264,7 +264,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
   # 15 graph syscalls in a conversationalist's chat menu (seen live 2026-08-25;
   # the APIAgent path `Actions.tool_modules_for_agent/1` already excluded them).
   defp build_uri_to_tool_names_map do
-    Arbor.Actions.exposed_actions()
+    Arbor.Actions.Catalog.exposed_actions()
     |> Enum.flat_map(fn action_mod ->
       name = if function_exported?(action_mod, :name, 0), do: action_mod.name(), else: nil
 
@@ -292,7 +292,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
   def ask_mode_tools(agent_id) do
     # arbor_trust is a hard dep; the rescue/catch degrades to an empty set if
     # the trust subsystem is down.
-    Arbor.Actions.exposed_actions()
+    Arbor.Actions.Catalog.exposed_actions()
     |> Enum.filter(fn action_mod ->
       name =
         if function_exported?(action_mod, :name, 0),
@@ -301,7 +301,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosure do
 
       uri =
         if name do
-          case Arbor.Actions.tool_name_to_canonical_uri(to_string(name)) do
+          case Arbor.Actions.Catalog.tool_name_to_canonical_uri(to_string(name)) do
             {:ok, u} -> u
             _ -> nil
           end

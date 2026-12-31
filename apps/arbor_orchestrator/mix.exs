@@ -103,6 +103,8 @@ defmodule Arbor.Orchestrator.MixProject do
       # arbor_orchestrator (verified acyclic), and only arbor_commands +
       # arbor_dashboard depend on the orchestrator, so this introduces no cycle.
       {:arbor_actions, in_umbrella: true},
+      {:arbor_action_runtime, "~> 0.1.0",
+       path: "../../packages/arbor_action_runtime", runtime: false, env: Mix.env()},
       # arbor_security/ai/memory/trust/shell are hard runtime deps, declared
       # explicitly here. The orchestrator authorizes capabilities and egress
       # (Arbor.Security), routes/calls LLMs and resolves ACP + backend trust

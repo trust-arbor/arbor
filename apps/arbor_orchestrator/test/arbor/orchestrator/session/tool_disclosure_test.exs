@@ -194,7 +194,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosureTest do
       # through the registry with no pipeline_internal filter, so disclosure is
       # the gate. 28d2b32ff closed this on the APIAgent path only; the DOT
       # session path still showed 15 graph syscalls live (2026-08-25).
-      {:ok, uri} = Arbor.Actions.tool_name_to_canonical_uri("session_memory_recall")
+      {:ok, uri} = Arbor.Actions.Catalog.tool_name_to_canonical_uri("session_memory_recall")
       grant!(agent_id, uri)
 
       assert {:ok, tools} = ToolDisclosure.profile_tools(agent_id)
@@ -253,7 +253,7 @@ defmodule Arbor.Orchestrator.Session.ToolDisclosureTest do
 
       on_exit(fn -> Arbor.Security.deregister_identity_fixture(identity.agent_id) end)
 
-      {:ok, uri} = Arbor.Actions.tool_name_to_canonical_uri("tool_find_tools")
+      {:ok, uri} = Arbor.Actions.Catalog.tool_name_to_canonical_uri("tool_find_tools")
       create_profile_with_rules(identity.agent_id, :ask, %{uri => :auto})
 
       assert {:ok, tools} = ToolDisclosure.profile_tools(identity.agent_id)

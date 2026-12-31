@@ -47,7 +47,6 @@ defmodule Arbor.Actions.MemoryCode do
         purpose: [type: :string, required: true, doc: "Description of what the code does"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -57,7 +56,7 @@ defmodule Arbor.Actions.MemoryCode do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -67,11 +66,11 @@ defmodule Arbor.Actions.MemoryCode do
                language: params.language,
                purpose: params.purpose
              }) do
-        Actions.emit_completed(__MODULE__, %{entry_id: entry.id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{entry_id: entry.id})
         {:ok, %{entry_id: entry.id, language: params.language, stored: true}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -103,7 +102,6 @@ defmodule Arbor.Actions.MemoryCode do
         limit: [type: :non_neg_integer, doc: "Maximum results"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -113,7 +111,7 @@ defmodule Arbor.Actions.MemoryCode do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -134,11 +132,11 @@ defmodule Arbor.Actions.MemoryCode do
             }
           end)
 
-        Actions.emit_completed(__MODULE__, %{count: length(formatted)})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
         {:ok, %{entries: formatted, count: length(formatted)}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -171,7 +169,6 @@ defmodule Arbor.Actions.MemoryCode do
         entry_id: [type: :string, required: true, doc: "Code entry ID to delete"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -181,17 +178,17 @@ defmodule Arbor.Actions.MemoryCode do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         :ok = Arbor.Memory.Code.delete_code(agent_id, params.entry_id)
 
-        Actions.emit_completed(__MODULE__, %{entry_id: params.entry_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{entry_id: params.entry_id})
         {:ok, %{entry_id: params.entry_id, deleted: true}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -226,7 +223,6 @@ defmodule Arbor.Actions.MemoryCode do
         query: [type: :string, doc: "Search by purpose keyword"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -236,7 +232,7 @@ defmodule Arbor.Actions.MemoryCode do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -248,12 +244,12 @@ defmodule Arbor.Actions.MemoryCode do
             search_by_purpose(agent_id, params.query)
 
           true ->
-            Actions.emit_failed(__MODULE__, :entry_id_or_query_required)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, :entry_id_or_query_required)
             {:error, :entry_id_or_query_required}
         end
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -261,11 +257,11 @@ defmodule Arbor.Actions.MemoryCode do
     defp view_by_id(agent_id, entry_id) do
       case Arbor.Memory.Code.get_code(agent_id, entry_id) do
         {:ok, entry} ->
-          Actions.emit_completed(__MODULE__, %{entry_id: entry_id})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{entry_id: entry_id})
           {:ok, format_entry(entry)}
 
         {:error, :not_found} = error ->
-          Actions.emit_failed(__MODULE__, :not_found)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_found)
           error
       end
     end
@@ -274,7 +270,7 @@ defmodule Arbor.Actions.MemoryCode do
       entries = Arbor.Memory.Code.find_code_by_purpose(agent_id, query)
 
       formatted = Enum.map(entries, &format_entry/1)
-      Actions.emit_completed(__MODULE__, %{count: length(formatted)})
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
       {:ok, %{results: formatted, count: length(formatted), query: query}}
     end
 

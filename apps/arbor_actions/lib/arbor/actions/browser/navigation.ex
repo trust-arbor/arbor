@@ -19,7 +19,6 @@ defmodule Arbor.Actions.Browser.Navigate do
       timeout: [type: :integer, doc: "Navigation timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.{Browser, Web}
 
   def taint_roles, do: %{url: {:control, requires: [:ssrf]}, timeout: :data}
@@ -29,15 +28,15 @@ defmodule Arbor.Actions.Browser.Navigate do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
         with :ok <- Web.validate_browser_url(url) do
-          Actions.emit_started(__MODULE__, %{url: url})
+          Arbor.Actions.Observations.emit_started(__MODULE__, %{url: url})
 
           case JidoBrowser.Actions.Navigate.run(Map.put(params, :session, session), %{}) do
             {:ok, result} ->
-              Actions.emit_completed(__MODULE__, %{url: url})
+              Arbor.Actions.Observations.emit_completed(__MODULE__, %{url: url})
               {:ok, result}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, Browser.format_error(reason)}
           end
         end
@@ -66,22 +65,21 @@ defmodule Arbor.Actions.Browser.Back do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Back.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -109,22 +107,21 @@ defmodule Arbor.Actions.Browser.Forward do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Forward.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -152,22 +149,21 @@ defmodule Arbor.Actions.Browser.Reload do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Reload.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -195,22 +191,21 @@ defmodule Arbor.Actions.Browser.GetUrl do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.GetUrl.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{url: result[:url]})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{url: result[:url]})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -238,22 +233,21 @@ defmodule Arbor.Actions.Browser.GetTitle do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.GetTitle.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{title: result[:title]})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{title: result[:title]})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

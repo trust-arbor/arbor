@@ -40,13 +40,13 @@ defmodule Arbor.Actions.RelationshipPrivateScopeSecurityRegressionTest do
        ctx do
     refute Enum.any?(
              [Get, Browse, Summarize, Save, Moment],
-             &(&1 in Actions.tool_modules_for_agent(ctx.agent_id))
+             &(&1 in Arbor.Actions.Catalog.tool_modules_for_agent(ctx.agent_id))
            )
 
     for operation <- ["read", "write"],
         do: grant!(ctx.agent_id, "arbor://memory/" <> operation)
 
-    exposed = Actions.tool_modules_for_agent(ctx.agent_id)
+    exposed = Arbor.Actions.Catalog.tool_modules_for_agent(ctx.agent_id)
     assert Enum.all?([Get, Browse, Summarize, Save, Moment], &(&1 in exposed))
     assert {:ok, caps} = Security.list_capabilities(ctx.agent_id)
     refute Enum.any?(caps, &String.starts_with?(&1.resource_uri, "arbor://persistence/"))

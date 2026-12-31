@@ -99,8 +99,8 @@ defmodule Arbor.Actions.BatchContextSecurityRegressionTest do
        %{principal: principal} do
     child_action = Arbor.Actions.Trust.ListPresets
 
-    assert child_action in Arbor.Actions.exposed_actions()
-    refute Arbor.Actions.pipeline_internal_action?(child_action)
+    assert child_action in Arbor.Actions.Catalog.exposed_actions()
+    refute Arbor.Actions.Catalog.pipeline_internal_action?(child_action)
 
     previous_guard = Application.get_env(:arbor_trust, :approval_guard_enabled)
     previous_escalation = Application.get_env(:arbor_capabilities, :consensus_escalation_enabled)

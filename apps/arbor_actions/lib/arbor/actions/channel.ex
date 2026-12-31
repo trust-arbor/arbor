@@ -67,15 +67,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{type: :data, name: :data, owner_id: :data, member_id: :data, limit: :data}
     end
 
     @impl true
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       has_filters? = params[:name] || params[:owner_id] || params[:member_id]
 
@@ -87,15 +85,15 @@ defmodule Arbor.Actions.Channel do
         end
 
       result = %{channels: channel_infos}
-      Actions.emit_completed(__MODULE__, result)
+      Arbor.Actions.Observations.emit_completed(__MODULE__, result)
       {:ok, result}
     rescue
       _ ->
-        Actions.emit_failed(__MODULE__, :unexpected_error)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, :unexpected_error)
         {:ok, %{channels: []}}
     catch
       :exit, _ ->
-        Actions.emit_failed(__MODULE__, :comms_unavailable)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
         {:ok, %{channels: []}}
     end
 
@@ -188,26 +186,24 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control, limit: :data}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
       channel_id = params.channel_id
       limit = params[:limit] || 20
       channel_authority = Map.get(context, :channel_authority)
 
       case Arbor.Actions.Channel.call_comms(:channel_history, [channel_id, [limit: limit]]) do
         {:error, :comms_unavailable} = err ->
-          Actions.emit_failed(__MODULE__, :comms_unavailable)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
           err
 
         {:error, :not_found} ->
-          Actions.emit_failed(__MODULE__, :not_found)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_found)
           {:error, :not_found}
 
         {:ok, messages} when is_list(messages) ->
@@ -229,7 +225,7 @@ defmodule Arbor.Actions.Channel do
             end)
 
           result = %{channel_id: channel_id, messages: formatted, count: length(formatted)}
-          Actions.emit_completed(__MODULE__, result)
+          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
           {:ok, result}
       end
     end
@@ -371,15 +367,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control, content: :data, metadata: :data}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel_id = params.channel_id
       content = params.content
@@ -412,15 +406,15 @@ defmodule Arbor.Actions.Channel do
                send_metadata
              ]) do
           {:error, :comms_unavailable} = err ->
-            Actions.emit_failed(__MODULE__, :comms_unavailable)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
             err
 
           {:error, :not_found} ->
-            Actions.emit_failed(__MODULE__, :not_found)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, :not_found)
             {:error, :not_found}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, reason}
 
           {:ok, message} ->
@@ -431,12 +425,12 @@ defmodule Arbor.Actions.Channel do
               signed: Map.get(message, :signed, false)
             }
 
-            Actions.emit_completed(__MODULE__, result)
+            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
             {:ok, result}
         end
       else
         {:error, reason} = error ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           error
       end
     end
@@ -557,15 +551,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel_id = params.channel_id
       agent_id = Map.get(context, :agent_id, "unknown")
@@ -575,20 +567,20 @@ defmodule Arbor.Actions.Channel do
 
       case Arbor.Actions.Channel.call_comms(:join_channel, [channel_id, member]) do
         {:error, :comms_unavailable} = err ->
-          Actions.emit_failed(__MODULE__, :comms_unavailable)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
           err
 
         {:error, :not_found} ->
-          Actions.emit_failed(__MODULE__, :not_found)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_found)
           {:error, :not_found}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
 
         :ok ->
           result = %{channel_id: channel_id, status: :joined}
-          Actions.emit_completed(__MODULE__, result)
+          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
           {:ok, result}
       end
     end
@@ -623,15 +615,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{name: :data, type: :data}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       name = params.name
       type = String.to_existing_atom(params[:type] || "group")
@@ -648,20 +638,20 @@ defmodule Arbor.Actions.Channel do
       case Arbor.Actions.Channel.call_comms(:create_channel, [name, opts]) do
         {:ok, channel_id} ->
           result = %{channel_id: channel_id, name: name, type: type, status: :created}
-          Actions.emit_completed(__MODULE__, result)
+          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
           {:ok, result}
 
         {:error, :comms_unavailable} = err ->
-          Actions.emit_failed(__MODULE__, :comms_unavailable)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
           err
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     rescue
       ArgumentError ->
-        Actions.emit_failed(__MODULE__, :invalid_type)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, :invalid_type)
         {:error, :invalid_type}
     end
   end
@@ -690,15 +680,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control}
     end
 
     @impl true
     def run(params, _context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
       channel_id = params.channel_id
 
       case Arbor.Actions.Channel.call_comms(:channel_members, [channel_id]) do
@@ -714,15 +702,15 @@ defmodule Arbor.Actions.Channel do
             end)
 
           result = %{channel_id: channel_id, members: formatted, count: length(formatted)}
-          Actions.emit_completed(__MODULE__, result)
+          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
           {:ok, result}
 
         {:error, :comms_unavailable} = err ->
-          Actions.emit_failed(__MODULE__, :comms_unavailable)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
           err
 
         {:error, :not_found} ->
-          Actions.emit_failed(__MODULE__, :not_found)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_found)
           {:error, :not_found}
       end
     end
@@ -764,15 +752,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control, name: :data, topic: :data}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel_id = params.channel_id
       agent_id = Map.get(context, :agent_id)
@@ -787,20 +773,20 @@ defmodule Arbor.Actions.Channel do
         case Arbor.Actions.Channel.call_comms(:update_channel, [channel_id, opts]) do
           :ok ->
             result = %{channel_id: channel_id, status: :updated}
-            Actions.emit_completed(__MODULE__, result)
+            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
         {:error, :not_owner} ->
-          Actions.emit_failed(__MODULE__, :not_owner)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_owner)
           {:error, :not_owner}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -852,15 +838,13 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control, invitee_id: :data, invitee_name: :data, invitee_type: :data}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel_id = params.channel_id
       agent_id = Map.get(context, :agent_id)
@@ -877,25 +861,25 @@ defmodule Arbor.Actions.Channel do
         case Arbor.Actions.Channel.call_comms(:join_channel, [channel_id, member]) do
           :ok ->
             result = %{channel_id: channel_id, invitee_id: invitee_id, status: :invited}
-            Actions.emit_completed(__MODULE__, result)
+            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
             {:ok, result}
 
           {:error, :already_member} ->
             result = %{channel_id: channel_id, invitee_id: invitee_id, status: :already_member}
-            Actions.emit_completed(__MODULE__, result)
+            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
         {:error, :not_owner} ->
-          Actions.emit_failed(__MODULE__, :not_owner)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_owner)
           {:error, :not_owner}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -933,35 +917,33 @@ defmodule Arbor.Actions.Channel do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{channel_id: :control}
     end
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       channel_id = params.channel_id
       agent_id = Map.get(context, :agent_id, "unknown")
 
       case Arbor.Actions.Channel.call_comms(:leave_channel, [channel_id, agent_id]) do
         {:error, :comms_unavailable} = err ->
-          Actions.emit_failed(__MODULE__, :comms_unavailable)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :comms_unavailable)
           err
 
         {:error, :not_found} ->
-          Actions.emit_failed(__MODULE__, :not_found)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :not_found)
           {:error, :not_found}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
 
         :ok ->
           result = %{channel_id: channel_id, status: :left}
-          Actions.emit_completed(__MODULE__, result)
+          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
           {:ok, result}
       end
     end

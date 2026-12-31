@@ -84,7 +84,6 @@ defmodule Arbor.Actions.Judge.Evaluate do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Judge.{EvidenceRunner, PromptBuilder, ResultStore, Rubrics}
   alias Arbor.Common.{LazyLoader, SafeAtom}
   alias Arbor.Contracts.Judge.{Rubric, Verdict}
@@ -113,7 +112,7 @@ defmodule Arbor.Actions.Judge.Evaluate do
     mode = params[:mode] || :critique
     llm_fn = params[:llm_fn]
 
-    Actions.emit_started(__MODULE__, %{domain: domain, mode: mode})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{domain: domain, mode: mode})
     start_time = System.monotonic_time(:millisecond)
 
     with {:ok, rubric} <- resolve_rubric(params[:rubric], domain),
@@ -143,7 +142,7 @@ defmodule Arbor.Actions.Judge.Evaluate do
         run_id: run_id
       }
 
-      Actions.emit_completed(__MODULE__, %{
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
         domain: domain,
         mode: mode,
         overall_score: verdict.overall_score,
@@ -154,7 +153,12 @@ defmodule Arbor.Actions.Judge.Evaluate do
       {:ok, result}
     else
       {:error, reason} = error ->
-        Actions.emit_failed(__MODULE__, %{domain: domain, mode: mode, reason: inspect(reason)})
+        Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+          domain: domain,
+          mode: mode,
+          reason: inspect(reason)
+        })
+
         error
     end
   end

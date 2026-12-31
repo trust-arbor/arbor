@@ -38,19 +38,19 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
   end
 
   test "lifecycle status action is registered, read-only, and executable" do
-    assert Workspace.LifecycleStatus in Actions.list_actions().coding
-    assert Workspace.LifecycleStatus in Actions.list_exposed_actions().coding
+    assert Workspace.LifecycleStatus in Arbor.Actions.Catalog.list_actions().coding
+    assert Workspace.LifecycleStatus in Arbor.Actions.Catalog.list_exposed_actions().coding
 
     assert {:ok, Workspace.LifecycleStatus} =
-             Actions.name_to_module("coding.workspace.lifecycle_status")
+             Arbor.Actions.Catalog.name_to_module("coding.workspace.lifecycle_status")
 
     assert {:ok, Workspace.LifecycleStatus} =
-             Actions.name_to_module("coding_workspace_lifecycle_status")
+             Arbor.Actions.Catalog.name_to_module("coding_workspace_lifecycle_status")
 
     assert Actions.canonical_uri_for(Workspace.LifecycleStatus, %{}) ==
              "arbor://action/coding/workspace/status"
 
-    assert Actions.tool_name_to_canonical_uri("coding_workspace_lifecycle_status") ==
+    assert Arbor.Actions.Catalog.tool_name_to_canonical_uri("coding_workspace_lifecycle_status") ==
              {:ok, "arbor://action/coding/workspace/status"}
 
     assert Workspace.LifecycleStatus.name() == "coding_workspace_lifecycle_status"

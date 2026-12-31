@@ -54,11 +54,11 @@ defmodule Arbor.Gateway.MCP.ActionBridge do
   def all_mcp_tools do
     # Central exposure boundary: never surface pipeline_internal graph syscalls.
     actions =
-      if function_exported?(Arbor.Actions, :exposed_actions, 0) do
-        Arbor.Actions.exposed_actions()
+      if function_exported?(Arbor.Actions.Catalog, :exposed_actions, 0) do
+        Arbor.Actions.Catalog.exposed_actions()
       else
-        Arbor.Actions.all_actions()
-        |> Enum.reject(&Arbor.Actions.pipeline_internal_action?/1)
+        Arbor.Actions.Catalog.all_actions()
+        |> Enum.reject(&Arbor.Actions.Catalog.pipeline_internal_action?/1)
       end
 
     to_mcp_tools(actions)

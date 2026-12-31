@@ -231,10 +231,17 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
        ctx do
     foreign = init_agent("foreign")
     on_exit(fn -> clear_projections(foreign) end)
-    assert ReviewSuggestions in Actions.exposed_actions()
-    assert Enum.any?(Actions.all_tools(), &(&1[:name] == "memory_review_suggestions"))
-    assert {:ok, ReviewSuggestions} = Actions.name_to_module("memory_review_suggestions")
-    assert {:ok, ReviewQueue} = Actions.name_to_module("memory_review.review_queue")
+    assert ReviewSuggestions in Arbor.Actions.Catalog.exposed_actions()
+
+    assert Enum.any?(
+             Arbor.Actions.Catalog.all_tools(),
+             &(&1[:name] == "memory_review_suggestions")
+           )
+
+    assert {:ok, ReviewSuggestions} =
+             Arbor.Actions.Catalog.name_to_module("memory_review_suggestions")
+
+    assert {:ok, ReviewQueue} = Arbor.Actions.Catalog.name_to_module("memory_review.review_queue")
 
     assert {:ok, accepted} =
              Arbor.Memory.Proposals.create_proposal(ctx.agent, :insight, %{

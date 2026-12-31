@@ -302,7 +302,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
     assert :ok = Arbor.Agent.store_profile(profile)
     assert {:ok, stored_profile} = Arbor.Agent.load_profile(identity.agent_id)
     assert stored_profile.notice_mailboxes == [mailbox]
-    assert @notice_action in Arbor.Actions.all_actions()
+    assert @notice_action in Arbor.Actions.Catalog.all_actions()
 
     resource =
       "arbor://comms/notice/publish/#{identity.agent_id}/#{human.human_id}/#{human.human_id}/#{engagement.id}"

@@ -23,7 +23,6 @@ defmodule Arbor.Actions.Browser.ExtractContent do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, format: :data}
@@ -32,16 +31,20 @@ defmodule Arbor.Actions.Browser.ExtractContent do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: params[:selector]})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: params[:selector]})
 
         case JidoBrowser.Actions.ExtractContent.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
             content_length = String.length(result[:content] || "")
-            Actions.emit_completed(__MODULE__, %{content_length: content_length})
+
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              content_length: content_length
+            })
+
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -75,22 +78,24 @@ defmodule Arbor.Actions.Browser.Screenshot do
       save_path: [type: :string, doc: "Optional file path to save the screenshot"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{full_page: params[:full_page]})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{full_page: params[:full_page]})
 
         case JidoBrowser.Actions.Screenshot.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{format: params[:format] || :png})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              format: params[:format] || :png
+            })
+
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -125,23 +130,26 @@ defmodule Arbor.Actions.Browser.Snapshot do
       max_content_length: [type: :integer, default: 50_000, doc: "Max content length"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: params[:selector]})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: params[:selector]})
 
         case JidoBrowser.Actions.Snapshot.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
             content_length = String.length(result[:content] || "")
-            Actions.emit_completed(__MODULE__, %{content_length: content_length})
+
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              content_length: content_length
+            })
+
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

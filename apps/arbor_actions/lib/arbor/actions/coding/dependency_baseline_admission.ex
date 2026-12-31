@@ -35,7 +35,6 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmission do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Config
   alias Arbor.Actions.Git
 
@@ -55,26 +54,26 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmission do
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(%{repo_path: repo_path, base_commit: base_commit}, _context)
       when is_binary(repo_path) and is_binary(base_commit) do
-    Actions.emit_started(__MODULE__, %{repo_path: repo_path})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{repo_path: repo_path})
 
     case admit(repo_path, base_commit) do
       {:ok, result} ->
-        Actions.emit_completed(__MODULE__, result)
+        Arbor.Actions.Observations.emit_completed(__MODULE__, result)
         {:ok, result}
 
       {:error, reason} = error ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         error
     end
   rescue
     _exception ->
       reason = {:dependency_baseline_admission_failed, :mix_lock_unreadable_at_base_commit}
-      Actions.emit_failed(__MODULE__, reason)
+      Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
       {:error, reason}
   catch
     _kind, _reason ->
       reason = {:dependency_baseline_admission_failed, :mix_lock_unreadable_at_base_commit}
-      Actions.emit_failed(__MODULE__, reason)
+      Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
       {:error, reason}
   end
 

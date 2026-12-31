@@ -1815,7 +1815,6 @@ defmodule Arbor.Actions.Coding.Workspace do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.Workspace
     alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
@@ -1834,7 +1833,7 @@ defmodule Arbor.Actions.Coding.Workspace do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{repo_path: repo_path} = params, context) do
-      Actions.emit_started(__MODULE__, %{repo_path: repo_path})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{repo_path: repo_path})
       {task_id, principal_id} = resume_identity(context)
 
       acquire_opts =
@@ -1858,7 +1857,7 @@ defmodule Arbor.Actions.Coding.Workspace do
                },
                acquire_opts
              ) do
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           workspace_id: lease.workspace_id,
           ownership: lease.ownership
         })
@@ -1866,7 +1865,7 @@ defmodule Arbor.Actions.Coding.Workspace do
         {:ok, lease}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -1923,7 +1922,6 @@ defmodule Arbor.Actions.Coding.Workspace do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.Workspace
     alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
@@ -1939,7 +1937,7 @@ defmodule Arbor.Actions.Coding.Workspace do
       principal_id = Workspace.context_principal_id(context)
 
       if is_binary(workspace_id) and workspace_id != "" do
-        Actions.emit_started(__MODULE__, %{workspace_id: workspace_id})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
         server_opts =
           case registry_server(context) do
@@ -1965,15 +1963,15 @@ defmodule Arbor.Actions.Coding.Workspace do
 
             if map_value(view, :exists) != true or
                  map_value(view, :fingerprint_valid) != true do
-              Actions.emit_failed(__MODULE__, :workspace_fingerprint_failed)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, :workspace_fingerprint_failed)
               {:error, :workspace_fingerprint_failed}
             else
-              Actions.emit_completed(__MODULE__, %{workspace_id: workspace_id})
+              Arbor.Actions.Observations.emit_completed(__MODULE__, %{workspace_id: workspace_id})
               {:ok, view}
             end
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
@@ -2036,7 +2034,6 @@ defmodule Arbor.Actions.Coding.Workspace do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.Workspace
     alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
     alias Arbor.Actions.Mix, as: MixAction
@@ -2059,7 +2056,7 @@ defmodule Arbor.Actions.Coding.Workspace do
       workspace_id = map_value(params, :workspace_id)
 
       if is_binary(workspace_id) and workspace_id != "" do
-        Actions.emit_started(__MODULE__, %{workspace_id: workspace_id})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
         case WorkspaceLeaseRegistry.inspect_lease(workspace_id, %{
                task_id: Workspace.context_task_id(context),
@@ -2082,16 +2079,16 @@ defmodule Arbor.Actions.Coding.Workspace do
 
             with :ok <- require_valid_fingerprint(view),
                  {:ok, view} <- maybe_include_committable_tree(view, include_committable_tree?) do
-              Actions.emit_completed(__MODULE__, %{workspace_id: workspace_id})
+              Arbor.Actions.Observations.emit_completed(__MODULE__, %{workspace_id: workspace_id})
               {:ok, view}
             else
               {:error, reason} ->
-                Actions.emit_failed(__MODULE__, reason)
+                Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
                 {:error, reason}
             end
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
@@ -2225,7 +2222,6 @@ defmodule Arbor.Actions.Coding.Workspace do
       tags: ["coding", "workspace", "status", "lifecycle"],
       schema: []
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
     def taint_roles, do: %{}
@@ -2235,15 +2231,19 @@ defmodule Arbor.Actions.Coding.Workspace do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(_params, _context) do
-      Actions.emit_started(__MODULE__, %{})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
 
       case WorkspaceLeaseRegistry.lifecycle_status() do
         {:ok, status} ->
-          Actions.emit_completed(__MODULE__, %{status: "available"})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{status: "available"})
           {:ok, status}
 
         {:error, _reason} ->
-          Actions.emit_failed(__MODULE__, :workspace_lifecycle_status_unavailable)
+          Arbor.Actions.Observations.emit_failed(
+            __MODULE__,
+            :workspace_lifecycle_status_unavailable
+          )
+
           {:error, :workspace_lifecycle_status_unavailable}
       end
     end
@@ -2316,7 +2316,6 @@ defmodule Arbor.Actions.Coding.Workspace do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.CandidateMaterializationShell
     alias Arbor.Actions.Coding.CandidateSourceCore
     alias Arbor.Actions.Coding.Workspace
@@ -2361,7 +2360,10 @@ defmodule Arbor.Actions.Coding.Workspace do
       candidate_commit = Map.get(params, :commit_hash) || Map.get(params, "commit_hash")
       repo_path = Map.get(params, :repo_path) || Map.get(params, "repo_path")
 
-      Actions.emit_started(__MODULE__, %{workspace_id: workspace_id, mode: mode})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+        workspace_id: workspace_id,
+        mode: mode
+      })
 
       case CandidateSourceCore.admit(params) do
         {:ok, source} ->
@@ -2415,7 +2417,7 @@ defmodule Arbor.Actions.Coding.Workspace do
                {:ok, result} <-
                  WorkspaceLeaseRegistry.release(workspace_id, mode, release_opts),
                {:ok, result} <- format_release_result(result) do
-            Actions.emit_completed(__MODULE__, %{
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
               workspace_id: workspace_id,
               status: result[:status] || result["status"]
             })
@@ -2423,12 +2425,12 @@ defmodule Arbor.Actions.Coding.Workspace do
             {:ok, result}
           else
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, reason}
           end
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -2606,7 +2608,6 @@ defmodule Arbor.Actions.Coding.Workspace do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Coding.CandidateMaterializationShell
     alias Arbor.Actions.Coding.CandidateSourceCore
     alias Arbor.Actions.Coding.Workspace
@@ -2633,7 +2634,7 @@ defmodule Arbor.Actions.Coding.Workspace do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{workspace_id: workspace_id} = params, context) when is_binary(workspace_id) do
-      Actions.emit_started(__MODULE__, %{workspace_id: workspace_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
       case CandidateSourceCore.admit(params) do
         {:ok, :immutable_object} ->
@@ -2643,7 +2644,7 @@ defmodule Arbor.Actions.Coding.Workspace do
           run_workspace_branch(workspace_id, params, context)
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -2655,7 +2656,7 @@ defmodule Arbor.Actions.Coding.Workspace do
 
       cond do
         extras == :incomplete ->
-          Actions.emit_failed(__MODULE__, :incomplete_immutable_review_binding)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :incomplete_immutable_review_binding)
           {:error, :incomplete_immutable_review_binding}
 
         true ->
@@ -2720,7 +2721,7 @@ defmodule Arbor.Actions.Coding.Workspace do
               "resource_id" => handle["resource_id"]
             }
 
-            Actions.emit_completed(__MODULE__, %{
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
               workspace_id: workspace_id,
               commit_hash: extras.commit,
               files_count: length(files)
@@ -2729,11 +2730,11 @@ defmodule Arbor.Actions.Coding.Workspace do
             {:ok, result}
           else
             false ->
-              Actions.emit_failed(__MODULE__, :head_commit_mismatch)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, :head_commit_mismatch)
               {:error, :head_commit_mismatch}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, reason}
           end
       end
@@ -2791,7 +2792,7 @@ defmodule Arbor.Actions.Coding.Workspace do
                   })
                 end
 
-              Actions.emit_completed(__MODULE__, %{
+              Arbor.Actions.Observations.emit_completed(__MODULE__, %{
                 workspace_id: workspace_id,
                 commit_hash: material.commit_hash,
                 files_count: length(material.files)
@@ -2800,12 +2801,12 @@ defmodule Arbor.Actions.Coding.Workspace do
               {:ok, result}
 
             {:error, reason} ->
-              Actions.emit_failed(__MODULE__, reason)
+              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
               {:error, reason}
           end
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

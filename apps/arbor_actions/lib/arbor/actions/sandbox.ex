@@ -123,7 +123,7 @@ defmodule Arbor.Actions.Sandbox do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{agent_id: agent_id} = params, context) do
-      Actions.emit_started(__MODULE__, %{agent_id: agent_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{agent_id: agent_id})
 
       with {:ok, opts} <- build_opts(params, context),
            {:ok, sandbox} <- call_create(agent_id, opts, context) do
@@ -134,7 +134,7 @@ defmodule Arbor.Actions.Sandbox do
           status: "created"
         }
 
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           sandbox_id: sandbox.id,
           agent_id: agent_id,
           level: sandbox.level
@@ -143,13 +143,13 @@ defmodule Arbor.Actions.Sandbox do
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     rescue
       e ->
         reason = Exception.message(e)
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         {:error, format_error(reason)}
     end
 
@@ -267,7 +267,7 @@ defmodule Arbor.Actions.Sandbox do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{sandbox_id: sandbox_id}, context) do
-      Actions.emit_started(__MODULE__, %{sandbox_id: sandbox_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{sandbox_id: sandbox_id})
 
       result =
         case Actions.authorized_principal(context, __MODULE__) do
@@ -285,18 +285,18 @@ defmodule Arbor.Actions.Sandbox do
             status: "destroyed"
           }
 
-          Actions.emit_completed(__MODULE__, result)
+          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
           {:ok, result}
 
         {:ok, :pending_approval, proposal_id} ->
           {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
 
         {:error, {:unauthorized, _} = reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

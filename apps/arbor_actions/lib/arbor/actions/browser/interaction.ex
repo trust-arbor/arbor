@@ -20,7 +20,6 @@ defmodule Arbor.Actions.Browser.Click do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, text: :data, timeout: :data}
@@ -29,15 +28,15 @@ defmodule Arbor.Actions.Browser.Click do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.Click.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -68,7 +67,6 @@ defmodule Arbor.Actions.Browser.Type do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, text: :data, clear: :data, timeout: :data}
@@ -77,15 +75,15 @@ defmodule Arbor.Actions.Browser.Type do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.Type.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -114,7 +112,6 @@ defmodule Arbor.Actions.Browser.Hover do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, timeout: :data}
@@ -123,15 +120,15 @@ defmodule Arbor.Actions.Browser.Hover do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.Hover.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -160,7 +157,6 @@ defmodule Arbor.Actions.Browser.Focus do
       timeout: [type: :integer, doc: "Timeout in ms"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, timeout: :data}
@@ -169,15 +165,15 @@ defmodule Arbor.Actions.Browser.Focus do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.Focus.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -211,22 +207,21 @@ defmodule Arbor.Actions.Browser.Scroll do
       selector: [type: :string, doc: "CSS selector to scroll into view"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{direction: params[:direction]})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{direction: params[:direction]})
 
         case JidoBrowser.Actions.Scroll.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -257,7 +252,6 @@ defmodule Arbor.Actions.Browser.SelectOption do
       index: [type: :integer, doc: "Option index to select (0-based)"]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Browser
 
   def taint_roles, do: %{selector: :control, value: :data, label: :data, index: :data}
@@ -266,15 +260,15 @@ defmodule Arbor.Actions.Browser.SelectOption do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Actions.emit_started(__MODULE__, %{selector: selector})
+        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: selector})
 
         case JidoBrowser.Actions.SelectOption.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Actions.emit_completed(__MODULE__, %{selector: selector})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

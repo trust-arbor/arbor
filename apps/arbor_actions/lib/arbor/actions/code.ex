@@ -141,7 +141,7 @@ defmodule Arbor.Actions.Code do
         end
       end
 
-      Actions.emit_started(__MODULE__, %{file: file, worktree: worktree})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{file: file, worktree: worktree})
 
       # First, compile the project
       compile_result = run_compile(worktree, context)
@@ -157,7 +157,7 @@ defmodule Arbor.Actions.Code do
               errors: []
             }
 
-            Actions.emit_completed(__MODULE__, %{compiled: true})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{compiled: true})
             {:ok, result}
           else
             # Run tests
@@ -173,11 +173,11 @@ defmodule Arbor.Actions.Code do
             errors: errors
           }
 
-          Actions.emit_failed(__MODULE__, "Compilation failed")
+          Arbor.Actions.Observations.emit_failed(__MODULE__, "Compilation failed")
           {:ok, result}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     catch
@@ -245,7 +245,11 @@ defmodule Arbor.Actions.Code do
               errors: []
             }
 
-            Actions.emit_completed(__MODULE__, %{compiled: true, tests_passed: true})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              compiled: true,
+              tests_passed: true
+            })
+
             {:ok, mapped}
           else
             mapped = %{
@@ -256,7 +260,11 @@ defmodule Arbor.Actions.Code do
               errors: []
             }
 
-            Actions.emit_completed(__MODULE__, %{compiled: true, tests_passed: false})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              compiled: true,
+              tests_passed: false
+            })
+
             {:ok, mapped}
           end
 
@@ -270,7 +278,11 @@ defmodule Arbor.Actions.Code do
             execution_failed: true
           }
 
-          Actions.emit_failed(__MODULE__, "Test execution failed: #{inspect(reason)}")
+          Arbor.Actions.Observations.emit_failed(
+            __MODULE__,
+            "Test execution failed: #{inspect(reason)}"
+          )
+
           {:ok, mapped}
       end
     end
@@ -445,7 +457,7 @@ defmodule Arbor.Actions.Code do
       verify_fn = params[:verify_fn]
       timeout = params[:rollback_timeout_ms] || 30_000
 
-      Actions.emit_started(__MODULE__, %{module: module_str})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{module: module_str})
 
       with {:ok, module} <- parse_module(module_str),
            :ok <- check_not_protected(module),
@@ -458,7 +470,7 @@ defmodule Arbor.Actions.Code do
         # Load the new module
         {:ok, result} = load_module(module, verify_fn, timeout, original_binary)
 
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           module: module_str,
           loaded: result.loaded,
           verification_passed: result.verification_passed,
@@ -468,7 +480,7 @@ defmodule Arbor.Actions.Code do
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

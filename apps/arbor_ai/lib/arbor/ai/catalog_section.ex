@@ -109,13 +109,8 @@ defmodule Arbor.AI.CatalogSection do
 
   # ── Per-kind list sources ──────────────────────────────────────────
   #
-  # Skills live in arbor_common (a compile-time dep — call directly). Tools live
-  # in arbor_actions (L6), which is ABOVE arbor_ai (L4) and DEPENDS ON it, so a
-  # compile-time call would be a dependency cycle + a hierarchy violation. Reach
-  # it through the runtime bridge (module-in-a-variable + `apply`, the same
-  # pattern this library uses for Arbor.Agent.* and Arbor.Memory.*): returns []
-  # when arbor_actions isn't loaded in the current BEAM (e.g. arbor_ai's own
-  # isolated test suite), and the drift-guard sees no new mix.exs dep.
+  # Skills are provided by Common. Action enumeration uses the passive runtime
+  # package's named catalogue; its host composition may still be unavailable.
   defp entries(:skill, _opts) do
     SkillLibrary.list()
     |> Enum.map(fn skill -> {Map.get(skill, :name), Map.get(skill, :description)} end)
@@ -129,7 +124,7 @@ defmodule Arbor.AI.CatalogSection do
   # better left out than listed as "callable" (that lie is what this replaced,
   # 2026-08-25).
   defp entries(:action, opts) do
-    actions = Arbor.Actions
+    actions = Arbor.Actions.Catalog
     disclosure = Arbor.Orchestrator.Session.ToolDisclosure
     agent_id = agent_id_from(opts)
 

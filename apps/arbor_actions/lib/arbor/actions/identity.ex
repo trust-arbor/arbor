@@ -68,8 +68,6 @@ defmodule Arbor.Actions.Identity do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{agent_id: :control, target: :control}
     end
@@ -80,7 +78,7 @@ defmodule Arbor.Actions.Identity do
       %{agent_id: agent_id} = params
       target = params[:target] || "system_authority"
 
-      Actions.emit_started(__MODULE__, %{agent_id: agent_id, target: target})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{agent_id: agent_id, target: target})
 
       case target do
         "system_authority" ->
@@ -103,11 +101,15 @@ defmodule Arbor.Actions.Identity do
           agent_id: agent_id
         }
 
-        Actions.emit_completed(__MODULE__, %{agent_id: agent_id, status: "endorsed"})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          agent_id: agent_id,
+          status: "endorsed"
+        })
+
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -130,15 +132,19 @@ defmodule Arbor.Actions.Identity do
           message: "Endorsement request sent to #{peer_id}. Awaiting response."
         }
 
-        Actions.emit_completed(__MODULE__, %{agent_id: agent_id, status: "requested"})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          agent_id: agent_id,
+          status: "requested"
+        })
+
         {:ok, result}
       else
         {:error, :not_found} ->
-          Actions.emit_failed(__MODULE__, :identity_not_found)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :identity_not_found)
           {:error, "One or both agent identities not found in the registry"}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -212,7 +218,6 @@ defmodule Arbor.Actions.Identity do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Security
 
     def taint_roles do
@@ -225,7 +230,10 @@ defmodule Arbor.Actions.Identity do
       %{signer_id: signer_id, target_id: target_id} = params
       note = params[:note] || ""
 
-      Actions.emit_started(__MODULE__, %{signer_id: signer_id, target_id: target_id})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+        signer_id: signer_id,
+        target_id: target_id
+      })
 
       with :ok <- validate_not_self_signing(signer_id, target_id),
            {:ok, signing_authority} <- require_signing_authority(context, signer_id),
@@ -262,11 +270,15 @@ defmodule Arbor.Actions.Identity do
           signed_at: peer_signature.signed_at
         }
 
-        Actions.emit_completed(__MODULE__, %{signer_id: signer_id, target_id: target_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          signer_id: signer_id,
+          target_id: target_id
+        })
+
         {:ok, result}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

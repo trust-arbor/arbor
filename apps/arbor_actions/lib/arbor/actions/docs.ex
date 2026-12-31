@@ -75,8 +75,6 @@ defmodule Arbor.Actions.Docs do
         ]
       ]
 
-    alias Arbor.Actions
-
     def taint_roles do
       %{
         module: :control,
@@ -90,7 +88,7 @@ defmodule Arbor.Actions.Docs do
     def run(params, _context) do
       module_name = params[:module]
 
-      Actions.emit_started(__MODULE__, %{module: module_name})
+      Arbor.Actions.Observations.emit_started(__MODULE__, %{module: module_name})
 
       with {:ok, module_atom} <- resolve_module(module_name),
            {:ok, docs} <- fetch_docs(module_atom) do
@@ -104,7 +102,7 @@ defmodule Arbor.Actions.Docs do
           function_count: length(functions)
         }
 
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           module: module_name,
           function_count: length(functions)
         })
@@ -112,7 +110,7 @@ defmodule Arbor.Actions.Docs do
         {:ok, result}
       else
         {:error, reason} = error ->
-          Actions.emit_failed(__MODULE__, %{
+          Arbor.Actions.Observations.emit_failed(__MODULE__, %{
             module: module_name,
             reason: inspect(reason)
           })

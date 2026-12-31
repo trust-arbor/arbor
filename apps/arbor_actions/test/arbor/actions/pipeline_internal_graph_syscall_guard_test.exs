@@ -110,7 +110,7 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
         resolved
         |> Enum.map(fn {_target, module} -> module end)
         |> Enum.uniq()
-        |> Enum.reject(&Actions.pipeline_internal_action?/1)
+        |> Enum.reject(&Arbor.Actions.Catalog.pipeline_internal_action?/1)
         |> Enum.reject(&MapSet.member?(allowlisted, &1))
         |> Enum.sort()
 
@@ -132,7 +132,7 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
     test "dual-use allowlist modules are registered, inventoried, and disjoint from pipeline_internal" do
       {_targets, resolved} = inventory_dot_action_targets()
       inventoried = MapSet.new(resolved, fn {_target, module} -> module end)
-      registered = MapSet.new(Actions.all_actions())
+      registered = MapSet.new(Arbor.Actions.Catalog.all_actions())
 
       for module <- @dual_use_graph_actions do
         assert module in registered,
@@ -141,7 +141,7 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
         assert MapSet.member?(inventoried, module),
                "#{inspect(module)} is allowlisted as dual-use but is not a tracked DOT action= target"
 
-        refute Actions.pipeline_internal_action?(module),
+        refute Arbor.Actions.Catalog.pipeline_internal_action?(module),
                "#{inspect(module)} cannot be both pipeline_internal and dual-use"
       end
     end
@@ -149,13 +149,13 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
 
   describe "disclosure surfaces" do
     test "APIAgent-facing catalog hides session graph syscalls and keeps dual-use tools" do
-      exposed = Actions.exposed_actions()
+      exposed = Arbor.Actions.Catalog.exposed_actions()
       exposed_names = MapSet.new(exposed, &to_string(&1.name()))
 
       for module <- @session_graph_syscalls do
         name = to_string(module.name())
 
-        assert Actions.pipeline_internal_action?(module),
+        assert Arbor.Actions.Catalog.pipeline_internal_action?(module),
                "#{inspect(module)} is a graph syscall and must be pipeline_internal"
 
         refute module in exposed,
@@ -168,7 +168,7 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
       # pipeline_internal so older graphs fail closed without tool exposure.
       checkpoint = Actions.SessionMemory.Checkpoint
 
-      assert Actions.pipeline_internal_action?(checkpoint)
+      assert Arbor.Actions.Catalog.pipeline_internal_action?(checkpoint)
       refute checkpoint in exposed
       refute "session_memory_checkpoint" in exposed_names
 
@@ -186,7 +186,7 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
 
     test "DOT-session catalog primitive never lists session_goals/exec/llm syscalls" do
       names =
-        Actions.exposed_actions()
+        Arbor.Actions.Catalog.exposed_actions()
         |> Enum.map(&to_string(&1.name()))
         |> MapSet.new()
 
@@ -233,7 +233,7 @@ defmodule Arbor.Actions.PipelineInternalGraphSyscallGuardTest do
 
     resolved =
       Enum.flat_map(targets, fn target ->
-        case Actions.name_to_module(target) do
+        case Arbor.Actions.Catalog.name_to_module(target) do
           {:ok, module} when is_atom(module) ->
             [{target, module}]
 

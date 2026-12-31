@@ -52,7 +52,6 @@ defmodule Arbor.Actions.Coding.ContractChange.Validate do
       ]
     ]
 
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.ContractChange.Core
   alias Arbor.Actions.Coding.ContractChange.Shell
 
@@ -69,13 +68,13 @@ defmodule Arbor.Actions.Coding.ContractChange.Validate do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(params, context) when is_map(params) and is_map(context) do
-    Actions.emit_started(__MODULE__, %{
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{
       workspace_id: param(params, :workspace_id)
     })
 
     with {:ok, input} <- Core.new(params),
          {:ok, result} <- Shell.run(input, context) do
-      Actions.emit_completed(__MODULE__, %{
+      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
         workspace_id: input.workspace_id,
         passed: result.passed,
         reason: result.reason
@@ -84,7 +83,7 @@ defmodule Arbor.Actions.Coding.ContractChange.Validate do
       {:ok, result}
     else
       {:error, reason} ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         {:error, reason}
     end
   end

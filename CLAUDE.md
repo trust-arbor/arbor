@@ -102,7 +102,7 @@ only on lower levels.
 L0  arbor_kernel, arbor_custody, arbor_oauth, arbor_multimedia  (zero first-party deps)
 L1  arbor_registry, arbor_signals, arbor_support, arbor_capabilities_oidc, arbor_persistence, arbor_web, arbor_cartographer
 L2  arbor_capabilities, arbor_historian, arbor_persistence_sql, arbor_persistence_eventstore
-L3  arbor_capabilities_signals, arbor_kernel_runtime, arbor_llm, arbor_trust
+L3  arbor_action_runtime, arbor_capabilities_signals, arbor_kernel_runtime, arbor_llm, arbor_trust
 L4  arbor_llm_host, arbor_security, arbor_memory
 L5  arbor_persistence_host, arbor_shell, arbor_sandbox
 L6  arbor_comms, arbor_historian_host, arbor_trust_host

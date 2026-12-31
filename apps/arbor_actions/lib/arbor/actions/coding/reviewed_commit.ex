@@ -167,7 +167,7 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
   def run(%{path: path, message: message} = params, context) do
-    Actions.emit_started(__MODULE__, %{path: path})
+    Arbor.Actions.Observations.emit_started(__MODULE__, %{path: path})
 
     agent_id = context_agent_id(context)
     dirty? = truthy?(Map.get(params, :workspace_dirty, true))
@@ -236,7 +236,7 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
 
     case result do
       {:ok, payload} = ok ->
-        Actions.emit_completed(__MODULE__, %{
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
           path: path,
           interaction_outcome: payload["interaction_outcome"]
         })
@@ -244,7 +244,7 @@ defmodule Arbor.Actions.Coding.ReviewedCommit do
         ok
 
       {:error, reason} = err ->
-        Actions.emit_failed(__MODULE__, reason)
+        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
         err
     end
   end

@@ -88,7 +88,7 @@ defmodule Arbor.ActionsTest do
 
   describe "list_actions/0" do
     test "returns actions organized by category" do
-      actions = Actions.list_actions()
+      actions = Arbor.Actions.Catalog.list_actions()
 
       assert Map.has_key?(actions, :shell)
       assert Map.has_key?(actions, :file)
@@ -102,7 +102,7 @@ defmodule Arbor.ActionsTest do
 
   describe "all_actions/0" do
     test "returns flat list of all action modules" do
-      actions = Actions.all_actions()
+      actions = Arbor.Actions.Catalog.all_actions()
 
       assert is_list(actions)
       assert actions != []
@@ -389,7 +389,7 @@ defmodule Arbor.ActionsTest do
 
   describe "all_tools/0" do
     test "returns tool schemas for all actions" do
-      tools = Actions.all_tools()
+      tools = Arbor.Actions.Catalog.all_tools()
 
       assert is_list(tools)
       assert tools != []
@@ -403,7 +403,7 @@ defmodule Arbor.ActionsTest do
     end
 
     test "tool names match action names" do
-      tools = Actions.all_tools()
+      tools = Arbor.Actions.Catalog.all_tools()
       tool_names = Enum.map(tools, & &1[:name])
 
       assert "shell_execute" in tool_names
@@ -414,7 +414,7 @@ defmodule Arbor.ActionsTest do
 
   describe "tools_for_category/1" do
     test "returns tools for shell category" do
-      tools = Actions.tools_for_category(:shell)
+      tools = Arbor.Actions.Catalog.tools_for_category(:shell)
 
       assert is_list(tools)
       tool_names = Enum.map(tools, & &1[:name])
@@ -423,7 +423,7 @@ defmodule Arbor.ActionsTest do
     end
 
     test "returns tools for file category" do
-      tools = Actions.tools_for_category(:file)
+      tools = Arbor.Actions.Catalog.tools_for_category(:file)
 
       assert is_list(tools)
       tool_names = Enum.map(tools, & &1[:name])
@@ -432,7 +432,7 @@ defmodule Arbor.ActionsTest do
     end
 
     test "returns tools for git category" do
-      tools = Actions.tools_for_category(:git)
+      tools = Arbor.Actions.Catalog.tools_for_category(:git)
 
       assert is_list(tools)
       tool_names = Enum.map(tools, & &1[:name])
@@ -444,7 +444,7 @@ defmodule Arbor.ActionsTest do
     end
 
     test "returns tools for comms category" do
-      tools = Actions.tools_for_category(:comms)
+      tools = Arbor.Actions.Catalog.tools_for_category(:comms)
 
       assert is_list(tools)
       tool_names = Enum.map(tools, & &1[:name])
@@ -453,20 +453,23 @@ defmodule Arbor.ActionsTest do
     end
 
     test "returns empty list for unknown category" do
-      tools = Actions.tools_for_category(:unknown)
+      tools = Arbor.Actions.Catalog.tools_for_category(:unknown)
       assert tools == []
     end
   end
 
   describe "emit functions" do
     test "emit_started returns :ok" do
-      assert :ok = Actions.emit_started(Arbor.Actions.Shell.Execute, %{command: "test"})
+      assert :ok =
+               Arbor.Actions.Observations.emit_started(Arbor.Actions.Shell.Execute, %{
+                 command: "test"
+               })
     end
 
     test "emit_started sanitizes sensitive params" do
       # Params with sensitive keys should not crash - sanitization strips them
       assert :ok =
-               Actions.emit_started(Arbor.Actions.Shell.Execute, %{
+               Arbor.Actions.Observations.emit_started(Arbor.Actions.Shell.Execute, %{
                  command: "test",
                  password: "secret123",
                  secret: "hidden",
@@ -477,36 +480,59 @@ defmodule Arbor.ActionsTest do
     end
 
     test "emit_started handles non-map params" do
-      assert :ok = Actions.emit_started(Arbor.Actions.Shell.Execute, "string params")
-      assert :ok = Actions.emit_started(Arbor.Actions.Shell.Execute, nil)
+      assert :ok =
+               Arbor.Actions.Observations.emit_started(
+                 Arbor.Actions.Shell.Execute,
+                 "string params"
+               )
+
+      assert :ok = Arbor.Actions.Observations.emit_started(Arbor.Actions.Shell.Execute, nil)
     end
 
     test "emit_completed returns :ok" do
-      assert :ok = Actions.emit_completed(Arbor.Actions.Shell.Execute, %{exit_code: 0})
+      assert :ok =
+               Arbor.Actions.Observations.emit_completed(Arbor.Actions.Shell.Execute, %{
+                 exit_code: 0
+               })
     end
 
     test "emit_completed truncates large result values" do
       large_value = String.duplicate("x", 600)
 
       assert :ok =
-               Actions.emit_completed(Arbor.Actions.Shell.Execute, %{
+               Arbor.Actions.Observations.emit_completed(Arbor.Actions.Shell.Execute, %{
                  stdout: large_value,
                  exit_code: 0
                })
     end
 
     test "emit_completed handles non-map result" do
-      assert :ok = Actions.emit_completed(Arbor.Actions.Shell.Execute, "string result")
-      assert :ok = Actions.emit_completed(Arbor.Actions.Shell.Execute, 42)
+      assert :ok =
+               Arbor.Actions.Observations.emit_completed(
+                 Arbor.Actions.Shell.Execute,
+                 "string result"
+               )
+
+      assert :ok = Arbor.Actions.Observations.emit_completed(Arbor.Actions.Shell.Execute, 42)
     end
 
     test "emit_failed returns :ok" do
-      assert :ok = Actions.emit_failed(Arbor.Actions.Shell.Execute, "error reason")
+      assert :ok =
+               Arbor.Actions.Observations.emit_failed(Arbor.Actions.Shell.Execute, "error reason")
     end
 
     test "emit_failed handles complex error terms" do
-      assert :ok = Actions.emit_failed(Arbor.Actions.Shell.Execute, {:error, :timeout})
-      assert :ok = Actions.emit_failed(Arbor.Actions.Shell.Execute, %{code: 500, msg: "fail"})
+      assert :ok =
+               Arbor.Actions.Observations.emit_failed(
+                 Arbor.Actions.Shell.Execute,
+                 {:error, :timeout}
+               )
+
+      assert :ok =
+               Arbor.Actions.Observations.emit_failed(Arbor.Actions.Shell.Execute, %{
+                 code: 500,
+                 msg: "fail"
+               })
     end
   end
 end

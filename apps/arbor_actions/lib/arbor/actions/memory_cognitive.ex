@@ -45,7 +45,6 @@ defmodule Arbor.Actions.MemoryCognitive do
         value: [type: :any, required: true, doc: "New value for the parameter"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -55,14 +54,14 @@ defmodule Arbor.Actions.MemoryCognitive do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            param_atom <- MemoryHelpers.safe_to_atom(params.param),
            {:ok, _prefs} <-
              Arbor.Memory.IdentityOps.adjust_preference(agent_id, param_atom, params.value) do
-        Actions.emit_completed(__MODULE__, %{param: param_atom})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{param: param_atom})
 
         {:ok,
          %{
@@ -76,7 +75,7 @@ defmodule Arbor.Actions.MemoryCognitive do
           err
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_reason(reason)}
       end
     end
@@ -119,7 +118,6 @@ defmodule Arbor.Actions.MemoryCognitive do
         reason: [type: :string, doc: "Why this memory is important"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -129,25 +127,25 @@ defmodule Arbor.Actions.MemoryCognitive do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, _prefs} <- Arbor.Memory.IdentityOps.pin_memory(agent_id, params.node_id) do
-        Actions.emit_completed(__MODULE__, %{node_id: params.node_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{node_id: params.node_id})
         {:ok, %{node_id: params.node_id, pinned: true}}
       else
         {:error, :missing_agent_id} = err ->
           err
 
         {:error, :max_pins_reached} ->
-          Actions.emit_failed(__MODULE__, :max_pins_reached)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, :max_pins_reached)
 
           {:error,
            "Maximum pins reached (limit 10). Unpin an existing memory first with memory_unpin."}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_reason(reason)}
       end
     end
@@ -182,7 +180,6 @@ defmodule Arbor.Actions.MemoryCognitive do
         node_id: [type: :string, required: true, doc: "Memory node ID to unpin"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -192,19 +189,19 @@ defmodule Arbor.Actions.MemoryCognitive do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, _prefs} <- Arbor.Memory.IdentityOps.unpin_memory(agent_id, params.node_id) do
-        Actions.emit_completed(__MODULE__, %{node_id: params.node_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{node_id: params.node_id})
         {:ok, %{node_id: params.node_id, unpinned: true}}
       else
         {:error, :missing_agent_id} = err ->
           err
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, format_reason(reason)}
       end
     end

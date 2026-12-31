@@ -111,7 +111,7 @@ defmodule Arbor.Actions.Coding.ReviewedValidationTest do
   test "pipeline-internal tool name and tags" do
     assert ReviewedValidation.name() == "coding_reviewed_validation"
     assert "pipeline_internal" in Enum.map(ReviewedValidation.tags(), &to_string/1)
-    assert Arbor.Actions.pipeline_internal_action?(ReviewedValidation)
+    assert Arbor.Actions.Catalog.pipeline_internal_action?(ReviewedValidation)
   end
 
   test "declares every closed nested validator through execution_dependencies" do
@@ -319,11 +319,11 @@ defmodule Arbor.Actions.Coding.ReviewedValidationTest do
   end
 
   test "central exposure excludes pipeline_internal; name resolution still works" do
-    refute ReviewedValidation in Arbor.Actions.exposed_actions()
-    assert ReviewedValidation in Arbor.Actions.all_actions()
+    refute ReviewedValidation in Arbor.Actions.Catalog.exposed_actions()
+    assert ReviewedValidation in Arbor.Actions.Catalog.all_actions()
 
     assert {:ok, ReviewedValidation} =
-             Arbor.Actions.name_to_module("coding_reviewed_validation")
+             Arbor.Actions.Catalog.name_to_module("coding_reviewed_validation")
 
     # Without pipeline-internal admission, generic callers cannot run the outer
     # syscall — prevents ActionsExecutor-like paths from intercepting approval

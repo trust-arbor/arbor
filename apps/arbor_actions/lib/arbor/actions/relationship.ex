@@ -42,7 +42,6 @@ defmodule Arbor.Actions.Relationship do
         name: [type: :string, required: true, doc: "The person's name"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -54,14 +53,14 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
           {:ok, relationship} ->
             summary = summarize_relationship(relationship)
-            Actions.emit_completed(__MODULE__, %{name: params.name})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, summary: summary, found: true}}
 
           {:error, :not_found} ->
@@ -73,12 +72,12 @@ defmodule Arbor.Actions.Relationship do
              }}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to get relationship: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -131,7 +130,6 @@ defmodule Arbor.Actions.Relationship do
         uncertainties: [type: {:list, :string}, default: [], doc: "Known uncertainties"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -153,7 +151,7 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -161,16 +159,16 @@ defmodule Arbor.Actions.Relationship do
 
         case Arbor.Memory.Relationships.save_relationship(agent_id, relationship) do
           {:ok, saved} ->
-            Actions.emit_completed(__MODULE__, %{name: params.name})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, saved: true, id: Map.get(saved, :id)}}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to save relationship: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -243,7 +241,6 @@ defmodule Arbor.Actions.Relationship do
         salience: [type: :float, default: 0.5, doc: "Importance score 0.0-1.0"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -257,7 +254,7 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -275,7 +272,7 @@ defmodule Arbor.Actions.Relationship do
                opts
              ) do
           {:ok, updated} ->
-            Actions.emit_completed(__MODULE__, %{name: params.name})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
 
             {:ok,
              %{
@@ -286,7 +283,7 @@ defmodule Arbor.Actions.Relationship do
              }}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to add moment: #{inspect(reason)}"}
         end
       else
@@ -294,7 +291,7 @@ defmodule Arbor.Actions.Relationship do
           {:error, "Relationship not found for #{params.name}. Save the relationship first."}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -335,7 +332,6 @@ defmodule Arbor.Actions.Relationship do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -347,7 +343,7 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -370,16 +366,16 @@ defmodule Arbor.Actions.Relationship do
                 }
               end)
 
-            Actions.emit_completed(__MODULE__, %{count: length(summaries)})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(summaries)})
             {:ok, %{relationships: summaries, count: length(summaries)}}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to list relationships: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -416,7 +412,6 @@ defmodule Arbor.Actions.Relationship do
         ]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -428,14 +423,14 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
           {:ok, relationship} ->
             summary = format_summary(relationship, params[:format] || "full")
-            Actions.emit_completed(__MODULE__, %{name: params.name})
+            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, summary: summary, format: params[:format] || "full"}}
 
           {:error, :not_found} ->
@@ -447,12 +442,12 @@ defmodule Arbor.Actions.Relationship do
              }}
 
           {:error, reason} ->
-            Actions.emit_failed(__MODULE__, reason)
+            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
             {:error, "Failed to summarize relationship: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

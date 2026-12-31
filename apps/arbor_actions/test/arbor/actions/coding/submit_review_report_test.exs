@@ -8,8 +8,10 @@ defmodule Arbor.Actions.Coding.SubmitReviewReportTest do
 
   describe "discovery and canonical URI" do
     test "registered under coding with exact review/submit URI" do
-      assert SubmitReviewReport in Actions.list_actions().coding
-      assert {:ok, SubmitReviewReport} = Actions.name_to_module("coding_submit_review_report")
+      assert SubmitReviewReport in Arbor.Actions.Catalog.list_actions().coding
+
+      assert {:ok, SubmitReviewReport} =
+               Arbor.Actions.Catalog.name_to_module("coding_submit_review_report")
 
       assert Actions.canonical_uri_for(SubmitReviewReport, %{}) ==
                "arbor://action/coding/review/submit"

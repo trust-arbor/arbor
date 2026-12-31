@@ -47,7 +47,6 @@ defmodule Arbor.Actions.MemoryReview do
         item_id: [type: :string, doc: "Proposal ID for approve/reject"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -57,7 +56,7 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -65,7 +64,7 @@ defmodule Arbor.Actions.MemoryReview do
         execute_action(agent_id, action, params)
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -85,11 +84,11 @@ defmodule Arbor.Actions.MemoryReview do
               %{id: p.id, type: p.type, content: p.content, confidence: p.confidence}
             end)
 
-          Actions.emit_completed(__MODULE__, %{count: length(formatted)})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
           {:ok, %{action: :list, proposals: formatted, count: length(formatted)}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -97,11 +96,11 @@ defmodule Arbor.Actions.MemoryReview do
     defp execute_action(agent_id, "approve", %{item_id: item_id}) when is_binary(item_id) do
       case Arbor.Memory.Proposals.accept_proposal(agent_id, item_id) do
         {:ok, node_id} ->
-          Actions.emit_completed(__MODULE__, %{approved: item_id})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{approved: item_id})
           {:ok, %{action: :approve, item_id: item_id, node_id: node_id, approved: true}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -113,11 +112,11 @@ defmodule Arbor.Actions.MemoryReview do
     defp execute_action(agent_id, "reject", %{item_id: item_id}) when is_binary(item_id) do
       case Arbor.Memory.Proposals.reject_proposal(agent_id, item_id) do
         :ok ->
-          Actions.emit_completed(__MODULE__, %{rejected: item_id})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{rejected: item_id})
           {:ok, %{action: :reject, item_id: item_id, rejected: true}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -136,11 +135,12 @@ defmodule Arbor.Actions.MemoryReview do
 
       case Arbor.Memory.Proposals.accept_all_proposals(agent_id, type) do
         {:ok, results} ->
-          Actions.emit_completed(__MODULE__, %{approved_count: length(results)})
+          Arbor.Actions.Observations.emit_completed(__MODULE__, %{approved_count: length(results)})
+
           {:ok, %{action: :approve_all, approved: results, count: length(results)}}
 
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -178,7 +178,6 @@ defmodule Arbor.Actions.MemoryReview do
         limit: [type: :non_neg_integer, default: 10, doc: "Maximum suggestions to return"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -188,7 +187,7 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -207,11 +206,11 @@ defmodule Arbor.Actions.MemoryReview do
             }
           end)
 
-        Actions.emit_completed(__MODULE__, %{count: length(formatted)})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
         {:ok, %{suggestions: formatted, count: length(formatted)}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -242,7 +241,6 @@ defmodule Arbor.Actions.MemoryReview do
         suggestion_id: [type: :string, required: true, doc: "Suggestion ID to accept"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -252,17 +250,17 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, node_id} <-
              Arbor.Memory.Proposals.accept_proposal(agent_id, params.suggestion_id) do
-        Actions.emit_completed(__MODULE__, %{accepted: params.suggestion_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{accepted: params.suggestion_id})
         {:ok, %{suggestion_id: params.suggestion_id, node_id: node_id, accepted: true}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -295,7 +293,6 @@ defmodule Arbor.Actions.MemoryReview do
         suggestion_id: [type: :string, required: true, doc: "Suggestion ID to reject"]
       ]
 
-    alias Arbor.Actions
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @spec taint_roles() :: %{atom() => :control | :data}
@@ -305,16 +302,16 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Actions.emit_started(__MODULE__, params)
+      Arbor.Actions.Observations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            :ok <- Arbor.Memory.Proposals.reject_proposal(agent_id, params.suggestion_id) do
-        Actions.emit_completed(__MODULE__, %{rejected: params.suggestion_id})
+        Arbor.Actions.Observations.emit_completed(__MODULE__, %{rejected: params.suggestion_id})
         {:ok, %{suggestion_id: params.suggestion_id, rejected: true}}
       else
         {:error, reason} ->
-          Actions.emit_failed(__MODULE__, reason)
+          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

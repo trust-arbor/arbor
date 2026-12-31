@@ -48,7 +48,8 @@ defmodule Arbor.Actions.Taint do
   without `requires:` (bare `:control` or `:data`).
   """
 
-  alias Arbor.Signals.Taint
+  alias Arbor.Contracts.Security.Taint
+  alias Arbor.Actions.Runtime.Config
 
   @type role :: :data | :control | {:control, keyword()}
 
@@ -261,10 +262,10 @@ defmodule Arbor.Actions.Taint do
   """
   @spec allowed?(role(), atom()) :: boolean()
   def allowed?(:data, _taint_level), do: true
-  def allowed?(:control, taint_level), do: Taint.can_use_as?(taint_level, :control)
+  def allowed?(:control, taint_level), do: taint_predicate(:can_use_as?, [taint_level, :control])
 
   def allowed?({:control, _opts}, taint_level),
-    do: Taint.can_use_as?(taint_level, :control)
+    do: taint_predicate(:can_use_as?, [taint_level, :control])
 
   @doc """
   Extract required sanitizations from a role specification.
@@ -329,7 +330,7 @@ defmodule Arbor.Actions.Taint do
         else
           missing =
             Enum.filter(required, fn name ->
-              not Taint.sanitized?(sanitizations, name)
+              not taint_predicate(:sanitized?, [sanitizations, name])
             end)
 
           case missing do
@@ -338,6 +339,16 @@ defmodule Arbor.Actions.Taint do
           end
         end
     end
+  end
+
+  @doc "Enforce the action's declared taint roles under the admitted context policy."
+  def enforce(module, params, context),
+    do: Arbor.Actions.TaintEnforcement.check(module, params, context)
+
+  defp taint_predicate(name, args) do
+    with {:ok, provider} <- Config.module(:taint),
+         do: apply(provider, name, args) == true,
+         else: (_ -> false)
   end
 
   # ── Private helpers ──────────────────────────────────────────────────
@@ -349,7 +360,7 @@ defmodule Arbor.Actions.Taint do
       role = Map.get(roles, param_name, :data)
 
       # First check: taint level allows the role
-      if is_control_role?(role) and not Taint.can_use_as?(taint_level, :control) do
+      if is_control_role?(role) and not taint_predicate(:can_use_as?, [taint_level, :control]) do
         {:halt, {:error, {:taint_blocked, param_name, taint_level, :control}}}
       else
         # Second check: required sanitizations are present
