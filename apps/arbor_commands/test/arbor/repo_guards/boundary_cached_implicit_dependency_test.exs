@@ -44,6 +44,9 @@ defmodule Arbor.RepoGuards.BoundaryCachedImplicitDependencyTest do
     """)
 
     File.cp!(Path.join(@root, ".tool-versions"), Path.join(root, ".tool-versions"))
+    File.mkdir_p!(Path.join(root, "bin"))
+    File.cp!(Path.join(@root, "bin/mix"), Path.join(root, "bin/mix"))
+    File.chmod!(Path.join(root, "bin/mix"), 0o755)
 
     write!(root, "apps/plain_provider/mix.exs", """
     defmodule PlainProvider.MixProject do
@@ -120,7 +123,7 @@ defmodule Arbor.RepoGuards.BoundaryCachedImplicitDependencyTest do
     removed = for {key, _} <- System.get_env(), key not in allowed, do: {key, nil}
 
     {output, status} =
-      System.cmd(Path.join(@root, "bin/mix"), args,
+      System.cmd("./bin/mix", args,
         cd: root,
         env: removed ++ [{"MIX_ENV", "dev"}, {"ERL_FLAGS", "+S 2:2"}],
         stderr_to_stdout: true
