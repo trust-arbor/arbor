@@ -215,6 +215,7 @@ OTP's dependency order. A consumer therefore declares the package
 | `arbor_historian` | `arbor_historian_host` |
 | `arbor_persistence` and its adapters | `arbor_persistence_host` |
 | `arbor_llm` | `arbor_llm_host` |
+| `arbor_memory` | `arbor_memory_host` |
 
 Code may call a `runtime: false` dependency only when it is the host, or its
 application has a runtime dependency path to the host. The host is then loaded

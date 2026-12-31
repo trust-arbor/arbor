@@ -589,6 +589,10 @@ config :arbor_agent,
 
 # Memory system defaults
 config :arbor_memory,
+  signal_source_prefixes: %{memory: "arbor://memory/", bridge: "arbor://bridge/"},
+  signal_bus_provider: Arbor.Memory.Host.SignalBus,
+  durable_provenance_provider: Arbor.Memory.Host.DurableProvenance,
+  model_catalogue_provider: Arbor.Common.ModelProfile,
   # The product host retains its existing ordinary/private-conversation gate.
   resource_authority_provider: Arbor.Memory.Host.ResourceAuthority,
   egress_authority_provider: Arbor.Memory.Host.EgressAuthority,

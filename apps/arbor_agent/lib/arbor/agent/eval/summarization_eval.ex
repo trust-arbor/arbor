@@ -365,7 +365,7 @@ defmodule Arbor.Agent.Eval.SummarizationEval do
         %{
           "turn" => 7,
           "name" => "file_list",
-          "args" => %{"path" => "apps/arbor_memory/lib/arbor/memory/"},
+          "args" => %{"path" => "packages/arbor_memory/lib/arbor/memory/"},
           "result" =>
             Jason.encode!(%{
               "entries" => [
@@ -375,16 +375,16 @@ defmodule Arbor.Agent.Eval.SummarizationEval do
                 "self_knowledge.ex",
                 "thinking.ex"
               ],
-              "path" => "apps/arbor_memory/lib/arbor/memory/",
+              "path" => "packages/arbor_memory/lib/arbor/memory/",
               "count" => 5
             })
         },
         %{
           "turn" => 8,
           "name" => "file_read",
-          "args" => %{"path" => "apps/arbor_memory/lib/arbor/memory/goal_store.ex"},
+          "args" => %{"path" => "packages/arbor_memory/lib/arbor/memory/goal_store.ex"},
           "result" =>
-            "apps/arbor_memory/lib/arbor/memory/goal_store.ex\n" <>
+            "packages/arbor_memory/lib/arbor/memory/goal_store.ex\n" <>
               "defmodule Arbor.Memory.GoalStore do\n" <>
               "  use GenServer\n" <>
               "  alias Arbor.Persistence.BufferedStore\n\n" <>
@@ -396,9 +396,9 @@ defmodule Arbor.Agent.Eval.SummarizationEval do
         %{
           "turn" => 9,
           "name" => "file_read",
-          "args" => %{"path" => "apps/arbor_memory/lib/arbor/memory/working_memory.ex"},
+          "args" => %{"path" => "packages/arbor_memory/lib/arbor/memory/working_memory.ex"},
           "result" =>
-            "apps/arbor_memory/lib/arbor/memory/working_memory.ex\n" <>
+            "packages/arbor_memory/lib/arbor/memory/working_memory.ex\n" <>
               "defmodule Arbor.Memory.WorkingMemory do\n" <>
               "  @moduledoc \"Short-term working memory with temporal annotations.\"\n\n" <>
               "  defstruct [:thoughts, :observations, :concerns, :curiosities]\n\n" <>

@@ -115,7 +115,9 @@ defmodule Arbor.Orchestrator.MixProject do
       # lower hierarchy level), so this introduces no cycle.
       {:arbor_security, in_umbrella: true},
       {:arbor_ai, in_umbrella: true},
-      {:arbor_memory, in_umbrella: true},
+      {:arbor_memory, "~> 0.1.0",
+       path: "../../packages/arbor_memory", runtime: false, env: Mix.env()},
+      {:arbor_memory_host, in_umbrella: true},
       {:arbor_trust, "~> 0.1.0",
        path: "../../packages/arbor_trust", runtime: false, env: Mix.env()},
       {:arbor_trust_host, in_umbrella: true},

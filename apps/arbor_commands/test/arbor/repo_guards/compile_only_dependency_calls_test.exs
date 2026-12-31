@@ -34,7 +34,8 @@ defmodule Arbor.RepoGuards.CompileOnlyDependencyCallsTest do
     arbor_persistence: :arbor_persistence_host,
     arbor_persistence_sql: :arbor_persistence_host,
     arbor_persistence_eventstore: :arbor_persistence_host,
-    arbor_llm: :arbor_llm_host
+    arbor_llm: :arbor_llm_host,
+    arbor_memory: :arbor_memory_host
   }
 
   # {caller, compile-only dependency} pairs that call without a runtime path to

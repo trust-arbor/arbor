@@ -81,12 +81,12 @@ defmodule Arbor.RepoGuards.MemoryThinkingPublicSurfaceTest do
   end
 
   test "AI host preserves optional Thinking owner check before named liveness and write routes" do
-    ast = source_ast("apps/arbor_memory/lib/arbor/memory/host/ai_provider.ex")
+    ast = source_ast("apps/arbor_memory_host/lib/arbor/memory/host/ai_provider.ex")
 
     assert [liveness] = function_bodies(ast, :thinking_running?, 0)
 
     assert Macro.to_string(liveness) ==
-             "Code.ensure_loaded?(Arbor.Memory.Thinking) and ThinkingOps.thinking_running?()"
+             "Code.ensure_loaded?(ThinkingOps) and ThinkingOps.thinking_running?()"
 
     assert [write] = function_bodies(ast, :record_thinking, 3)
     assert Macro.to_string(write) == "ThinkingOps.record_thinking(agent_id, text, opts)"

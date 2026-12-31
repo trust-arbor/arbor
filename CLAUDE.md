@@ -103,11 +103,11 @@ L0  arbor_kernel, arbor_custody, arbor_oauth, arbor_multimedia  (zero first-part
 L1  arbor_signals, arbor_support, arbor_capabilities_oidc, arbor_persistence, arbor_web, arbor_cartographer
 L2  arbor_capabilities, arbor_historian, arbor_persistence_sql, arbor_persistence_eventstore
 L3  arbor_capabilities_signals, arbor_kernel_runtime, arbor_llm, arbor_trust
-L4  arbor_llm_host, arbor_security
+L4  arbor_llm_host, arbor_security, arbor_memory
 L5  arbor_persistence_host, arbor_shell, arbor_sandbox
 L6  arbor_comms, arbor_historian_host, arbor_trust_host
 L7  arbor_ai, arbor_consensus, arbor_scheduler
-L8  arbor_memory
+L8  arbor_memory_host
 L9  arbor_actions
 L10 arbor_orchestrator, arbor_agent, arbor_gateway
 L11 arbor_commands, arbor_voice

@@ -148,7 +148,7 @@ defmodule Arbor.Actions.SkillVersionSecurityRegressionTest do
 
     assert result.heartbeat_prompt =~ "UNAPPROVED_SKILL_INSTRUCTIONS"
     refute result.heartbeat_prompt =~ "FORGED_COPY"
-    assert {:ok, manifest} = Arbor.Memory.WorkingMemoryOps.skill_version_manifest(owner)
+    assert {:ok, manifest} = Arbor.Memory.Host.SkillManifest.get(owner)
     assert [%{version_digest: ^digest, approval_id: id}] = manifest.active_versions
     assert id == cap.id
     assert Enum.all?(manifest.implementation, &(byte_size(&1.loaded_md5) == 32))

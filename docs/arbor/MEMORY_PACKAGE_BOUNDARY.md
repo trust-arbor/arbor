@@ -1,8 +1,10 @@
 # Memory library boundary and adoption readiness
 
-This is the public-surface design for `packages/arbor_memory`, measured from
-dev BEAM exports at `03eeea3e0`. Memory still lives in `apps/arbor_memory`;
-the package declaration below is not enabled yet. The H6 backend fallback stays private in the product host adapter.
+This is the public surface of `packages/arbor_memory`. The adoption moves the
+implementation and its contracts out of `apps/arbor_memory`; the product
+adapters and integration tests live in `apps/arbor_memory_host`. Module and
+stored-value identities remain unchanged. The H6 backend fallback stays private
+in the product host adapter.
 Root remains **22 names / 34 arities**. Compiler metadata,
 struct hooks and test-only restore hooks are excluded from operation counts.
 
@@ -43,12 +45,15 @@ exports: [
   WorkingMemory,
   WorkingMemoryOps,
   Ports.AI,
+  Ports.DurableProvenance,
   Ports.EgressAuthority,
   Ports.LegacyEmbeddingCleanup,
   Ports.LegacyEmbeddings,
+  Ports.ModelCatalogue,
   Ports.PrivateAuthority,
   Ports.RelationshipPersistence,
   Ports.ResourceAuthority,
+  Ports.SignalBus,
   Ports.VectorPersistence
 ]
 ```
@@ -56,8 +61,12 @@ exports: [
 `Ports.PrivateAuthority` is included as a public provider contract: a host
 must be able to implement its ten callbacks even though the current Arbor
 provider is validated structurally to avoid an upward dependency. `Ports.ResourceAuthority` adds one operation-level callback for ordinary and
-private-conversation resource admission. Future model-catalogue and skill-manifest
-contracts are not listed as if they already exist; their designs remain pending.
+private-conversation resource admission. `Ports.ModelCatalogue` owns the two
+optional host queries for context sizes and known models. Skill-manifest
+composition remains a product-host concern. `Ports.SignalBus` and
+`Ports.DurableProvenance` define the host transport and payload-bound provenance
+interfaces. Both require explicit callback-complete modules before startup
+effects; configuration validation does not probe service readiness.
 
 Give `Arbor.Contracts.Memory` its own named boundary for `Goal`, `Intent` and
 `Percept`, with their existing namespace. `Types` remains package-owned and
@@ -92,7 +101,7 @@ routing counts and verbose ContextWindow aliases.
 | `TokenBudget` | 10 / 11 | Pure token allocation/truncation plus model-derived context lookup. |
 | `Views` | 3 / 3 | Owned cache/discovery views, including the availability-gated goal read. |
 | `WorkingMemory` | 8 / 10 | Construct and update the working-memory value; render prompt text. |
-| `WorkingMemoryOps` | 13 / 13 | Working-memory storage/updates, provenance capture/restore and skill manifests. |
+| `WorkingMemoryOps` | 12 / 12 | Working-memory storage/updates and provenance capture/restore. |
 
 ### `Arbor.Memory`
 
@@ -206,7 +215,7 @@ routing counts and verbose ContextWindow aliases.
 `apply_updates/2`, `deserialize_working_memory/1`, `export_working_memory_provenance_snapshot/1`,
 `fetch_working_memory/1`, `get_working_memory/1`, `import_working_memory_provenance_snapshot/2`,
 `index_notes/2`, `load_working_memory/1`, `save_working_memory/2`, `serialize_working_memory/1`,
-`skill_version_manifest/1`, `validate_working_memory_provenance_snapshot/2`,
+`validate_working_memory_provenance_snapshot/2`,
 `working_memory_provenance_snapshot?/1`.
 
 `WorkingMemory`, `SelfKnowledge` and `ContextWindow` also retain their
@@ -221,8 +230,9 @@ legacy-record reader.
 
 - `WorkingMemoryOps.get_working_memory/1` returns a value or nil for absence or
   unreadable storage. `fetch_working_memory/1` distinguishes absence from a
-  failed read; do not substitute one for the other. `skill_version_manifest/1`
-  reads authoritative working memory before asking the host for its manifest.
+  failed read; do not substitute one for the other. Product qualification uses
+  `Arbor.Memory.Host.SkillManifest.get/1`, which reads this public API before
+  calling the fixed product SkillLibrary. The generic manifest method is retired.
 - `IdentityOps.query_self/2` reads stored self-knowledge and returns a plain
   map. `read_self/2` aggregates live state and returns `{:ok, map}`, including
   its existing unknown-aspect error-map result.
@@ -298,12 +308,21 @@ backend methods, health/fallback probes, and pending/exception behavior. Its
 normal Security-host dependency is explicit and does not raise Memory above L8.
 Move this host module out with Host.AIProvider during physical adoption.
 
-Two standalone choices remain unanswered: model catalogue and active-skill
-manifests. No default for either is selected here.
-Model lookup must preserve the host's known/unknown-model semantics; the pure
-100,000 numeric context default is a different operation. Skill manifests must
-preserve authoritative-read precedence, approvals, pin digests and loaded-module
-fingerprints. Do not manufacture an empty successful manifest on read failure.
+Hysun selected start-unbound for the model catalogue: catalogue-dependent calls
+raise `ArgumentError` without a valid provider, while numeric operations retain
+their existing defaults. Arbor explicitly binds its existing ModelProfile.
+The provider owns known/unknown-model semantics; Memory does not substitute its
+pure 100,000 numeric context default for an unknown-model lookup.
+
+Hysun selected the fixed product skill-manifest composition in
+`Arbor.Memory.Host.SkillManifest.get/1`. Migrate the retired generic
+`WorkingMemoryOps.skill_version_manifest/1` call to that host API. There is no
+configurable manifest producer or compatibility alias. Authoritative-read
+precedence, approvals, revocation, builtin pin digests and the six loaded-module
+fingerprints remain unchanged. An unreadable record never produces an empty
+successful manifest. The qualification schema and digest algorithm are unchanged;
+the consumer implementation fingerprint changes naturally and old evidence is
+not rewritten or grandfathered.
 
 ## Internal ownership and host split
 
@@ -316,7 +335,7 @@ unused forwards; it did not copy authoritative implementations. Retired
 Root forwards remain retired, including unused embedding/cache and the 24
 unused forwarding names (32 arities).
 
-Move `Arbor.Memory.Host.AIProvider` into the product host, retaining AI's
+`Arbor.Memory.Host.AIProvider` lives in the product host, retaining AI's
 configured inbound Memory bridge and per-operation unavailable results. Keep
 product `arbor://memory`/bridge namespaces, subscription topics, durable target
 names, SQL Repo selection and role/approval data in host bindings, not generic

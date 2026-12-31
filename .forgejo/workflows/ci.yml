@@ -165,7 +165,7 @@ jobs:
       - name: Extracted package construction checks
         run: |
           ./bin/mix run --no-start -e '
-          Enum.each(~w(arbor_kernel arbor_support arbor_oauth arbor_capabilities_oidc arbor_capabilities arbor_capabilities_signals arbor_signals arbor_persistence arbor_persistence_sql arbor_persistence_eventstore arbor_trust arbor_historian arbor_llm), fn package ->
+          Enum.each(~w(arbor_kernel arbor_support arbor_oauth arbor_capabilities_oidc arbor_capabilities arbor_capabilities_signals arbor_signals arbor_persistence arbor_persistence_sql arbor_persistence_eventstore arbor_trust arbor_historian arbor_llm arbor_memory), fn package ->
             case Arbor.Eval.Suites.LibraryConstruction.check_directory("packages/#{package}/lib/") do
               {:ok, %{passed: true} = result} ->
                 IO.puts("#{package}: #{result.files_checked} files checked")
@@ -339,7 +339,7 @@ jobs:
     runs-on: native
     strategy:
       matrix:
-        package: [arbor_trust, arbor_historian]
+        package: [arbor_trust, arbor_historian, arbor_memory]
     env:
       MIX_ENV: test
     steps:
@@ -412,11 +412,23 @@ jobs:
           )
           assert_empty_owned_epmd
           for forbidden in arbor_kernel_runtime arbor_security arbor_trust_host arbor_historian_host arbor_signals arbor_capabilities_signals arbor_persistence_host arbor_persistence_sql arbor_persistence_eventstore; do
+            # Memory binds an explicit test-only transport; the other libraries
+            # retain their existing no-Signals isolation requirement.
+            if [ "$PACKAGE" = arbor_memory ] && [ "$forbidden" = arbor_signals ]; then continue; fi
             if [ -d "$MIX_BUILD_PATH/lib/$forbidden" ]; then
               echo "Forbidden product dependency in standalone $PACKAGE: $forbidden" >&2
               exit 1
             fi
           done
+          if [ "$PACKAGE" = arbor_memory ]; then
+            (
+              cd packages/arbor_memory
+              ../../bin/mix run --no-start --no-compile -e '
+              normal = Application.spec(:arbor_memory, :applications)
+              if is_nil(normal) or :arbor_signals in normal,
+                do: Mix.raise("Memory must not start the host Signals application")'
+            )
+          fi
           if [ "$PACKAGE" = arbor_historian ] && [ -d "$MIX_BUILD_PATH/lib/arbor_capabilities" ]; then
             echo "Historian compiled a concrete authority dependency" >&2
             exit 1

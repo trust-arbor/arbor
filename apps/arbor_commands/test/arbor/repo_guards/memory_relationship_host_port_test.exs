@@ -18,7 +18,7 @@ defmodule Arbor.RepoGuards.MemoryRelationshipHostPortTest do
   ]
 
   test "RelationshipStore source has no literal Persistence host reference" do
-    path = Path.join(@root, "apps/arbor_memory/lib/arbor/memory/relationship_store.ex")
+    path = Path.join(@root, "packages/arbor_memory/lib/arbor/memory/relationship_store.ex")
     ast = path |> File.read!() |> Code.string_to_quoted!()
 
     {_ast, references} =

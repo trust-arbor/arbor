@@ -1,5 +1,8 @@
 Code.require_file(
-  Path.expand("../../../../../arbor_memory/test/support/private_snapshot_fixture.ex", __DIR__)
+  Path.expand(
+    "../../../../../arbor_memory_host/test/support/private_snapshot_fixture.ex",
+    __DIR__
+  )
 )
 
 defmodule Arbor.Orchestrator.Session.PrivateGoalPromptSecurityRegressionTest do

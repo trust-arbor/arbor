@@ -48,7 +48,7 @@ defmodule Arbor.RepoGuards.MemoryWorkingMemoryStorageSurfaceTest do
       assert {Arbor.Memory.WorkingMemoryUpdates, function, arity} in imports
     end
 
-    assert length(Arbor.Memory.WorkingMemoryOps.__info__(:functions)) == 13
+    assert length(Arbor.Memory.WorkingMemoryOps.__info__(:functions)) == 12
     refute function_exported?(Arbor.Memory.WorkingMemoryOps, :load_working_memory, 2)
   end
 

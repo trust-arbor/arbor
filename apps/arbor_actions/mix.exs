@@ -59,7 +59,9 @@ defmodule Arbor.Actions.MixProject do
       # L4 — public HITL facade (`Arbor.Comms.await_interaction_response/3`).
       # Legal: actions (L6) may depend on lower levels only.
       {:arbor_comms, in_umbrella: true},
-      {:arbor_memory, in_umbrella: true},
+      {:arbor_memory, "~> 0.1.0",
+       path: "../../packages/arbor_memory", runtime: false, env: Mix.env()},
+      {:arbor_memory_host, in_umbrella: true},
       # Owner-bound routine scheduling and its private effect gate (L5).
       {:arbor_scheduler, in_umbrella: true},
       # jido_action version pinned in root mix.exs

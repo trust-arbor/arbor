@@ -134,11 +134,11 @@ defmodule Arbor.Actions.MemoryIdentity do
     alias Arbor.Actions.Memory, as: MemoryHelpers
 
     @source_paths %{
-      memory_system: "apps/arbor_memory/lib/arbor/memory/knowledge_graph.ex",
-      identity: "apps/arbor_memory/lib/arbor/memory/self_knowledge.ex",
-      cognition: "apps/arbor_memory/lib/arbor/memory/preferences.ex",
+      memory_system: "packages/arbor_memory/lib/arbor/memory/knowledge_graph.ex",
+      identity: "packages/arbor_memory/lib/arbor/memory/self_knowledge.ex",
+      cognition: "packages/arbor_memory/lib/arbor/memory/preferences.ex",
       tools: "apps/arbor_actions/lib/arbor_actions.ex",
-      capabilities: "apps/arbor_memory/lib/arbor/memory/self_knowledge.ex"
+      capabilities: "packages/arbor_memory/lib/arbor/memory/self_knowledge.ex"
     }
 
     @spec taint_roles() :: %{atom() => :control | :data}

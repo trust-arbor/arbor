@@ -77,7 +77,7 @@ defmodule Arbor.Orchestrator.SecurityQualification do
          {:ok, serving} <- Arbor.LLM.execution_provider_identity(route.provider, route.model),
          {:ok, transport} <- Arbor.LLM.stock_tool_transport_identity(route.provider),
          true <- transport["local_endpoint"] == true,
-         {:ok, skills} <- Arbor.Memory.WorkingMemoryOps.skill_version_manifest(state.agent_id),
+         {:ok, skills} <- Arbor.Memory.Host.SkillManifest.get(state.agent_id),
          {:ok, producer} <- producer_identity(),
          {:ok, containment} <- Arbor.Shell.agent_execution_identity(),
          true <- containment["supported"] == true,

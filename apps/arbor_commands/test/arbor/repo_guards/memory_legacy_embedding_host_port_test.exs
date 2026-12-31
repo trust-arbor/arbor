@@ -17,7 +17,7 @@ defmodule Arbor.RepoGuards.MemoryLegacyEmbeddingHostPortTest do
   ]
 
   test "Embedding source has no literal Persistence host reference" do
-    path = Path.join(@root, "apps/arbor_memory/lib/arbor/memory/embedding.ex")
+    path = Path.join(@root, "packages/arbor_memory/lib/arbor/memory/embedding.ex")
     ast = path |> File.read!() |> Code.string_to_quoted!()
 
     {_ast, references} =

@@ -19,6 +19,7 @@ breeze_locals =
     "packages/arbor_support",
     "packages/arbor_oauth",
     "packages/arbor_llm",
+    "packages/arbor_memory",
     "packages/arbor_capabilities",
     "packages/arbor_capabilities_signals",
     "packages/arbor_capabilities_oidc",
