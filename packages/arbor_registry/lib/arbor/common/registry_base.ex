@@ -329,12 +329,12 @@ defmodule Arbor.Common.RegistryBase do
           {:error, {:lock_core_timeout, reason}}
       end
 
-      defp lock_core_timeout do
-        case @config_provider do
-          nil -> 60_000
-          provider -> apply(provider, :registry_lock_core_timeout, [])
-        end
-      end
+      defp lock_core_timeout,
+        do:
+          Arbor.Common.RegistryBase.ConfigProvider.read(
+            @config_provider,
+            :registry_lock_core_timeout
+          )
 
       @impl Arbor.Contracts.Handler.Registry
       def core_locked? do
@@ -398,24 +398,8 @@ defmodule Arbor.Common.RegistryBase do
         end
       end
 
-      defp validate_config_provider do
-        case @config_provider do
-          nil ->
-            :ok
-
-          provider when is_atom(provider) ->
-            if Code.ensure_loaded?(provider) and
-                 function_exported?(provider, :registry_distribution_policy, 0) and
-                 function_exported?(provider, :registry_lock_core_timeout, 0) do
-              :ok
-            else
-              {:stop, :invalid_registry_config_provider}
-            end
-
-          _ ->
-            {:stop, :invalid_registry_config_provider}
-        end
-      end
+      defp validate_config_provider,
+        do: Arbor.Common.RegistryBase.ConfigProvider.validate(@config_provider)
 
       defp validate_pg_scope do
         case @pg_scope do
@@ -1134,12 +1118,12 @@ defmodule Arbor.Common.RegistryBase do
 
       # --- Trust Zone Bridges (safe, fail-closed) ---
 
-      defp registry_policy do
-        case @config_provider do
-          nil -> nil
-          provider -> apply(provider, :registry_distribution_policy, [])
-        end
-      end
+      defp registry_policy,
+        do:
+          Arbor.Common.RegistryBase.ConfigProvider.read(
+            @config_provider,
+            :registry_distribution_policy
+          )
 
       defp safe_local_zone, do: safe_zone(:local_zone, [])
 

@@ -21,8 +21,9 @@ to execute an effect. Remote-peer resolution remains refused until an
 authenticated transport exists.
 
 The named exports are `Arbor.Common.RegistryBase` (the `__using__/1` macro), its
-`ConfigProvider` behaviour, and the separate `Arbor.Contracts.Handler.Registry`
-behaviour. Generated instances have 18 client function names / 23 arities, plus
+`ConfigProvider` port, and the separate `Arbor.Contracts.Handler.Registry`
+behaviour. The port defines two host callbacks and the instance helpers
+`validate/1` and `read/2`. Generated instances have 18 client function names / 23 arities, plus
 `child_spec/1` and OTP callbacks. See `RegistryBase` documentation for their
 signatures and custody-checked core registration options.
 

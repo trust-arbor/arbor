@@ -14,8 +14,11 @@ registry or authority resource; callers explicitly start instances.
 ## Named public surface
 
 - `Arbor.Common.RegistryBase`: `__using__/1`; named child export `[ConfigProvider]`.
-- `Arbor.Common.RegistryBase.ConfigProvider`: two callbacks,
-  `registry_distribution_policy/0` and `registry_lock_core_timeout/0`.
+- `Arbor.Common.RegistryBase.ConfigProvider`: two host callbacks,
+  `registry_distribution_policy/0` and `registry_lock_core_timeout/0`, plus
+  `validate/1` and `read/2` used by generated instances. Keeping validation and
+  reads here lets both bound and deliberately invalid instances compile without
+  unreachable-branch warnings; settings and failure handling are unchanged.
 - `Arbor.Contracts.Handler.Registry`: its existing ten callbacks, a named
   top-level boundary with no child exports.
 
