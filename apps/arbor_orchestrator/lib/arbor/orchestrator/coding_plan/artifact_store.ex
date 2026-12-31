@@ -155,8 +155,6 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStore do
     candidate_source
     artifacts
   ))
-
-  alias Arbor.Actions
   alias Arbor.Common.SafePath
 
   alias Arbor.Contracts.Coding.{
@@ -796,9 +794,9 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStore do
          :ok <- validate_sha256(expected_digest, :receipt_sha256),
          :ok <- validate_static_receipt_continuation_id(continuation_id),
          {:ok, admitted} <-
-           Actions.coding_cross_app_static_receipt_admit(receipt),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(receipt),
          {:ok, digest} <-
-           Actions.coding_cross_app_static_receipt_digest(admitted),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted),
          :ok <- match_static_receipt_task_id(admitted, task_id),
          :ok <- match_static_receipt_continuation_id(admitted, continuation_id),
          :ok <- match_static_receipt_digest(digest, expected_digest),
@@ -910,9 +908,9 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStore do
     with :ok <- validate_terminal_task_id(task_id),
          :ok <- validate_sha256(expected_digest, :receipt_sha256),
          {:ok, admitted} <-
-           Actions.coding_cross_app_static_receipt_admit(receipt),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(receipt),
          {:ok, digest} <-
-           Actions.coding_cross_app_static_receipt_digest(admitted),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted),
          :ok <- match_static_receipt_task_id(admitted, task_id),
          :ok <- match_static_receipt_digest(digest, expected_digest),
          {:ok, encoded} <- encode_compact_canonical_json(admitted, :static_receipt),
@@ -3207,9 +3205,9 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStore do
          {:ok, encoded} <- read_static_receipt_file(path, task_root, max_bytes),
          {:ok, decoded} <- Jason.decode(encoded),
          {:ok, admitted} <-
-           Actions.coding_cross_app_static_receipt_admit(decoded),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(decoded),
          {:ok, digest} <-
-           Actions.coding_cross_app_static_receipt_digest(admitted),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted),
          {:ok, canonical} <- encode_compact_canonical_json(admitted, :static_receipt),
          true <- canonical === encoded do
       {:ok, encoded, admitted, digest}
@@ -3352,7 +3350,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStore do
     do: {:error, :static_receipt_digest_mismatch}
 
   defp static_receipt_max_json_bytes do
-    case Actions.coding_cross_app_static_receipt_limits() do
+    case Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_limits() do
       %{"max_static_receipt_json_bytes" => max} when is_integer(max) and max > 0 ->
         {:ok, max}
 
@@ -3558,9 +3556,9 @@ defmodule Arbor.Orchestrator.CodingPlan.ArtifactStore do
          {:ok, encoded} <- read_static_receipt_file(path, generation_root, max_bytes),
          {:ok, decoded} <- Jason.decode(encoded),
          {:ok, admitted} <-
-           Actions.coding_cross_app_static_receipt_admit(decoded),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(decoded),
          {:ok, digest} <-
-           Actions.coding_cross_app_static_receipt_digest(admitted),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted),
          {:ok, canonical} <- encode_compact_canonical_json(admitted, :static_receipt),
          true <- canonical === encoded do
       {:ok, encoded, admitted, digest}

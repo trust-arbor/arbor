@@ -728,7 +728,7 @@ defmodule Arbor.Orchestrator do
   @spec expected_coding_worktree_path(String.t(), String.t()) ::
           {:ok, String.t()} | {:error, term()}
   def expected_coding_worktree_path(worktree_base_dir, branch_name) do
-    Arbor.Actions.coding_worktree_path(worktree_base_dir, branch_name)
+    Arbor.Actions.Host.Workspaces.coding_worktree_path(worktree_base_dir, branch_name)
   end
 
   @doc "Cancel a production coding pipeline by its trusted execution context."

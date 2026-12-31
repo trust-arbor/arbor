@@ -437,7 +437,7 @@ defmodule Mix.Tasks.Arbor.Coding.CheckProductionPathTest do
   end
 
   defp global_registry_inventory! do
-    case Arbor.Actions.coding_resource_inventory(max_items: 256) do
+    case Arbor.Actions.Host.Validation.coding_resource_inventory(max_items: 256) do
       {:ok, %{"truncated" => false} = inventory} ->
         inventory
 

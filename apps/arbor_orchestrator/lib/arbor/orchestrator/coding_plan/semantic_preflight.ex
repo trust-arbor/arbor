@@ -264,7 +264,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
     * `:design_checkpoint_timeout_ms` — optional legacy opt; ignored. Human-wait
       capacity is owner-seeded as `coding_budget.interaction_wait_ms`. Open pins
       exact `param.timeout` to
-      `Arbor.Actions.coding_design_checkpoint_max_timeout_ms()`; timeout_budget
+      `Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()`; timeout_budget
       still clamps that request by capacity, owner deadline, and reserve.
   """
   @spec validate(Graph.t(), policy(), keyword()) :: :ok | {:error, validate_error()}
@@ -3387,7 +3387,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
          "target" => "action",
          "action" => "coding_design_checkpoint_open",
          "context_keys" => context_keys,
-         "param.timeout" => Arbor.Actions.coding_design_checkpoint_max_timeout_ms(),
+         "param.timeout" => Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms(),
          "timeout_budget.deadline_key" => "session.run_deadline_unix_ms",
          "timeout_budget.cap_key" => "coding_budget.interaction_wait_ms",
          "timeout_budget.reserve_key" => "coding_budget.worker_completion_reserve_ms",
@@ -3517,7 +3517,8 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
                  "work_packet,packet_digest,session.task_id,task,plan_review_context_json," <>
                    "plan_fingerprint,design_artifact,design_digest," <>
                    "design_attempt,session.run_deadline_unix_ms",
-               "param.timeout" => Arbor.Actions.coding_design_checkpoint_max_timeout_ms(),
+               "param.timeout" =>
+                 Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms(),
                "timeout_budget.deadline_key" => "session.run_deadline_unix_ms",
                "timeout_budget.cap_key" => "coding_budget.interaction_wait_ms",
                "timeout_budget.reserve_key" => "coding_budget.worker_completion_reserve_ms",
@@ -5239,7 +5240,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
           "test_stage_timeout" => validation_test_stage_timeout_ms,
           "stage_timeout" => validation_stage_timeout_ms,
           "max_original_batches_per_window" =>
-            Arbor.Actions.cross_app_max_original_batches_per_window()
+            Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
         },
         "param.stage_timeout" => validation_stage_timeout_ms
       },
@@ -5328,7 +5329,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflight do
           "test_stage_timeout" => validation_test_stage_timeout_ms,
           "stage_timeout" => validation_stage_timeout_ms,
           "max_original_batches_per_window" =>
-            Arbor.Actions.cross_app_max_original_batches_per_window()
+            Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
         },
         "param.stage_timeout" => validation_stage_timeout_ms
       },

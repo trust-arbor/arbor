@@ -7,8 +7,8 @@ defmodule Arbor.Actions.Coding.ToolchainIdentityTest do
   test "public observation is deterministic or fails closed without a reviewed wrapper" do
     case MixAction.resolve_mix_wrapper() do
       {:ok, expected_wrapper} ->
-        assert {:ok, first} = Arbor.Actions.coding_toolchain_identity()
-        assert {:ok, second} = Arbor.Actions.coding_toolchain_identity()
+        assert {:ok, first} = Arbor.Actions.Host.Validation.coding_toolchain_identity()
+        assert {:ok, second} = Arbor.Actions.Host.Validation.coding_toolchain_identity()
         assert first == second
 
         assert Map.keys(first) |> Enum.sort() ==
@@ -30,10 +30,10 @@ defmodule Arbor.Actions.Coding.ToolchainIdentityTest do
         # Hermetic validation compiles under /arbor/build so loaded candidate
         # code cannot authorize the candidate-controlled /workspace/bin/mix.
         assert {:error, :mix_wrapper_unavailable} =
-                 Arbor.Actions.coding_toolchain_identity()
+                 Arbor.Actions.Host.Validation.coding_toolchain_identity()
 
         assert {:error, :mix_wrapper_unavailable} =
-                 Arbor.Actions.coding_toolchain_identity()
+                 Arbor.Actions.Host.Validation.coding_toolchain_identity()
     end
   end
 

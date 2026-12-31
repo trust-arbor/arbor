@@ -22,7 +22,10 @@ defmodule Arbor.Actions.Coding.SecurityRegression.CoreTest do
     assert {:ok, intensive} = Arbor.Shell.spawn_capable_max_timeout_ms(:intensive)
     assert intensive == 1_200_000
     assert Core.maximum_timeout() == intensive
-    assert Core.maximum_timeout() == Arbor.Actions.security_regression_maximum_timeout_ms()
+
+    assert Core.maximum_timeout() ==
+             Arbor.Actions.Host.Validation.security_regression_maximum_timeout_ms()
+
     assert Core.maximum_timeout() > Arbor.Shell.spawn_capable_max_timeout_ms()
 
     assert {:ok, %{timeout: 600_000}} =
@@ -84,7 +87,7 @@ defmodule Arbor.Actions.Coding.SecurityRegression.CoreTest do
     assert Core.maximum_stage_timeout() == stage_max
 
     assert Core.maximum_stage_timeout() ==
-             Arbor.Actions.security_regression_maximum_stage_timeout_ms()
+             Arbor.Actions.Host.Validation.security_regression_maximum_stage_timeout_ms()
 
     assert {:ok, %{stage_timeout: ^stage_max}} =
              Core.new(%{

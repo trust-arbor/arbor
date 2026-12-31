@@ -816,7 +816,7 @@ defmodule Arbor.Actions.CouncilTest do
       assert consensus_opts[:nested_engine_opts][:authorizer] == authorizer
 
       assert {:ok, reviewed_pipeline} =
-               Arbor.Actions.reviewed_pipeline("code_review_council")
+               Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
 
       assert Path.expand(consensus_opts[:graph]) == Path.expand(reviewed_pipeline.path)
 
@@ -960,7 +960,7 @@ defmodule Arbor.Actions.CouncilTest do
       assert inspected.worktree_path == lease.worktree_path
 
       assert {:ok, reviewed_pipeline} =
-               Arbor.Actions.reviewed_pipeline("code_review_council")
+               Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
 
       assert is_binary(reviewed_pipeline.path)
     end

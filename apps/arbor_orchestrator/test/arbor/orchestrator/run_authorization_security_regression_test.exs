@@ -632,7 +632,8 @@ defmodule Arbor.Orchestrator.RunAuthorizationSecurityRegressionTest do
     parent_dot =
       File.read!(Application.app_dir(:arbor_orchestrator, "priv/pipelines/coding-change-v1.dot"))
 
-    {:ok, %{source: child_dot}} = Arbor.Actions.reviewed_pipeline("code_review_council")
+    {:ok, %{source: child_dot}} =
+      Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
 
     parent = compiled_graph!(parent_dot)
     child = compiled_graph!(child_dot)
@@ -734,7 +735,7 @@ defmodule Arbor.Orchestrator.RunAuthorizationSecurityRegressionTest do
     }
     """
 
-    {:ok, reviewed_pipeline} = Arbor.Actions.reviewed_pipeline("code_review_council")
+    {:ok, reviewed_pipeline} = Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
 
     forged_child_dot =
       String.replace(

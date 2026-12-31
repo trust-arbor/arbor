@@ -150,14 +150,14 @@ defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
     end
   end
 
-  describe "Arbor.Actions.coding_validation_runtime_admission/0" do
+  describe "Arbor.Actions.Host.Validation.coding_validation_runtime_admission/0" do
     test "unconfigured status skips probe" do
       Process.put(:validation_runtime_status, %{
         "state" => "unavailable",
         "driver" => "unavailable"
       })
 
-      assert {:ok, envelope} = Arbor.Actions.coding_validation_runtime_admission()
+      assert {:ok, envelope} = Arbor.Actions.Host.Validation.coding_validation_runtime_admission()
       assert envelope["state"] == "unavailable"
       assert envelope["probe"] == "skipped"
       assert envelope["host_os"] in ["linux", "macos", "unknown"]
@@ -175,7 +175,7 @@ defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
         {:ok, %{"state" => "available", "driver" => "podman"}}
       )
 
-      assert {:ok, envelope} = Arbor.Actions.coding_validation_runtime_admission()
+      assert {:ok, envelope} = Arbor.Actions.Host.Validation.coding_validation_runtime_admission()
       assert envelope["state"] == "pinned"
       assert envelope["driver"] == "podman"
       assert envelope["probe"] == "passed"
@@ -190,7 +190,7 @@ defmodule Arbor.Actions.Coding.ValidationRuntimeAdmissionTest do
 
       Process.put(:validation_runtime_probe, {:error, :apple_container_unavailable})
 
-      assert {:ok, envelope} = Arbor.Actions.coding_validation_runtime_admission()
+      assert {:ok, envelope} = Arbor.Actions.Host.Validation.coding_validation_runtime_admission()
       assert envelope["driver"] == "apple_container"
       assert envelope["probe"] == "failed"
       assert_received :probed

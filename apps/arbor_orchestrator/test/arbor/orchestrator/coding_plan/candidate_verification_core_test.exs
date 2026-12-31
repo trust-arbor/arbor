@@ -1,7 +1,5 @@
 defmodule Arbor.Orchestrator.CodingPlan.CandidateVerificationCoreTest do
   use ExUnit.Case, async: true
-
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.ContractChange.Core
   alias Arbor.Contracts.Coding.ValidationCapacityHandoff
 
@@ -1228,7 +1226,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CandidateVerificationCoreTest do
     }
 
     {:ok, receipt, digest} =
-      Actions.coding_cross_app_static_receipt_new(identities, %{
+      Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(identities, %{
         "compile" => check,
         "xref" => check,
         "test_compile" => check
@@ -1240,7 +1238,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CandidateVerificationCoreTest do
       "static_stage_receipt_digest" => digest
     }
 
-    {:ok, fresh} = Actions.coding_cross_app_progress_new(bindings)
+    {:ok, fresh} = Arbor.Actions.Host.CrossApp.coding_cross_app_progress_new(bindings)
 
     {:ok, progress} =
       if plan == [] do
@@ -1248,7 +1246,7 @@ defmodule Arbor.Orchestrator.CodingPlan.CandidateVerificationCoreTest do
       else
         receipts = Enum.map(plan, &Map.put(&1, "outcome", "passed"))
 
-        Actions.coding_cross_app_progress_advance(fresh, bindings, %{
+        Arbor.Actions.Host.CrossApp.coding_cross_app_progress_advance(fresh, bindings, %{
           "schema_version" => 1,
           "new_receipts" => receipts,
           "disposition" => %{"type" => "completed"}

@@ -40,7 +40,6 @@ defmodule Arbor.Actions.Coding.CrossApp.Shell do
   """
 
   alias Arbor.Actions.Coding.BlobManifest
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.CandidateMaterializationShell
   alias Arbor.Actions.Coding.CandidateSourceCore
   alias Arbor.Actions.Coding.CrossApp.Core
@@ -840,7 +839,7 @@ defmodule Arbor.Actions.Coding.CrossApp.Shell do
              resolved
            ),
          {:ok, receipt, digest} <-
-           Actions.coding_cross_app_static_receipt_new(
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(
              identities,
              static_checks
            ),
@@ -1067,9 +1066,10 @@ defmodule Arbor.Actions.Coding.CrossApp.Shell do
 
   defp observe_live_frozen_binding_digests(context) do
     with {:ok, work_packet_digest} <- fetch_work_packet_digest(context),
-         {:ok, toolchain} <- Actions.coding_toolchain_identity(),
-         {:ok, wrapper_digest} <- Actions.coding_mix_wrapper_digest(),
-         {:ok, baseline_digest} <- Actions.coding_dependency_baseline_digest() do
+         {:ok, toolchain} <- Arbor.Actions.Host.Validation.coding_toolchain_identity(),
+         {:ok, wrapper_digest} <- Arbor.Actions.Host.Validation.coding_mix_wrapper_digest(),
+         {:ok, baseline_digest} <-
+           Arbor.Actions.Host.Validation.coding_dependency_baseline_digest() do
       {:ok,
        %{
          "work_packet_digest" => work_packet_digest,

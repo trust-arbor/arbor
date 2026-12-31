@@ -1,7 +1,5 @@
 defmodule Arbor.Actions.Coding.CrossApp.StaticReceiptCoreTest do
   use ExUnit.Case, async: true
-
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.CrossApp.EvidenceCore
   alias Arbor.Actions.Coding.CrossApp.StaticReceiptCore
   alias Arbor.Contracts.Coding.ValidationCapacityHandoff
@@ -36,12 +34,18 @@ defmodule Arbor.Actions.Coding.CrossApp.StaticReceiptCoreTest do
     assert digest == from_evidence
 
     assert {:ok, ^receipt, ^digest} =
-             Actions.coding_cross_app_static_receipt_new(identities, checks)
+             Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(identities, checks)
 
-    assert {:ok, ^receipt} = Actions.coding_cross_app_static_receipt_admit(receipt)
-    assert {:ok, ^digest} = Actions.coding_cross_app_static_receipt_digest(receipt)
-    assert Actions.coding_cross_app_static_receipt_schema_version() == 1
-    assert Actions.coding_cross_app_static_receipt_limits() == StaticReceiptCore.limits()
+    assert {:ok, ^receipt} =
+             Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(receipt)
+
+    assert {:ok, ^digest} =
+             Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(receipt)
+
+    assert Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_schema_version() == 1
+
+    assert Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_limits() ==
+             StaticReceiptCore.limits()
   end
 
   test "static receipt admits 2000-byte excerpts and rejects 2001" do

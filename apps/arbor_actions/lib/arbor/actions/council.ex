@@ -1984,7 +1984,7 @@ defmodule Arbor.Actions.Council do
   defp review_context_overlay(_context), do: %{}
 
   defp default_code_review_graph_path do
-    case Arbor.Actions.reviewed_pipeline("code_review_council") do
+    case Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council") do
       {:ok, %{path: path}} -> path
       {:error, reason} -> raise "reviewed code-review pipeline unavailable: #{inspect(reason)}"
     end

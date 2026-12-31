@@ -1,7 +1,5 @@
 defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
   use Arbor.Actions.ActionCase, async: false
-
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.Workspace
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
   alias Arbor.Actions.Coding.WorkspaceReconciliationProjection
@@ -320,7 +318,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
 
     assert File.dir?(root_path)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_id"] == resource.resource_id
     assert receipt["active"] == false
@@ -343,13 +346,21 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert File.dir?(root_path)
 
     assert {:error, :validation_resource_cleanup_failed} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     assert Map.has_key?(state.validation_resources, resource.resource_id)
     assert File.dir?(root_path)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
 
     refute Map.has_key?(
@@ -369,7 +380,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, DenySecurity)
 
     assert {:error, {:unauthorized, :denied}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).validation_resources,
@@ -379,7 +393,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, PendingSecurity)
 
     assert {:error, {:unauthorized, {:pending_approval, "proposal_test_1"}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).validation_resources,
@@ -389,7 +406,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, WeirdSecurity)
 
     assert {:error, {:unauthorized, {:unexpected_authz_result, :not_a_valid_authz_result}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).validation_resources,
@@ -410,7 +430,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     }
 
     assert {:error, :invalid_reconciliation_caller_auth} =
-             Actions.apply_coding_reconciliation_decision(forged, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               forged,
+               decision
+             )
 
     refute_received {:authorize_called, _, _, _}
 
@@ -429,7 +452,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     }
 
     assert {:error, :invalid_reconciliation_caller_auth} =
-             Actions.apply_coding_reconciliation_decision(unverified, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               unverified,
+               decision
+             )
 
     mismatched =
       principal
@@ -437,7 +463,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> AuthContext.mark_verified()
 
     assert {:error, :invalid_reconciliation_caller_auth} =
-             Actions.apply_coding_reconciliation_decision(mismatched, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               mismatched,
+               decision
+             )
 
     missing_request =
       principal
@@ -445,7 +474,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> AuthContext.mark_verified()
 
     assert {:error, :invalid_reconciliation_caller_auth} =
-             Actions.apply_coding_reconciliation_decision(missing_request, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               missing_request,
+               decision
+             )
 
     refute_received {:authorize_called, _, _, _}
 
@@ -472,7 +504,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, {:reconciliation_identity_conflict, conflict}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert conflict["resource_id"] == resource.resource_id
     assert conflict["current_identity"]["retry_count"] == 3
@@ -494,13 +529,19 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     inconsistent = Map.put(base, "task_id", "task_other")
 
     assert {:error, :inconsistent_reconciliation_decision_identity} =
-             Actions.apply_coding_reconciliation_decision(auth, inconsistent)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               inconsistent
+             )
 
     for {patch, expected_detail} <- unsupported_cases(base) do
       decision = deep_merge(base, patch)
 
       assert {:error, {:unsupported_reconciliation_apply, detail}} =
-               Actions.apply_coding_reconciliation_decision(auth, decision)
+               Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+                 auth,
+                 decision
+               )
 
       assert detail == expected_detail
     end
@@ -508,7 +549,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     malformed = %{"schema_version" => 1, "resource_type" => "validation_resource"}
 
     assert {:error, _reason} =
-             Actions.apply_coding_reconciliation_decision(auth, malformed)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               malformed
+             )
 
     bad_id =
       base
@@ -516,7 +560,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> put_in(["expected_identity", "resource_id"], "validation_NOT_HEX")
 
     assert {:error, :invalid_validation_resource_id} =
-             Actions.apply_coding_reconciliation_decision(auth, bad_id)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, bad_id)
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).validation_resources,
@@ -530,17 +574,32 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     auth = verified_auth("agent_apply_absent")
     decision = settle_decision(resource.resource_id, expected_identity)
 
-    assert {:ok, first} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, first} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert first["outcome"] == "settled"
     refute File.exists?(resource.root_path)
 
-    assert {:ok, second} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, second} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert second["outcome"] == "already_absent"
     assert second["resource_id"] == resource.resource_id
     assert second["active"] == false
     refute Map.has_key?(second, "root_cleanup_identity")
 
-    assert {:ok, third} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, third} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert third == second
   end
 
@@ -552,7 +611,11 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = settle_decision(resource.resource_id, expected_identity)
     Application.put_env(:arbor_actions, :security_module, RecordingSecurity)
 
-    assert {:ok, _receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, _receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert_received {:authorize_called, ^principal, uri, opts}
 
@@ -573,7 +636,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
 
     assert File.dir?(worktree_path)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_type"] == "live_workspace_lease"
     assert receipt["resource_id"] == lease.workspace_id
@@ -597,7 +665,11 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = live_settle_decision(lease.workspace_id, expected_identity)
     Application.put_env(:arbor_actions, :security_module, RecordingSecurity)
 
-    assert {:ok, _receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, _receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert_received {:authorize_called, ^principal, uri, opts}
 
@@ -617,21 +689,30 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, DenySecurity)
 
     assert {:error, {:unauthorized, :denied}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
 
     Application.put_env(:arbor_actions, :security_module, PendingSecurity)
 
     assert {:error, {:unauthorized, {:pending_approval, "proposal_test_1"}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
 
     Application.put_env(:arbor_actions, :security_module, WeirdSecurity)
 
     assert {:error, {:unauthorized, {:unexpected_authz_result, :not_a_valid_authz_result}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
   end
@@ -649,7 +730,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     }
 
     assert {:error, :invalid_reconciliation_caller_auth} =
-             Actions.apply_coding_reconciliation_decision(forged, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               forged,
+               decision
+             )
 
     refute_received {:authorize_called, _, _, _}
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
@@ -669,7 +753,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, {:reconciliation_identity_conflict, conflict}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert conflict["resource_id"] == lease.workspace_id
     assert conflict["current_identity"]["retry_count"] == 3
@@ -696,7 +783,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :retention_journal_unavailable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
   end
@@ -709,7 +799,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = live_settle_decision(lease.workspace_id, expected_identity)
 
     assert {:error, :validation_resource_cleanup_failed} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     assert Map.has_key?(state.leases, lease.workspace_id)
@@ -748,7 +841,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     refute Map.has_key?(state.leases, workspace_id)
@@ -784,7 +880,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :not_live_workspace_lease} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     refute Map.has_key?(state.leases, workspace_id)
@@ -799,15 +898,30 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     auth = verified_auth("agent_live_apply_absent")
     decision = live_settle_decision(lease.workspace_id, expected_identity)
 
-    assert {:ok, first} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, first} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert first["outcome"] == "settled"
 
-    assert {:ok, second} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, second} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert second["outcome"] == "already_absent"
     assert second["resource_id"] == lease.workspace_id
     assert second["active"] == false
 
-    assert {:ok, third} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, third} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert third == second
   end
 
@@ -821,7 +935,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       decision = deep_merge(base, patch)
 
       assert {:error, {:unsupported_reconciliation_apply, detail}} =
-               Actions.apply_coding_reconciliation_decision(auth, decision)
+               Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+                 auth,
+                 decision
+               )
 
       assert detail == expected_detail
     end
@@ -832,7 +949,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> put_in(["expected_identity", "resource_id"], "ws_NOT_HEX")
 
     assert {:error, :invalid_live_workspace_id} =
-             Actions.apply_coding_reconciliation_decision(auth, bad_id)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, bad_id)
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
   end
@@ -850,7 +967,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
 
     assert File.dir?(worktree_path)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_type"] == "retained_workspace_record"
     assert receipt["resource_id"] == workspace_id
@@ -884,7 +1006,11 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(retained.workspace_id, expected_identity)
     Application.put_env(:arbor_actions, :security_module, RecordingSecurity)
 
-    assert {:ok, _receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, _receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert_received {:authorize_called, ^principal, uri, opts}
 
@@ -909,7 +1035,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, DenySecurity)
 
     assert {:error, {:unauthorized, :denied}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -919,7 +1048,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, PendingSecurity)
 
     assert {:error, {:unauthorized, {:pending_approval, "proposal_test_1"}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -929,7 +1061,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, WeirdSecurity)
 
     assert {:error, {:unauthorized, {:unexpected_authz_result, :not_a_valid_authz_result}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -952,7 +1087,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     }
 
     assert {:error, :invalid_reconciliation_caller_auth} =
-             Actions.apply_coding_reconciliation_decision(forged, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               forged,
+               decision
+             )
 
     refute_received {:authorize_called, _, _, _}
 
@@ -969,7 +1107,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(retained.workspace_id, expected_identity)
 
     assert {:error, :retained_not_expired} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -993,7 +1134,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_not_expirable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).retained_by_id, workspace_id)
 
@@ -1007,7 +1151,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_not_expirable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).retained_by_id, workspace_id)
   end
@@ -1027,7 +1174,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, {:reconciliation_identity_conflict, conflict}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert conflict["resource_id"] == retained.workspace_id
     assert conflict["current_identity"]["retry_count"] == 3
@@ -1059,7 +1209,8 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
 
     decision = retained_settle_decision(workspace_id, expected_identity)
 
-    result = Actions.apply_coding_reconciliation_decision(auth, decision)
+    result =
+      Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, decision)
 
     # This behavioral assertion is intentionally before the fixed-code shape
     # assertion: on the parent-only test hunk the replacement tip is archived
@@ -1136,7 +1287,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1170,7 +1321,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, {_stage, :reconciliation_marker_identity_conflict}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert {:ok, changed_marker} = durable_retained_marker(workspace_id)
     assert changed_marker.retry_count == source_marker.retry_count + 1
@@ -1203,7 +1357,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert retained_inventory_identity(workspace_id)["proof_status"] == "unavailable"
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert {:ok, ^source_marker} = durable_retained_marker(workspace_id)
     assert Map.has_key?(:sys.get_state(workspace_registry_server()).retained_by_id, workspace_id)
@@ -1227,7 +1384,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert {:ok, changed_marker} = durable_retained_marker(workspace_id)
     assert changed_marker.retry_count == source_marker.retry_count + 3
@@ -1299,7 +1459,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert retained_inventory_identity(workspace_id)["proof_status"] == "unavailable"
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1359,7 +1519,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert retained_inventory_identity(workspace_id)["proof_status"] == "unavailable"
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1431,7 +1591,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(retained.workspace_id, legacy_identity)
 
     assert {:error, :retained_identity_proof_required} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -1461,7 +1624,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :retention_journal_unavailable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -1487,7 +1653,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_identity_proof_required} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     :sys.replace_state(WorkspaceLeaseRegistry, fn state ->
       current = Map.fetch!(state.retained_by_id, workspace_id)
@@ -1504,7 +1673,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_not_expirable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).retained_by_id, workspace_id)
   end
@@ -1553,7 +1725,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :retained_worktree_archive_authority_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1599,7 +1771,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert expected_identity["branch_observation"] == %{"status" => "absent", "oid" => nil}
 
     assert {:ok, receipt} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1655,7 +1827,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert retained_inventory_identity(workspace_id)["proof_status"] == "unavailable"
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1718,7 +1890,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert retained_inventory_identity(workspace_id)["proof_status"] == "unavailable"
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1772,7 +1944,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :retained_archive_evidence_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1818,7 +1990,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     assert retained_inventory_identity(workspace_id)["proof_status"] == "unavailable"
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
                auth,
                retained_settle_decision(workspace_id, expected_identity)
              )
@@ -1870,7 +2042,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
 
     decision = retained_settle_decision(workspace_id, expected_identity)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_type"] == "retained_workspace_record"
     assert receipt["resource_id"] == workspace_id
@@ -1928,7 +2105,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     assert Map.has_key?(state.retained_by_id, workspace_id)
@@ -1964,7 +2144,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_target_index_invalid} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     assert Map.has_key?(state.retained_by_id, workspace_id)
@@ -1995,7 +2178,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :not_retained_workspace_record} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     refute Map.has_key?(state.retained_by_id, workspace_id)
@@ -2025,7 +2211,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :injected_cleanup_failure} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     state = :sys.get_state(WorkspaceLeaseRegistry)
     assert Map.has_key?(state.retained_by_id, workspace_id)
@@ -2054,7 +2243,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_target_index_invalid} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).retained_by_id, workspace_id)
 
@@ -2077,7 +2269,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_target_index_invalid} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
   end
 
   test "retained active-target exclusion fails closed", %{tmp_dir: tmp_dir} do
@@ -2112,7 +2307,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(workspace_id, expected_identity)
 
     assert {:error, :retained_active_target} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).retained_by_id, workspace_id)
   end
@@ -2141,7 +2339,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     decision = retained_settle_decision(lease.workspace_id, expected_identity)
 
     assert {:error, :retained_identity_proof_required} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert Map.has_key?(:sys.get_state(WorkspaceLeaseRegistry).leases, lease.workspace_id)
   end
@@ -2166,7 +2367,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
   end
 
   test "retained blocker reverse-index residue is not already_absent", %{tmp_dir: tmp_dir} do
@@ -2191,7 +2395,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     end)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
   end
 
   test "repeated retained already-absent settlement is idempotent after exact settle", %{
@@ -2204,15 +2411,30 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     {_, expected_identity} = retained_identity_for(retained.workspace_id)
     decision = retained_settle_decision(retained.workspace_id, expected_identity)
 
-    assert {:ok, first} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, first} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert first["outcome"] == "settled"
 
-    assert {:ok, second} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, second} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert second["outcome"] == "already_absent"
     assert second["resource_id"] == retained.workspace_id
     assert second["active"] == false
 
-    assert {:ok, third} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, third} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert third == second
   end
 
@@ -2228,7 +2450,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       decision = deep_merge(base, patch)
 
       assert {:error, {:unsupported_reconciliation_apply, detail}} =
-               Actions.apply_coding_reconciliation_decision(auth, decision)
+               Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+                 auth,
+                 decision
+               )
 
       assert detail == expected_detail
     end
@@ -2249,7 +2474,11 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
                "resource_type" => "live_workspace_lease",
                "decision" => "settle",
                "reason" => "retained_expired"
-             }}} = Actions.apply_coding_reconciliation_decision(auth, live_decision)
+             }}} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               live_decision
+             )
 
     bad_id =
       base
@@ -2257,7 +2486,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> put_in(["expected_identity", "resource_id"], "ws_NOT_HEX")
 
     assert {:error, :invalid_live_workspace_id} =
-             Actions.apply_coding_reconciliation_decision(auth, bad_id)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, bad_id)
 
     assert Map.has_key?(
              :sys.get_state(WorkspaceLeaseRegistry).retained_by_id,
@@ -2749,7 +2978,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, RecordingSecurity)
     Application.put_env(:arbor_actions, :ai_module, RecordingAI)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_id"] == worker_id
     assert receipt["resource_type"] == "acp_managed_session"
@@ -2777,7 +3011,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :ai_module, ArityTwoOnlyAI)
 
     assert {:error, :reconciliation_ai_unavailable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:ai_arity_two_settle_called, _, _}
   end
@@ -2791,14 +3028,20 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, DenySecurity)
 
     assert {:error, {:unauthorized, :denied}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:ai_settle_called, _}
 
     Application.put_env(:arbor_actions, :security_module, PendingSecurity)
 
     assert {:error, {:unauthorized, {:pending_approval, "proposal_test_1"}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:ai_settle_called, _}
   end
@@ -2812,7 +3055,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     keep = Map.put(base, "decision", "keep")
 
     assert {:error, {:unsupported_reconciliation_apply, detail}} =
-             Actions.apply_coding_reconciliation_decision(auth, keep)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, keep)
 
     assert detail == %{
              "resource_type" => "acp_managed_session",
@@ -2831,7 +3074,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> put_in(["expected_identity", "worker_session_id"], bad_id)
 
     assert {:error, :invalid_acp_managed_session_id} =
-             Actions.apply_coding_reconciliation_decision(auth, bad)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, bad)
 
     refute_received {:ai_settle_called, _}
 
@@ -2844,7 +3087,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       |> put_in(["expected_identity", "worker_session_id"], uppercase)
 
     assert {:error, :invalid_acp_managed_session_id} =
-             Actions.apply_coding_reconciliation_decision(auth, upper)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, upper)
 
     refute_received {:ai_settle_called, _}
   end
@@ -2857,7 +3100,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :ai_module, DriftAI)
 
     assert {:error, {:reconciliation_identity_conflict, conflict}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert conflict["resource_id"] == worker_id
     assert_received {:ai_settle_called, _}
@@ -2865,20 +3111,31 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :ai_module, ClosingAI)
 
     assert {:error, :close_cleanup_in_progress} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert_received {:ai_settle_called, _}
 
     Application.put_env(:arbor_actions, :ai_module, ResidueAI)
 
     assert {:error, :settlement_residue} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert_received {:ai_settle_called, _}
 
     Application.put_env(:arbor_actions, :ai_module, AbsentAI)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "already_absent"
     assert receipt["resource_id"] == worker_id
     refute receipt["outcome"] == "settled"
@@ -2939,7 +3196,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :consensus_module, RecordingConsensus)
     Application.put_env(:arbor_actions, :comms_module, RecordingComms)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_id"] == resource_id
     assert receipt["resource_type"] == "pending_approval"
@@ -2964,7 +3226,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :consensus_module, RecordingConsensus)
     Application.put_env(:arbor_actions, :comms_module, RecordingComms)
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "settled"
     assert receipt["resource_id"] == resource_id
 
@@ -2985,7 +3252,12 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       RecordingAppleContainerShell
     )
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt == %{"outcome" => "settled", "resource_id" => resource_id}
     assert_receive {:authorize_called, ^principal, uri, opts}
     assert uri == "arbor://coding/reconciliation/apply/apple_container_unit/" <> resource_id
@@ -3007,14 +3279,20 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     )
 
     assert {:error, {:unauthorized, :denied}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:apple_container_settle_called, _}
 
     Application.put_env(:arbor_actions, :security_module, PendingSecurity)
 
     assert {:error, {:unauthorized, {:pending_approval, "proposal_test_1"}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:apple_container_settle_called, _}
 
@@ -3025,7 +3303,9 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
         "acu_v1_" <> String.duplicate("d", 32)
       )
 
-    assert {:error, _} = Actions.apply_coding_reconciliation_decision(auth, bad)
+    assert {:error, _} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, bad)
+
     refute_received {:apple_container_settle_called, _}
 
     Application.put_env(:arbor_actions, :security_module, AllowSecurity)
@@ -3037,7 +3317,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     )
 
     assert {:error, :reconciliation_shell_unavailable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
   end
 
   test "Apple Container settlement propagates source errors and receipts unchanged" do
@@ -3051,7 +3334,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     )
 
     assert {:error, :source_conflict} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     Application.put_env(
       :arbor_actions,
@@ -3059,7 +3345,11 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       AlreadyAbsentAppleContainerShell
     )
 
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     assert receipt == %{
              "outcome" => "already_absent",
@@ -3077,7 +3367,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :comms_module, RecordingComms)
 
     assert {:error, {:unauthorized, :denied}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:consensus_settle_called, _}
     refute_received {:comms_settle_called, _}
@@ -3085,7 +3378,10 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :security_module, PendingSecurity)
 
     assert {:error, {:unauthorized, {:pending_approval, "proposal_test_1"}}} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     refute_received {:consensus_settle_called, _}
     refute_received {:comms_settle_called, _}
@@ -3099,7 +3395,7 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     keep = Map.put(base, "decision", "keep")
 
     assert {:error, {:unsupported_reconciliation_apply, detail}} =
-             Actions.apply_coding_reconciliation_decision(auth, keep)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, keep)
 
     assert detail == %{
              "resource_type" => "pending_approval",
@@ -3118,10 +3414,19 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
     Application.put_env(:arbor_actions, :comms_module, UnavailableComms)
 
     assert {:error, :current_identity_unavailable} =
-             Actions.apply_coding_reconciliation_decision(auth, decision)
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
 
     Application.put_env(:arbor_actions, :comms_module, AbsentComms)
-    assert {:ok, receipt} = Actions.apply_coding_reconciliation_decision(auth, decision)
+
+    assert {:ok, receipt} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(
+               auth,
+               decision
+             )
+
     assert receipt["outcome"] == "already_absent"
   end
 
@@ -3160,7 +3465,9 @@ defmodule Arbor.Actions.Coding.ReconciliationApplyTest do
       }
     }
 
-    assert {:error, _} = Actions.apply_coding_reconciliation_decision(auth, bad)
+    assert {:error, _} =
+             Arbor.Actions.Host.Reconciliation.apply_coding_reconciliation_decision(auth, bad)
+
     refute_received {:authorize_called, _, _, _}
     refute_received {:comms_settle_called, _}
   end

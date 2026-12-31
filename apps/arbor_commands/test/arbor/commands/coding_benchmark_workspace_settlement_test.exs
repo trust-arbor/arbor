@@ -537,7 +537,7 @@ defmodule Arbor.Commands.CodingBenchmarkWorkspaceSettlementTest do
   end
 
   test "Adapter.settle_task_workspaces is scoped through the public Actions facade" do
-    assert function_exported?(Actions, :settle_coding_workspaces, 3)
+    assert function_exported?(Arbor.Actions.Host.Workspaces, :settle_coding_workspaces, 3)
     assert function_exported?(Arbor.AI, :acp_settle_task_sessions, 3)
     assert function_exported?(Adapter, :settle_task_workspaces, 1)
 

@@ -1,7 +1,5 @@
 defmodule Arbor.Actions.Coding.CrossApp.EvidenceCoreTest do
   use ExUnit.Case, async: true
-
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.CrossApp.EvidenceCore
   alias Arbor.Contracts.Coding.ValidationCapacityHandoff
 
@@ -22,7 +20,9 @@ defmodule Arbor.Actions.Coding.CrossApp.EvidenceCoreTest do
 
     shuffled = identities |> Enum.shuffle() |> Map.new()
     assert {:ok, ^admitted} = EvidenceCore.admit_identities(shuffled)
-    assert {:ok, ^admitted} = Actions.coding_cross_app_admit_identities(shuffled)
+
+    assert {:ok, ^admitted} =
+             Arbor.Actions.Host.CrossApp.coding_cross_app_admit_identities(shuffled)
 
     drifted = Map.put(identities, "candidate_head", String.duplicate("7", 40))
     assert {:error, :identity_drift} = EvidenceCore.admit_identities(drifted)
@@ -34,7 +34,9 @@ defmodule Arbor.Actions.Coding.CrossApp.EvidenceCoreTest do
     identities = identities()
     assert {:ok, key} = EvidenceCore.lineage_key_for_identities(identities)
     assert key =~ ~r/\Axappc_[0-9a-f]{64}\z/
-    assert {:ok, ^key} = Actions.coding_cross_app_identity_lineage_key(identities)
+
+    assert {:ok, ^key} =
+             Arbor.Actions.Host.CrossApp.coding_cross_app_identity_lineage_key(identities)
 
     shuffled = identities |> Enum.shuffle() |> Map.new()
     assert {:ok, ^key} = EvidenceCore.lineage_key_for_identities(shuffled)
@@ -49,7 +51,7 @@ defmodule Arbor.Actions.Coding.CrossApp.EvidenceCoreTest do
     assert {:ok, digest} = EvidenceCore.digest(identities)
     assert digest =~ ~r/\A[0-9a-f]{64}\z/
     assert {:ok, ^digest} = EvidenceCore.digest(identities |> Enum.shuffle() |> Map.new())
-    assert {:ok, ^digest} = Actions.coding_cross_app_digest(identities)
+    assert {:ok, ^digest} = Arbor.Actions.Host.CrossApp.coding_cross_app_digest(identities)
 
     assert {:ok, list_digest} = EvidenceCore.digest([])
     assert list_digest =~ ~r/\A[0-9a-f]{64}\z/

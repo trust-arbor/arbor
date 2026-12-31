@@ -6,9 +6,6 @@ defmodule Arbor.Actions.Coding.CrossApp.StaticReceiptBoundary do
   never selects paths and never imports Orchestrator internals. Reads re-admit
   the closed static-stage receipt and exact-match its canonical digest.
   """
-
-  alias Arbor.Actions
-
   @digest_regex ~r/\A[0-9a-f]{64}\z/
   @signal_keys [
     :cross_app_static_receipt_boundary_error,
@@ -99,9 +96,9 @@ defmodule Arbor.Actions.Coding.CrossApp.StaticReceiptBoundary do
     with :ok <- admit_digest(digest),
          {:ok, source} <- source(context),
          {:ok, raw} <- call_source(source, digest),
-         {:ok, admitted} <- Actions.coding_cross_app_static_receipt_admit(raw),
+         {:ok, admitted} <- Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_admit(raw),
          {:ok, canonical_digest} <-
-           Actions.coding_cross_app_static_receipt_digest(admitted),
+           Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_digest(admitted),
          :ok <- match_static_receipt_digest(canonical_digest, digest) do
       {:ok, admitted}
     end

@@ -571,7 +571,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflightTest do
     refute graph.nodes["open_design_checkpoint"].attrs["context_keys"] =~ "design_attempt,design,"
 
     assert graph.nodes["open_design_checkpoint"].attrs["param.timeout"] ==
-             Arbor.Actions.coding_design_checkpoint_max_timeout_ms()
+             Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
 
     assert graph.nodes["open_design_checkpoint"].attrs["timeout_budget.cap_key"] ==
              "coding_budget.interaction_wait_ms"
@@ -3340,7 +3340,7 @@ defmodule Arbor.Orchestrator.CodingPlan.SemanticPreflightTest do
 
     assert Enum.any?(absent_opt_errors, &(&1["code"] == "validation_parameter_violation"))
 
-    window_pin = Arbor.Actions.cross_app_max_original_batches_per_window()
+    window_pin = Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
 
     for {kind, mutated_value} <- [
           {"removed", :delete},

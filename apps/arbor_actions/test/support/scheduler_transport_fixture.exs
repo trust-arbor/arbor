@@ -154,7 +154,8 @@ defmodule Arbor.Actions.SchedulerTransportFixture do
   def params(:cancel), do: %{job_id: 73}
 
   def request!(owner, module, params) do
-    {:ok, request} = Actions.prepare_routine_request(module, params, owner.identity.agent_id)
+    {:ok, request} =
+      Arbor.Actions.Scheduler.prepare_request(module, params, owner.identity.agent_id)
 
     {:ok, proof} =
       SignedRequest.sign(request.payload, owner.identity.agent_id, owner.identity.private_key)

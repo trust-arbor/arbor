@@ -543,7 +543,7 @@ defmodule Arbor.Orchestrator.CodingPlan.Compiler do
   end
 
   defp validate_design_checkpoint_task(%Plan{task: task} = plan) do
-    max_bytes = Arbor.Actions.coding_design_checkpoint_max_task_bytes()
+    max_bytes = Arbor.Actions.Host.Review.coding_design_checkpoint_max_task_bytes()
 
     if checkpoint_policy(plan) == "design_required" and byte_size(task) > max_bytes do
       {:error,
@@ -990,7 +990,7 @@ defmodule Arbor.Orchestrator.CodingPlan.Compiler do
                 attrs
                 |> Map.put(
                   "param.timeout",
-                  Arbor.Actions.coding_design_checkpoint_max_timeout_ms()
+                  Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
                 )
                 |> Map.put("max_retries", "0")}
              end
@@ -1075,7 +1075,7 @@ defmodule Arbor.Orchestrator.CodingPlan.Compiler do
                   attrs
                   |> Map.put(
                     "param.timeout",
-                    Arbor.Actions.coding_design_checkpoint_max_timeout_ms()
+                    Arbor.Actions.Host.Review.coding_design_checkpoint_max_timeout_ms()
                   )
                   |> Map.put("max_retries", "0")}
                end
@@ -1413,7 +1413,7 @@ defmodule Arbor.Orchestrator.CodingPlan.Compiler do
   end
 
   defp design_size_instruction do
-    "The hard admission limit is #{Arbor.Actions.coding_design_max_bytes()} bytes. "
+    "The hard admission limit is #{Arbor.Actions.Host.Review.coding_design_max_bytes()} bytes. "
   end
 
   defp approved_implementation_prompt do

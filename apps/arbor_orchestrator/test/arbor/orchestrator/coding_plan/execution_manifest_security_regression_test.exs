@@ -716,7 +716,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ExecutionManifestSecurityRegressionTest 
   end
 
   defp code_review_council_dot do
-    {:ok, %{source: source}} = Arbor.Actions.reviewed_pipeline("code_review_council")
+    {:ok, %{source: source}} = Arbor.Actions.Host.Review.reviewed_pipeline("code_review_council")
     source
   end
 

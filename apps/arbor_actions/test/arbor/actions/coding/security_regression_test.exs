@@ -2802,7 +2802,10 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              )
 
     reused_branch = "test/attestation-owner-death-reused"
-    {:ok, reused_path} = Arbor.Actions.coding_worktree_path(worktree_base, reused_branch)
+
+    {:ok, reused_path} =
+      Arbor.Actions.Host.Workspaces.coding_worktree_path(worktree_base, reused_branch)
+
     File.mkdir_p!(worktree_base)
     git!(repo, ["worktree", "add", "-b", reused_branch, reused_path])
 
@@ -2882,17 +2885,21 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              WorkspaceLeaseRegistry.claim_review_attestation(original, fixture.context)
 
     assert function_exported?(
-             Arbor.Actions,
+             Arbor.Actions.Host.Validation,
              :admit_security_regression_operator_attestation,
              3
            )
 
     assert {:error, :attestation_already_claimed} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               nil,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 nil,
+                 admit_opts(fixture)
+               ]
+             )
 
     assert {:error, :attestation_already_claimed} =
              WorkspaceLeaseRegistry.claim_review_attestation(original, fixture.context)
@@ -2900,11 +2907,15 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     proof = capacity_proof(fixture, issued)
 
     assert {:ok, %{review_attestation_id: successor}} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               proof,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 proof,
+                 admit_opts(fixture)
+               ]
+             )
 
     assert is_binary(successor)
     assert String.starts_with?(successor, "review_attestation_")
@@ -2958,22 +2969,30 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
 
     for opts <- denials do
       assert {:error, :not_authorized} =
-               apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-                 original,
-                 proof,
-                 opts
-               ])
+               apply(
+                 Arbor.Actions.Host.Validation,
+                 :admit_security_regression_operator_attestation,
+                 [
+                   original,
+                   proof,
+                   opts
+                 ]
+               )
 
       assert_retained_inactive!(workspace_id, fixture.context)
       assert_original_claimed_without_successor!(original)
     end
 
     assert {:ok, %{review_attestation_id: successor}} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               proof,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 proof,
+                 admit_opts(fixture)
+               ]
+             )
 
     assert is_binary(successor)
     assert String.starts_with?(successor, "review_attestation_")
@@ -2981,7 +3000,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     assert_retained_inactive!(workspace_id, fixture.context)
 
     assert {:ok, _} =
-             Arbor.Actions.reactivate_retained_coding_workspace(
+             Arbor.Actions.Host.Workspaces.reactivate_retained_coding_workspace(
                workspace_id,
                fixture.context.task_id,
                fixture.context.agent_id
@@ -3021,7 +3040,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     proof = capacity_proof(fixture, issued)
 
     assert function_exported?(
-             Arbor.Actions,
+             Arbor.Actions.Host.Validation,
              :admit_security_regression_operator_attestation,
              3
            )
@@ -3044,7 +3063,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
 
     for {_name, bad_proof} <- denials do
       result =
-        apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
+        apply(Arbor.Actions.Host.Validation, :admit_security_regression_operator_attestation, [
           original,
           bad_proof,
           admit_opts(fixture)
@@ -3057,30 +3076,42 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     # Child callers ensure the active lease owner's PID cannot mask either lineage denial.
     assert {:error, :not_authorized} =
              Task.async(fn ->
-               apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-                 original,
-                 proof,
-                 [task_id: "task_other", principal_id: fixture.context.agent_id]
-               ])
+               apply(
+                 Arbor.Actions.Host.Validation,
+                 :admit_security_regression_operator_attestation,
+                 [
+                   original,
+                   proof,
+                   [task_id: "task_other", principal_id: fixture.context.agent_id]
+                 ]
+               )
              end)
              |> Task.await(10_000)
 
     assert {:error, :not_authorized} =
              Task.async(fn ->
-               apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-                 original,
-                 proof,
-                 [task_id: fixture.context.task_id, principal_id: "agent_other"]
-               ])
+               apply(
+                 Arbor.Actions.Host.Validation,
+                 :admit_security_regression_operator_attestation,
+                 [
+                   original,
+                   proof,
+                   [task_id: fixture.context.task_id, principal_id: "agent_other"]
+                 ]
+               )
              end)
              |> Task.await(10_000)
 
     assert {:error, :attestation_already_claimed} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               Map.put(proof, "workspace_id", "workspace_other"),
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 Map.put(proof, "workspace_id", "workspace_other"),
+                 admit_opts(fixture)
+               ]
+             )
 
     mint_until_exhausted!(original, proof, fixture)
   end
@@ -3103,7 +3134,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     proof = capacity_proof(fixture, issued)
 
     assert function_exported?(
-             Arbor.Actions,
+             Arbor.Actions.Host.Validation,
              :admit_security_regression_operator_attestation,
              3
            )
@@ -3111,7 +3142,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     results =
       for _ <- 1..2 do
         Task.async(fn ->
-          apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
+          apply(Arbor.Actions.Host.Validation, :admit_security_regression_operator_attestation, [
             original,
             proof,
             admit_opts(fixture)
@@ -3163,7 +3194,7 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     proof = capacity_proof(fixture, issued)
 
     assert function_exported?(
-             Arbor.Actions,
+             Arbor.Actions.Host.Validation,
              :admit_security_regression_operator_attestation,
              3
            )
@@ -3175,11 +3206,15 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
            )
 
     assert {:ok, %{review_attestation_id: s1}} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               proof,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 proof,
+                 admit_opts(fixture)
+               ]
+             )
 
     claim_and_release!(s1, fixture)
 
@@ -3191,11 +3226,15 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              ])
 
     assert {:ok, %{review_attestation_id: s2}} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               proof,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 proof,
+                 admit_opts(fixture)
+               ]
+             )
 
     refute s1 == original
     refute s2 == original
@@ -3227,20 +3266,28 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     proof2 = capacity_proof(fixture2, issued2)
 
     assert {:ok, %{review_attestation_id: stale_s1}} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original2,
-               proof2,
-               admit_opts(fixture2)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original2,
+                 proof2,
+                 admit_opts(fixture2)
+               ]
+             )
 
     claim_and_release!(stale_s1, fixture2)
 
     assert {:error, :capacity_retry_denied} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original2,
-               proof2,
-               admit_opts(fixture2)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original2,
+                 proof2,
+                 admit_opts(fixture2)
+               ]
+             )
   end
 
   test "security regression: shell records capacity marker on atom-key passed false evidence",
@@ -3266,17 +3313,21 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     assert result.reason == "validation_capacity_exceeded"
 
     assert function_exported?(
-             Arbor.Actions,
+             Arbor.Actions.Host.Validation,
              :admit_security_regression_operator_attestation,
              3
            )
 
     assert {:ok, %{review_attestation_id: successor}} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               params.review_attestation_id,
-               nil,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 params.review_attestation_id,
+                 nil,
+                 admit_opts(fixture)
+               ]
+             )
 
     refute successor == params.review_attestation_id
   end
@@ -3425,7 +3476,10 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              )
 
     reused_branch = "test/attestation-reused-retain"
-    {:ok, reused_path} = Arbor.Actions.coding_worktree_path(worktree_base, reused_branch)
+
+    {:ok, reused_path} =
+      Arbor.Actions.Host.Workspaces.coding_worktree_path(worktree_base, reused_branch)
+
     File.mkdir_p!(worktree_base)
     git!(repo, ["worktree", "add", "-b", reused_branch, reused_path])
 
@@ -3635,17 +3689,21 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
     assert passed.passed
 
     assert function_exported?(
-             Arbor.Actions,
+             Arbor.Actions.Host.Validation,
              :admit_security_regression_operator_attestation,
              3
            )
 
     assert {:error, :attestation_already_claimed} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               passing_params.review_attestation_id,
-               nil,
-               admit_opts(passing)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 passing_params.review_attestation_id,
+                 nil,
+                 admit_opts(passing)
+               ]
+             )
   end
 
   defp regression_fixture(tmp_dir) do
@@ -3809,11 +3867,15 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
         end
 
         assert {:ok, %{review_attestation_id: successor}} =
-                 apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-                   original,
-                   proof,
-                   admit_opts(fixture)
-                 ])
+                 apply(
+                   Arbor.Actions.Host.Validation,
+                   :admit_security_regression_operator_attestation,
+                   [
+                     original,
+                     proof,
+                     admit_opts(fixture)
+                   ]
+                 )
 
         [successor | acc]
       end)
@@ -3829,11 +3891,15 @@ defmodule Arbor.Actions.Coding.SecurityRegressionTest do
              ])
 
     assert {:error, :retry_budget_exhausted} =
-             apply(Arbor.Actions, :admit_security_regression_operator_attestation, [
-               original,
-               proof,
-               admit_opts(fixture)
-             ])
+             apply(
+               Arbor.Actions.Host.Validation,
+               :admit_security_regression_operator_attestation,
+               [
+                 original,
+                 proof,
+                 admit_opts(fixture)
+               ]
+             )
   end
 
   defp attested_params(fixture, test_paths) do

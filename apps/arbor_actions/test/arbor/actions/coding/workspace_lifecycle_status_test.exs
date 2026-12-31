@@ -63,7 +63,9 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
     server = unique_server("facade")
     start_supervised!({WorkspaceLeaseRegistry, name: server, retention_journal: :disabled})
 
-    assert {:ok, status} = Actions.coding_workspace_lifecycle_status(server: server)
+    assert {:ok, status} =
+             Arbor.Actions.Host.Workspaces.coding_workspace_lifecycle_status(server: server)
+
     assert status["journal"] == %{"status" => "disabled"}
   end
 
@@ -86,7 +88,9 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
       }
     end)
 
-    assert {:ok, status} = Actions.coding_workspace_lifecycle_status(server: server)
+    assert {:ok, status} =
+             Arbor.Actions.Host.Workspaces.coding_workspace_lifecycle_status(server: server)
+
     encoded = Jason.encode!(status)
 
     refute String.contains?(encoded, sensitive)
@@ -119,7 +123,9 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
 
     replace_registry_state(server, &Map.put(&1, :retained_by_id, retained_by_id))
 
-    assert {:ok, status} = Actions.coding_workspace_lifecycle_status(server: server)
+    assert {:ok, status} =
+             Arbor.Actions.Host.Workspaces.coding_workspace_lifecycle_status(server: server)
+
     assert length(status["failure_counts"]) == 8
 
     assert Enum.find(status["failure_counts"], &(&1["category"] == "cleanup_failed")) ==

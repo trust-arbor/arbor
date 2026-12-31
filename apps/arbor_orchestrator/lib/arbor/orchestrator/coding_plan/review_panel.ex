@@ -67,7 +67,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReviewPanel do
   # -- private --------------------------------------------------------------
 
   defp council_source do
-    case Arbor.Actions.reviewed_pipeline(@council_pipeline_id) do
+    case Arbor.Actions.Host.Review.reviewed_pipeline(@council_pipeline_id) do
       {:ok, %{source: source}} when is_binary(source) -> {:ok, source}
       {:ok, %{path: path}} when is_binary(path) -> File.read(path)
       {:ok, source} when is_binary(source) -> {:ok, source}

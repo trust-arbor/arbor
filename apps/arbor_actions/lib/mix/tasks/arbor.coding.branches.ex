@@ -22,8 +22,6 @@ defmodule Mix.Tasks.Arbor.Coding.Branches do
 
   use Mix.Task
 
-  alias Arbor.Actions
-
   @switches [
     repo: :string,
     destination: :string,
@@ -93,9 +91,9 @@ defmodule Mix.Tasks.Arbor.Coding.Branches do
       ]
       |> Enum.reject(fn {_key, value} -> is_nil(value) end)
 
-    case Actions.audit_coding_branches(repo, destination, audit_opts) do
+    case Arbor.Actions.Host.Branches.audit_coding_branches(repo, destination, audit_opts) do
       {:ok, manifest} ->
-        {:ok, json} = Actions.encode_coding_branch_manifest(manifest)
+        {:ok, json} = Arbor.Actions.Host.Branches.encode_coding_branch_manifest(manifest)
         emit_audit(json, opts[:output])
 
       {:error, reason} ->
@@ -127,8 +125,9 @@ defmodule Mix.Tasks.Arbor.Coding.Branches do
          true <- stat.type == :regular,
          true <- stat.size <= 32 * 1024 * 1024,
          {:ok, bytes} <- File.read(path),
-         {:ok, manifest} <- Actions.decode_coding_branch_manifest(bytes),
-         {:ok, report} <- Actions.settle_coding_branches(manifest, expected_sha256) do
+         {:ok, manifest} <- Arbor.Actions.Host.Branches.decode_coding_branch_manifest(bytes),
+         {:ok, report} <-
+           Arbor.Actions.Host.Branches.settle_coding_branches(manifest, expected_sha256) do
       {:ok, json} = Jason.encode(report)
       Mix.shell().info(json)
     else

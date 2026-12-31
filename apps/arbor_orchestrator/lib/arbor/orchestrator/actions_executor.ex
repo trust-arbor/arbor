@@ -1959,7 +1959,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   end
 
   defp prepare_routine_request(module, params, principal, boundary) do
-    case Arbor.Actions.prepare_routine_request(module, params, principal) do
+    case Arbor.Actions.Scheduler.prepare_request(module, params, principal) do
       :not_a_routine_action ->
         {:ok, nil}
 

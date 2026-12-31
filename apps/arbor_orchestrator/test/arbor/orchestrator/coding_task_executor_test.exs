@@ -29,7 +29,6 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
     ValidationProgram
   }
 
-  alias Arbor.Actions
   alias Arbor.Orchestrator.CodingTaskExecutor
   alias Arbor.Orchestrator.Config
   alias Arbor.Security
@@ -4967,7 +4966,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
 
       Process.put({:coding_executor_readiness, :dependency_baseline}, fn repo_path, base_ref ->
         send(test_pid, {:baseline_called, repo_path, base_ref})
-        Arbor.Actions.coding_dependency_baseline_admission(repo_path, base_ref)
+        Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(repo_path, base_ref)
       end)
 
       Process.put({:coding_executor_readiness, :acp_provider_readiness}, fn _provider, _model ->
@@ -5642,7 +5641,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
       }
 
       {:ok, receipt, digest} =
-        Actions.coding_cross_app_static_receipt_new(identities, %{
+        Arbor.Actions.Host.CrossApp.coding_cross_app_static_receipt_new(identities, %{
           "compile" => check,
           "xref" => check,
           "test_compile" => check
@@ -5654,12 +5653,12 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
         "static_stage_receipt_digest" => digest
       }
 
-      {:ok, fresh} = Actions.coding_cross_app_progress_new(bindings)
+      {:ok, fresh} = Arbor.Actions.Host.CrossApp.coding_cross_app_progress_new(bindings)
 
       receipts = Enum.map(plan, &Map.put(&1, "outcome", "passed"))
 
       {:ok, progress} =
-        Actions.coding_cross_app_progress_advance(fresh, bindings, %{
+        Arbor.Actions.Host.CrossApp.coding_cross_app_progress_advance(fresh, bindings, %{
           "schema_version" => 1,
           "new_receipts" => receipts,
           "disposition" => %{"type" => "completed"}
@@ -6298,7 +6297,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutorTest do
     end
 
     test "unsupported future CrossApp progress schema is not exposed as a public validation summary" do
-      current = Actions.coding_cross_app_progress_schema_version()
+      current = Arbor.Actions.Host.CrossApp.coding_cross_app_progress_schema_version()
       assert is_integer(current) and not is_boolean(current) and current >= 1
       unsupported = current + 1
       refute unsupported == 1

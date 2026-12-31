@@ -526,7 +526,7 @@ defmodule Arbor.Commands.CodingReadinessRecordReplayCanaryTest do
   defp global_registry_snapshot do
     case Process.whereis(WorkspaceLeaseRegistry) do
       nil -> :absent
-      _pid -> {:present, Arbor.Actions.coding_resource_inventory(max_items: 256)}
+      _pid -> {:present, Arbor.Actions.Host.Validation.coding_resource_inventory(max_items: 256)}
     end
   end
 

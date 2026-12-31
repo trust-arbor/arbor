@@ -31,8 +31,11 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     test_stage_ceiling = Core.maximum_test_stage_timeout()
     whole_stage_ceiling = Core.maximum_stage_timeout()
     assert test_stage_ceiling == 4_200_000
-    assert test_stage_ceiling == Arbor.Actions.cross_app_maximum_test_stage_timeout_ms()
-    assert whole_stage_ceiling == Arbor.Actions.cross_app_maximum_stage_timeout_ms()
+
+    assert test_stage_ceiling ==
+             Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms()
+
+    assert whole_stage_ceiling == Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
 
     # Per-op derives from intensive Shell; aggregate stage is a separate Actions max.
     assert Core.maximum_timeout() == intensive_ceiling
@@ -106,12 +109,12 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     assert Core.max_original_batches_per_window() == 20
 
     assert Core.max_original_batches_per_window() ==
-             Arbor.Actions.cross_app_max_original_batches_per_window()
+             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
 
     assert Core.minimum_original_batches_per_window() == 1
     ceiling = Core.maximum_original_batches_per_window()
 
-    assert ceiling == Arbor.Actions.cross_app_maximum_original_batches_per_window()
+    assert ceiling == Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
 
     assert {:ok, %{max_original_batches_per_window: 20}} =
              Core.new(%{workspace_id: "ws_opaque", max_original_batches_per_window: 20})
@@ -3008,9 +3011,10 @@ defmodule Arbor.Actions.Coding.CrossApp.CoreTest do
     assert Core.maximum_stage_timeout() ==
              3 * Core.maximum_timeout() + Core.maximum_test_stage_timeout()
 
-    assert Arbor.Actions.cross_app_maximum_stage_timeout_ms() == Core.maximum_stage_timeout()
+    assert Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms() ==
+             Core.maximum_stage_timeout()
 
-    assert Arbor.Actions.cross_app_maximum_test_stage_timeout_ms() ==
+    assert Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms() ==
              Core.maximum_test_stage_timeout()
   end
 

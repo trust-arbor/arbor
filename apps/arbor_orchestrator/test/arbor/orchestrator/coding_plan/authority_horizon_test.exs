@@ -100,7 +100,7 @@ defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizonTest do
       top_only = MapSet.new(top_node_resources(top))
 
       nested_id = "code_review_council"
-      assert {:ok, reviewed} = Arbor.Actions.reviewed_pipeline(nested_id)
+      assert {:ok, reviewed} = Arbor.Actions.Host.Review.reviewed_pipeline(nested_id)
       source = reviewed.source
       assert is_binary(source) and source != ""
 

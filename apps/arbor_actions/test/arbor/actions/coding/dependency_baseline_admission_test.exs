@@ -175,7 +175,7 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
     end
   end
 
-  describe "Arbor.Actions.coding_dependency_baseline_admission/2" do
+  describe "Arbor.Actions.Host.Validation.coding_dependency_baseline_admission/2" do
     test "matching exact commit admits without acquiring a workspace or emitting signals",
          %{repo_path: repo_path} do
       contents = "%{\"facade\" => \"match\"}\n"
@@ -217,7 +217,10 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       assert resolved == base_commit
 
       assert {:ok, %{"matched" => true}} =
-               Arbor.Actions.coding_dependency_baseline_admission(repo_path, base_commit)
+               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+                 repo_path,
+                 base_commit
+               )
 
       assert File.ls!(repo_path) == before_files
       {after_worktrees, 0} = System.cmd("git", ["worktree", "list"], cd: repo_path)
@@ -237,7 +240,10 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
                Arbor.Actions.Coding.Workspace.resolve_base_ref(repo_path, "feature-base")
 
       assert {:ok, %{"matched" => true}} =
-               Arbor.Actions.coding_dependency_baseline_admission(repo_path, "feature-base")
+               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+                 repo_path,
+                 "feature-base"
+               )
     end
 
     test "mismatched mix.lock is rejected without leaking digests or git output", %{
@@ -249,7 +255,8 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       expected_digest = mix_lock_digest("%{\"different\" => \"2\"}\n")
       FakeDigestSource.set_digest(expected_digest)
 
-      result = Arbor.Actions.coding_dependency_baseline_admission(repo_path, base_commit)
+      result =
+        Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(repo_path, base_commit)
 
       assert {:error, :digest_mismatch} = result
       refute inspect(result) =~ actual_digest
@@ -266,7 +273,10 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       FakeDigestSource.set_unavailable()
 
       assert {:error, :baseline_unavailable} =
-               Arbor.Actions.coding_dependency_baseline_admission(repo_path, base_commit)
+               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+                 repo_path,
+                 base_commit
+               )
 
       {initial_commit, 0} =
         System.cmd("git", ["rev-list", "--max-parents=0", "HEAD"], cd: repo_path)
@@ -276,15 +286,26 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmissionTest do
       FakeDigestSource.set_digest(mix_lock_digest(contents))
 
       assert {:error, :mix_lock_unreadable_at_base_commit} =
-               Arbor.Actions.coding_dependency_baseline_admission(repo_path, initial_commit)
+               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+                 repo_path,
+                 initial_commit
+               )
 
-      result = Arbor.Actions.coding_dependency_baseline_admission(repo_path, "missing-ref")
+      result =
+        Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+          repo_path,
+          "missing-ref"
+        )
+
       assert {:error, :base_ref_unresolvable} = result
       refute inspect(result) =~ "fatal"
       refute inspect(result) =~ repo_path
 
       assert {:error, :base_ref_unresolvable} =
-               Arbor.Actions.coding_dependency_baseline_admission(:not_a_path, "HEAD")
+               Arbor.Actions.Host.Validation.coding_dependency_baseline_admission(
+                 :not_a_path,
+                 "HEAD"
+               )
     end
   end
 

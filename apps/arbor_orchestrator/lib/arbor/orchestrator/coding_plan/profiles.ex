@@ -30,25 +30,25 @@ defmodule Arbor.Orchestrator.CodingPlan.Profiles do
   # Actions-owned hard max (4_200_000 ms / 70 min), distinct from the intensive
   # per-process Shell ceiling. Effective stage budget is
   # min(this, plan wall_clock) at compile time.
-  @cross_app_test_stage_timeout_max_ms Arbor.Actions.cross_app_maximum_test_stage_timeout_ms()
+  @cross_app_test_stage_timeout_max_ms Arbor.Actions.Host.CrossApp.cross_app_maximum_test_stage_timeout_ms()
   # Whole-validation stage hard max from Actions facade only (three intensive
   # pre-test children + aggregate test-stage max). Never import CrossApp.Core
   # or restate the numeric product here.
-  @cross_app_stage_timeout_max_ms Arbor.Actions.cross_app_maximum_stage_timeout_ms()
+  @cross_app_stage_timeout_max_ms Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
   # Compiler-owned original-batch work-unit pin. Never restate 20 here.
-  @cross_app_max_original_batches_per_window Arbor.Actions.cross_app_max_original_batches_per_window()
+  @cross_app_max_original_batches_per_window Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
 
   # Security-regression per-revision Mix child hard max from Actions facade
   # (intensive Shell spawn-capable ceiling). Never restate the number.
-  @security_regression_timeout_max_ms Arbor.Actions.security_regression_maximum_timeout_ms()
+  @security_regression_timeout_max_ms Arbor.Actions.Host.Validation.security_regression_maximum_timeout_ms()
   # Security-regression whole-stage hard max: exactly two sequential intensive
   # child ceilings (candidate then base). Actions facade only — never restate.
-  @security_regression_stage_timeout_max_ms Arbor.Actions.security_regression_maximum_stage_timeout_ms()
+  @security_regression_stage_timeout_max_ms Arbor.Actions.Host.Validation.security_regression_maximum_stage_timeout_ms()
   # Contract-change whole-stage hard max: exactly two intensive children
   # (compile/xref/census preflight then exact-file tests). Actions facade only.
   # Compile/xref are source-compatibility evidence; binding council owns
   # semantic / consumer API compatibility.
-  @contract_change_stage_timeout_max_ms Arbor.Actions.contract_change_maximum_stage_timeout_ms()
+  @contract_change_stage_timeout_max_ms Arbor.Actions.Host.Validation.contract_change_maximum_stage_timeout_ms()
 
   @default_required_nodes Enum.sort(~w[
                     acquire_workspace

@@ -37,7 +37,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
            ],
            "static_parameters" => %{
              "max_original_batches_per_window" =>
-               Arbor.Actions.cross_app_max_original_batches_per_window(),
+               Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window(),
              "stage_timeout" => 900_000,
              "test_stage_timeout" => 900_000,
              "timeout" => 900_000
@@ -106,12 +106,13 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
         {"contract_change", 9_000_000,
          %{
            "timeout" => 1_200_000,
-           "stage_timeout" => Arbor.Actions.contract_change_maximum_stage_timeout_ms()
+           "stage_timeout" =>
+             Arbor.Actions.Host.Validation.contract_change_maximum_stage_timeout_ms()
          }},
         {"cross_app", 120_000,
          %{
            "max_original_batches_per_window" =>
-             Arbor.Actions.cross_app_max_original_batches_per_window(),
+             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window(),
            "timeout" => 120_000,
            "test_stage_timeout" => 120_000,
            "stage_timeout" => 120_000
@@ -119,7 +120,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
         {"cross_app", 1_500_000,
          %{
            "max_original_batches_per_window" =>
-             Arbor.Actions.cross_app_max_original_batches_per_window(),
+             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window(),
            "timeout" => 1_200_000,
            "test_stage_timeout" => 1_500_000,
            "stage_timeout" => 1_500_000
@@ -127,7 +128,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
         {"cross_app", 5_000_000,
          %{
            "max_original_batches_per_window" =>
-             Arbor.Actions.cross_app_max_original_batches_per_window(),
+             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window(),
            "timeout" => 1_200_000,
            "test_stage_timeout" => 4_200_000,
            "stage_timeout" => 5_000_000
@@ -135,10 +136,10 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
         {"cross_app", 8_000_000,
          %{
            "max_original_batches_per_window" =>
-             Arbor.Actions.cross_app_max_original_batches_per_window(),
+             Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window(),
            "timeout" => 1_200_000,
            "test_stage_timeout" => 4_200_000,
-           "stage_timeout" => Arbor.Actions.cross_app_maximum_stage_timeout_ms()
+           "stage_timeout" => Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
          }}
       ]
 
@@ -345,7 +346,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
                ValidationProgram.build(strategy!("cross_app"), %{"wall_clock_ms" => 900_000})
 
       assert program["static_parameters"]["max_original_batches_per_window"] ==
-               Arbor.Actions.cross_app_max_original_batches_per_window()
+               Arbor.Actions.Host.CrossApp.cross_app_max_original_batches_per_window()
 
       dropped =
         update_in(
@@ -394,7 +395,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ValidationProgramTest do
     end
 
     test "returns the largest timeout-named static parameter for compound programs" do
-      stage_max = Arbor.Actions.cross_app_maximum_stage_timeout_ms()
+      stage_max = Arbor.Actions.Host.CrossApp.cross_app_maximum_stage_timeout_ms()
 
       assert {:ok, program} =
                ValidationProgram.build(strategy!("cross_app"), %{"wall_clock_ms" => 8_000_000})

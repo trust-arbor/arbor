@@ -504,7 +504,7 @@ defmodule Arbor.Orchestrator.CodingPlan.AuthorityHorizon do
     do: {:error, :invalid_nested_graph_entry}
 
   defp nested_source(id) do
-    case Arbor.Actions.reviewed_pipeline(id) do
+    case Arbor.Actions.Host.Review.reviewed_pipeline(id) do
       {:ok, reviewed} ->
         source =
           cond do

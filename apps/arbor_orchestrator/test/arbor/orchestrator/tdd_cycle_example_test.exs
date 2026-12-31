@@ -28,7 +28,6 @@ defmodule Arbor.Orchestrator.TDDCycleExampleTest do
 
   alias Arbor.Contracts.Security.SignedRequest
   alias Arbor.Gateway.Signer.ProxyCore
-  alias Arbor.Actions
   alias Arbor.Actions.Coding.WorkspaceLeaseRegistry
 
   @dot_path Path.expand("../../../specs/pipelines/examples/tdd-cycle.dot", __DIR__)
@@ -208,7 +207,7 @@ defmodule Arbor.Orchestrator.TDDCycleExampleTest do
     Application.put_env(:arbor_actions, :mix_shell_module, Arbor.Actions.TestMixShell)
 
     on_exit(fn ->
-      settlement = Actions.settle_coding_workspaces(task_id, agent_id)
+      settlement = Arbor.Actions.Host.Workspaces.settle_coding_workspaces(task_id, agent_id)
       restore_workspace_registry()
 
       if prior_mix_shell do
