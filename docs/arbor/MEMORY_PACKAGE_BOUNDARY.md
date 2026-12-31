@@ -241,7 +241,8 @@ legacy-record reader.
 - IndexOps preserves the existing `{:error, :index_not_initialized}` result.
   Query embedding/taint, tenant/descriptor/receipt checks and result shapes stay
   with the existing implementations.
-- Root ordinary authorization still uses its existing Security bridge today.
+- Root ordinary authorization uses the configured ResourceAuthority port and
+  the product's fixed `Arbor.Memory.Host.ResourceAuthority` Security bridge.
   The private unavailable-Security fallback is tested through actual public
   read/write admission in fresh VMs, with Security missing or unhealthy and the
   old strict-mode flag unset/false/true. These tests never stop services in the
@@ -267,8 +268,11 @@ project already starts without its product dependencies.
 | `Ports.VectorPersistence` | 6 | `vector_persistence_provider` → `Arbor.Persistence` | Valid unbound requests return the unsupported error; invalid configured providers fail with backend failure. Input/provenance admission keeps precedence. |
 | `Ports.LegacyEmbeddingCleanup` | 2 | `legacy_embedding_cleanup_provider` → `Arbor.Persistence` | Both destruction and authoritative absence fail with backend failure, before Index termination. |
 | `Ports.LegacyEmbeddings` | 10 | `legacy_embedding_provider` → `Arbor.Persistence` | All ten operations fail with backend failure, including validation/count/stats; provider availability precedes validation on this compatibility route. |
+| `Ports.ModelCatalogue` | 2 | `model_catalogue_provider` → `Arbor.Common.ModelProfile` | Start unbound; catalogue-dependent calls raise `ArgumentError` without a valid provider. Pure numeric operations retain their defaults. |
 | `Ports.RelationshipPersistence` | 11 | `relationship_provider` → `Arbor.Persistence` | Operations reaching the port fail with backend failure; mutation/private-inventory admission keeps precedence. |
 | `Ports.ResourceAuthority` | 1 | `resource_authority_provider` → `Arbor.Memory.Host.ResourceAuthority` | Start unbound; calls reaching this gate fail with the existing security-unavailable reason. Earlier validation/private admission keeps precedence. |
+| `Ports.SignalBus` | 14 | `signal_bus_provider` → `Arbor.Memory.Host.SignalBus` | Startup requires an explicit callback-complete module, without probing service readiness. Runtime resolution retains each operation's existing unavailable result. |
+| `Ports.DurableProvenance` | 2 | `durable_provenance_provider` → `Arbor.Memory.Host.DurableProvenance` | Startup requires an explicit callback-complete module. Missing, refused or malformed resolution retains canonical invalid-provenance taint; configured callback faults propagate. |
 
 **`Ports.AI`**: `egress_tier_for/2`, `embed/2`, `generate_text/2`.
 
@@ -305,8 +309,9 @@ calls forward session/task/principal scope; private conversations derive their
 session and task from admitted session/turn IDs. The adapter retains the exact
 product URIs, execute action, false identity-verification flag, optional legacy
 backend methods, health/fallback probes, and pending/exception behavior. Its
-normal Security-host dependency is explicit and does not raise Memory above L8.
-Move this host module out with Host.AIProvider during physical adoption.
+Security-host dependency belongs to the passive Memory Host at L8.
+ResourceAuthority and AIProvider live under `apps/arbor_memory_host`; the
+generic L4 Memory package uses their configured ports.
 
 Hysun selected start-unbound for the model catalogue: catalogue-dependent calls
 raise `ArgumentError` without a valid provider, while numeric operations retain
@@ -342,37 +347,44 @@ names, SQL Repo selection and role/approval data in host bindings, not generic
 package defaults. Data for durable operations must retain exactly the existing
 signed source IDs and stream/descriptor semantics.
 
-The current app is **L8**, not an already lowered package. It declares normal
-Kernel L0, Support/Persistence Core L1, Persistence SQL L2 and LLM L3 dependencies,
-and five umbrella hosts/products. Its measured live compile-only edges total
-18 caller/MFA pairs: Signals12, Capabilities3, Historian2, Trust1. Kernel Runtime
-still supplies three model/skill calls. These edges require configured ports or
-honest normal package dependencies before adoption. Signals also carries eight
-dynamic bridge callbacks, durable provenance and deletion/authoritative absence;
-it cannot be replaced by a fire-and-forget emitter. Do not promote runtime flags
-without checking startup/profile behavior, or add compile-only exceptions.
+The package is **L4**, with normal dependencies on Kernel L0,
+Support/Persistence Core L1, Historian L2 and LLM L3. Signals is a test-only,
+compile-only dependency. Production Signals, Capabilities, Trust and model
+queries use the configured host ports above; skill-manifest composition belongs
+to Host.SkillManifest. The passive **L8 Memory Host** declares the product
+services its adapters use. SignalBus retains fourteen callbacks covering
+transport health, emission, subscriptions, historical reads, interrupts,
+durable emission and exact-agent deletion/authoritative absence. Durable
+provenance has its separate two-callback port. Do not add live compile-only
+calls or guard exceptions.
 
-## Physical adoption still owed
+## Source ownership and remaining qualification
 
-1. Make `packages/arbor_memory` the sole OTP app named `:arbor_memory`, and
-   introduce distinct `apps/arbor_memory_host` for product bindings/startup.
-   Switch consumers and delete embedded ownership in the same change. Reconcile
-   the frozen sibling as a move-list reference; current Main wins behavior.
-2. Move all four Memory contracts and their tests with the library, retaining
-   names. Use literal sibling paths, one lockfile check and the named exports.
-   Resolve all live host/compile-only calls and host data first; no guard waiver.
-3. Preserve `RuntimeIdentity.bootstrap` as the first Memory start step, even
-   with `start_children: false`, registered process names, ETS ownership,
-   hydration bound, child order and restore ordering. Audit direct app-start
-   sites and callers that need product host startup, not merely package startup.
-4. Add Memory/package-host mapping to the compile-only guard, update actual
-   dependency levels and the bounded CLAUDE hierarchy. Force package manifest
-   recompilation after the move; preserve isolation properties.
-5. Run strict dev/test builds, owning package/dependent app suites, repo guards,
-   census, source coupling (current107, must not rise), inventory/quality/test.fast,
-   security regressions, per-release M2 boot checks, rollback rehearsal and fresh
-   exact-head Grok review. Report actual failures and omissions; API prep does not
-   prove these family gates or physical adoption complete.
+This adoption change implements the physical move. Integration remains subject
+to the family gates below.
+
+1. `packages/arbor_memory` is the sole OTP app named `:arbor_memory` and owns
+   the Memory application. The passive `apps/arbor_memory_host` contains product
+   bindings and integration fixtures. Consumers declare the package compile-only
+   and a normal dependency on its Host; `apps/arbor_memory` is removed in the
+   same change. The frozen sibling supplies the move-list reference; current
+   Main supplies behavior.
+2. All four Memory contracts and their existing tests travel with the library,
+   retaining names. Sibling paths are literal, exports are named, and host data
+   and live host calls use explicit bindings without compile-only exceptions.
+3. Source-prefix and provider-module validation precede startup effects.
+   `RuntimeIdentity.bootstrap` remains the first stateful Memory start step,
+   including with `start_children: false`. Registered names, ETS ownership,
+   hydration bound, child order and restore ordering remain unchanged.
+4. The compile-only guard maps Memory to its Host and the CLAUDE hierarchy
+   records their levels. Force package manifest recompilation after ownership
+   changes and preserve existing isolation properties.
+5. Complete strict dev/test builds, owning package/dependent app suites, repo
+   guards, census, source coupling (current107, must not rise),
+   inventory/quality/test.fast, security regressions, per-release M2 boot checks,
+   rollback rehearsal and fresh exact-head Grok review before integration.
+   Report actual failures and omissions; the source move alone does not clear
+   these family gates.
 
 The adopted reference-family follow-ups remain tracked separately. After Memory,
 continue bottom-up through ActionRuntime, Scheduler, Workflow, Agent and Factory.
