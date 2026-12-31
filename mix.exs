@@ -87,6 +87,8 @@ defmodule Arbor.MixProject do
       {:decimal, "~> 3.0", override: true},
 
       # Dev/test tools
+      # Pinned compiler-cache correction; see vendor/boundary/ARBOR_PATCH.md.
+      {:boundary, path: "vendor/boundary", override: true, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.13", only: [:dev, :test], runtime: false},
