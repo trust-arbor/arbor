@@ -165,7 +165,7 @@ jobs:
       - name: Extracted package construction checks
         run: |
           ./bin/mix run --no-start -e '
-          Enum.each(~w(arbor_kernel arbor_support arbor_oauth arbor_capabilities_oidc arbor_capabilities arbor_capabilities_signals arbor_signals arbor_persistence arbor_persistence_sql arbor_persistence_eventstore arbor_trust arbor_historian arbor_llm arbor_memory), fn package ->
+          Enum.each(~w(arbor_kernel arbor_registry arbor_support arbor_oauth arbor_capabilities_oidc arbor_capabilities arbor_capabilities_signals arbor_signals arbor_persistence arbor_persistence_sql arbor_persistence_eventstore arbor_trust arbor_historian arbor_llm arbor_memory), fn package ->
             case Arbor.Eval.Suites.LibraryConstruction.check_directory("packages/#{package}/lib/") do
               {:ok, %{passed: true} = result} ->
                 IO.puts("#{package}: #{result.files_checked} files checked")
@@ -559,6 +559,34 @@ jobs:
               *) echo "Unexpected first-party dependency: $path" >&2; exit 1 ;;
             esac
           done
+
+  # Passive registry mechanics and their generic suites live outside umbrella discovery.
+  registry:
+    name: Standalone Registry
+    runs-on: native
+    env:
+      MIX_ENV: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up toolchain (mise → .tool-versions)
+        run: |
+          mise install
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+
+      - name: Registry package dependencies (committed standalone lock)
+        working-directory: packages/arbor_registry
+        run: ../../bin/mix deps.get --check-locked
+
+      - name: Registry formatting, strict builds and complete standalone suites
+        working-directory: packages/arbor_registry
+        run: |
+          ../../bin/mix format --check-formatted
+          MIX_ENV=dev ../../bin/mix compile --warnings-as-errors
+          ../../bin/mix compile --warnings-as-errors
+          ../../bin/mix test --warnings-as-errors
 
   # Safety primitives and their C reader compile in their standalone owner.
   support:

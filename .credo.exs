@@ -19,6 +19,8 @@
           "packages/arbor_kernel/test/",
           "packages/arbor_custody/lib/",
           "packages/arbor_custody/test/",
+          "packages/arbor_registry/lib/",
+          "packages/arbor_registry/test/",
           "packages/arbor_support/lib/",
           "packages/arbor_support/test/",
           "packages/arbor_oauth/lib/",
