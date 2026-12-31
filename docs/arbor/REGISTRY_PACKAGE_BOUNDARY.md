@@ -1,6 +1,7 @@
 # Registry library boundary
 
-Status: owner-approved design; implementation and qualification pending.
+Implementation: the passive `packages/arbor_registry` library, composed by
+Kernel Runtime through a normal dependency.
 
 `packages/arbor_registry` owns the shared registry macro and its behaviour.
 Kernel Runtime keeps its six product registry instances. Module, ETS, heir,
