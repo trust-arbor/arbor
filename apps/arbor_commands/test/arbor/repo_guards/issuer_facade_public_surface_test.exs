@@ -3,7 +3,10 @@ defmodule Arbor.RepoGuards.IssuerFacadePublicSurfaceTest do
 
   @moduletag :fast
 
-  @consumer_apps [:arbor_scheduler]
+  @consumer_roots [
+    {:arbor_scheduler, "../../../../../packages/arbor_scheduler/lib"},
+    {:arbor_scheduler_host, "../../../../../apps/arbor_scheduler_host/lib"}
+  ]
   @expected_modules [
     Arbor.Scheduler.CapsFile,
     Mix.Tasks.Arbor.Scheduler.EnrollIssuer,
@@ -26,11 +29,11 @@ defmodule Arbor.RepoGuards.IssuerFacadePublicSurfaceTest do
 
   test "compiled consumers use the Issuers facade" do
     production_imports =
-      Enum.flat_map(@consumer_apps, fn app ->
+      Enum.flat_map(@consumer_roots, fn {app, relative_root} ->
         beam_paths = Path.wildcard(Path.join(Application.app_dir(app, "ebin"), "Elixir.*.beam"))
         assert beam_paths != [], "missing compiled modules for #{app}"
         # Test-support fixtures also compile into ebin in MIX_ENV=test.
-        source_root = Path.expand("../../../../#{app}/lib", __DIR__) <> "/"
+        source_root = Path.expand(relative_root, __DIR__) <> "/"
 
         Enum.flat_map(beam_paths, fn path ->
           {:ok, {module, [imports: imports, compile_info: compile_info]}} =
