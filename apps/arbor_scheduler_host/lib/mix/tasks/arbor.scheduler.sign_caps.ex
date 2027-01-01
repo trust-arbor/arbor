@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Scheduler.SignCaps do
+  use Boundary, classify_to: Arbor.Scheduler.Host.DevTools
+
   @shortdoc "Sign an exact scheduler pipeline execution attestation"
 
   @moduledoc """

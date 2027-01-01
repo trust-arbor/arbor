@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Scheduler.Provision do
+  use Boundary, classify_to: Arbor.Scheduler.Host.DevTools
+
   @shortdoc "Grant the dormant scheduler identity its operator-provisioned capabilities"
 
   @moduledoc """

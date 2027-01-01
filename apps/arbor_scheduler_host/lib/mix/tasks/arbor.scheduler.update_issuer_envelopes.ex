@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes do
+  use Boundary, classify_to: Arbor.Scheduler.Host.DevTools
+
   @shortdoc "Replace the envelope list for an enrolled scheduler issuer"
 
   @moduledoc """

@@ -15,6 +15,8 @@ defmodule Arbor.Scheduler.Host.MixProject do
       deps_path: paths[:deps_path],
       lockfile: "../../mix.lock",
       elixir: "~> 1.18",
+      compilers: [:boundary] ++ Mix.compilers(),
+      boundary: [default: [type: :strict, check: [aliases: true]]],
       elixirc_paths: elixirc_paths(Mix.env()),
       test_ignore_filters: [~r"^test/support/"],
       start_permanent: Mix.env() == :prod,
@@ -44,7 +46,8 @@ defmodule Arbor.Scheduler.Host.MixProject do
        path: "../../packages/arbor_trust", runtime: false, env: Mix.env()},
       {:arbor_signals,
        path: "../../packages/arbor_signals", runtime: false, only: :test, env: Mix.env()},
-      {:jason, "~> 1.4"}
+      {:jason, "~> 1.4"},
+      {:boundary, "~> 0.10", runtime: false}
     ]
   end
 end

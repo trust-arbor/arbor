@@ -5,12 +5,18 @@ defmodule Mix.Tasks.Arbor.TddUpliftTest do
   @host Path.expand("../../..", __DIR__)
 
   test "retired task refuses locally before server discovery or RPC" do
+    task =
+      :arbor_scheduler_host
+      |> Application.app_dir("ebin/Elixir.Mix.Tasks.Arbor.TddUplift.beam")
+      |> Path.rootname()
+
     run_child!("""
     defmodule Mix.Tasks.Arbor.Helpers do
       def require_server!, do: raise("server discovery must not run")
       def rpc(_, _, _, _), do: raise("RPC must not run")
     end
-    Code.compile_file(#{inspect(Path.join(@host, "lib/mix/tasks/arbor.tdd_uplift.ex"))})
+    assert {:module, Mix.Tasks.Arbor.TddUplift} =
+      :code.load_abs(String.to_charlist(#{inspect(task)}))
     assert_raise Mix.Error, ~r/legacy TDD-uplift runner is retired/, fn ->
       Mix.Tasks.Arbor.TddUplift.run([])
     end
@@ -36,8 +42,10 @@ defmodule Mix.Tasks.Arbor.TddUpliftTest do
     IO.puts("retired-runner-closed")
     """
 
-    # Only standard toolchain paths are available; the Helpers tripwire cannot
-    # contact a real server even when this test is run against the old task.
+    # Only standard toolchain paths are available. Load the exact compiled task
+    # without adding any product ebin directory; its compile-time Boundary
+    # dependency is unnecessary here, and the Helpers tripwire cannot reach a
+    # real server even when this test is run against the old task.
     allowed = ~w(PATH HOME USER LOGNAME LANG LC_ALL TZ)
     removed = for {key, _} <- System.get_env(), key not in allowed, do: {key, nil}
 

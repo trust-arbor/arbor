@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Scheduler.EnrollIssuer do
+  use Boundary, classify_to: Arbor.Scheduler.Host.DevTools
+
   @shortdoc "Enroll an identity as a scheduler capability-signing issuer"
 
   @moduledoc """

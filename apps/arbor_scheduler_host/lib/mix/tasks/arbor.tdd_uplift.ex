@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.TddUplift do
+  use Boundary, classify_to: Arbor.Scheduler.Host.DevTools
+
   @shortdoc "Explain migration from the retired live TDD-uplift runner"
   @moduledoc """
   The legacy live TDD runner is retired. It required private Scheduler signing

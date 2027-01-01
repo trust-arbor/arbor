@@ -1,4 +1,6 @@
 defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
+  use Boundary, classify_to: Arbor.Scheduler.Host.DevTools
+
   @shortdoc "List scheduler .caps.json files and their load status"
 
   @moduledoc """
