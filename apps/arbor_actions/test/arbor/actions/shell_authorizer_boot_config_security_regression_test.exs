@@ -27,7 +27,8 @@ defmodule Arbor.Actions.ShellAuthorizerBootConfigSecurityRegressionTest do
     # Read the exact real composition source and its environment imports in an
     # empty tree. dev.exs loads ../.env by __DIR__, so merely changing cwd would
     # still expose the developer's dotenv file in the source checkout.
-    for name <- ~w(config.exs dev.exs prod.exs provider_route_profile.exs) do
+    for name <-
+          ~w(config.exs dev.exs prod.exs provider_route_profile.exs scheduler_host.exs) do
       File.cp!(Path.join(@config_dir, name), Path.join(configs, name))
     end
 

@@ -64,7 +64,7 @@ defmodule Arbor.Actions.MixProject do
       {:arbor_memory, "~> 0.1.0",
        path: "../../packages/arbor_memory", runtime: false, env: Mix.env()},
       {:arbor_memory_host, in_umbrella: true},
-      # Owner-bound routine scheduling and its private effect gate (L5).
+      # Owner-bound routine scheduling and its private effect gate (Core L4; Host L7).
       {:arbor_scheduler, "~> 0.1.0",
        path: "../../packages/arbor_scheduler", runtime: false, env: Mix.env()},
       {:arbor_scheduler_host, in_umbrella: true},
