@@ -35,7 +35,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.SignCaps do
 
   use Mix.Task
 
-  alias Arbor.Scheduler.{CapsFile, PipelinePaths}
+  alias Arbor.Scheduler.Attestations
   alias Arbor.Security
 
   @impl true
@@ -53,15 +53,15 @@ defmodule Mix.Tasks.Arbor.Scheduler.SignCaps do
          {:ok, workdir_input} <- fetch_required(opts, :workdir),
          {:ok, args_json} <- fetch_required(opts, :args_json),
          {:ok, pipeline_path} <- pipeline_path(opts, caps_path),
-         {:ok, paths} <- PipelinePaths.resolve_pipeline(pipeline_path),
-         :ok <- PipelinePaths.verify_caps_target(caps_path, paths),
-         {:ok, workdir} <- PipelinePaths.resolve_workdir(workdir_input),
+         {:ok, paths} <- Attestations.resolve_pipeline(pipeline_path),
+         :ok <- Attestations.verify_caps_target(caps_path, paths),
+         {:ok, workdir} <- Attestations.resolve_workdir(workdir_input),
          {:ok, initial_args} <- parse_initial_args(args_json),
          {:ok, raw} <- read_json(caps_path),
          {:ok, declaration} <- normalize_declaration(raw),
-         {:ok, graph_hash} <- PipelinePaths.hash_file(paths.path),
+         {:ok, graph_hash} <- Attestations.hash_file(paths.path),
          {:ok, payload} <-
-           CapsFile.build(declaration.issuer_id, declaration.capabilities,
+           Attestations.build(declaration.issuer_id, declaration.capabilities,
              pipeline_root: paths.root_id,
              pipeline_path: paths.relative_path,
              graph_hash: graph_hash,
@@ -174,7 +174,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.SignCaps do
   defp serialize_signed_payload(payload, signature) do
     json =
       payload
-      |> CapsFile.manifest_map(signature)
+      |> Attestations.manifest_map(signature)
       |> Jason.encode!(pretty: true)
 
     {:ok, json <> "\n"}
@@ -187,7 +187,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.SignCaps do
           with {:ok, key_issuer, signature} <-
                  Security.sign_scheduler_caps_payload(
                    io_device,
-                   CapsFile.signing_payload(payload)
+                   Attestations.signing_payload(payload)
                  ),
                :ok <- check_issuer_matches(expected_issuer, key_issuer) do
             {:ok, signature}

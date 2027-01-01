@@ -14,7 +14,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
   @moduletag :fast
 
   alias Arbor.Contracts.Security.{Capability, Identity}
-  alias Arbor.Scheduler.{CapsFile, PipelinePaths}
+  alias Arbor.Scheduler.Attestations
   alias Arbor.Security
   alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
@@ -290,7 +290,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
 
       write_key_file(key_path, identity)
 
-      # Need the issuer enrolled for CapsFile.load to verify end-to-end.
+      # Need the issuer enrolled for Attestations.load to verify end-to-end.
       {:ok, envelope} =
         Capability.new(resource_uri: @envelope_uri, principal_id: identity.agent_id)
 
@@ -307,7 +307,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
         caps_path
       ])
 
-      assert {:ok, attestation} = CapsFile.load(caps_path)
+      assert {:ok, attestation} = Attestations.load(caps_path)
       assert attestation.version == 2
       assert attestation.pipeline_root == "test"
       assert attestation.pipeline_path == "summary.dot"
@@ -464,10 +464,10 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
 
   defp write_signed_caps(path, identity, caps, root) do
     dot_path = String.replace_suffix(path, ".caps.json", ".dot")
-    {:ok, workdir} = PipelinePaths.resolve_workdir(root)
+    {:ok, workdir} = Attestations.resolve_workdir(root)
 
     {:ok, payload} =
-      CapsFile.build(identity.agent_id, caps,
+      Attestations.build(identity.agent_id, caps,
         pipeline_root: "test",
         pipeline_path: Path.relative_to(dot_path, root),
         graph_hash: sha256(File.read!(dot_path)),
@@ -476,9 +476,9 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       )
 
     signature =
-      Crypto.sign(CapsFile.signing_payload(payload), identity.private_key)
+      Crypto.sign(Attestations.signing_payload(payload), identity.private_key)
 
-    File.write!(path, payload |> CapsFile.manifest_map(signature) |> Jason.encode!())
+    File.write!(path, payload |> Attestations.manifest_map(signature) |> Jason.encode!())
   end
 
   defp drain_shell_messages do

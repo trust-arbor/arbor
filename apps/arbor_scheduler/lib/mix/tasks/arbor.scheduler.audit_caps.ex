@@ -38,7 +38,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
       envelope and signature verifies
     - `missing` — `.dot` exists but no `.caps.json` (the pipeline won't
       get any caps granted; file_write etc. will hit approval gates)
-    - `{:error, reason}` — caps file exists but fails CapsFile.load
+    - `{:error, reason}` — caps file exists but fails Attestations.load
       verification; the inspect-printed reason names the failure mode
       (`:issuer_not_found`, `:issuer_revoked`, `:invalid_signature`,
       `{:cap_exceeds_envelope, uri}`, etc.)
@@ -49,7 +49,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
 
   use Mix.Task
 
-  alias Arbor.Scheduler.CapsAudit
+  alias Arbor.Scheduler.Attestations
   alias Mix.Tasks.Arbor.Helpers, as: ArborServer
 
   @default_dir "apps/arbor_scheduler/priv/pipelines"
@@ -75,7 +75,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
           _ -> emit_human(dir, source, results)
         end
 
-        if CapsAudit.errors?(results) do
+        if Attestations.errors?(results) do
           exit({:shutdown, 1})
         end
 
@@ -87,7 +87,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
 
   defp run_scan(dir, true) do
     Mix.Task.run("app.start")
-    {"local", CapsAudit.scan(dir)}
+    {"local", Attestations.scan(dir)}
   end
 
   defp run_scan(dir, false) do
@@ -95,7 +95,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
 
     if ArborServer.server_running?() do
       node = ArborServer.full_node_name()
-      {"rpc #{node}", ArborServer.rpc!(node, CapsAudit, :scan, [dir])}
+      {"rpc #{node}", ArborServer.rpc!(node, Attestations, :scan, [dir])}
     else
       Mix.shell().error("""
       Arbor server is not running. Start it first:
@@ -132,7 +132,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.AuditCaps do
       end
     end
 
-    %{ok: ok, missing: missing, error: errors} = CapsAudit.counts(results)
+    %{ok: ok, missing: missing, error: errors} = Attestations.counts(results)
 
     Mix.shell().info(String.duplicate("─", 60))
 
