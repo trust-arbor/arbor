@@ -7,9 +7,9 @@ defmodule Arbor.Scheduler.Workers.PipelineRunner do
   manifest is authoritative for the canonical DOT identity, SHA-256, workdir,
   initial values, issuer, and capability envelope.
 
-  `Arbor.Orchestrator.run_file_as/4` is dispatched through `apply/3` to avoid a
-  compile-time dependency on the higher-level orchestrator app. Until that
-  facade is available, jobs fail with a retryable, explicit error.
+  Execution uses the configured `Arbor.Scheduler.Contracts.Execution` provider,
+  without a compile-time dependency on its implementation. Until both provider
+  callbacks are available, jobs fail with a retryable, explicit error.
   """
 
   use Oban.Worker, queue: :default, max_attempts: 3

@@ -11,6 +11,9 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
   alias Arbor.Security.IssuerRegistry
 
   defmodule OrchestratorStub do
+    @behaviour Arbor.Scheduler.Contracts.Execution
+
+    @impl true
     def run_file_as(path, agent_id, authority, opts) do
       test_pid = Application.fetch_env!(:arbor_scheduler, :pipeline_runner_test_pid)
       identity_registered? = match?({:ok, _}, Arbor.Security.lookup_public_key(agent_id))
@@ -26,6 +29,7 @@ defmodule Arbor.Scheduler.Workers.PipelineRunnerTest do
        }}
     end
 
+    @impl true
     defdelegate classify_run_result(result), to: Arbor.Orchestrator
   end
 

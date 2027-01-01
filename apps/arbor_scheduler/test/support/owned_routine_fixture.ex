@@ -27,12 +27,16 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   # Only the journal selection is private to the SQL owner. Credentials,
   # options and result classification still reach the real secure API.
   defmodule SQLJournalOrchestrator do
+    @behaviour Arbor.Scheduler.Contracts.Execution
+
+    @impl true
     def run_file_as(path, principal, credential, opts) do
       journal = Application.fetch_env!(:arbor_scheduler, :_owned_routine_journal)
       opts = Keyword.put(opts, :journal_opts, server: journal)
       apply(Arbor.Orchestrator, :run_file_as, [path, principal, credential, opts])
     end
 
+    @impl true
     def classify_run_result(result) do
       apply(Arbor.Orchestrator, :classify_run_result, [result])
     end
