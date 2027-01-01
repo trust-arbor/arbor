@@ -819,7 +819,7 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
     optional = Application.spec(:arbor_trust, :optional_applications) || []
     included = Application.spec(:arbor_trust, :included_applications) || []
 
-    assert MapSet.new(applications) ==
+    assert MapSet.new(applications -- optional) ==
              MapSet.new([
                :arbor_capabilities,
                :arbor_kernel,
@@ -838,7 +838,6 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
         :arbor_persistence,
         :arbor_persistence_sql,
         :arbor_persistence_eventstore,
-        :phoenix_pubsub,
         :ecto,
         :ecto_sql,
         :postgrex,
@@ -855,7 +854,8 @@ defmodule Arbor.Trust.ApplicationStartProfileSecurityRegressionTest do
       end
     )
 
-    assert optional == []
+    assert optional == [:phoenix_pubsub]
+    assert :phoenix_pubsub in applications
     assert included == []
   end
 

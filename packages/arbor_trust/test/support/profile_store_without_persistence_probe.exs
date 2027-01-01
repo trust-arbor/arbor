@@ -1,4 +1,4 @@
-# Runs in a fresh Elixir process with Persistence ebin directories excluded.
+# Runs in a fresh Elixir process with Persistence and PubSub ebins excluded.
 # The invoking test owns code-path construction and checks this marker.
 defmodule TrustProfileStoreNoPersistenceProbe do
   def assert_supervised_store!(pid) do
@@ -15,6 +15,18 @@ defmodule TrustProfileStoreNoPersistenceProbe do
   end
 
   def assert_persistence_absent! do
+    unless :code.lib_dir(:phoenix_pubsub) == {:error, :bad_name} and
+             :code.which(Phoenix.PubSub) == :non_existing and
+             not Code.ensure_loaded?(Phoenix.PubSub) do
+      raise "Optional PubSub unexpectedly available in the standalone peer"
+    end
+
+    for applications <- [Application.loaded_applications(), Application.started_applications()] do
+      if Enum.any?(applications, fn {app, _, _} -> app == :phoenix_pubsub end) do
+        raise "Optional PubSub unexpectedly loaded or started in the standalone peer"
+      end
+    end
+
     persistence_paths =
       :code.get_path()
       |> Enum.map(&List.to_string/1)
@@ -132,4 +144,14 @@ TrustProfileStoreNoPersistenceProbe.assert_persistence_absent!()
 :ok = Application.stop(:arbor_trust)
 :ok = Arbor.Trust.PolicyHost.release_claim()
 
+Application.put_env(:arbor_trust, :runtime, [start_profile: :activation_only], persistent: true)
+{:ok, _activated} = Application.ensure_all_started(:arbor_trust)
+true = is_pid(Process.whereis(Arbor.Trust.PolicyHost))
+nil = Process.whereis(Arbor.Trust.Store)
+nil = Process.whereis(Arbor.Trust.Supervisor)
+TrustProfileStoreNoPersistenceProbe.assert_persistence_absent!()
+:ok = Application.stop(:arbor_trust)
+:ok = Arbor.Trust.PolicyHost.release_claim()
+
 IO.puts("PERSISTENCE_BEAM_ABSENT_AND_DURABLE_RELOAD_OK")
+IO.puts("OPTIONAL_PUBSUB_ABSENT_IN_FULL_AND_ACTIVATION_OK")

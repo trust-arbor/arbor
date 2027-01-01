@@ -96,7 +96,7 @@ defmodule Arbor.Trust.CapabilityRiskProfilesTest do
         :not_a_spec,
         %{uri_prefix: "arbor://shell"},
         Tuple.delete_at(@high_risk_spec, 9),
-        Tuple.append(@high_risk_spec, :not_constraints),
+        Tuple.insert_at(@high_risk_spec, tuple_size(@high_risk_spec), :not_constraints),
         put_elem(@high_risk_spec, 0, "arbor://shell/**"),
         put_elem(@high_risk_spec, 2, :unclassified),
         put_elem(@high_risk_spec, 6, :yes),

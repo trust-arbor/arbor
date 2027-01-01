@@ -121,7 +121,7 @@ defmodule Arbor.Trust.ProfileStorePortTest do
   end
 
   @tag :integration
-  test "cold standalone peer persists without a Persistence BEAM path" do
+  test "cold standalone peer persists without Persistence or optional PubSub BEAM paths" do
     # A different standard-layout build must not enter this peer's code path.
     # Compile a marker without loading it into the parent test VM.
     foreign_root =
@@ -165,10 +165,8 @@ defmodule Arbor.Trust.ProfileStorePortTest do
         Path.basename(path) == "ebin" and Path.dirname(Path.dirname(path)) == build_lib
       end)
       |> Enum.reject(fn path ->
-        path
-        |> Path.dirname()
-        |> Path.basename()
-        |> String.starts_with?("arbor_persistence")
+        app = path |> Path.dirname() |> Path.basename()
+        String.starts_with?(app, "arbor_persistence") or app == "phoenix_pubsub"
       end)
 
     assert trust_ebin in ebins
@@ -185,6 +183,7 @@ defmodule Arbor.Trust.ProfileStorePortTest do
 
     assert status == 0, output
     assert output =~ "PERSISTENCE_BEAM_ABSENT_AND_DURABLE_RELOAD_OK"
+    assert output =~ "OPTIONAL_PUBSUB_ABSENT_IN_FULL_AND_ACTIVATION_OK"
   end
 
   test "an explicit buffer provider receives the historical synchronous options before Store" do

@@ -123,7 +123,10 @@ producer correction requires no record migration or authority-format change.
 
 The manifest takes Kernel, Capabilities, Support and compile-only Persistence
 from literal sibling paths in the Arbor checkout. It builds Capabilities
-with `env: Mix.env()` and declares `phoenix_pubsub` optional and compile-only.
+with `env: Mix.env()` and declares `phoenix_pubsub` as an optional runtime
+dependency because its configured PubSub integration calls that library.
+Consumers that omit the optional dependency keep `pubsub: nil`; the package
+does not start a named PubSub server or supply a product server name.
 Kernel Runtime, concrete Signals, SQL and product PubSub wiring are host
 responsibilities. Run `../../bin/mix deps.get` and `../../bin/mix test` from
 `packages/arbor_trust` to use its own lockfile and configuration.

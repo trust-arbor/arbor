@@ -40,8 +40,10 @@ defmodule Arbor.Trust.CompileOnlyDependencyGuardTest do
            "Trust calls a compile-only dependency at runtime: #{inspect(calls)}"
   end
 
-  test "Capabilities is a declared runtime dependency" do
+  test "live-call dependencies are declared for runtime and PubSub stays optional" do
     assert :arbor_capabilities in Application.spec(:arbor_trust, :applications)
+    assert :phoenix_pubsub in Application.spec(:arbor_trust, :applications)
+    assert :phoenix_pubsub in Application.spec(:arbor_trust, :optional_applications)
     refute :arbor_persistence in Application.spec(:arbor_trust, :applications)
   end
 

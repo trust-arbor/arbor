@@ -126,8 +126,10 @@ defmodule Arbor.Trust.PackageRuntimePortsTest do
                     %{type: :profile_updated, reason: {:profile_sync_failed, :offline}}}
   end
 
-  test "canonical application closure contains no product runtime or concrete transport" do
+  test "required application closure contains no product runtime or concrete transport" do
     apps = Application.spec(:arbor_trust, :applications)
+    optional = Application.spec(:arbor_trust, :optional_applications)
+    assert optional == [:phoenix_pubsub]
     assert :arbor_kernel in apps
     assert :arbor_support in apps
 
@@ -140,7 +142,7 @@ defmodule Arbor.Trust.PackageRuntimePortsTest do
           :arbor_persistence_sql,
           :phoenix_pubsub
         ] do
-      refute app in apps
+      refute app in (apps -- optional)
     end
 
     assert Application.spec(:arbor_trust, :mod) == {Arbor.Trust.Application, []}

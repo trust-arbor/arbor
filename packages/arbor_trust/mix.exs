@@ -33,7 +33,7 @@ defmodule Arbor.Trust.MixProject do
       {:arbor_capabilities, "~> 0.1.0-dev", path: "../arbor_capabilities", env: Mix.env()},
       {:arbor_support, "~> 0.1.0-dev", path: "../arbor_support"},
       {:arbor_persistence, "~> 0.1.0-dev", path: "../arbor_persistence", runtime: false},
-      {:phoenix_pubsub, "~> 2.1", optional: true, runtime: false},
+      {:phoenix_pubsub, "~> 2.1", optional: true},
       {:telemetry, "~> 1.0"},
       {:jason, "~> 1.4"},
       {:boundary, "~> 0.10", runtime: false},
