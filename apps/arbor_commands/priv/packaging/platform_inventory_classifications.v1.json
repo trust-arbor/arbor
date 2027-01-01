@@ -199,9 +199,9 @@
   },
   {
     "path": "apps/arbor_orchestrator/lib/arbor/llm/arbor_actions_executor.ex",
-    "blob_oid": "07df74674c2b1f85d70a2d3562b068430b4ad867",
+    "blob_oid": "05798f8445e639c63217826b9e6390856ceab7bf",
     "class": "system_extension",
-    "rationale": "Arbor.LLM.ArborActionsExecutor.definitions/1 (arbor_actions_executor.ex:35-42) loads the actions catalog through the orchestrator executor and maps it with to_openai_format/1 (122-131). execute/4 (112-116) marks the call as autonomous, so that Trust asks before risky effects after outside content, and apply/3s execute_classified on that executor rather than compiling a direct dependency. Current owner is arbor_orchestrator. This is cognition tool integration: it delegates execution and does not grant the capability the executor checks. Class system_extension."
+    "rationale": "Arbor.LLM.ArborActionsExecutor is the Orchestrator-owned LLM tool adapter. definitions(nil) runs inside ActionsExecutor.with_actions_module and obtains schemas through the explicit public Arbor.Actions.Catalog.all_tools/0 facade; named lookup retains ActionRegistry and executor-map fallback. execute/4 marks autonomous true and delegates to the unchanged classified executor admission boundary. It does not itself grant authority. Class system_extension."
   },
   {
     "path": "apps/arbor_persistence_host/lib/arbor/persistence.ex",
