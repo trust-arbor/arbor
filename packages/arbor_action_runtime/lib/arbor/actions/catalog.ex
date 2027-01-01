@@ -210,13 +210,13 @@ defmodule Arbor.Actions.Catalog do
 
   ## Examples
 
-      iex> Arbor.Actions.name_to_module("file.read")
+      iex> Arbor.Actions.Catalog.name_to_module("file.read")
       {:ok, Arbor.Actions.File.Read}
 
-      iex> Arbor.Actions.name_to_module("shell_execute")
+      iex> Arbor.Actions.Catalog.name_to_module("shell_execute")
       {:ok, Arbor.Actions.Shell.Execute}
 
-      iex> Arbor.Actions.name_to_module("nonexistent")
+      iex> Arbor.Actions.Catalog.name_to_module("nonexistent")
       {:error, :unknown_action}
   """
   @spec name_to_module(String.t()) :: {:ok, module()} | {:error, :unknown_action}
@@ -300,13 +300,13 @@ defmodule Arbor.Actions.Catalog do
 
   ## Examples
 
-      iex> Arbor.Actions.tool_name_to_canonical_uri("file_read")
+      iex> Arbor.Actions.Catalog.tool_name_to_canonical_uri("file_read")
       {:ok, "arbor://fs/read"}
 
-      iex> Arbor.Actions.tool_name_to_canonical_uri("shell_execute")
+      iex> Arbor.Actions.Catalog.tool_name_to_canonical_uri("shell_execute")
       {:ok, "arbor://shell/exec"}
 
-      iex> Arbor.Actions.tool_name_to_canonical_uri("nonexistent")
+      iex> Arbor.Actions.Catalog.tool_name_to_canonical_uri("nonexistent")
       :error
   """
   @spec tool_name_to_canonical_uri(String.t()) :: {:ok, String.t()} | :error
