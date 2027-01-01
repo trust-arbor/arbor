@@ -65,30 +65,20 @@ defmodule Arbor.Pipelines.UpstreamDepsCheckTest do
     @tag :upstream_fixture_target
     test "script produces a 'no config' report when no config file exists",
          %{script_abs: script_abs} do
-      # Move any existing config aside so the test exercises the
-      # missing-file branch deterministically. Restore on exit.
-      config_path = Path.expand("~/.arbor/upstream_deps.conf")
-      backup_path = config_path <> ".test_backup_#{System.unique_integer([:positive])}"
+      fixture_home = Path.join(private_root!(), "home")
+      File.mkdir!(fixture_home)
+      config_path = Path.join(fixture_home, ".arbor/upstream_deps.conf")
 
-      had_config = File.exists?(config_path)
-      if had_config, do: File.rename!(config_path, backup_path)
+      report_path =
+        Path.join(fixture_home, ".arbor/reports/upstream-deps/#{Date.utc_today()}.md")
 
-      on_exit(fn ->
-        if had_config and File.exists?(backup_path) do
-          File.rename!(backup_path, config_path)
-        end
-      end)
+      refute File.exists?(config_path)
 
-      report_path = Path.expand("~/.arbor/reports/upstream-deps/#{Date.utc_today()}.md")
-      # Don't assume we control whether the report exists — just snapshot
-      # mtime if it does, so we can verify the script touched it.
-      before_mtime =
-        case File.stat(report_path) do
-          {:ok, stat} -> stat.mtime
-          _ -> nil
-        end
-
-      {output, exit_code} = System.cmd("bash", [script_abs], stderr_to_stdout: true)
+      {output, exit_code} =
+        System.cmd("bash", [script_abs],
+          env: [{"HOME", fixture_home}],
+          stderr_to_stdout: true
+        )
 
       assert exit_code == 0, "Script should exit 0; got #{exit_code}, output:\n#{output}"
 
@@ -96,10 +86,7 @@ defmodule Arbor.Pipelines.UpstreamDepsCheckTest do
              "Script should print the report path to stdout; got: #{inspect(output)}"
 
       assert File.exists?(report_path)
-
-      # mtime advanced (or the file is new — both prove the script wrote)
-      new_mtime = File.stat!(report_path).mtime
-      assert before_mtime == nil or new_mtime >= before_mtime
+      refute File.exists?(config_path)
 
       contents = File.read!(report_path)
       assert contents =~ "Upstream deps check"
@@ -134,11 +121,11 @@ defmodule Arbor.Pipelines.UpstreamDepsCheckTest do
       System.halt(if selected == 1 and stats.skipped == 0 and stats.failures == 0, do: 0, else: 1)
       """
 
-      elixir = System.find_executable("elixir")
-      assert is_binary(elixir), "the pinned Elixir executable must be available"
+      assert is_binary(System.find_executable("elixir")),
+             "the pinned Elixir executable must be available"
 
       {output, exit_code} =
-        System.cmd(elixir, ["-e", runner, "--", __ENV__.file],
+        System.cmd("elixir", ["-e", runner, "--", __ENV__.file],
           env: [{"HOME", operator_home}, {"TMPDIR", child_tmp}],
           stderr_to_stdout: true
         )
