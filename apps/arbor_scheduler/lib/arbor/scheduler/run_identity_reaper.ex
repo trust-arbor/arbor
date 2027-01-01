@@ -229,7 +229,7 @@ defmodule Arbor.Scheduler.RunIdentityReaper do
       fn {path, registered_name} ->
         match?(
           {:ok, ^caller},
-          Arbor.Common.supervised_registered_child_pid(
+          Arbor.Custody.supervised_registered_child_pid(
             :arbor_scheduler,
             path,
             registered_name

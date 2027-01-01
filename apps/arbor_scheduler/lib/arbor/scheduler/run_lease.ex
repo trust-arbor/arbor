@@ -44,7 +44,7 @@ defmodule Arbor.Scheduler.RunLease do
                {__MODULE__, {:activate, lease_id, creation_token}}
              ) do
           {:ok, pid} ->
-            case Arbor.Common.authenticated_call(pid, :await_ready, @call_timeout) do
+            case Arbor.Custody.authenticated_call(pid, :await_ready, @call_timeout) do
               :ok ->
                 {:ok, lease_id}
 
@@ -154,7 +154,7 @@ defmodule Arbor.Scheduler.RunLease do
        admission_ref: make_ref(),
        admission_attempts: 0,
        ready_waiters: [],
-       authenticated_calls: Arbor.Common.new_authenticated_call_custody()
+       authenticated_calls: Arbor.Custody.new_authenticated_call_custody()
      }, {:continue, :admit}}
   end
 
@@ -168,7 +168,7 @@ defmodule Arbor.Scheduler.RunLease do
        admission_ref: make_ref(),
        admission_attempts: 0,
        ready_waiters: [],
-       authenticated_calls: Arbor.Common.new_authenticated_call_custody()
+       authenticated_calls: Arbor.Custody.new_authenticated_call_custody()
      }, {:continue, :admit}}
   end
 
@@ -203,7 +203,7 @@ defmodule Arbor.Scheduler.RunLease do
   def handle_info({:cleanup, _unknown_token}, state), do: {:noreply, state}
 
   def handle_info(message, state) do
-    case Arbor.Common.handle_authenticated_call(message, state.authenticated_calls) do
+    case Arbor.Custody.handle_authenticated_call(message, state.authenticated_calls) do
       {:authenticated, caller, request, reply_to} ->
         handle_authenticated_request(request, caller, reply_to, state)
 
@@ -287,12 +287,12 @@ defmodule Arbor.Scheduler.RunLease do
   def handle_cast(_request, state), do: {:noreply, state}
 
   defp handle_authenticated_request(:await_ready, _caller, reply_to, %{phase: :ready} = state) do
-    :ok = Arbor.Common.reply_authenticated_call(reply_to, :ok)
+    :ok = Arbor.Custody.reply_authenticated_call(reply_to, :ok)
     {:noreply, state}
   end
 
   defp handle_authenticated_request(:await_ready, _caller, reply_to, %{phase: :cleaning} = state) do
-    :ok = Arbor.Common.reply_authenticated_call(reply_to, {:error, :lease_closing})
+    :ok = Arbor.Custody.reply_authenticated_call(reply_to, {:error, :lease_closing})
     {:noreply, state}
   end
 
@@ -354,7 +354,7 @@ defmodule Arbor.Scheduler.RunLease do
   end
 
   defp handle_authenticated_request(:revoke, _caller, reply_to, state) do
-    :ok = Arbor.Common.reply_authenticated_call(reply_to, {:error, :unauthorized})
+    :ok = Arbor.Custody.reply_authenticated_call(reply_to, {:error, :unauthorized})
     {:noreply, state}
   end
 
@@ -374,24 +374,24 @@ defmodule Arbor.Scheduler.RunLease do
         _ -> {:error, :routine_lease_not_current}
       end
 
-    :ok = Arbor.Common.reply_authenticated_call(reply_to, result)
+    :ok = Arbor.Custody.reply_authenticated_call(reply_to, result)
     {:noreply, state}
   end
 
   defp handle_authenticated_request({:routine_effect, _token, _effect}, _caller, reply_to, state) do
     :ok =
-      Arbor.Common.reply_authenticated_call(reply_to, {:error, :lease_admission_pending})
+      Arbor.Custody.reply_authenticated_call(reply_to, {:error, :lease_admission_pending})
 
     {:noreply, state}
   end
 
   defp handle_authenticated_request(_request, _caller, reply_to, state) do
-    :ok = Arbor.Common.reply_authenticated_call(reply_to, {:error, :unauthorized})
+    :ok = Arbor.Custody.reply_authenticated_call(reply_to, {:error, :unauthorized})
     {:noreply, state}
   end
 
   defp reply_store_mutation(result, reply_to, state) do
-    :ok = Arbor.Common.reply_authenticated_call(reply_to, result)
+    :ok = Arbor.Custody.reply_authenticated_call(reply_to, result)
 
     case result do
       {:error, :lease_closing} -> begin_cleanup(state)
@@ -526,7 +526,7 @@ defmodule Arbor.Scheduler.RunLease do
 
   defp do_call(lease_id, message, attempts, opts) do
     with {:ok, pid} <- lease_call_pid(lease_id, opts) do
-      Arbor.Common.authenticated_call(pid, message, @call_timeout)
+      Arbor.Custody.authenticated_call(pid, message, @call_timeout)
     else
       {:error, :lease_not_found} -> absent_lease_result(message)
       {:error, reason} -> {:error, reason}
@@ -612,7 +612,7 @@ defmodule Arbor.Scheduler.RunLease do
   defp exact_lease_pid(lease_id) do
     with [{pid, _value}] <- Registry.lookup(__MODULE__.Registry, lease_id),
          {:ok, supervisor} <-
-           Arbor.Common.supervised_registered_child_pid(
+           Arbor.Custody.supervised_registered_child_pid(
              :arbor_scheduler,
              [
                Arbor.Scheduler.RuntimeSupervisor,
@@ -645,7 +645,7 @@ defmodule Arbor.Scheduler.RunLease do
   end
 
   defp reply_waiters(waiters, result) do
-    Enum.each(waiters, &Arbor.Common.reply_authenticated_call(&1, result))
+    Enum.each(waiters, &Arbor.Custody.reply_authenticated_call(&1, result))
   end
 
   defp self_lease_id do
@@ -683,7 +683,7 @@ defmodule Arbor.Scheduler.RunLease do
        %{
          table: @table,
          recovery_required: true,
-         authenticated_calls: Arbor.Common.new_authenticated_call_custody()
+         authenticated_calls: Arbor.Custody.new_authenticated_call_custody()
        }}
     end
 
@@ -697,10 +697,10 @@ defmodule Arbor.Scheduler.RunLease do
 
     @impl true
     def handle_info(message, state) do
-      case Arbor.Common.handle_authenticated_call(message, state.authenticated_calls) do
+      case Arbor.Custody.handle_authenticated_call(message, state.authenticated_calls) do
         {:authenticated, caller, request, reply_to} ->
           {reply, state} = dispatch_authenticated(request, caller, state)
-          :ok = Arbor.Common.reply_authenticated_call(reply_to, reply)
+          :ok = Arbor.Custody.reply_authenticated_call(reply_to, reply)
           {:noreply, state}
 
         result when result in [:pending, :expired, :rejected, :unrecognized] ->
@@ -802,7 +802,7 @@ defmodule Arbor.Scheduler.RunLease do
     end
 
     defp supervised_state_owner_pid do
-      case Arbor.Common.supervised_registered_child_pid(
+      case Arbor.Custody.supervised_registered_child_pid(
              :arbor_scheduler,
              [
                Arbor.Scheduler.RuntimeSupervisor,
@@ -818,12 +818,12 @@ defmodule Arbor.Scheduler.RunLease do
 
     defp call(request, timeout \\ 5_000) do
       with {:ok, pid} <-
-             Arbor.Common.supervised_registered_child_pid(
+             Arbor.Custody.supervised_registered_child_pid(
                :arbor_scheduler,
                [__MODULE__],
                __MODULE__
              ) do
-        Arbor.Common.authenticated_call(pid, request, timeout)
+        Arbor.Custody.authenticated_call(pid, request, timeout)
       else
         _error -> {:error, :journal_owner_unavailable}
       end
@@ -904,7 +904,7 @@ defmodule Arbor.Scheduler.RunLease do
            %{
              journal: JournalOwner,
              scheduler_mutation_token: token,
-             authenticated_calls: Arbor.Common.new_authenticated_call_custody()
+             authenticated_calls: Arbor.Custody.new_authenticated_call_custody()
            }}
 
         _ ->
@@ -922,10 +922,10 @@ defmodule Arbor.Scheduler.RunLease do
 
     @impl true
     def handle_info(message, state) do
-      case Arbor.Common.handle_authenticated_call(message, state.authenticated_calls) do
+      case Arbor.Custody.handle_authenticated_call(message, state.authenticated_calls) do
         {:authenticated, caller, request, reply_to} ->
           {reply, state} = dispatch_authenticated(request, caller, state)
-          :ok = Arbor.Common.reply_authenticated_call(reply_to, reply)
+          :ok = Arbor.Custody.reply_authenticated_call(reply_to, reply)
           {:noreply, state}
 
         result when result in [:pending, :expired, :rejected, :unrecognized] ->
@@ -1086,7 +1086,7 @@ defmodule Arbor.Scheduler.RunLease do
     end
 
     defp supervised_store_pid do
-      case Arbor.Common.supervised_registered_child_pid(
+      case Arbor.Custody.supervised_registered_child_pid(
              :arbor_scheduler,
              [
                Arbor.Scheduler.RuntimeSupervisor,
@@ -1102,7 +1102,7 @@ defmodule Arbor.Scheduler.RunLease do
 
     defp call(request, timeout \\ 5_000) do
       with {:ok, pid} <-
-             Arbor.Common.supervised_registered_child_pid(
+             Arbor.Custody.supervised_registered_child_pid(
                :arbor_scheduler,
                [
                  Arbor.Scheduler.RuntimeSupervisor,
@@ -1111,7 +1111,7 @@ defmodule Arbor.Scheduler.RunLease do
                ],
                __MODULE__
              ) do
-        Arbor.Common.authenticated_call(pid, request, timeout)
+        Arbor.Custody.authenticated_call(pid, request, timeout)
       else
         _error -> {:error, :state_owner_unavailable}
       end
@@ -1476,7 +1476,7 @@ defmodule Arbor.Scheduler.RunLease do
        %{
          table: Arbor.Scheduler.RunLease.StateOwner,
          ready: false,
-         authenticated_calls: Arbor.Common.new_authenticated_call_custody()
+         authenticated_calls: Arbor.Custody.new_authenticated_call_custody()
        }}
     end
 
@@ -1546,10 +1546,10 @@ defmodule Arbor.Scheduler.RunLease do
     end
 
     def handle_info(message, state) do
-      case Arbor.Common.handle_authenticated_call(message, state.authenticated_calls) do
+      case Arbor.Custody.handle_authenticated_call(message, state.authenticated_calls) do
         {:authenticated, caller, request, reply_to} ->
           {reply, state} = dispatch_authenticated(request, caller, state)
-          :ok = Arbor.Common.reply_authenticated_call(reply_to, reply)
+          :ok = Arbor.Custody.reply_authenticated_call(reply_to, reply)
           {:noreply, state}
 
         result when result in [:pending, :expired, :rejected, :unrecognized] ->
@@ -2238,7 +2238,7 @@ defmodule Arbor.Scheduler.RunLease do
     defp lease_process?(_caller, _id), do: false
 
     defp supervised_dynamic_supervisor_pid do
-      Arbor.Common.supervised_registered_child_pid(
+      Arbor.Custody.supervised_registered_child_pid(
         :arbor_scheduler,
         [
           Arbor.Scheduler.RuntimeSupervisor,
@@ -2250,7 +2250,7 @@ defmodule Arbor.Scheduler.RunLease do
     end
 
     defp supervised_reconciler_pid do
-      case Arbor.Common.supervised_registered_child_pid(
+      case Arbor.Custody.supervised_registered_child_pid(
              :arbor_scheduler,
              [
                Arbor.Scheduler.RuntimeSupervisor,
@@ -2266,7 +2266,7 @@ defmodule Arbor.Scheduler.RunLease do
 
     defp call(request, timeout \\ 5_000) do
       with {:ok, pid} <-
-             Arbor.Common.supervised_registered_child_pid(
+             Arbor.Custody.supervised_registered_child_pid(
                :arbor_scheduler,
                [
                  Arbor.Scheduler.RuntimeSupervisor,
@@ -2275,7 +2275,7 @@ defmodule Arbor.Scheduler.RunLease do
                ],
                __MODULE__
              ) do
-        Arbor.Common.authenticated_call(pid, request, timeout)
+        Arbor.Custody.authenticated_call(pid, request, timeout)
       else
         _error -> {:error, :run_lease_store_unavailable}
       end

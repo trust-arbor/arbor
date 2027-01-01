@@ -133,7 +133,7 @@ defmodule Arbor.Scheduler.Identity do
     {:ok,
      %{
        phase: :pending,
-       authenticated_calls: Arbor.Common.new_authenticated_call_custody()
+       authenticated_calls: Arbor.Custody.new_authenticated_call_custody()
      }, {:continue, :bootstrap}}
   end
 
@@ -323,10 +323,10 @@ defmodule Arbor.Scheduler.Identity do
 
   @impl true
   def handle_info(message, state) do
-    case Arbor.Common.handle_authenticated_call(message, state.authenticated_calls) do
+    case Arbor.Custody.handle_authenticated_call(message, state.authenticated_calls) do
       {:authenticated, caller, request, reply_to} ->
         {reply, state} = dispatch_authenticated(request, caller, state)
-        :ok = Arbor.Common.reply_authenticated_call(reply_to, reply)
+        :ok = Arbor.Custody.reply_authenticated_call(reply_to, reply)
         {:noreply, state}
 
       result when result in [:pending, :expired, :rejected, :unrecognized] ->
@@ -827,7 +827,7 @@ defmodule Arbor.Scheduler.Identity do
   defp legitimate_scheduler_role?(caller, role) do
     {path, registered_name} = scheduler_role_path(role)
 
-    case Arbor.Common.supervised_registered_child_pid(
+    case Arbor.Custody.supervised_registered_child_pid(
            :arbor_scheduler,
            path,
            registered_name
@@ -880,12 +880,12 @@ defmodule Arbor.Scheduler.Identity do
 
   defp protected_call(request) do
     with {:ok, pid} <-
-           Arbor.Common.supervised_registered_child_pid(
+           Arbor.Custody.supervised_registered_child_pid(
              :arbor_scheduler,
              [Arbor.Scheduler.RuntimeSupervisor, __MODULE__],
              __MODULE__
            ) do
-      Arbor.Common.authenticated_call(pid, request, 30_000)
+      Arbor.Custody.authenticated_call(pid, request, 30_000)
     else
       _error -> {:error, :scheduler_identity_unavailable}
     end
