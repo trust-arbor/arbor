@@ -10,9 +10,15 @@ defmodule Arbor.Agent.ReleaseNoMixDependencyPlanTest do
     previous_config = Mix.Project.config()
     previous_directory = File.cwd!()
 
-    dependencies =
+    {dependencies, release_applications} =
       Mix.Project.in_project(:arbor_agent_release_gate, @fixture, fn _project ->
-        Keyword.fetch!(Mix.Project.config(), :deps)
+        config = Mix.Project.config()
+
+        {Keyword.fetch!(config, :deps),
+         config
+         |> Keyword.fetch!(:releases)
+         |> Keyword.fetch!(:arbor_agent_release_gate)
+         |> Keyword.fetch!(:applications)}
       end)
 
     assert Mix.Project.get() == previous_project
@@ -41,6 +47,21 @@ defmodule Arbor.Agent.ReleaseNoMixDependencyPlanTest do
 
     assert Keyword.fetch!(memory_host_options, :path) ==
              Path.join(@root, "apps/arbor_memory_host")
+
+    assert [scheduler_options] = Keyword.get_values(library_dependencies, :arbor_scheduler)
+
+    assert Keyword.fetch!(scheduler_options, :path) ==
+             Path.join(@root, "packages/arbor_scheduler")
+
+    assert [scheduler_host_options] =
+             Keyword.get_values(library_dependencies, :arbor_scheduler_host)
+
+    assert Keyword.fetch!(scheduler_host_options, :path) ==
+             Path.join(@root, "apps/arbor_scheduler_host")
+
+    # This fixture observes a Mixless, load-only release; it does not boot hosts.
+    assert Keyword.fetch!(release_applications, :arbor_scheduler) == :load
+    assert Keyword.fetch!(release_applications, :arbor_scheduler_host) == :load
 
     Enum.each(library_dependencies, fn {application, options} ->
       owners =

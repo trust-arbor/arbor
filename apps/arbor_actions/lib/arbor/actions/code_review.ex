@@ -1,7 +1,7 @@
 defmodule Arbor.Actions.CodeReview do
   @moduledoc """
   Actions for the code-review-with-fixes pipeline
-  (`apps/arbor_scheduler/priv/pipelines/code_review_with_fixes.dot`).
+  (`apps/arbor_scheduler_host/priv/pipelines/code_review_with_fixes.dot`).
 
   ## Actions
 
