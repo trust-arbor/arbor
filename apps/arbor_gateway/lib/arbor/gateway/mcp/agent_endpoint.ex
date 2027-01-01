@@ -1,4 +1,6 @@
 defmodule Arbor.Gateway.MCP.AgentEndpoint do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   MCP server endpoint that exposes an Arbor agent's actions as MCP tools.
 
@@ -382,7 +384,7 @@ defmodule Arbor.Gateway.MCP.AgentEndpoint do
   end
 
   defp discover_all_actions do
-    Arbor.Actions.Catalog.all_actions()
+    ActionCatalog.all_actions()
   rescue
     e ->
       Logger.debug("[AgentEndpoint] discover_all_actions failed: #{Exception.message(e)}")

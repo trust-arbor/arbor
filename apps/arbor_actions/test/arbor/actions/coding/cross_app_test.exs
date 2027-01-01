@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.CrossAppTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
 
   use Arbor.Actions.ActionCase, async: false
@@ -56,10 +58,10 @@ defmodule Arbor.Actions.Coding.CrossAppTest do
   end
 
   test "discovery, name resolution, and canonical URI" do
-    assert Validate in Arbor.Actions.Catalog.list_actions().coding
+    assert Validate in ActionCatalog.list_actions().coding
     assert Validate.name() == "coding_cross_app_validate"
-    assert {:ok, Validate} = Arbor.Actions.Catalog.name_to_module("coding_cross_app_validate")
-    assert {:ok, Validate} = Arbor.Actions.Catalog.name_to_module("coding.cross_app.validate")
+    assert {:ok, Validate} = ActionCatalog.name_to_module("coding_cross_app_validate")
+    assert {:ok, Validate} = ActionCatalog.name_to_module("coding.cross_app.validate")
 
     assert Actions.canonical_uri_for(Validate, %{}) ==
              "arbor://action/coding/cross_app/validate"

@@ -212,6 +212,8 @@ defmodule Arbor.Actions.Shell do
   end
 
   defmodule Execute do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Execute a shell command.
 
@@ -334,11 +336,11 @@ defmodule Arbor.Actions.Shell do
       # signals, approval creation, registry, or process work.
       with {:ok, _prepared} <- Arbor.Shell.prepare_agent_command(command, opts),
            {:ok, agent_id} <- Actions.authorized_principal(context, __MODULE__) do
-        Arbor.Actions.Observations.emit_started(__MODULE__, params)
+        ActionObservations.emit_started(__MODULE__, params)
 
         case call_shell(agent_id, command, opts, context) do
           {:ok, result} when is_map(result) ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, result)
+            ActionObservations.emit_completed(__MODULE__, result)
 
             {:ok,
              %{
@@ -358,14 +360,14 @@ defmodule Arbor.Actions.Shell do
             {:ok, :pending_approval, proposal_id}
 
           {:error, :unauthorized} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, :unauthorized)
+            ActionObservations.emit_failed(__MODULE__, :unauthorized)
 
             {:error,
              "Shell execution unauthorized (missing capability or policy denied). " <>
                "If an approval was expected, the request was not escalated — check trust rules and grants."}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, format_error(reason)}
         end
       else

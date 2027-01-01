@@ -6,6 +6,8 @@ Code.require_file(
 )
 
 defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: false
 
   alias Arbor.Agent.{BranchSupervisor, Character, IdentityAliases, Profile, ProfileStore}
@@ -302,7 +304,7 @@ defmodule Arbor.Agent.ConversationNoticeNativeJourneySecurityRegressionTest do
     assert :ok = Arbor.Agent.store_profile(profile)
     assert {:ok, stored_profile} = Arbor.Agent.load_profile(identity.agent_id)
     assert stored_profile.notice_mailboxes == [mailbox]
-    assert @notice_action in Arbor.Actions.Catalog.all_actions()
+    assert @notice_action in ActionCatalog.all_actions()
 
     resource =
       "arbor://comms/notice/publish/#{identity.agent_id}/#{human.human_id}/#{human.human_id}/#{engagement.id}"

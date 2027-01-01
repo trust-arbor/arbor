@@ -5,10 +5,17 @@ defmodule Arbor.Actions.RuntimeCompositionTest do
   @probe Path.expand("../../support/runtime_composition_probe.exs", __DIR__)
   @config Path.expand("../../../lib/arbor/actions/runtime/config.ex", __DIR__)
 
-  for mode <- ["unbound", "bound"] do
-    test "isolated #{mode} composition preserves the approved runtime contract" do
+  for {mode, description} <- [
+        {"unbound", "isolated unbound composition fails execution closed without starting hosts"},
+        {"bound", "compiled selection and exact policy snapshots preserve the bound contract"},
+        {"approval_unconfigured",
+         "security regression: missing runtime bindings refuse approval before receipt issuance"},
+        {"configured_precedence",
+         "configured memory admission and audit precede principal rejection"},
+        {"special", "special admission preserves source and receipt scopes and custody cleanup"}
+      ] do
+    test description do
       mode = unquote(mode)
-      elixir = System.find_executable("elixir") || raise "pinned Elixir executable unavailable"
 
       paths =
         Enum.filter(:code.get_path(), fn path ->
@@ -21,7 +28,7 @@ defmodule Arbor.Actions.RuntimeCompositionTest do
       args = Enum.flat_map(paths, &["-pa", List.to_string(&1)])
 
       {output, status} =
-        System.cmd(elixir, args ++ [@probe, mode, @config],
+        System.cmd("elixir", args ++ [@probe, mode, @config],
           stderr_to_stdout: true,
           env: [{"ERL_FLAGS", "+S 2:2"}]
         )

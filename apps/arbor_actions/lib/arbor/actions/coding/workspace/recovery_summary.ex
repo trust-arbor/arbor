@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.Workspace.RecoverySummary do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Build a bounded prompt for resuming work after conversation state is lost.
 
@@ -80,14 +82,14 @@ defmodule Arbor.Actions.Coding.Workspace.RecoverySummary do
         context
       )
       when is_binary(workspace_id) and is_binary(task) and is_binary(pending_prompt) do
-    Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
+    ActionObservations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
     with {:ok, lease} <- authorized_lease(workspace_id, context),
          {:ok, input} <- normalize_input(task, pending_prompt, params),
          {:ok, git_state} <- collect_git_state(lease),
          prompt <- build_prompt(git_state, input),
          :ok <- require_bounded_prompt(prompt) do
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+      ActionObservations.emit_completed(__MODULE__, %{
         workspace_id: workspace_id,
         commit_count: length(git_state.commits)
       })
@@ -95,7 +97,7 @@ defmodule Arbor.Actions.Coding.Workspace.RecoverySummary do
       {:ok, %{workspace_id: workspace_id, recovery_prompt: prompt}}
     else
       {:error, reason} ->
-        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+        ActionObservations.emit_failed(__MODULE__, reason)
         {:error, reason}
     end
   end

@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Host.SpecialAdmission do
+  alias Arbor.Actions.NativeConversationNotice, as: ActionsNativeConversationNotice
+
   @moduledoc false
   @behaviour Arbor.Contracts.ActionRuntime.SpecialAdmission
   alias Arbor.Actions.Comms.PublishConversationNotice
@@ -6,5 +8,5 @@ defmodule Arbor.Actions.Host.SpecialAdmission do
   def classify(_module), do: :ordinary
 
   def execute(PublishConversationNotice, principal, params, context, run),
-    do: Arbor.Actions.NativeConversationNotice.execute(principal, params, context, run)
+    do: ActionsNativeConversationNotice.execute(principal, params, context, run)
 end

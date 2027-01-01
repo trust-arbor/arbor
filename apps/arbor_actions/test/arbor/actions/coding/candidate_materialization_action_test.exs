@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.CandidateMaterialization.MaterializeTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use Arbor.Actions.ActionCase, async: false
 
   alias Arbor.Actions
@@ -70,7 +72,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.MaterializeTest do
   end
 
   test "discovers the closed URI and pipeline-internal name" do
-    assert Materialize in Arbor.Actions.Catalog.list_actions().coding
+    assert Materialize in ActionCatalog.list_actions().coding
     assert Materialize.name() == "coding_candidate_materialize"
 
     assert Actions.canonical_uri_for(Materialize, %{}) ==

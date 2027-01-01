@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.ContractChangeTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use Arbor.Actions.ActionCase, async: false
 
   alias Arbor.Actions
@@ -55,14 +57,14 @@ defmodule Arbor.Actions.Coding.ContractChangeTest do
   end
 
   test "discovery, name resolution, and canonical URI" do
-    assert Validate in Arbor.Actions.Catalog.list_actions().coding
+    assert Validate in ActionCatalog.list_actions().coding
     assert Validate.name() == "coding_contract_change_validate"
 
     assert {:ok, Validate} =
-             Arbor.Actions.Catalog.name_to_module("coding_contract_change_validate")
+             ActionCatalog.name_to_module("coding_contract_change_validate")
 
     assert {:ok, Validate} =
-             Arbor.Actions.Catalog.name_to_module("coding.contract_change.validate")
+             ActionCatalog.name_to_module("coding.contract_change.validate")
 
     assert Actions.canonical_uri_for(Validate, %{}) ==
              "arbor://action/coding/contract_change/validate"

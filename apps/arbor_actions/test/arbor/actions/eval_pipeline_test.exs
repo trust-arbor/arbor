@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.EvalPipelineTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: false
   @moduletag :fast
 
@@ -38,10 +40,10 @@ defmodule Arbor.Actions.EvalPipelineTest do
 
   describe "registry membership and naming" do
     test "registers exactly the five eval_pipeline modules" do
-      assert Arbor.Actions.Catalog.list_actions()[:eval_pipeline] == @pipeline_modules
+      assert ActionCatalog.list_actions()[:eval_pipeline] == @pipeline_modules
 
       for module <- @pipeline_modules do
-        assert module in Arbor.Actions.Catalog.all_actions()
+        assert module in ActionCatalog.all_actions()
       end
     end
 
@@ -60,11 +62,11 @@ defmodule Arbor.Actions.EvalPipelineTest do
       ]
 
       for {module, dot_name, underscore, uri} <- expectations do
-        assert Arbor.Actions.Catalog.action_module_to_name(module) == dot_name
+        assert ActionCatalog.action_module_to_name(module) == dot_name
         assert module.__action_metadata__().name == underscore
         assert Actions.canonical_uri_for(module, %{}) == uri
-        assert Arbor.Actions.Catalog.tool_name_to_canonical_uri(dot_name) == {:ok, uri}
-        assert Arbor.Actions.Catalog.tool_name_to_canonical_uri(underscore) == {:ok, uri}
+        assert ActionCatalog.tool_name_to_canonical_uri(dot_name) == {:ok, uri}
+        assert ActionCatalog.tool_name_to_canonical_uri(underscore) == {:ok, uri}
       end
     end
 

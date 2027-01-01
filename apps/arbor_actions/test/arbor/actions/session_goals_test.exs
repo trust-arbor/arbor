@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.SessionGoalsTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
@@ -24,8 +26,8 @@ defmodule Arbor.Actions.SessionGoalsTest do
             SessionGoals.PruneStaleIntents
           ] do
         assert "pipeline_internal" in Enum.map(module.tags(), &to_string/1)
-        assert Arbor.Actions.Catalog.pipeline_internal_action?(module)
-        refute module in Arbor.Actions.Catalog.exposed_actions()
+        assert ActionCatalog.pipeline_internal_action?(module)
+        refute module in ActionCatalog.exposed_actions()
       end
     end
   end
@@ -522,13 +524,13 @@ defmodule Arbor.Actions.SessionGoalsTest do
     test "resolves the heartbeat action through canonical and Jido names" do
       action = SessionGoals.PruneStaleIntents
 
-      assert action in Arbor.Actions.Catalog.all_actions()
+      assert action in ActionCatalog.all_actions()
 
       assert {:ok, ^action} =
-               Arbor.Actions.Catalog.name_to_module("session_goals.prune_stale_intents")
+               ActionCatalog.name_to_module("session_goals.prune_stale_intents")
 
       assert {:ok, ^action} =
-               Arbor.Actions.Catalog.name_to_module("session_goals_prune_stale_intents")
+               ActionCatalog.name_to_module("session_goals_prune_stale_intents")
 
       assert "arbor://action/session_goals/prune_stale_intents" in Arbor.Actions.capability_uri_prefixes()
     end

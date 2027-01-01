@@ -1,4 +1,7 @@
 defmodule Arbor.Actions.Application do
+  alias Arbor.Actions.Composition, as: ActionsComposition
+  alias Arbor.Actions.Host.Resources, as: HostResources
+
   @moduledoc """
   Application supervisor for Arbor.Actions.
 
@@ -16,7 +19,7 @@ defmodule Arbor.Actions.Application do
   @impl true
   def start(type, args) do
     with {:ok, _} <- Application.ensure_all_started(:arbor_action_runtime),
-         :ok <- Arbor.Actions.Composition.validate() do
+         :ok <- ActionsComposition.validate() do
       start_host(type, args)
     end
   end
@@ -28,7 +31,7 @@ defmodule Arbor.Actions.Application do
 
     case Supervisor.start_link(children, opts) do
       {:ok, pid} ->
-        Arbor.Actions.Host.Resources.register_action_uri_prefixes()
+        HostResources.register_action_uri_prefixes()
         {:ok, pid}
 
       other ->

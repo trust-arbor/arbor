@@ -26,6 +26,8 @@ defmodule Arbor.Actions.Identity do
   """
 
   defmodule RequestEndorsement do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Request endorsement of this agent's identity.
 
@@ -78,7 +80,7 @@ defmodule Arbor.Actions.Identity do
       %{agent_id: agent_id} = params
       target = params[:target] || "system_authority"
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{agent_id: agent_id, target: target})
+      ActionObservations.emit_started(__MODULE__, %{agent_id: agent_id, target: target})
 
       case target do
         "system_authority" ->
@@ -101,7 +103,7 @@ defmodule Arbor.Actions.Identity do
           agent_id: agent_id
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           agent_id: agent_id,
           status: "endorsed"
         })
@@ -109,7 +111,7 @@ defmodule Arbor.Actions.Identity do
         {:ok, result}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -132,7 +134,7 @@ defmodule Arbor.Actions.Identity do
           message: "Endorsement request sent to #{peer_id}. Awaiting response."
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           agent_id: agent_id,
           status: "requested"
         })
@@ -140,11 +142,11 @@ defmodule Arbor.Actions.Identity do
         {:ok, result}
       else
         {:error, :not_found} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, :identity_not_found)
+          ActionObservations.emit_failed(__MODULE__, :identity_not_found)
           {:error, "One or both agent identities not found in the registry"}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -169,6 +171,8 @@ defmodule Arbor.Actions.Identity do
   end
 
   defmodule SignPublicKey do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Sign another agent's public key to create a web-of-trust link.
 
@@ -230,7 +234,7 @@ defmodule Arbor.Actions.Identity do
       %{signer_id: signer_id, target_id: target_id} = params
       note = params[:note] || ""
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         signer_id: signer_id,
         target_id: target_id
       })
@@ -270,7 +274,7 @@ defmodule Arbor.Actions.Identity do
           signed_at: peer_signature.signed_at
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           signer_id: signer_id,
           target_id: target_id
         })
@@ -278,7 +282,7 @@ defmodule Arbor.Actions.Identity do
         {:ok, result}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

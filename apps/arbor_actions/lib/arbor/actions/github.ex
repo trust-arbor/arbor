@@ -19,6 +19,8 @@ defmodule Arbor.Actions.Github do
   """
 
   defmodule PR do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Open a pull request via the `gh` CLI.
 
@@ -77,7 +79,7 @@ defmodule Arbor.Actions.Github do
     @spec run(map(), map()) :: {:ok, map()} | {:error, String.t()}
     def run(%{path: path, title: title} = params, context) do
       with {:ok, principal_id} <- Actions.authorized_principal(context, __MODULE__) do
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{path: path, title: title})
+        ActionObservations.emit_started(__MODULE__, %{path: path, title: title})
 
         args = build_args(params)
 
@@ -92,11 +94,11 @@ defmodule Arbor.Actions.Github do
               draft?: params[:draft] == true
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{path: path, url: url})
+            ActionObservations.emit_completed(__MODULE__, %{path: path, url: url})
             {:ok, output}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, format_error(reason)}
         end
       else

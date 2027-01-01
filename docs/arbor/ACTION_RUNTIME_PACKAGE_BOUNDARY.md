@@ -168,3 +168,31 @@ feature checks, two ActionCase-inherited aliases, a moved-file test locator and
 reflective tool discovery. Focused correction checks pass6guard tests and32Actions
 tests. The failed broad run is retained without pass credit. Source review01
 exceeded Grok's context and returned no verdict; it is not a clean review.
+
+The bounded execution review found two branch regressions. Approved execution
+could mint a receipt before detecting an absent required binding, and configured
+empty-principal calls had moved ahead of the original audit/memory boundary.
+Both regressions now fail first in isolated peers and pass after their fixes:
+preflight rejects incomplete composition before any receipt issuance; configured
+calls retain audit, memory admission, then principal validation. Unknown-action
+precedence is retained, and an empty approved principal cannot mint a receipt.
+Special-admission coverage now verifies preceding checks, source/receipt scopes,
+Core-owned authorized continuation, and cleanup/restoration on normal and raised
+exits. The review's dependency-path claim was rejected: the probe includes Kernel
+and Support, which actually own Classification and SensitiveData; explicit
+application-owner assertions now document that fact. No dependency was added.
+
+The first broad physical run observed2,341tests/5failures; a TERM was sent during
+its final shutdown after the known failures. It remains a stopped failed run,
+with no pass credit. Corrected exact-head full validation is still required.
+Alias cleanup replaces only reported module tokens with collision-checked
+lexical aliases; no strings, product defaults, timers or guards are suppressed.
+
+The corrected native-notice journey runs explicitly with database and isolated_repo
+tags:14tests/0failures in a fresh private SQLite fixture. The earlier invocation
+excluded all14tests and has no credit. Default Credo now includes the new package's
+lib/test directories, retaining lint coverage after the move; no rule or diagnostic
+is suppressed. Scoped style cleanup removes all new alias/readability diagnostics.
+The remaining new diagnostic is the isolated test's deliberate recompilation of
+its fixed repository Config source; its acceptance remains an explicit gate.
+[AL:separate-stateful-authorization-from-non-consuming-continuation-checks!]

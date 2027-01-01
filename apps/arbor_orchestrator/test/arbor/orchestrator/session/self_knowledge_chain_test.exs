@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Standalone SQLite proof of the production heartbeat DOT, model-output parser,
   Memory writes, and the following provider request. Uses the real Actions
@@ -231,17 +233,17 @@ defmodule Arbor.Orchestrator.Session.SelfKnowledgeChainTest do
        ctx do
     foreign = init_agent("foreign")
     on_exit(fn -> clear_projections(foreign) end)
-    assert ReviewSuggestions in Arbor.Actions.Catalog.exposed_actions()
+    assert ReviewSuggestions in ActionCatalog.exposed_actions()
 
     assert Enum.any?(
-             Arbor.Actions.Catalog.all_tools(),
+             ActionCatalog.all_tools(),
              &(&1[:name] == "memory_review_suggestions")
            )
 
     assert {:ok, ReviewSuggestions} =
-             Arbor.Actions.Catalog.name_to_module("memory_review_suggestions")
+             ActionCatalog.name_to_module("memory_review_suggestions")
 
-    assert {:ok, ReviewQueue} = Arbor.Actions.Catalog.name_to_module("memory_review.review_queue")
+    assert {:ok, ReviewQueue} = ActionCatalog.name_to_module("memory_review.review_queue")
 
     assert {:ok, accepted} =
              Arbor.Memory.Proposals.create_proposal(ctx.agent, :insight, %{

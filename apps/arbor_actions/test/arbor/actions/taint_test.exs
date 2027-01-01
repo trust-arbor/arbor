@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.TaintTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Taint
@@ -72,7 +74,7 @@ defmodule Arbor.Actions.TaintTest do
   # After one of these, an agent that acts alone asks before it reaches outside.
   test "reads_outside_content?/1 is true for the web and for incoming messages" do
     readers =
-      for {_category, modules} <- Arbor.Actions.Catalog.list_actions(),
+      for {_category, modules} <- ActionCatalog.list_actions(),
           module <- modules,
           Taint.reads_outside_content?(module),
           do: module

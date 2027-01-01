@@ -97,6 +97,8 @@ defmodule Arbor.Actions.AI do
   def normalize_provider(_), do: nil
 
   defmodule GenerateText do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Generate text using an LLM provider.
 
@@ -184,7 +186,7 @@ defmodule Arbor.Actions.AI do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{prompt: prompt} = params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{prompt_length: String.length(prompt)})
+      ActionObservations.emit_started(__MODULE__, %{prompt_length: String.length(prompt)})
 
       opts = build_opts(params) |> Keyword.merge(Arbor.LLM.sensitivity_options(context))
 
@@ -204,7 +206,7 @@ defmodule Arbor.Actions.AI do
             usage: response[:usage] || %{}
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             provider: response.provider,
             model: response.model,
             output_length: String.length(result.text)
@@ -216,7 +218,7 @@ defmodule Arbor.Actions.AI do
           {:ok, :pending_approval, proposal_id}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -237,6 +239,8 @@ defmodule Arbor.Actions.AI do
   end
 
   defmodule AnalyzeCode do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Analyze code using an LLM.
 
@@ -322,7 +326,7 @@ defmodule Arbor.Actions.AI do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{code: code, question: question} = params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         code_length: String.length(code),
         language: params[:language]
       })
@@ -349,7 +353,7 @@ defmodule Arbor.Actions.AI do
             model: response.model
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             provider: response.provider,
             model: response.model,
             suggestions_count: length(suggestions)
@@ -361,7 +365,7 @@ defmodule Arbor.Actions.AI do
           {:ok, :pending_approval, proposal_id}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

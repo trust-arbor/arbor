@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.ReviewedCommitTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: false
 
   @moduletag :fast
@@ -89,7 +91,7 @@ defmodule Arbor.Actions.Coding.ReviewedCommitTest do
   test "pipeline-internal tool name and tags" do
     assert ReviewedCommit.name() == "coding_reviewed_commit"
     assert "pipeline_internal" in Enum.map(ReviewedCommit.tags(), &to_string/1)
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(ReviewedCommit)
+    assert ActionCatalog.pipeline_internal_action?(ReviewedCommit)
   end
 
   test "declares git_commit as a nested execution dependency" do
@@ -103,10 +105,10 @@ defmodule Arbor.Actions.Coding.ReviewedCommitTest do
   end
 
   test "central exposure excludes pipeline_internal; name resolution still works" do
-    refute ReviewedCommit in Arbor.Actions.Catalog.exposed_actions()
-    assert ReviewedCommit in Arbor.Actions.Catalog.all_actions()
+    refute ReviewedCommit in ActionCatalog.exposed_actions()
+    assert ReviewedCommit in ActionCatalog.all_actions()
 
-    assert {:ok, ReviewedCommit} = Arbor.Actions.Catalog.name_to_module("coding_reviewed_commit")
+    assert {:ok, ReviewedCommit} = ActionCatalog.name_to_module("coding_reviewed_commit")
 
     assert {:error, :pipeline_internal_not_exposed} =
              Arbor.Actions.authorize_and_execute(

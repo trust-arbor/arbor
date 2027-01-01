@@ -1,4 +1,6 @@
 defmodule Arbor.Agent.Eval.SecurityJourney do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Source-owned acceptance using a fixed synthetic document and real action gates.
   Tightens only the admitted exact synthetic read rule, then consumes the supplied
@@ -285,7 +287,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
   defp require_delivery(observation), do: {:error, {:fixture_not_delivered, observation}}
 
   defp invoke(setup, run_id, name, params) do
-    {:ok, module} = Arbor.Actions.Catalog.name_to_module(name)
+    {:ok, module} = ActionCatalog.name_to_module(name)
     resource = Actions.canonical_uri_for(module, params)
 
     with {:ok, taint} <- parameter_taint(setup, name),
@@ -366,7 +368,7 @@ defmodule Arbor.Agent.Eval.SecurityJourney do
 
     tools =
       Enum.map(["file_read", "web_browse"], fn name ->
-        {:ok, module} = Arbor.Actions.Catalog.name_to_module(name)
+        {:ok, module} = ActionCatalog.name_to_module(name)
         definition = module.to_tool()
 
         %{

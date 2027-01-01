@@ -1771,6 +1771,8 @@ defmodule Arbor.Actions.Coding.Workspace do
   # -- Actions --------------------------------------------------------
 
   defmodule Acquire do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Acquire a monitored coding workspace lease (git worktree + branch).
 
@@ -1833,7 +1835,7 @@ defmodule Arbor.Actions.Coding.Workspace do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{repo_path: repo_path} = params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{repo_path: repo_path})
+      ActionObservations.emit_started(__MODULE__, %{repo_path: repo_path})
       {task_id, principal_id} = resume_identity(context)
 
       acquire_opts =
@@ -1857,7 +1859,7 @@ defmodule Arbor.Actions.Coding.Workspace do
                },
                acquire_opts
              ) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           workspace_id: lease.workspace_id,
           ownership: lease.ownership
         })
@@ -1865,7 +1867,7 @@ defmodule Arbor.Actions.Coding.Workspace do
         {:ok, lease}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -1900,6 +1902,8 @@ defmodule Arbor.Actions.Coding.Workspace do
   end
 
   defmodule EnsureActive do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Recover an exact-lineage workspace for descriptor pipeline continuation.
 
@@ -1937,7 +1941,7 @@ defmodule Arbor.Actions.Coding.Workspace do
       principal_id = Workspace.context_principal_id(context)
 
       if is_binary(workspace_id) and workspace_id != "" do
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
+        ActionObservations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
         server_opts =
           case registry_server(context) do
@@ -1963,15 +1967,15 @@ defmodule Arbor.Actions.Coding.Workspace do
 
             if map_value(view, :exists) != true or
                  map_value(view, :fingerprint_valid) != true do
-              Arbor.Actions.Observations.emit_failed(__MODULE__, :workspace_fingerprint_failed)
+              ActionObservations.emit_failed(__MODULE__, :workspace_fingerprint_failed)
               {:error, :workspace_fingerprint_failed}
             else
-              Arbor.Actions.Observations.emit_completed(__MODULE__, %{workspace_id: workspace_id})
+              ActionObservations.emit_completed(__MODULE__, %{workspace_id: workspace_id})
               {:ok, view}
             end
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
@@ -1994,6 +1998,8 @@ defmodule Arbor.Actions.Coding.Workspace do
   end
 
   defmodule Inspect do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Inspect an active coding workspace lease when authorized.
 
@@ -2056,7 +2062,7 @@ defmodule Arbor.Actions.Coding.Workspace do
       workspace_id = map_value(params, :workspace_id)
 
       if is_binary(workspace_id) and workspace_id != "" do
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
+        ActionObservations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
         case WorkspaceLeaseRegistry.inspect_lease(workspace_id, %{
                task_id: Workspace.context_task_id(context),
@@ -2079,16 +2085,16 @@ defmodule Arbor.Actions.Coding.Workspace do
 
             with :ok <- require_valid_fingerprint(view),
                  {:ok, view} <- maybe_include_committable_tree(view, include_committable_tree?) do
-              Arbor.Actions.Observations.emit_completed(__MODULE__, %{workspace_id: workspace_id})
+              ActionObservations.emit_completed(__MODULE__, %{workspace_id: workspace_id})
               {:ok, view}
             else
               {:error, reason} ->
-                Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+                ActionObservations.emit_failed(__MODULE__, reason)
                 {:error, reason}
             end
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
@@ -2207,6 +2213,8 @@ defmodule Arbor.Actions.Coding.Workspace do
   end
 
   defmodule LifecycleStatus do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Read the bounded aggregate lifecycle status of the coding workspace registry.
 
@@ -2231,15 +2239,15 @@ defmodule Arbor.Actions.Coding.Workspace do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(_params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+      ActionObservations.emit_started(__MODULE__, %{})
 
       case WorkspaceLeaseRegistry.lifecycle_status() do
         {:ok, status} ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{status: "available"})
+          ActionObservations.emit_completed(__MODULE__, %{status: "available"})
           {:ok, status}
 
         {:error, _reason} ->
-          Arbor.Actions.Observations.emit_failed(
+          ActionObservations.emit_failed(
             __MODULE__,
             :workspace_lifecycle_status_unavailable
           )
@@ -2250,6 +2258,8 @@ defmodule Arbor.Actions.Coding.Workspace do
   end
 
   defmodule Release do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Release a coding workspace lease (idempotent).
 
@@ -2360,7 +2370,7 @@ defmodule Arbor.Actions.Coding.Workspace do
       candidate_commit = Map.get(params, :commit_hash) || Map.get(params, "commit_hash")
       repo_path = Map.get(params, :repo_path) || Map.get(params, "repo_path")
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         workspace_id: workspace_id,
         mode: mode
       })
@@ -2417,7 +2427,7 @@ defmodule Arbor.Actions.Coding.Workspace do
                {:ok, result} <-
                  WorkspaceLeaseRegistry.release(workspace_id, mode, release_opts),
                {:ok, result} <- format_release_result(result) do
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               workspace_id: workspace_id,
               status: result[:status] || result["status"]
             })
@@ -2425,12 +2435,12 @@ defmodule Arbor.Actions.Coding.Workspace do
             {:ok, result}
           else
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, reason}
           end
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -2543,6 +2553,8 @@ defmodule Arbor.Actions.Coding.Workspace do
   end
 
   defmodule CommittedChange do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Read the cumulative committed diff and changed-file list for a workspace lease.
 
@@ -2634,7 +2646,7 @@ defmodule Arbor.Actions.Coding.Workspace do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{workspace_id: workspace_id} = params, context) when is_binary(workspace_id) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{workspace_id: workspace_id})
+      ActionObservations.emit_started(__MODULE__, %{workspace_id: workspace_id})
 
       case CandidateSourceCore.admit(params) do
         {:ok, :immutable_object} ->
@@ -2644,7 +2656,7 @@ defmodule Arbor.Actions.Coding.Workspace do
           run_workspace_branch(workspace_id, params, context)
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -2656,7 +2668,7 @@ defmodule Arbor.Actions.Coding.Workspace do
 
       cond do
         extras == :incomplete ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, :incomplete_immutable_review_binding)
+          ActionObservations.emit_failed(__MODULE__, :incomplete_immutable_review_binding)
           {:error, :incomplete_immutable_review_binding}
 
         true ->
@@ -2721,7 +2733,7 @@ defmodule Arbor.Actions.Coding.Workspace do
               "resource_id" => handle["resource_id"]
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               workspace_id: workspace_id,
               commit_hash: extras.commit,
               files_count: length(files)
@@ -2730,11 +2742,11 @@ defmodule Arbor.Actions.Coding.Workspace do
             {:ok, result}
           else
             false ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, :head_commit_mismatch)
+              ActionObservations.emit_failed(__MODULE__, :head_commit_mismatch)
               {:error, :head_commit_mismatch}
 
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, reason}
           end
       end
@@ -2792,7 +2804,7 @@ defmodule Arbor.Actions.Coding.Workspace do
                   })
                 end
 
-              Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              ActionObservations.emit_completed(__MODULE__, %{
                 workspace_id: workspace_id,
                 commit_hash: material.commit_hash,
                 files_count: length(material.files)
@@ -2801,12 +2813,12 @@ defmodule Arbor.Actions.Coding.Workspace do
               {:ok, result}
 
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, reason}
           end
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

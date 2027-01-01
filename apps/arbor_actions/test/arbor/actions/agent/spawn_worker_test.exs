@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Agent.SpawnWorkerTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Behavioral tests for the SECURITY invariant of SpawnWorker: a worker's capabilities are
   the intersection of the parent's permissions and what's requested — "a worker can never
@@ -179,7 +181,7 @@ defmodule Arbor.Actions.Agent.SpawnWorkerTest do
       {:ok, _profile} = Arbor.Trust.ensure_trust_profile(worker_id)
 
       refused =
-        Arbor.Actions.Catalog.all_actions()
+        ActionCatalog.all_actions()
         |> Enum.map(&Arbor.Actions.canonical_uri_for(&1, %{}))
         |> Enum.uniq()
         |> Enum.reject(fn uri ->

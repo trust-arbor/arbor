@@ -157,9 +157,8 @@ defmodule Arbor.Actions.TaintEvents do
   end
 
   defp emit_optional(type, data) do
-    with {:ok, signals} <- Config.module(:signals) do
-      signals.emit(Config.topic!(:security), type, data)
-    else
+    case Config.module(:signals) do
+      {:ok, signals} -> signals.emit(Config.topic!(:security), type, data)
       _ -> :ok
     end
   end

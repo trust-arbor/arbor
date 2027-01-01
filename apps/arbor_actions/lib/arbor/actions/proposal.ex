@@ -51,6 +51,8 @@ defmodule Arbor.Actions.Proposal do
   """
 
   defmodule Submit do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Submit a proposal to the consensus council for review.
 
@@ -148,7 +150,7 @@ defmodule Arbor.Actions.Proposal do
       # Extract proposer from context (agent_id)
       proposer = Map.get(context, :agent_id, "unknown")
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{title: title, branch: branch})
+      ActionObservations.emit_started(__MODULE__, %{title: title, branch: branch})
 
       # Build the proposal
       proposal_attrs = %{
@@ -171,7 +173,7 @@ defmodule Arbor.Actions.Proposal do
             branch: branch
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             proposal_id: proposal_id,
             branch: branch
           })
@@ -179,7 +181,7 @@ defmodule Arbor.Actions.Proposal do
           {:ok, result}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end
@@ -211,6 +213,8 @@ defmodule Arbor.Actions.Proposal do
   end
 
   defmodule Revise do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Resubmit a proposal after council requests changes.
 
@@ -266,7 +270,7 @@ defmodule Arbor.Actions.Proposal do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{proposal_id: proposal_id, notes: notes, branch: branch}, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{proposal_id: proposal_id})
+      ActionObservations.emit_started(__MODULE__, %{proposal_id: proposal_id})
 
       # First, get the existing proposal
       with {:ok, proposal} <- Arbor.Consensus.get_proposal(proposal_id),
@@ -305,7 +309,7 @@ defmodule Arbor.Actions.Proposal do
               branch: branch
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               proposal_id: new_proposal_id,
               revision: revision_number
             })
@@ -313,12 +317,12 @@ defmodule Arbor.Actions.Proposal do
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, format_error(reason)}
         end
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

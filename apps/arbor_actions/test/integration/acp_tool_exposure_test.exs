@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.AcpToolExposureTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Integration test for the Phase 4 ACP tool-exposure path. Exercises
   the full chain from capability grant through HTTP MCP boundary:
@@ -79,7 +81,7 @@ defmodule Arbor.Actions.AcpToolExposureTest do
         Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read#{workspace}/**")
 
       # Capability filter picks up File.Read but not Shell.Execute
-      tool_modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      tool_modules = ActionCatalog.tool_modules_for_agent(agent_id)
       assert Arbor.Actions.File.Read in tool_modules
       refute Arbor.Actions.Shell.Execute in tool_modules
 
@@ -138,7 +140,7 @@ defmodule Arbor.Actions.AcpToolExposureTest do
       {:ok, _} =
         Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read#{tmp_parent}/**")
 
-      tool_modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      tool_modules = ActionCatalog.tool_modules_for_agent(agent_id)
 
       {:ok, %{ref: ref} = server} =
         ToolServer.start(tool_modules, agent_id: agent_id, workspace: workspace)
@@ -184,7 +186,7 @@ defmodule Arbor.Actions.AcpToolExposureTest do
       File.write!(target, "hi")
 
       {:ok, %{ref: ref} = server} =
-        ToolServer.start(Arbor.Actions.Catalog.tool_modules_for_agent(agent_id),
+        ToolServer.start(ActionCatalog.tool_modules_for_agent(agent_id),
           agent_id: agent_id,
           workspace: workspace
         )
@@ -205,7 +207,7 @@ defmodule Arbor.Actions.AcpToolExposureTest do
       agent_id: agent_id,
       workspace: workspace
     } do
-      tool_modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      tool_modules = ActionCatalog.tool_modules_for_agent(agent_id)
       assert tool_modules == []
 
       {:ok, %{ref: ref, tool_count: count} = server} =

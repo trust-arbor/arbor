@@ -1,4 +1,6 @@
 defmodule Arbor.Agent.Claude do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Claude Code Host — the execution environment for a Claude agent in Arbor.
 
@@ -131,7 +133,7 @@ defmodule Arbor.Agent.Claude do
   @spec list_actions() :: %{atom() => [module()]}
   def list_actions do
     if actions_available?() do
-      Arbor.Actions.Catalog.list_actions()
+      ActionCatalog.list_actions()
     else
       %{}
     end
@@ -143,7 +145,7 @@ defmodule Arbor.Agent.Claude do
   @spec get_tools() :: [map()]
   def get_tools do
     if actions_available?() do
-      Arbor.Actions.Catalog.all_tools()
+      ActionCatalog.all_tools()
     else
       []
     end
@@ -465,7 +467,7 @@ defmodule Arbor.Agent.Claude do
     tool_modules =
       case state.id do
         id when is_binary(id) and id != "" ->
-          Arbor.Actions.Catalog.tool_modules_for_agent(id)
+          ActionCatalog.tool_modules_for_agent(id)
 
         _ ->
           []

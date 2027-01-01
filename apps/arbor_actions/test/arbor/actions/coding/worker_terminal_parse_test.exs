@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.WorkerTerminalParseTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Coding.WorkerTerminalParse
@@ -7,7 +9,7 @@ defmodule Arbor.Actions.Coding.WorkerTerminalParseTest do
 
   test "registered under public Actions facade" do
     assert {:ok, WorkerTerminalParse} =
-             Arbor.Actions.Catalog.name_to_module("coding_worker_terminal_parse")
+             ActionCatalog.name_to_module("coding_worker_terminal_parse")
   end
 
   test "returns JSON-clean evidence for invalid input without raising" do

@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.EgressTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Egress
@@ -57,7 +59,7 @@ defmodule Arbor.Actions.EgressTest do
   # address leaves the machine.
   test "only reading the web counts as fetching" do
     fetching =
-      for {_category, modules} <- Arbor.Actions.Catalog.list_actions(),
+      for {_category, modules} <- ActionCatalog.list_actions(),
           module <- modules,
           Egress.fetches_only?(module),
           do: module

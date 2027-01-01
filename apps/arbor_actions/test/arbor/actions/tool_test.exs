@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Tool.FindToolsTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: false
 
   @moduletag :fast
@@ -117,7 +119,7 @@ defmodule Arbor.Actions.Tool.FindToolsTest do
 
   describe "registration" do
     test "FindTools is in list_actions under :tool category" do
-      actions = Arbor.Actions.Catalog.list_actions()
+      actions = ActionCatalog.list_actions()
       assert Arbor.Actions.Tool.FindTools in actions[:tool]
     end
 

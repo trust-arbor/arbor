@@ -82,6 +82,8 @@ defmodule Arbor.Actions.Council do
   ]
 
   defmodule Consult do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Query all advisory council perspectives in parallel.
 
@@ -165,7 +167,7 @@ defmodule Arbor.Actions.Council do
       # Extract a topic from the question for signal metadata (first 100 chars)
       question_topic = String.slice(question, 0, 100)
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         question_topic: question_topic,
         evaluator: evaluator
       })
@@ -203,12 +205,12 @@ defmodule Arbor.Actions.Council do
               failed
             )
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, completed_metadata)
+          ActionObservations.emit_completed(__MODULE__, completed_metadata)
 
           {:ok, result}
 
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+          ActionObservations.emit_failed(__MODULE__, %{
             question_topic: question_topic,
             reason: inspect(reason)
           })
@@ -247,6 +249,8 @@ defmodule Arbor.Actions.Council do
   end
 
   defmodule ConsultOne do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Query a single advisory council perspective.
 
@@ -341,7 +345,7 @@ defmodule Arbor.Actions.Council do
 
       case perspective do
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+          ActionObservations.emit_failed(__MODULE__, %{
             question_topic: String.slice(question, 0, 100),
             reason: inspect(reason)
           })
@@ -356,7 +360,7 @@ defmodule Arbor.Actions.Council do
     defp do_consult_one(question, perspective, ctx, timeout, evaluator) do
       question_topic = String.slice(question, 0, 100)
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         question_topic: question_topic,
         perspective: perspective,
         evaluator: evaluator
@@ -376,7 +380,7 @@ defmodule Arbor.Actions.Council do
             reasoning: evaluation.reasoning
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             perspective: perspective,
             duration_ms: duration_ms,
             question_topic: question_topic
@@ -385,7 +389,7 @@ defmodule Arbor.Actions.Council do
           {:ok, result}
 
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+          ActionObservations.emit_failed(__MODULE__, %{
             question_topic: question_topic,
             perspective: perspective,
             reason: inspect(reason)
@@ -397,6 +401,8 @@ defmodule Arbor.Actions.Council do
   end
 
   defmodule ReviewChange do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run the binding code-review council over a completed branch diff.
 
@@ -554,7 +560,7 @@ defmodule Arbor.Actions.Council do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, loggable_params(params))
+      ActionObservations.emit_started(__MODULE__, loggable_params(params))
       start_time = System.monotonic_time(:millisecond)
 
       bound? = Council.bound_review_context?(context)
@@ -591,7 +597,7 @@ defmodule Arbor.Actions.Council do
                  params,
                  context
                ) do
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             branch: request.branch,
             recommendation: verdict.recommendation,
             decision: result.decision,
@@ -603,7 +609,7 @@ defmodule Arbor.Actions.Council do
         end
       else
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           error
       end
     end

@@ -27,11 +27,11 @@ defmodule Arbor.Actions do
     ],
     exports: [Catalog, Observations, Taint, Egress, ActionAuthorization, Composition]
 
-  alias Arbor.Actions.Runtime.Config
   alias Arbor.Actions.Catalog
-  alias Arbor.Actions.Observations
-  alias Arbor.Actions.Runtime.PolicySnapshot
   alias Arbor.Actions.Egress
+  alias Arbor.Actions.Observations
+  alias Arbor.Actions.Runtime.Config
+  alias Arbor.Actions.Runtime.PolicySnapshot
   alias Arbor.Actions.Taint
   alias Arbor.Actions.TaintEnforcement
   alias Arbor.Actions.TaintEvents
@@ -175,15 +175,29 @@ defmodule Arbor.Actions do
 
   def authorize_and_execute_with_receipt(agent_id, action_module, params, context)
       when is_binary(agent_id) and is_map(context) do
-    with :ok <- validate_authorization_principal(agent_id), :ok <- Config.check_all() do
-      authorize_with_receipt_configured(agent_id, action_module, params, context)
-    else
+    case runtime_preflight(agent_id) do
+      :ok -> authorize_with_receipt_configured(agent_id, action_module, params, context)
       {:error, _} = error -> %{result: error, invocation_id: nil}
     end
   end
 
   def authorize_and_execute_with_receipt(_agent_id, _action_module, _params, _context),
     do: %{result: {:error, :invalid_authorization_principal}, invocation_id: nil}
+
+  # A configured runtime retains audit -> memory admission -> principal ordering.
+  # Only an unavailable composition uses the pure principal short circuit.
+  defp runtime_preflight(agent_id) do
+    case Config.check_all() do
+      :ok ->
+        :ok
+
+      {:error, _} = unavailable ->
+        case validate_authorization_principal(agent_id) do
+          :ok -> unavailable
+          {:error, _} = invalid -> invalid
+        end
+    end
+  end
 
   defp authorize_with_receipt_configured(agent_id, action_module, params, context) do
     audit = %{
@@ -1594,7 +1608,9 @@ defmodule Arbor.Actions do
     child_context = batch_child_context!(context)
 
     contain_batch_crash(fn ->
-      with {:ok, {module, params}} <- batch_call(spec),
+      with :ok <- approved_preflight(spec, agent_id),
+           {:ok, {module, params}} <- batch_call(spec),
+           :ok <- validate_authorization_principal(agent_id),
            {:ok, resource} <-
              asked_resource(module, params, Map.put(child_context, :agent_id, agent_id)),
            {:ok, receipt} <- approval_receipt(request_id, agent_id, resource, params) do
@@ -1607,6 +1623,11 @@ defmodule Arbor.Actions do
       end
     end)
   end
+
+  defp approved_preflight(spec, _agent_id) when not is_map(spec),
+    do: {:error, :invalid_action_spec}
+
+  defp approved_preflight(_spec, agent_id), do: runtime_preflight(agent_id)
 
   @doc """
   How many milliseconds a call waits for a person to approve it. After that it does not run.

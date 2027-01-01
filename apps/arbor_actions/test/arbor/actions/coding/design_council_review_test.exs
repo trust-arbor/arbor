@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.DesignCouncilReviewTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.Coding.DesignCouncilReview
@@ -798,8 +800,8 @@ defmodule Arbor.Actions.Coding.DesignCouncilReviewTest do
   end
 
   test "catalogs the action as pipeline_internal" do
-    assert DesignCouncilReview in Arbor.Actions.Catalog.list_actions()[:coding]
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(DesignCouncilReview)
+    assert DesignCouncilReview in ActionCatalog.list_actions()[:coding]
+    assert ActionCatalog.pipeline_internal_action?(DesignCouncilReview)
     assert DesignCouncilReview.effect_class() == :network_egress
 
     assert Arbor.Actions.canonical_uri_for(DesignCouncilReview, %{}) ==

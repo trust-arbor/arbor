@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Security.UriInventory do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Cross-references every `arbor://` URI namespace used in the codebase against
   the canonical registry and the set of Arbor actions, so registry gaps can be
@@ -172,7 +174,7 @@ defmodule Arbor.Actions.Security.UriInventory do
   defp action_namespaces do
     if Code.ensure_loaded?(Arbor.Actions) and
          function_exported?(Arbor.Actions.Catalog, :all_actions, 0) do
-      Arbor.Actions.Catalog.all_actions()
+      ActionCatalog.all_actions()
       |> Enum.map(fn m ->
         try do
           Arbor.Actions.canonical_uri_for(m, %{})

@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Browser.ExtractContent do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Extract page content as markdown or HTML.
 
@@ -31,20 +33,20 @@ defmodule Arbor.Actions.Browser.ExtractContent do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: params[:selector]})
+        ActionObservations.emit_started(__MODULE__, %{selector: params[:selector]})
 
         case JidoBrowser.Actions.ExtractContent.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
             content_length = String.length(result[:content] || "")
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               content_length: content_length
             })
 
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -53,6 +55,8 @@ defmodule Arbor.Actions.Browser.ExtractContent do
 end
 
 defmodule Arbor.Actions.Browser.Screenshot do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Take a screenshot of the current page. Returns base64-encoded image.
 
@@ -84,18 +88,18 @@ defmodule Arbor.Actions.Browser.Screenshot do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{full_page: params[:full_page]})
+        ActionObservations.emit_started(__MODULE__, %{full_page: params[:full_page]})
 
         case JidoBrowser.Actions.Screenshot.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               format: params[:format] || :png
             })
 
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -104,6 +108,8 @@ defmodule Arbor.Actions.Browser.Screenshot do
 end
 
 defmodule Arbor.Actions.Browser.Snapshot do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Get an LLM-optimized snapshot of the current page.
 
@@ -136,20 +142,20 @@ defmodule Arbor.Actions.Browser.Snapshot do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{selector: params[:selector]})
+        ActionObservations.emit_started(__MODULE__, %{selector: params[:selector]})
 
         case JidoBrowser.Actions.Snapshot.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
             content_length = String.length(result[:content] || "")
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               content_length: content_length
             })
 
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

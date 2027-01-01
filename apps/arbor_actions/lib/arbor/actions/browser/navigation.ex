@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Browser.Navigate do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Navigate to a URL. SSRF-validated.
 
@@ -28,15 +30,15 @@ defmodule Arbor.Actions.Browser.Navigate do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
         with :ok <- Web.validate_browser_url(url) do
-          Arbor.Actions.Observations.emit_started(__MODULE__, %{url: url})
+          ActionObservations.emit_started(__MODULE__, %{url: url})
 
           case JidoBrowser.Actions.Navigate.run(Map.put(params, :session, session), %{}) do
             {:ok, result} ->
-              Arbor.Actions.Observations.emit_completed(__MODULE__, %{url: url})
+              ActionObservations.emit_completed(__MODULE__, %{url: url})
               {:ok, result}
 
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, Browser.format_error(reason)}
           end
         end
@@ -46,6 +48,8 @@ defmodule Arbor.Actions.Browser.Navigate do
 end
 
 defmodule Arbor.Actions.Browser.Back do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Navigate back in browser history.
 
@@ -71,15 +75,15 @@ defmodule Arbor.Actions.Browser.Back do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Back.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -88,6 +92,8 @@ defmodule Arbor.Actions.Browser.Back do
 end
 
 defmodule Arbor.Actions.Browser.Forward do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Navigate forward in browser history.
 
@@ -113,15 +119,15 @@ defmodule Arbor.Actions.Browser.Forward do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Forward.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -130,6 +136,8 @@ defmodule Arbor.Actions.Browser.Forward do
 end
 
 defmodule Arbor.Actions.Browser.Reload do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Reload the current page.
 
@@ -155,15 +163,15 @@ defmodule Arbor.Actions.Browser.Reload do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Reload.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -172,6 +180,8 @@ defmodule Arbor.Actions.Browser.Reload do
 end
 
 defmodule Arbor.Actions.Browser.GetUrl do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Get the current page URL.
 
@@ -197,15 +207,15 @@ defmodule Arbor.Actions.Browser.GetUrl do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.GetUrl.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{url: result[:url]})
+            ActionObservations.emit_completed(__MODULE__, %{url: result[:url]})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -214,6 +224,8 @@ defmodule Arbor.Actions.Browser.GetUrl do
 end
 
 defmodule Arbor.Actions.Browser.GetTitle do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Get the current page title.
 
@@ -239,15 +251,15 @@ defmodule Arbor.Actions.Browser.GetTitle do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.GetTitle.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{title: result[:title]})
+            ActionObservations.emit_completed(__MODULE__, %{title: result[:title]})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

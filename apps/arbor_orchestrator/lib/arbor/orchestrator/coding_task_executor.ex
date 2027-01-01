@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingTaskExecutor do
+  alias Arbor.Actions.Host.Resources, as: HostResources
+
   alias Arbor.Actions.Host.Branches, as: HostBranches
   alias Arbor.Actions.Host.CrossApp, as: HostCrossApp
 
@@ -3653,7 +3655,7 @@ defmodule Arbor.Orchestrator.CodingTaskExecutor do
   end
 
   defp reconcile_action_uri_prefixes do
-    with :ok <- Arbor.Actions.Host.Resources.register_action_uri_prefixes(),
+    with :ok <- HostResources.register_action_uri_prefixes(),
          prefixes when is_list(prefixes) and prefixes != [] <-
            Arbor.Actions.capability_uri_prefixes(),
          true <- Enum.all?(prefixes, &Arbor.Security.uri_registered?/1) do

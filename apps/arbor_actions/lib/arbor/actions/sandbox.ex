@@ -43,6 +43,8 @@ defmodule Arbor.Actions.Sandbox do
   """
 
   defmodule Create do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Create a Docker sandbox environment.
 
@@ -123,7 +125,7 @@ defmodule Arbor.Actions.Sandbox do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{agent_id: agent_id} = params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{agent_id: agent_id})
+      ActionObservations.emit_started(__MODULE__, %{agent_id: agent_id})
 
       with {:ok, opts} <- build_opts(params, context),
            {:ok, sandbox} <- call_create(agent_id, opts, context) do
@@ -134,7 +136,7 @@ defmodule Arbor.Actions.Sandbox do
           status: "created"
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           sandbox_id: sandbox.id,
           agent_id: agent_id,
           level: sandbox.level
@@ -143,13 +145,13 @@ defmodule Arbor.Actions.Sandbox do
         {:ok, result}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     rescue
       e ->
         reason = Exception.message(e)
-        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+        ActionObservations.emit_failed(__MODULE__, reason)
         {:error, format_error(reason)}
     end
 
@@ -229,6 +231,8 @@ defmodule Arbor.Actions.Sandbox do
   end
 
   defmodule Destroy do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Destroy a sandbox environment.
 
@@ -267,7 +271,7 @@ defmodule Arbor.Actions.Sandbox do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(%{sandbox_id: sandbox_id}, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{sandbox_id: sandbox_id})
+      ActionObservations.emit_started(__MODULE__, %{sandbox_id: sandbox_id})
 
       result =
         case Actions.authorized_principal(context, __MODULE__) do
@@ -285,18 +289,18 @@ defmodule Arbor.Actions.Sandbox do
             status: "destroyed"
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, result)
+          ActionObservations.emit_completed(__MODULE__, result)
           {:ok, result}
 
         {:ok, :pending_approval, proposal_id} ->
           {:ok, %{status: "pending_approval", proposal_id: proposal_id}}
 
         {:error, {:unauthorized, _} = reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

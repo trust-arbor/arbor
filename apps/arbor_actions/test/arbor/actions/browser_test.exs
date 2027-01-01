@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.BrowserTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: false
 
   @moduletag :fast
@@ -68,7 +70,7 @@ defmodule Arbor.Actions.BrowserTest do
     end
 
     test "facade lists all 26 browser actions" do
-      browser_actions = Arbor.Actions.Catalog.list_actions()[:browser]
+      browser_actions = ActionCatalog.list_actions()[:browser]
       assert length(browser_actions) == 26
     end
   end

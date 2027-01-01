@@ -1,4 +1,6 @@
 defmodule Arbor.Agent.IntentDispatcher do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Resolves an `Arbor.Contracts.Memory.Intent` to an `Arbor.Actions`
   module and dispatches it through `Arbor.Actions.authorize_and_execute/4`,
@@ -141,7 +143,7 @@ defmodule Arbor.Agent.IntentDispatcher do
   defp resolve_action(%Intent{action: nil}), do: {:error, :intent_missing_action}
 
   defp resolve_action(%Intent{action: action_name} = intent) do
-    case Arbor.Actions.Catalog.name_to_module(to_string(action_name)) do
+    case ActionCatalog.name_to_module(to_string(action_name)) do
       {:ok, module} ->
         {:ok, module, :named}
 

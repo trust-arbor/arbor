@@ -467,6 +467,8 @@ defmodule Arbor.Actions.Coding.ReviewTree do
   # -- Actions --------------------------------------------------------
 
   defmodule Read do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Read a single tracked blob from a review snapshot tree (candidate or base).
 
@@ -537,7 +539,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
       revision_raw = map_value(params, :revision)
       path_raw = map_value(params, :path)
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         review_snapshot_id: review_snapshot_id,
         revision: revision_raw,
         path: path_raw
@@ -572,7 +574,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
 
       case result do
         %{} = ok ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             review_snapshot_id: review_snapshot_id,
             path: ok.path,
             size: ok.size
@@ -581,7 +583,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
           {:ok, ok}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -637,6 +639,8 @@ defmodule Arbor.Actions.Coding.ReviewTree do
   end
 
   defmodule Search do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Literal search across every tracked file in a review snapshot tree.
 
@@ -696,7 +700,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
       query_raw = map_value(params, :query)
       limit_raw = map_value(params, :limit)
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         review_snapshot_id: review_snapshot_id,
         revision: revision_raw
       })
@@ -730,7 +734,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
 
       case result do
         %{} = ok ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             review_snapshot_id: review_snapshot_id,
             match_count: ok.match_count,
             truncated: ok.truncated
@@ -739,7 +743,7 @@ defmodule Arbor.Actions.Coding.ReviewTree do
           {:ok, ok}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

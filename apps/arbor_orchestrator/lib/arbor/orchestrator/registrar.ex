@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.Registrar do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Populates handler DI registries with core entries at boot.
 
@@ -121,7 +123,7 @@ defmodule Arbor.Orchestrator.Registrar do
 
   defp register_actions(failures) do
     if Process.whereis(ActionRegistry) != nil do
-      actions = Arbor.Actions.Catalog.list_actions()
+      actions = ActionCatalog.list_actions()
 
       action_failures =
         Enum.flat_map(actions, fn {category, modules} ->

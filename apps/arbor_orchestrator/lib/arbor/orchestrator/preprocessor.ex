@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.Preprocessor do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Pre-turn preprocessor pipeline. Runs before a turn's LLM call and returns
   enrichment that `Session` attaches to the turn context under `session.preprocessor.*`.
@@ -586,8 +588,8 @@ defmodule Arbor.Orchestrator.Preprocessor do
     # arbor_actions is a guaranteed compile dep — call directly. The rescue
     # defends against the action enumeration failing at runtime (e.g. the
     # action system not yet initialized), in which case there are no pairs.
-    for m <- Arbor.Actions.Catalog.all_actions() do
-      {inspect(m), Arbor.Actions.Catalog.action_module_to_name(m)}
+    for m <- ActionCatalog.all_actions() do
+      {inspect(m), ActionCatalog.action_module_to_name(m)}
     end
   rescue
     _ -> []

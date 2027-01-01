@@ -1,4 +1,6 @@
 defmodule Arbor.RepoGuards.ApprovalReceiptsPublicSurfaceTest do
+  alias Arbor.RepoGuards.RuntimePortAssertions, as: RepoGuardsRuntimePortAssertions
+
   use ExUnit.Case, async: true
 
   @moduletag :fast
@@ -56,7 +58,7 @@ defmodule Arbor.RepoGuards.ApprovalReceiptsPublicSurfaceTest do
       assert MapSet.subset?(MapSet.new(expected), MapSet.new(imports))
     end
 
-    Arbor.RepoGuards.RuntimePortAssertions.assert_runtime_port(
+    RepoGuardsRuntimePortAssertions.assert_runtime_port(
       Arbor.Actions,
       :approval_receipts,
       @facade,

@@ -3943,6 +3943,8 @@ defmodule Arbor.Actions.Mix do
   def timeout_opts(_), do: []
 
   defmodule Compile do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run `mix compile`.
 
@@ -4000,7 +4002,7 @@ defmodule Arbor.Actions.Mix do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Arbor.Actions.Observations.emit_started(__MODULE__, params)
+          ActionObservations.emit_started(__MODULE__, params)
 
           args = build_args(params)
 
@@ -4029,7 +4031,7 @@ defmodule Arbor.Actions.Mix do
                 termination: proj.termination
               }
 
-              Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              ActionObservations.emit_completed(__MODULE__, %{
                 path: path,
                 passed: output.passed
               })
@@ -4037,7 +4039,7 @@ defmodule Arbor.Actions.Mix do
               {:ok, output}
 
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               MixAction.public_action_error(reason, "mix compile failed to execute: ")
           end
 
@@ -4050,6 +4052,8 @@ defmodule Arbor.Actions.Mix do
   end
 
   defmodule Test do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run `mix test`.
 
@@ -4121,7 +4125,7 @@ defmodule Arbor.Actions.Mix do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Arbor.Actions.Observations.emit_started(__MODULE__, params)
+          ActionObservations.emit_started(__MODULE__, params)
 
           opts = MixAction.timeout_opts(params) ++ [bind_committable_tree: true]
 
@@ -4145,7 +4149,7 @@ defmodule Arbor.Actions.Mix do
               termination: proj.termination
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               path: path,
               passed: output.passed
             })
@@ -4153,15 +4157,15 @@ defmodule Arbor.Actions.Mix do
             {:ok, output}
           else
             {:error, {:invalid_test_path, _path} = reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, "mix test rejected invalid test_paths: #{inspect(reason)}"}
 
             {:error, {:invalid_test_tag, _tag} = reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, "mix test rejected invalid tag: #{inspect(reason)}"}
 
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               MixAction.public_action_error(reason, "mix test failed to execute: ")
           end
 
@@ -4247,6 +4251,8 @@ defmodule Arbor.Actions.Mix do
   end
 
   defmodule Quality do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run `mix quality` (the Arbor-wide format-check + credo --strict alias
     defined in the umbrella's mix.exs).
@@ -4304,7 +4310,7 @@ defmodule Arbor.Actions.Mix do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Arbor.Actions.Observations.emit_started(__MODULE__, params)
+          ActionObservations.emit_started(__MODULE__, params)
 
           opts = MixAction.timeout_opts(params) ++ [bind_committable_tree: true]
 
@@ -4330,7 +4336,7 @@ defmodule Arbor.Actions.Mix do
                 termination: proj.termination
               }
 
-              Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+              ActionObservations.emit_completed(__MODULE__, %{
                 path: path,
                 passed: output.passed
               })
@@ -4338,7 +4344,7 @@ defmodule Arbor.Actions.Mix do
               {:ok, output}
 
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               MixAction.public_action_error(reason, "mix quality failed to execute: ")
           end
 
@@ -4349,6 +4355,8 @@ defmodule Arbor.Actions.Mix do
   end
 
   defmodule Format do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run `mix format`. Default mode rewrites files; `check_only: true` runs
     `mix format --check-formatted` and reports drift without writing.
@@ -4414,7 +4422,7 @@ defmodule Arbor.Actions.Mix do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
           with {:ok, path, args} <- build_invocation(params) do
-            Arbor.Actions.Observations.emit_started(__MODULE__, params)
+            ActionObservations.emit_started(__MODULE__, params)
             # Write mode intentionally mutates sources; check-only binds the tree.
             bind_tree? = Map.get(params, :check_only, false) == true
             opts = [bind_committable_tree: bind_tree?]
@@ -4433,7 +4441,7 @@ defmodule Arbor.Actions.Mix do
                   termination: proj.termination
                 }
 
-                Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+                ActionObservations.emit_completed(__MODULE__, %{
                   path: path,
                   passed: output.passed
                 })
@@ -4441,7 +4449,7 @@ defmodule Arbor.Actions.Mix do
                 {:ok, output}
 
               {:error, reason} ->
-                Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+                ActionObservations.emit_failed(__MODULE__, reason)
                 MixAction.public_action_error(reason, "mix format failed to execute: ")
             end
           else
@@ -4534,6 +4542,8 @@ defmodule Arbor.Actions.Mix do
   end
 
   defmodule Xref do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run bounded `mix xref` forms (graph / stats) under an owner-issued workspace.
 
@@ -4589,7 +4599,7 @@ defmodule Arbor.Actions.Mix do
     def run(%{path: path} = params, context) do
       case Actions.authorized_principal(context, __MODULE__) do
         {:ok, _principal_id} ->
-          Arbor.Actions.Observations.emit_started(__MODULE__, params)
+          ActionObservations.emit_started(__MODULE__, params)
 
           with {:ok, args} <- build_args(params) do
             opts = MixAction.timeout_opts(params) ++ [bind_committable_tree: true]
@@ -4613,7 +4623,7 @@ defmodule Arbor.Actions.Mix do
                   termination: proj.termination
                 }
 
-                Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+                ActionObservations.emit_completed(__MODULE__, %{
                   path: path,
                   passed: output.passed
                 })
@@ -4621,12 +4631,12 @@ defmodule Arbor.Actions.Mix do
                 {:ok, output}
 
               {:error, reason} ->
-                Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+                ActionObservations.emit_failed(__MODULE__, reason)
                 MixAction.public_action_error(reason, "mix xref failed to execute: ")
             end
           else
             {:error, reason} ->
-              Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+              ActionObservations.emit_failed(__MODULE__, reason)
               {:error, "mix xref rejected invalid invocation: #{inspect(reason)}"}
           end
 

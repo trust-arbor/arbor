@@ -17,6 +17,8 @@ defmodule Arbor.Actions.MemoryReview do
   # ============================================================================
 
   defmodule ReviewQueue do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Manage pending facts and learnings queue.
 
@@ -56,7 +58,7 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -64,7 +66,7 @@ defmodule Arbor.Actions.MemoryReview do
         execute_action(agent_id, action, params)
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -84,11 +86,11 @@ defmodule Arbor.Actions.MemoryReview do
               %{id: p.id, type: p.type, content: p.content, confidence: p.confidence}
             end)
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
+          ActionObservations.emit_completed(__MODULE__, %{count: length(formatted)})
           {:ok, %{action: :list, proposals: formatted, count: length(formatted)}}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -96,11 +98,11 @@ defmodule Arbor.Actions.MemoryReview do
     defp execute_action(agent_id, "approve", %{item_id: item_id}) when is_binary(item_id) do
       case Arbor.Memory.Proposals.accept_proposal(agent_id, item_id) do
         {:ok, node_id} ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{approved: item_id})
+          ActionObservations.emit_completed(__MODULE__, %{approved: item_id})
           {:ok, %{action: :approve, item_id: item_id, node_id: node_id, approved: true}}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -112,11 +114,11 @@ defmodule Arbor.Actions.MemoryReview do
     defp execute_action(agent_id, "reject", %{item_id: item_id}) when is_binary(item_id) do
       case Arbor.Memory.Proposals.reject_proposal(agent_id, item_id) do
         :ok ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{rejected: item_id})
+          ActionObservations.emit_completed(__MODULE__, %{rejected: item_id})
           {:ok, %{action: :reject, item_id: item_id, rejected: true}}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -135,12 +137,12 @@ defmodule Arbor.Actions.MemoryReview do
 
       case Arbor.Memory.Proposals.accept_all_proposals(agent_id, type) do
         {:ok, results} ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{approved_count: length(results)})
+          ActionObservations.emit_completed(__MODULE__, %{approved_count: length(results)})
 
           {:ok, %{action: :approve_all, approved: results, count: length(results)}}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -155,6 +157,8 @@ defmodule Arbor.Actions.MemoryReview do
   # ============================================================================
 
   defmodule ReviewSuggestions do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     List pending insight proposals for review.
 
@@ -187,7 +191,7 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -206,11 +210,11 @@ defmodule Arbor.Actions.MemoryReview do
             }
           end)
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
+        ActionObservations.emit_completed(__MODULE__, %{count: length(formatted)})
         {:ok, %{suggestions: formatted, count: length(formatted)}}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -221,6 +225,8 @@ defmodule Arbor.Actions.MemoryReview do
   # ============================================================================
 
   defmodule AcceptSuggestion do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Accept a suggestion, integrating it into the knowledge graph.
 
@@ -250,17 +256,17 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, node_id} <-
              Arbor.Memory.Proposals.accept_proposal(agent_id, params.suggestion_id) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{accepted: params.suggestion_id})
+        ActionObservations.emit_completed(__MODULE__, %{accepted: params.suggestion_id})
         {:ok, %{suggestion_id: params.suggestion_id, node_id: node_id, accepted: true}}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -271,6 +277,8 @@ defmodule Arbor.Actions.MemoryReview do
   # ============================================================================
 
   defmodule RejectSuggestion do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Reject a suggestion, removing it from the queue.
 
@@ -302,16 +310,16 @@ defmodule Arbor.Actions.MemoryReview do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            :ok <- Arbor.Memory.Proposals.reject_proposal(agent_id, params.suggestion_id) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{rejected: params.suggestion_id})
+        ActionObservations.emit_completed(__MODULE__, %{rejected: params.suggestion_id})
         {:ok, %{suggestion_id: params.suggestion_id, rejected: true}}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

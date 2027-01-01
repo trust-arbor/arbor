@@ -1,9 +1,11 @@
 defmodule Arbor.RepoGuards.RuntimePortAssertions do
+  alias Arbor.Actions.Runtime.Config, as: RuntimeConfig
+
   @moduledoc false
   import ExUnit.Assertions
 
   def assert_runtime_port(module, role, facade, expected) do
-    assert {:ok, ^facade} = Arbor.Actions.Runtime.Config.module(role)
+    assert {:ok, ^facade} = RuntimeConfig.module(role)
 
     {:ok, {^module, [abstract_code: {:raw_abstract_v1, forms}]}} =
       :beam_lib.chunks(:code.which(module), [:abstract_code])

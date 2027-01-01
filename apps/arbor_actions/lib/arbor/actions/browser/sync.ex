@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Browser.Wait do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Wait for a specified number of milliseconds. No session required.
 
@@ -23,16 +25,18 @@ defmodule Arbor.Actions.Browser.Wait do
   @impl true
   def run(%{ms: ms} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{ms: ms})
+      ActionObservations.emit_started(__MODULE__, %{ms: ms})
 
       result = JidoBrowser.Actions.Wait.run(params, %{})
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{ms: ms})
+      ActionObservations.emit_completed(__MODULE__, %{ms: ms})
       result
     end)
   end
 end
 
 defmodule Arbor.Actions.Browser.WaitForSelector do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Wait for an element to reach a specified state (visible, hidden, attached, detached).
 
@@ -66,18 +70,18 @@ defmodule Arbor.Actions.Browser.WaitForSelector do
   def run(%{selector: selector} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{
+        ActionObservations.emit_started(__MODULE__, %{
           selector: selector,
           state: params[:state]
         })
 
         case JidoBrowser.Actions.WaitForSelector.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{selector: selector})
+            ActionObservations.emit_completed(__MODULE__, %{selector: selector})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -86,6 +90,8 @@ defmodule Arbor.Actions.Browser.WaitForSelector do
 end
 
 defmodule Arbor.Actions.Browser.WaitForNavigation do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Wait for a navigation event to complete.
 
@@ -112,15 +118,15 @@ defmodule Arbor.Actions.Browser.WaitForNavigation do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{url: params[:url]})
+        ActionObservations.emit_started(__MODULE__, %{url: params[:url]})
 
         case JidoBrowser.Actions.WaitForNavigation.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

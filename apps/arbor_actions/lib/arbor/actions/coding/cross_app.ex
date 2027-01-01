@@ -9,6 +9,8 @@ defmodule Arbor.Actions.Coding.CrossApp do
 end
 
 defmodule Arbor.Actions.Coding.CrossApp.Validate do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Validate the changed cross-app dependency surface for a leased workspace.
 
@@ -93,14 +95,14 @@ defmodule Arbor.Actions.Coding.CrossApp.Validate do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(params, context) when is_map(params) and is_map(context) do
-    Arbor.Actions.Observations.emit_started(__MODULE__, %{
+    ActionObservations.emit_started(__MODULE__, %{
       workspace_id: param(params, :workspace_id)
     })
 
     with {:ok, params, window} <- take_window(params, context),
          {:ok, input} <- Core.new(params),
          {:ok, result} <- Shell.run(input, context, window) do
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+      ActionObservations.emit_completed(__MODULE__, %{
         workspace_id: input.workspace_id,
         passed: result_passed(result),
         reason: result_reason(result)
@@ -109,7 +111,7 @@ defmodule Arbor.Actions.Coding.CrossApp.Validate do
       {:ok, result}
     else
       {:error, reason} ->
-        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+        ActionObservations.emit_failed(__MODULE__, reason)
         {:error, reason}
     end
   end

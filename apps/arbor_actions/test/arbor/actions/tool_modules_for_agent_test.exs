@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.ToolModulesForAgentTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Unit tests for `Arbor.Actions.tool_modules_for_agent/1` — the helper
   that filters the action surface to what an agent can actually run,
@@ -33,15 +35,15 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
 
   describe "tool_modules_for_agent/1" do
     test "returns [] for nil or empty agent id" do
-      assert Arbor.Actions.Catalog.tool_modules_for_agent(nil) == []
-      assert Arbor.Actions.Catalog.tool_modules_for_agent("") == []
+      assert ActionCatalog.tool_modules_for_agent(nil) == []
+      assert ActionCatalog.tool_modules_for_agent("") == []
     end
 
     test "returns [] for an agent with no granted capabilities", %{agent_id: agent_id} do
       # Exposure follows the enforcer. A neighbor that left it on would mint
       # the default profile and this agent would look fully tooled.
       set_policy_enforcer_enabled(false)
-      assert Arbor.Actions.Catalog.tool_modules_for_agent(agent_id) == []
+      assert ActionCatalog.tool_modules_for_agent(agent_id) == []
     end
 
     test "security regression: no-grant unprofiled agent sees [] even with the enforcer on",
@@ -55,7 +57,7 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
       assert {:error, :not_found} = Arbor.Trust.get_trust_profile(agent_id)
       {:ok, caps} = Security.list_capabilities(agent_id)
       assert caps == []
-      assert Arbor.Actions.Catalog.tool_modules_for_agent(agent_id) == []
+      assert ActionCatalog.tool_modules_for_agent(agent_id) == []
     end
 
     test "security regression: leftover permissive policy defaults cannot expose tools to an unknown agent",
@@ -74,13 +76,13 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
       end)
 
       assert {:error, :not_found} = Arbor.Trust.get_trust_profile(agent_id)
-      assert Arbor.Actions.Catalog.tool_modules_for_agent(agent_id) == []
+      assert ActionCatalog.tool_modules_for_agent(agent_id) == []
     end
 
     test "includes an action after its canonical URI is granted", %{agent_id: agent_id} do
       {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read")
 
-      modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      modules = ActionCatalog.tool_modules_for_agent(agent_id)
 
       assert Arbor.Actions.File.Read in modules,
              "expected File.Read to be exposed after granting arbor://fs/read, got: " <>
@@ -95,13 +97,13 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
       create_profile_with_rules(agent_id, :allow, %{})
       {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read")
 
-      refute Arbor.Actions.File.Read in Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      refute Arbor.Actions.File.Read in ActionCatalog.tool_modules_for_agent(agent_id)
     end
 
     test "excludes actions whose URI was not granted", %{agent_id: agent_id} do
       {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read")
 
-      modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      modules = ActionCatalog.tool_modules_for_agent(agent_id)
 
       refute Arbor.Actions.Shell.Execute in modules,
              "Shell.Execute should NOT be exposed without arbor://shell/exec grant"
@@ -116,7 +118,7 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
       cap_ids_before = Enum.map(caps_before, & &1.id)
       refute Enum.any?(caps_before, &(&1.resource_uri == "arbor://fs/read"))
 
-      modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      modules = ActionCatalog.tool_modules_for_agent(agent_id)
 
       assert Arbor.Actions.File.Read in modules
 
@@ -130,7 +132,7 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
       set_policy_enforcer_enabled(true)
       create_profile_with_rules(agent_id, :ask, %{})
 
-      modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      modules = ActionCatalog.tool_modules_for_agent(agent_id)
 
       # Recall without Remember leaves an agent able to search its memory but
       # never to record one deliberately. `arbor://memory/add_knowledge` had no
@@ -167,10 +169,10 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
             Arbor.Actions.SessionExecution.ExecuteActions,
             Arbor.Actions.SessionLlm.BuildPrompt
           ] do
-        assert Arbor.Actions.Catalog.pipeline_internal_action?(module),
+        assert ActionCatalog.pipeline_internal_action?(module),
                "#{inspect(module)} is a graph syscall and must be pipeline_internal"
 
-        refute module in Arbor.Actions.Catalog.exposed_actions(),
+        refute module in ActionCatalog.exposed_actions(),
                "#{inspect(module)} leaked into the exposed tool catalog"
       end
     end
@@ -182,7 +184,7 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
       {:ok, _} =
         Security.grant_fixture(principal: agent_id, resource: "arbor://orchestrator/execute")
 
-      modules = Arbor.Actions.Catalog.tool_modules_for_agent(agent_id)
+      modules = ActionCatalog.tool_modules_for_agent(agent_id)
 
       assert Arbor.Actions.File.Read in modules
       refute Arbor.Actions.SessionGoals.UpdateGoals in modules
@@ -193,8 +195,8 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
     test "is a subset of all_actions/0", %{agent_id: agent_id} do
       {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/read")
 
-      all = MapSet.new(Arbor.Actions.Catalog.all_actions())
-      exposed = MapSet.new(Arbor.Actions.Catalog.tool_modules_for_agent(agent_id))
+      all = MapSet.new(ActionCatalog.all_actions())
+      exposed = MapSet.new(ActionCatalog.tool_modules_for_agent(agent_id))
 
       assert MapSet.subset?(exposed, all)
     end
@@ -213,7 +215,7 @@ defmodule Arbor.Actions.ToolModulesForAgentTest do
 
       {:ok, _} = Security.grant_fixture(principal: agent_id, resource: "arbor://fs/list")
 
-      assert {:ok, names} = Arbor.Actions.Catalog.discoverable_tool_names(agent_id)
+      assert {:ok, names} = ActionCatalog.discoverable_tool_names(agent_id)
       assert "file_read" in names
       refute "file_list" in names
       refute "shell_execute" in names

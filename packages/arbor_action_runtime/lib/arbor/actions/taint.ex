@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Taint do
+  alias Arbor.Actions.TaintEnforcement, as: ActionsTaintEnforcement
+
   @moduledoc """
   Taint role checking for action parameters.
 
@@ -48,8 +50,8 @@ defmodule Arbor.Actions.Taint do
   without `requires:` (bare `:control` or `:data`).
   """
 
-  alias Arbor.Contracts.Security.Taint
   alias Arbor.Actions.Runtime.Config
+  alias Arbor.Contracts.Security.Taint
 
   @type role :: :data | :control | {:control, keyword()}
 
@@ -343,12 +345,13 @@ defmodule Arbor.Actions.Taint do
 
   @doc "Enforce the action's declared taint roles under the admitted context policy."
   def enforce(module, params, context),
-    do: Arbor.Actions.TaintEnforcement.check(module, params, context)
+    do: ActionsTaintEnforcement.check(module, params, context)
 
   defp taint_predicate(name, args) do
-    with {:ok, provider} <- Config.module(:taint),
-         do: apply(provider, name, args) == true,
-         else: (_ -> false)
+    case Config.module(:taint) do
+      {:ok, provider} -> apply(provider, name, args) == true
+      _ -> false
+    end
   end
 
   # ── Private helpers ──────────────────────────────────────────────────

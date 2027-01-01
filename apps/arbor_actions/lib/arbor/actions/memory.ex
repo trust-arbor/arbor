@@ -78,6 +78,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule Remember do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Store information in the knowledge graph.
 
@@ -129,7 +131,7 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -171,7 +173,7 @@ defmodule Arbor.Actions.Memory do
             # failed index must not turn a successful store into an error.
             indexed = index_for_recall(agent_id, params.content, type_atom)
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               node_id: node_id,
               outcome: outcome
             })
@@ -192,7 +194,7 @@ defmodule Arbor.Actions.Memory do
             {:error, "Unauthorized: #{inspect(reason)}"}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to store knowledge: #{inspect(reason)}"}
         end
       else
@@ -200,7 +202,7 @@ defmodule Arbor.Actions.Memory do
           err
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, "Failed to store knowledge: #{inspect(reason)}"}
       end
     end
@@ -276,6 +278,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule Recall do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Retrieve relevant memories via semantic search.
 
@@ -321,7 +325,7 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -363,7 +367,7 @@ defmodule Arbor.Actions.Memory do
                 }
               end)
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(formatted)})
+            ActionObservations.emit_completed(__MODULE__, %{count: length(formatted)})
 
             {:ok,
              %{
@@ -377,7 +381,7 @@ defmodule Arbor.Actions.Memory do
             {:error, "Unauthorized: #{inspect(reason)}"}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to recall knowledge: #{inspect(reason)}"}
         end
       else
@@ -385,7 +389,7 @@ defmodule Arbor.Actions.Memory do
           err
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, "Failed to recall knowledge: #{inspect(reason)}"}
       end
     end
@@ -419,6 +423,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule Connect do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Create a relationship between two knowledge nodes.
 
@@ -457,7 +463,7 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -469,7 +475,7 @@ defmodule Arbor.Actions.Memory do
                params.to_id,
                rel_atom
              ) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           from_id: params.from_id,
           to_id: params.to_id,
           relationship: rel_atom
@@ -484,7 +490,7 @@ defmodule Arbor.Actions.Memory do
          }}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -495,6 +501,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule Consolidate do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run memory consolidation (decay/prune/archive).
 
@@ -525,7 +533,7 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{strategy: params[:strategy] || "full"})
+      ActionObservations.emit_started(__MODULE__, %{strategy: params[:strategy] || "full"})
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -539,15 +547,15 @@ defmodule Arbor.Actions.Memory do
 
         case Arbor.Memory.KnowledgeOps.consolidate(agent_id, opts) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{strategy: strategy})
+            ActionObservations.emit_completed(__MODULE__, %{strategy: strategy})
             {:ok, %{status: "consolidated", strategy: strategy, detail: inspect(result)}}
 
           :ok ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{strategy: strategy})
+            ActionObservations.emit_completed(__MODULE__, %{strategy: strategy})
             {:ok, %{status: "consolidated", strategy: strategy}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Consolidation failed: #{inspect(reason)}"}
         end
       end
@@ -559,6 +567,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule Index do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Index new content into memory.
 
@@ -587,7 +597,7 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+      ActionObservations.emit_started(__MODULE__, %{})
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -595,15 +605,15 @@ defmodule Arbor.Actions.Memory do
 
         case Arbor.Memory.IndexOps.index(agent_id, params.content, metadata) do
           {:ok, _} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, %{status: "indexed"}}
 
           :ok ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, %{status: "indexed"}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Indexing failed: #{inspect(reason)}"}
         end
       end
@@ -615,6 +625,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule LoadWorking do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Load the agent's working memory.
 
@@ -635,21 +647,21 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+      ActionObservations.emit_started(__MODULE__, %{})
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         case Arbor.Memory.WorkingMemoryOps.load_working_memory(agent_id) do
           {:ok, wm} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, %{working_memory: wm}}
 
           wm when is_map(wm) ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, %{working_memory: wm}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Load working memory failed: #{inspect(reason)}"}
         end
       end
@@ -661,6 +673,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule SaveWorking do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Save data to the agent's working memory.
 
@@ -687,21 +701,21 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+      ActionObservations.emit_started(__MODULE__, %{})
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         case Arbor.Memory.WorkingMemoryOps.save_working_memory(agent_id, params.data) do
           :ok ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, %{status: "saved"}}
 
           {:ok, _} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, %{status: "saved"}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Save working memory failed: #{inspect(reason)}"}
         end
       end
@@ -713,6 +727,8 @@ defmodule Arbor.Actions.Memory do
   # ============================================================================
 
   defmodule Reflect do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Review recent memories and knowledge graph statistics.
 
@@ -748,7 +764,7 @@ defmodule Arbor.Actions.Memory do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -776,14 +792,14 @@ defmodule Arbor.Actions.Memory do
             result
           end
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           has_stats: Map.has_key?(result, :stats)
         })
 
         {:ok, result}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

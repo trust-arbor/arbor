@@ -7,9 +7,8 @@ defmodule Arbor.Actions.Observations do
   def emit_failed(module, error), do: emit_projected(:failed, module, error)
 
   def emit_event(type, data) when is_atom(type) and is_map(data) do
-    with {:ok, signals} <- Config.module(:signals) do
-      signals.emit(Config.topic!(:action), type, data)
-    else
+    case Config.module(:signals) do
+      {:ok, signals} -> signals.emit(Config.topic!(:action), type, data)
       _ -> :ok
     end
   rescue

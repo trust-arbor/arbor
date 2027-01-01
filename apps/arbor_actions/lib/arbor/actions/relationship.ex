@@ -19,6 +19,8 @@ defmodule Arbor.Actions.Relationship do
   # ============================================================================
 
   defmodule Get do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Retrieve a relationship by person name.
 
@@ -53,14 +55,14 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
           {:ok, relationship} ->
             summary = summarize_relationship(relationship)
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
+            ActionObservations.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, summary: summary, found: true}}
 
           {:error, :not_found} ->
@@ -72,12 +74,12 @@ defmodule Arbor.Actions.Relationship do
              }}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to get relationship: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -98,6 +100,8 @@ defmodule Arbor.Actions.Relationship do
   # ============================================================================
 
   defmodule Save do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Create or update a relationship record.
 
@@ -151,7 +155,7 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -159,16 +163,16 @@ defmodule Arbor.Actions.Relationship do
 
         case Arbor.Memory.Relationships.save_relationship(agent_id, relationship) do
           {:ok, saved} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
+            ActionObservations.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, saved: true, id: Map.get(saved, :id)}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to save relationship: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -211,6 +215,8 @@ defmodule Arbor.Actions.Relationship do
   # ============================================================================
 
   defmodule Moment do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Record a key moment in a relationship.
 
@@ -254,7 +260,7 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
@@ -272,7 +278,7 @@ defmodule Arbor.Actions.Relationship do
                opts
              ) do
           {:ok, updated} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
+            ActionObservations.emit_completed(__MODULE__, %{name: params.name})
 
             {:ok,
              %{
@@ -283,7 +289,7 @@ defmodule Arbor.Actions.Relationship do
              }}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to add moment: #{inspect(reason)}"}
         end
       else
@@ -291,7 +297,7 @@ defmodule Arbor.Actions.Relationship do
           {:error, "Relationship not found for #{params.name}. Save the relationship first."}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -306,6 +312,8 @@ defmodule Arbor.Actions.Relationship do
   # ============================================================================
 
   defmodule Browse do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     List all known relationships for the agent.
 
@@ -343,7 +351,7 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -366,16 +374,16 @@ defmodule Arbor.Actions.Relationship do
                 }
               end)
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(summaries)})
+            ActionObservations.emit_completed(__MODULE__, %{count: length(summaries)})
             {:ok, %{relationships: summaries, count: length(summaries)}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to list relationships: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -386,6 +394,8 @@ defmodule Arbor.Actions.Relationship do
   # ============================================================================
 
   defmodule Summarize do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Get a detailed or brief summary of a relationship.
 
@@ -423,14 +433,14 @@ defmodule Arbor.Actions.Relationship do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
         case Arbor.Memory.Relationships.get_relationship_by_name(agent_id, params.name) do
           {:ok, relationship} ->
             summary = format_summary(relationship, params[:format] || "full")
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{name: params.name})
+            ActionObservations.emit_completed(__MODULE__, %{name: params.name})
             {:ok, %{name: params.name, summary: summary, format: params[:format] || "full"}}
 
           {:error, :not_found} ->
@@ -442,12 +452,12 @@ defmodule Arbor.Actions.Relationship do
              }}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, "Failed to summarize relationship: #{inspect(reason)}"}
         end
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

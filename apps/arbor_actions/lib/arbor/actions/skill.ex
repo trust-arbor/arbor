@@ -41,6 +41,8 @@ defmodule Arbor.Actions.Skill do
   # -- Search ----------------------------------------------------------------
 
   defmodule Search do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Search the skill library for matching skills.
 
@@ -78,7 +80,7 @@ defmodule Arbor.Actions.Skill do
       opts = [limit: limit, hybrid: params[:hybrid] != false]
       opts = if params[:category], do: Keyword.put(opts, :category, params[:category]), else: opts
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query, limit: limit})
+      ActionObservations.emit_started(__MODULE__, %{query: query, limit: limit})
 
       lib = skill_library_module()
 
@@ -103,7 +105,7 @@ defmodule Arbor.Actions.Skill do
           |> Map.merge(lib.approval_status(skill_field(skill, :name), context[:agent_id]))
         end)
 
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: length(summaries)})
+      ActionObservations.emit_completed(__MODULE__, %{count: length(summaries)})
       {:ok, %{results: summaries, count: length(summaries)}}
     end
 
@@ -114,6 +116,8 @@ defmodule Arbor.Actions.Skill do
   # -- Activate ---------------------------------------------------------------
 
   defmodule Activate do
+    alias Arbor.Actions.Catalog, as: ActionCatalog
+
     @moduledoc """
     Activate an exact operator-approved skill version. Approval never grants its tools.
     Imported provenance remains untrusted, and an active reference is rechecked at each use.
@@ -207,7 +211,7 @@ defmodule Arbor.Actions.Skill do
 
       unauthorized =
         Enum.reject(tools, fn tool ->
-          with {:ok, uri} <- Arbor.Actions.Catalog.tool_name_to_canonical_uri(tool),
+          with {:ok, uri} <- ActionCatalog.tool_name_to_canonical_uri(tool),
                {:ok, :authorized} <-
                  security.authorize(agent_id, uri, :execute, verify_identity: false) do
             true
@@ -223,6 +227,8 @@ defmodule Arbor.Actions.Skill do
   # -- Deactivate -------------------------------------------------------------
 
   defmodule Deactivate do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Deactivate a skill and remove it from working memory.
 
@@ -253,7 +259,7 @@ defmodule Arbor.Actions.Skill do
       agent_id = context[:agent_id] || "unknown"
       memory = Config.memory_module()
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         skill_name: skill_name,
         agent_id: agent_id
       })
@@ -261,7 +267,7 @@ defmodule Arbor.Actions.Skill do
       with %{} = wm <- memory.load_working_memory(agent_id),
            updated = WorkingMemory.deactivate_skill(wm, skill_name),
            :ok <- memory.save_working_memory(agent_id, updated) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           skill_name: skill_name,
           agent_id: agent_id
         })
@@ -269,7 +275,7 @@ defmodule Arbor.Actions.Skill do
         {:ok, %{deactivated: true, name: skill_name}}
       else
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           error
       end
     end
@@ -278,6 +284,8 @@ defmodule Arbor.Actions.Skill do
   # -- ListActive -------------------------------------------------------------
 
   defmodule ListActive do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     alias Arbor.Common.SkillLibrary
 
     @moduledoc """
@@ -301,7 +309,7 @@ defmodule Arbor.Actions.Skill do
     def run(_params, context) do
       agent_id = context[:agent_id] || "unknown"
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{agent_id: agent_id})
+      ActionObservations.emit_started(__MODULE__, %{agent_id: agent_id})
 
       case active_skills(agent_id) do
         {:ok, skills} ->
@@ -315,7 +323,7 @@ defmodule Arbor.Actions.Skill do
               |> Map.merge(SkillLibrary.approval_status(skill.name, agent_id, skill))
             end)
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             count: length(summaries),
             agent_id: agent_id
           })
@@ -323,7 +331,7 @@ defmodule Arbor.Actions.Skill do
           {:ok, %{skills: summaries, count: length(summaries)}}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, "Cannot read the active skills: #{inspect(reason)}"}
       end
     end
@@ -340,6 +348,8 @@ defmodule Arbor.Actions.Skill do
   # -- Import (Phase 4) ------------------------------------------------------
 
   defmodule Import do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Import external skills from a directory.
 
@@ -378,7 +388,7 @@ defmodule Arbor.Actions.Skill do
       path = params[:path]
       approve = params[:approve] || false
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{path: path, approve: approve})
+      ActionObservations.emit_started(__MODULE__, %{path: path, approve: approve})
 
       importer = Arbor.Common.SkillImporter
 
@@ -386,7 +396,7 @@ defmodule Arbor.Actions.Skill do
         # credo:disable-for-next-line Credo.Check.Refactor.Apply
         case apply(importer, :import_from_directory, [path, [approve: approve]]) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               path: path,
               count: result[:count] || 0
             })
@@ -394,7 +404,7 @@ defmodule Arbor.Actions.Skill do
             {:ok, result}
 
           {:error, reason} = error ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+            ActionObservations.emit_failed(__MODULE__, %{
               path: path,
               reason: inspect(reason)
             })

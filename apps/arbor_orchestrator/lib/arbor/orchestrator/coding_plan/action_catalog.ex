@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingPlan.ActionCatalog do
+  alias Arbor.Actions.Catalog, as: ActionsCatalog
+
   @moduledoc """
   Builds a deterministic, JSON-clean snapshot of live Jido action schemas.
 
@@ -169,7 +171,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ActionCatalog do
   end
 
   defp fallback_modules do
-    Arbor.Actions.Catalog.list_actions()
+    ActionsCatalog.list_actions()
     |> modules_from_facade()
   rescue
     exception ->

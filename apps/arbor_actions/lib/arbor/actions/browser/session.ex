@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Browser.StartSession do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Start a new browser session. No existing session required.
 
@@ -27,15 +29,15 @@ defmodule Arbor.Actions.Browser.StartSession do
   @impl true
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       case JidoBrowser.Actions.StartSession.run(params, %{}) do
         {:ok, result} ->
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{adapter: result[:adapter]})
+          ActionObservations.emit_completed(__MODULE__, %{adapter: result[:adapter]})
           {:ok, result}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, Browser.format_error(reason)}
       end
     end)
@@ -43,6 +45,8 @@ defmodule Arbor.Actions.Browser.StartSession do
 end
 
 defmodule Arbor.Actions.Browser.EndSession do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   End the current browser session and release resources.
 
@@ -66,15 +70,15 @@ defmodule Arbor.Actions.Browser.EndSession do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.EndSession.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)
@@ -83,6 +87,8 @@ defmodule Arbor.Actions.Browser.EndSession do
 end
 
 defmodule Arbor.Actions.Browser.GetStatus do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Get the current browser session status (URL, title, alive?).
 
@@ -106,15 +112,15 @@ defmodule Arbor.Actions.Browser.GetStatus do
   def run(params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.GetStatus.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{url: result[:url]})
+            ActionObservations.emit_completed(__MODULE__, %{url: result[:url]})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

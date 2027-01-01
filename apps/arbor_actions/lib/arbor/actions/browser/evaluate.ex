@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Browser.Evaluate do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Execute arbitrary JavaScript in the browser context.
 
@@ -30,15 +32,15 @@ defmodule Arbor.Actions.Browser.Evaluate do
   def run(%{script: _script} = params, context) do
     Browser.with_authorized_principal(context, __MODULE__, fn ->
       Browser.with_session(context, fn session ->
-        Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+        ActionObservations.emit_started(__MODULE__, %{})
 
         case JidoBrowser.Actions.Evaluate.run(Map.put(params, :session, session), %{}) do
           {:ok, result} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{})
+            ActionObservations.emit_completed(__MODULE__, %{})
             {:ok, result}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, Browser.format_error(reason)}
         end
       end)

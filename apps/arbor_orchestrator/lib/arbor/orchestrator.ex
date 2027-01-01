@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator do
+  alias Arbor.Actions.Catalog, as: ActionsCatalog
+
   alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
 
   @moduledoc """
@@ -227,7 +229,7 @@ defmodule Arbor.Orchestrator do
     |> Enum.reduce_while({:ok, []}, fn node, {:ok, modules} ->
       if Arbor.Orchestrator.Handlers.Registry.node_type(node) == "exec" and
            node.attrs["target"] == "action" do
-        case Arbor.Actions.Catalog.name_to_module(node.attrs["action"]) do
+        case ActionsCatalog.name_to_module(node.attrs["action"]) do
           {:ok, module} -> {:cont, {:ok, [module | modules]}}
           _ -> {:halt, {:error, :native_execution_binding_refused}}
         end

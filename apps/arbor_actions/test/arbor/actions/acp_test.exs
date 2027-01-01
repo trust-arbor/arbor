@@ -106,6 +106,8 @@ defmodule Arbor.Actions.AcpTest.FakeAI do
 end
 
 defmodule Arbor.Actions.AcpTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use Arbor.Actions.ActionCase, async: false
 
   alias Arbor.Actions.Acp
@@ -2021,14 +2023,14 @@ defmodule Arbor.Actions.AcpTest do
 
   describe "name_to_module integration" do
     test "acp actions are discoverable by name" do
-      assert {:ok, Acp.StartSession} = Arbor.Actions.Catalog.name_to_module("acp.start_session")
-      assert {:ok, Acp.SendMessage} = Arbor.Actions.Catalog.name_to_module("acp.send_message")
-      assert {:ok, Acp.SessionStatus} = Arbor.Actions.Catalog.name_to_module("acp.session_status")
-      assert {:ok, Acp.CloseSession} = Arbor.Actions.Catalog.name_to_module("acp.close_session")
+      assert {:ok, Acp.StartSession} = ActionCatalog.name_to_module("acp.start_session")
+      assert {:ok, Acp.SendMessage} = ActionCatalog.name_to_module("acp.send_message")
+      assert {:ok, Acp.SessionStatus} = ActionCatalog.name_to_module("acp.session_status")
+      assert {:ok, Acp.CloseSession} = ActionCatalog.name_to_module("acp.close_session")
     end
 
     test "acp actions appear in list_actions with unchanged canonical URIs" do
-      actions = Arbor.Actions.Catalog.list_actions()
+      actions = ActionCatalog.list_actions()
       assert Map.has_key?(actions, :acp)
       assert length(actions[:acp]) == 4
 

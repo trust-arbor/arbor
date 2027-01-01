@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.CodingChangePipelineTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   alias Arbor.Actions.Host.Review, as: HostReview
 
   @moduledoc """
@@ -2900,7 +2902,7 @@ defmodule Arbor.Orchestrator.CodingChangePipelineTest do
 
       # Resolve each name the same way ActionsExecutor does
       for action <- exec_actions do
-        assert {:ok, mod} = Arbor.Actions.Catalog.name_to_module(action),
+        assert {:ok, mod} = ActionCatalog.name_to_module(action),
                "action #{action} does not resolve"
 
         assert is_atom(mod)

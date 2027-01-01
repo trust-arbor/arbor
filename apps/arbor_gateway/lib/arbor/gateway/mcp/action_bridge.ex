@@ -1,4 +1,6 @@
 defmodule Arbor.Gateway.MCP.ActionBridge do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Bridges Arbor action modules into MCP tool definitions.
 
@@ -55,10 +57,10 @@ defmodule Arbor.Gateway.MCP.ActionBridge do
     # Central exposure boundary: never surface pipeline_internal graph syscalls.
     actions =
       if function_exported?(Arbor.Actions.Catalog, :exposed_actions, 0) do
-        Arbor.Actions.Catalog.exposed_actions()
+        ActionCatalog.exposed_actions()
       else
-        Arbor.Actions.Catalog.all_actions()
-        |> Enum.reject(&Arbor.Actions.Catalog.pipeline_internal_action?/1)
+        ActionCatalog.all_actions()
+        |> Enum.reject(&ActionCatalog.pipeline_internal_action?/1)
       end
 
     to_mcp_tools(actions)

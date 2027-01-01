@@ -1,4 +1,6 @@
 defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Mandatory middleware that checks capability authorization before node execution.
 
@@ -660,7 +662,7 @@ defmodule Arbor.Orchestrator.Middleware.CapabilityCheck do
   end
 
   defp action_resource(action) when is_binary(action) and action != "" do
-    case Arbor.Actions.Catalog.tool_name_to_canonical_uri(action) do
+    case ActionCatalog.tool_name_to_canonical_uri(action) do
       {:ok, resource} -> resource
       :error -> @orchestrator_uri_prefix <> "exec"
     end

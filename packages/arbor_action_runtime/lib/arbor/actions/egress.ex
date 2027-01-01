@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Egress do
+  alias Arbor.Actions.Runtime.Config, as: RuntimeConfig
+
   @moduledoc """
   Effect-class and egress-tier resolution for actions (2026-06-14 egress decision).
 
@@ -172,7 +174,7 @@ defmodule Arbor.Actions.Egress do
 
   defp gate_on_premises?(opts) do
     Keyword.get_lazy(opts, :gate_on_premises, fn ->
-      Arbor.Actions.Runtime.Config.module!(:policy).gate_on_premises_egress()
+      RuntimeConfig.module!(:policy).gate_on_premises_egress()
     end)
   end
 end

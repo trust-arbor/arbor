@@ -1,4 +1,7 @@
 defmodule Arbor.Orchestrator.ActionsExecutor do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+  alias Arbor.Actions.Host.Resources, as: HostResources
+
   alias Arbor.Actions.Scheduler, as: RoutineAdmission
 
   @moduledoc """
@@ -274,10 +277,10 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
   """
   @spec build_action_map() :: %{String.t() => module()}
   def build_action_map do
-    Arbor.Actions.Catalog.all_actions()
+    ActionCatalog.all_actions()
     |> Enum.flat_map(fn module ->
       tool = module.to_tool()
-      canonical = Arbor.Actions.Catalog.action_module_to_name(module)
+      canonical = ActionCatalog.action_module_to_name(module)
       # Include both canonical (dot) and Jido (underscore) names
       if canonical == tool.name do
         [{canonical, module}]
@@ -793,7 +796,7 @@ defmodule Arbor.Orchestrator.ActionsExecutor do
 
   # `action_params/3` has made the path absolute already.
   defp file_opts(action_module, resource, params, agent_id) do
-    Arbor.Actions.Host.Resources.authorization_file_opts(action_module, resource, params, %{
+    HostResources.authorization_file_opts(action_module, resource, params, %{
       agent_id: agent_id
     })
   end

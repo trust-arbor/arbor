@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.SessionExecutionTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.SessionExecution
@@ -13,8 +15,8 @@ defmodule Arbor.Actions.SessionExecutionTest do
     test "session_exec_* are graph syscalls, not ordinary tools" do
       for module <- [SessionExecution.RouteActions, SessionExecution.ExecuteActions] do
         assert "pipeline_internal" in Enum.map(module.tags(), &to_string/1)
-        assert Arbor.Actions.Catalog.pipeline_internal_action?(module)
-        refute module in Arbor.Actions.Catalog.exposed_actions()
+        assert ActionCatalog.pipeline_internal_action?(module)
+        refute module in ActionCatalog.exposed_actions()
       end
     end
   end

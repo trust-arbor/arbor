@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   alias Arbor.Actions.Host.Workspaces, as: HostWorkspaces
 
   use Arbor.Actions.ActionCase, async: true
@@ -38,19 +40,19 @@ defmodule Arbor.Actions.Coding.WorkspaceLifecycleStatusTest do
   end
 
   test "lifecycle status action is registered, read-only, and executable" do
-    assert Workspace.LifecycleStatus in Arbor.Actions.Catalog.list_actions().coding
-    assert Workspace.LifecycleStatus in Arbor.Actions.Catalog.list_exposed_actions().coding
+    assert Workspace.LifecycleStatus in ActionCatalog.list_actions().coding
+    assert Workspace.LifecycleStatus in ActionCatalog.list_exposed_actions().coding
 
     assert {:ok, Workspace.LifecycleStatus} =
-             Arbor.Actions.Catalog.name_to_module("coding.workspace.lifecycle_status")
+             ActionCatalog.name_to_module("coding.workspace.lifecycle_status")
 
     assert {:ok, Workspace.LifecycleStatus} =
-             Arbor.Actions.Catalog.name_to_module("coding_workspace_lifecycle_status")
+             ActionCatalog.name_to_module("coding_workspace_lifecycle_status")
 
     assert Actions.canonical_uri_for(Workspace.LifecycleStatus, %{}) ==
              "arbor://action/coding/workspace/status"
 
-    assert Arbor.Actions.Catalog.tool_name_to_canonical_uri("coding_workspace_lifecycle_status") ==
+    assert ActionCatalog.tool_name_to_canonical_uri("coding_workspace_lifecycle_status") ==
              {:ok, "arbor://action/coding/workspace/status"}
 
     assert Workspace.LifecycleStatus.name() == "coding_workspace_lifecycle_status"

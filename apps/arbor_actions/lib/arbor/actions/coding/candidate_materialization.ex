@@ -9,6 +9,8 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization do
 end
 
 defmodule Arbor.Actions.Coding.CandidateMaterialization.Materialize do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Materialize a compiler-owned CandidateMaterialization descriptor into the
   existing object-backed validation resource path.
@@ -110,7 +112,7 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.Materialize do
   @impl true
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(params, context) when is_map(params) and is_map(context) do
-    Arbor.Actions.Observations.emit_started(__MODULE__, %{
+    ActionObservations.emit_started(__MODULE__, %{
       workspace_id: param(params, :workspace_id)
     })
 
@@ -155,14 +157,14 @@ defmodule Arbor.Actions.Coding.CandidateMaterialization.Materialize do
 
     case result do
       {:ok, payload} ->
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           workspace_id: payload["workspace_id"]
         })
 
         {:ok, payload}
 
       {:error, reason} = error ->
-        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+        ActionObservations.emit_failed(__MODULE__, reason)
         error
     end
   end

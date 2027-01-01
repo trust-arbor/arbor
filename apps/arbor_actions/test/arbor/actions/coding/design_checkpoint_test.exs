@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.DesignCheckpointTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   alias Arbor.Actions.Host.Review, as: HostReview
 
   use ExUnit.Case, async: true
@@ -863,21 +865,21 @@ defmodule Arbor.Actions.Coding.DesignCheckpointTest do
   test "catalogs canonical internal actions without exposing them" do
     alias Arbor.Actions.Coding.DesignCheckpoint.{Capture, Load}
 
-    assert Parse in Arbor.Actions.Catalog.list_actions()[:coding]
-    assert Capture in Arbor.Actions.Catalog.list_actions()[:coding]
-    assert Open in Arbor.Actions.Catalog.list_actions()[:coding]
-    assert Await in Arbor.Actions.Catalog.list_actions()[:coding]
-    assert Load in Arbor.Actions.Catalog.list_actions()[:coding]
+    assert Parse in ActionCatalog.list_actions()[:coding]
+    assert Capture in ActionCatalog.list_actions()[:coding]
+    assert Open in ActionCatalog.list_actions()[:coding]
+    assert Await in ActionCatalog.list_actions()[:coding]
+    assert Load in ActionCatalog.list_actions()[:coding]
     assert Parse.effect_class() == :read
     assert Parse.execution_idempotency() == :read_only
     assert Open.effect_class() == :network_egress
     assert Await.effect_class() == :read
     assert Await.execution_idempotency() == :read_only
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(Parse)
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(Capture)
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(Open)
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(Await)
-    assert Arbor.Actions.Catalog.pipeline_internal_action?(Load)
+    assert ActionCatalog.pipeline_internal_action?(Parse)
+    assert ActionCatalog.pipeline_internal_action?(Capture)
+    assert ActionCatalog.pipeline_internal_action?(Open)
+    assert ActionCatalog.pipeline_internal_action?(Await)
+    assert ActionCatalog.pipeline_internal_action?(Load)
 
     assert Arbor.Actions.canonical_uri_for(Parse, %{}) ==
              "arbor://action/coding/design_checkpoint/parse"
@@ -894,11 +896,11 @@ defmodule Arbor.Actions.Coding.DesignCheckpointTest do
     assert Arbor.Actions.canonical_uri_for(Load, %{}) ==
              "arbor://action/coding/design_checkpoint/load"
 
-    refute Parse in Arbor.Actions.Catalog.exposed_actions()
-    refute Capture in Arbor.Actions.Catalog.exposed_actions()
-    refute Open in Arbor.Actions.Catalog.exposed_actions()
-    refute Await in Arbor.Actions.Catalog.exposed_actions()
-    refute Load in Arbor.Actions.Catalog.exposed_actions()
+    refute Parse in ActionCatalog.exposed_actions()
+    refute Capture in ActionCatalog.exposed_actions()
+    refute Open in ActionCatalog.exposed_actions()
+    refute Await in ActionCatalog.exposed_actions()
+    refute Load in ActionCatalog.exposed_actions()
   end
 
   test "max_design_bytes is the contract sole authority and admits 17585 bytes" do

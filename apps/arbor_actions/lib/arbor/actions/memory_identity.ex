@@ -16,6 +16,8 @@ defmodule Arbor.Actions.MemoryIdentity do
   # ============================================================================
 
   defmodule AddInsight do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Record a self-insight about thinking patterns.
 
@@ -59,7 +61,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -71,11 +73,11 @@ defmodule Arbor.Actions.MemoryIdentity do
 
         case Arbor.Memory.IdentityOps.add_insight(agent_id, params.content, category, opts) do
           {:ok, %Arbor.Memory.SelfKnowledge{} = sk} ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{category: category})
+            ActionObservations.emit_completed(__MODULE__, %{category: category})
             {:ok, %{category: category, stored: true, type: :self_knowledge, version: sk.version}}
 
           {:ok, node_id} when is_binary(node_id) ->
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               category: category,
               node_id: node_id
             })
@@ -83,12 +85,12 @@ defmodule Arbor.Actions.MemoryIdentity do
             {:ok, %{category: category, stored: true, type: :knowledge_node, node_id: node_id}}
 
           {:error, reason} ->
-            Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+            ActionObservations.emit_failed(__MODULE__, reason)
             {:error, reason}
         end
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -102,6 +104,8 @@ defmodule Arbor.Actions.MemoryIdentity do
   # ============================================================================
 
   defmodule ReadSelf do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Query the agent's self-knowledge profile.
 
@@ -150,7 +154,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -165,11 +169,11 @@ defmodule Arbor.Actions.MemoryIdentity do
             %{data: result}
           end
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{aspect: aspect})
+        ActionObservations.emit_completed(__MODULE__, %{aspect: aspect})
         {:ok, Map.put(result, :aspect, aspect)}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end
@@ -180,6 +184,8 @@ defmodule Arbor.Actions.MemoryIdentity do
   # ============================================================================
 
   defmodule IntrospectMemory do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Get memory system statistics and configuration.
 
@@ -205,7 +211,7 @@ defmodule Arbor.Actions.MemoryIdentity do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id) do
@@ -249,11 +255,11 @@ defmodule Arbor.Actions.MemoryIdentity do
               result
           end
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{sections: Map.keys(result)})
+        ActionObservations.emit_completed(__MODULE__, %{sections: Map.keys(result)})
         {:ok, result}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, reason}
       end
     end

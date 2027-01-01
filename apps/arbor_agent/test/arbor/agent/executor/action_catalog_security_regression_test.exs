@@ -1,4 +1,6 @@
 defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   Exercises the trusted runtime Executor ingress with real held capabilities,
   Actions authorization and Memory proposals. This lookup repair does not add
@@ -84,7 +86,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
 
   test "existing public Actions catalog owns MemoryReview aliases and capability resources" do
     for {names, module, uri} <- action_cases(), name <- names do
-      assert {:ok, ^module} = Arbor.Actions.Catalog.name_to_module(to_string(name))
+      assert {:ok, ^module} = ActionCatalog.name_to_module(to_string(name))
       assert Actions.canonical_uri_for(module, %{}) == uri
     end
   end

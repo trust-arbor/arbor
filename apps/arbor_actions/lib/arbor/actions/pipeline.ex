@@ -50,6 +50,8 @@ defmodule Arbor.Actions.Pipeline do
   @source_file_post_read_hook_key {__MODULE__, :source_file_post_read_hook}
 
   defmodule Run do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Execute a DOT pipeline via the orchestrator engine.
 
@@ -113,7 +115,7 @@ defmodule Arbor.Actions.Pipeline do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         has_source: is_binary(params[:source]),
         has_source_file: is_binary(params[:source_file])
       })
@@ -136,7 +138,7 @@ defmodule Arbor.Actions.Pipeline do
           duration_ms: duration_ms
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           status: status,
           nodes_executed: result.nodes_executed,
           duration_ms: duration_ms
@@ -145,7 +147,7 @@ defmodule Arbor.Actions.Pipeline do
         {:ok, result}
       else
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
+          ActionObservations.emit_failed(__MODULE__, %{reason: inspect(reason)})
           error
       end
     end
@@ -178,6 +180,8 @@ defmodule Arbor.Actions.Pipeline do
   end
 
   defmodule Validate do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Validate a DOT pipeline without executing it.
 
@@ -232,7 +236,7 @@ defmodule Arbor.Actions.Pipeline do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+      ActionObservations.emit_started(__MODULE__, %{})
 
       with {:ok, authority} <- Pipeline.verified_source_authority(params, context),
            {:ok, dot_source} <- Pipeline.resolve_source(params, authority),
@@ -247,7 +251,7 @@ defmodule Arbor.Actions.Pipeline do
           warning_count: warnings
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           valid: result.valid,
           error_count: errors,
           warning_count: warnings
@@ -256,7 +260,7 @@ defmodule Arbor.Actions.Pipeline do
         {:ok, result}
       else
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
+          ActionObservations.emit_failed(__MODULE__, %{reason: inspect(reason)})
           error
       end
     end

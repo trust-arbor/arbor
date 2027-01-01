@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use Arbor.Actions.ActionCase, async: true
 
   alias Arbor.Actions
@@ -27,7 +29,7 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
 
   describe "discovery and canonical URIs" do
     test "workspace lease actions are discoverable under the coding category" do
-      coding = Arbor.Actions.Catalog.list_actions().coding
+      coding = ActionCatalog.list_actions().coding
 
       assert Workspace.Acquire in coding
       assert Workspace.Inspect in coding
@@ -35,19 +37,19 @@ defmodule Arbor.Actions.Coding.WorkspaceLeaseTest do
       assert Workspace.CommittedChange in coding
 
       assert {:ok, Workspace.Acquire} =
-               Arbor.Actions.Catalog.name_to_module("coding.workspace.acquire")
+               ActionCatalog.name_to_module("coding.workspace.acquire")
 
       assert {:ok, Workspace.Inspect} =
-               Arbor.Actions.Catalog.name_to_module("coding.workspace.inspect")
+               ActionCatalog.name_to_module("coding.workspace.inspect")
 
       assert {:ok, Workspace.Release} =
-               Arbor.Actions.Catalog.name_to_module("coding.workspace.release")
+               ActionCatalog.name_to_module("coding.workspace.release")
 
       assert {:ok, Workspace.CommittedChange} =
-               Arbor.Actions.Catalog.name_to_module("coding.workspace.committed_change")
+               ActionCatalog.name_to_module("coding.workspace.committed_change")
 
       assert {:ok, Workspace.CommittedChange} =
-               Arbor.Actions.Catalog.name_to_module("coding_workspace_committed_change")
+               ActionCatalog.name_to_module("coding_workspace_committed_change")
 
       assert Actions.canonical_uri_for(Workspace.Acquire, %{}) ==
                "arbor://action/coding/workspace/acquire"

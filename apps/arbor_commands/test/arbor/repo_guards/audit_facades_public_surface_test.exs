@@ -1,4 +1,6 @@
 defmodule Arbor.RepoGuards.AuditFacadesPublicSurfaceTest do
+  alias Arbor.RepoGuards.RuntimePortAssertions, as: RepoGuardsRuntimePortAssertions
+
   use ExUnit.Case, async: true
 
   @moduletag :fast
@@ -54,7 +56,7 @@ defmodule Arbor.RepoGuards.AuditFacadesPublicSurfaceTest do
       assert MapSet.subset?(MapSet.new(expected), MapSet.new(imports))
     end
 
-    Arbor.RepoGuards.RuntimePortAssertions.assert_runtime_port(
+    RepoGuardsRuntimePortAssertions.assert_runtime_port(
       Arbor.Actions,
       :invocation_audit,
       @invocation_facade,

@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.SessionLlmTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use ExUnit.Case, async: true
 
   alias Arbor.Actions.SessionLlm
@@ -12,8 +14,8 @@ defmodule Arbor.Actions.SessionLlmTest do
   describe "pipeline_internal classification" do
     test "session_llm_build_prompt is a graph syscall, not an ordinary tool" do
       assert "pipeline_internal" in Enum.map(SessionLlm.BuildPrompt.tags(), &to_string/1)
-      assert Arbor.Actions.Catalog.pipeline_internal_action?(SessionLlm.BuildPrompt)
-      refute SessionLlm.BuildPrompt in Arbor.Actions.Catalog.exposed_actions()
+      assert ActionCatalog.pipeline_internal_action?(SessionLlm.BuildPrompt)
+      refute SessionLlm.BuildPrompt in ActionCatalog.exposed_actions()
     end
   end
 

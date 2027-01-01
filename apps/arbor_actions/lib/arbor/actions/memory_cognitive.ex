@@ -16,6 +16,8 @@ defmodule Arbor.Actions.MemoryCognitive do
   # ============================================================================
 
   defmodule AdjustPreference do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Adjust cognitive preferences.
 
@@ -54,14 +56,14 @@ defmodule Arbor.Actions.MemoryCognitive do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            param_atom <- MemoryHelpers.safe_to_atom(params.param),
            {:ok, _prefs} <-
              Arbor.Memory.IdentityOps.adjust_preference(agent_id, param_atom, params.value) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{param: param_atom})
+        ActionObservations.emit_completed(__MODULE__, %{param: param_atom})
 
         {:ok,
          %{
@@ -75,7 +77,7 @@ defmodule Arbor.Actions.MemoryCognitive do
           err
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_reason(reason)}
       end
     end
@@ -93,6 +95,8 @@ defmodule Arbor.Actions.MemoryCognitive do
   # ============================================================================
 
   defmodule PinMemory do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Pin a memory to protect it from decay.
 
@@ -127,25 +131,25 @@ defmodule Arbor.Actions.MemoryCognitive do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, _prefs} <- Arbor.Memory.IdentityOps.pin_memory(agent_id, params.node_id) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{node_id: params.node_id})
+        ActionObservations.emit_completed(__MODULE__, %{node_id: params.node_id})
         {:ok, %{node_id: params.node_id, pinned: true}}
       else
         {:error, :missing_agent_id} = err ->
           err
 
         {:error, :max_pins_reached} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, :max_pins_reached)
+          ActionObservations.emit_failed(__MODULE__, :max_pins_reached)
 
           {:error,
            "Maximum pins reached (limit 10). Unpin an existing memory first with memory_unpin."}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_reason(reason)}
       end
     end
@@ -161,6 +165,8 @@ defmodule Arbor.Actions.MemoryCognitive do
   # ============================================================================
 
   defmodule UnpinMemory do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Unpin a memory, allowing it to decay normally.
 
@@ -189,19 +195,19 @@ defmodule Arbor.Actions.MemoryCognitive do
 
     @impl true
     def run(params, context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, agent_id} <- MemoryHelpers.extract_agent_id(context, params),
            :ok <- MemoryHelpers.ensure_memory(agent_id),
            {:ok, _prefs} <- Arbor.Memory.IdentityOps.unpin_memory(agent_id, params.node_id) do
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{node_id: params.node_id})
+        ActionObservations.emit_completed(__MODULE__, %{node_id: params.node_id})
         {:ok, %{node_id: params.node_id, unpinned: true}}
       else
         {:error, :missing_agent_id} = err ->
           err
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_reason(reason)}
       end
     end

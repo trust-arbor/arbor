@@ -16,13 +16,15 @@ defmodule Arbor.Orchestrator.Pipelines.SessionCheckpointRetirementTest do
   @turn_path Path.expand("../../../../specs/pipelines/session/turn.dot", __DIR__)
 
   defmodule ActionExecutor do
+    alias Arbor.Actions.Catalog, as: ActionCatalog
+
     def execute("session.classify", _params, _workdir, _opts) do
       {:ok, Jason.encode!(%{input_type: "blocked", block_reason: "test classification"})}
     end
 
     def execute(action, params, _workdir, opts)
         when action in ["session_memory.update", "session_memory.checkpoint"] do
-      {:ok, module} = Arbor.Actions.Catalog.name_to_module(action)
+      {:ok, module} = ActionCatalog.name_to_module(action)
 
       # The public facade authorizes this principal (granted in setup); these
       # graph syscalls are pipeline-internal, as an Engine exec node runs them.

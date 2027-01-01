@@ -41,6 +41,8 @@ defmodule Arbor.Actions.Eval do
   @eval_mod Arbor.Eval
 
   defmodule Check do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Run code quality checks on code or files.
 
@@ -97,7 +99,7 @@ defmodule Arbor.Actions.Eval do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{
+      ActionObservations.emit_started(__MODULE__, %{
         has_code: is_binary(params[:code]),
         has_file: is_binary(params[:file])
       })
@@ -114,7 +116,7 @@ defmodule Arbor.Actions.Eval do
           check_count: length(results)
         }
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           passed: all_passed,
           violation_count: violation_count,
           check_count: length(results)
@@ -123,7 +125,7 @@ defmodule Arbor.Actions.Eval do
         {:ok, result}
       else
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
+          ActionObservations.emit_failed(__MODULE__, %{reason: inspect(reason)})
           error
       end
     end
@@ -140,6 +142,8 @@ defmodule Arbor.Actions.Eval do
   end
 
   defmodule ListRuns do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Query past eval runs with optional filters.
 
@@ -194,7 +198,7 @@ defmodule Arbor.Actions.Eval do
     @impl true
     @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{})
+      ActionObservations.emit_started(__MODULE__, %{})
 
       filters = EvalActions.build_filters(params)
 
@@ -207,17 +211,19 @@ defmodule Arbor.Actions.Eval do
             count: length(limited)
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{count: result.count})
+          ActionObservations.emit_completed(__MODULE__, %{count: result.count})
           {:ok, result}
 
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
+          ActionObservations.emit_failed(__MODULE__, %{reason: inspect(reason)})
           error
       end
     end
   end
 
   defmodule GetRun do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Get a specific eval run with its results.
 
@@ -261,7 +267,7 @@ defmodule Arbor.Actions.Eval do
     def run(params, _context) do
       run_id = params[:run_id]
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{run_id: run_id})
+      ActionObservations.emit_started(__MODULE__, %{run_id: run_id})
 
       case EvalActions.get_eval_run(run_id) do
         {:ok, run_data} ->
@@ -270,14 +276,14 @@ defmodule Arbor.Actions.Eval do
             found: true
           }
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{run_id: run_id})
+          ActionObservations.emit_completed(__MODULE__, %{run_id: run_id})
           {:ok, result}
 
         {:error, :not_found} ->
           {:ok, %{run: nil, found: false}}
 
         {:error, reason} = error ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+          ActionObservations.emit_failed(__MODULE__, %{
             run_id: run_id,
             reason: inspect(reason)
           })

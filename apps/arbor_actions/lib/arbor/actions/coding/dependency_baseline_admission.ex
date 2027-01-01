@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.DependencyBaselineAdmission do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Pre-worker admission gate: does the exact acquired base commit's mix.lock
   match the verified startup-pinned Linux dependency baseline?
@@ -54,26 +56,26 @@ defmodule Arbor.Actions.Coding.DependencyBaselineAdmission do
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(%{repo_path: repo_path, base_commit: base_commit}, _context)
       when is_binary(repo_path) and is_binary(base_commit) do
-    Arbor.Actions.Observations.emit_started(__MODULE__, %{repo_path: repo_path})
+    ActionObservations.emit_started(__MODULE__, %{repo_path: repo_path})
 
     case admit(repo_path, base_commit) do
       {:ok, result} ->
-        Arbor.Actions.Observations.emit_completed(__MODULE__, result)
+        ActionObservations.emit_completed(__MODULE__, result)
         {:ok, result}
 
       {:error, reason} = error ->
-        Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+        ActionObservations.emit_failed(__MODULE__, reason)
         error
     end
   rescue
     _exception ->
       reason = {:dependency_baseline_admission_failed, :mix_lock_unreadable_at_base_commit}
-      Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+      ActionObservations.emit_failed(__MODULE__, reason)
       {:error, reason}
   catch
     _kind, _reason ->
       reason = {:dependency_baseline_admission_failed, :mix_lock_unreadable_at_base_commit}
-      Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+      ActionObservations.emit_failed(__MODULE__, reason)
       {:error, reason}
   end
 

@@ -41,6 +41,8 @@
           "packages/arbor_llm/test/",
           "packages/arbor_memory/lib/",
           "packages/arbor_memory/test/",
+          "packages/arbor_action_runtime/lib/",
+          "packages/arbor_action_runtime/test/",
           "packages/arbor_persistence/lib/",
           "packages/arbor_persistence/test/",
           "packages/arbor_persistence_sql/lib/",

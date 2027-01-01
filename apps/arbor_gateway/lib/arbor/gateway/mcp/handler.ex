@@ -1,4 +1,6 @@
 defmodule Arbor.Gateway.MCP.Handler do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   @moduledoc """
   MCP server handler for Arbor.
 
@@ -2059,7 +2061,7 @@ defmodule Arbor.Gateway.MCP.Handler do
         # Fallback: resolve then reject pipeline_internal.
         case find_action_module(action_name) do
           {:ok, mod} ->
-            if Arbor.Actions.Catalog.pipeline_internal_action?(mod) do
+            if ActionCatalog.pipeline_internal_action?(mod) do
               {:error, :pipeline_internal_not_exposed}
             else
               {:ok, mod}
@@ -2073,7 +2075,7 @@ defmodule Arbor.Gateway.MCP.Handler do
 
   defp pipeline_internal_name?(name) when is_binary(name) do
     case find_action_module(name) do
-      {:ok, mod} -> Arbor.Actions.Catalog.pipeline_internal_action?(mod)
+      {:ok, mod} -> ActionCatalog.pipeline_internal_action?(mod)
       _ -> false
     end
   end
@@ -2081,8 +2083,7 @@ defmodule Arbor.Gateway.MCP.Handler do
   defp filter_pipeline_internal_map(actions_map) when is_map(actions_map) do
     actions_map
     |> Enum.map(fn {category, modules} ->
-      {category,
-       Enum.reject(List.wrap(modules), &Arbor.Actions.Catalog.pipeline_internal_action?/1)}
+      {category, Enum.reject(List.wrap(modules), &ActionCatalog.pipeline_internal_action?/1)}
     end)
     |> Enum.reject(fn {_c, modules} -> modules == [] end)
     |> Map.new()

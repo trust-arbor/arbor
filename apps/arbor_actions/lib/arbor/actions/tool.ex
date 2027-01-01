@@ -12,6 +12,9 @@ defmodule Arbor.Actions.Tool do
   """
 
   defmodule FindTools do
+    alias Arbor.Actions.Catalog, as: ActionCatalog
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Search for available tools by query and return their full schemas.
 
@@ -55,7 +58,7 @@ defmodule Arbor.Actions.Tool do
       query = params[:query]
       limit = params[:limit] || 10
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{query: query, limit: limit})
+      ActionObservations.emit_started(__MODULE__, %{query: query, limit: limit})
 
       resolver = Arbor.Common.CapabilityResolver
       executor_mod = executor_module()
@@ -94,7 +97,7 @@ defmodule Arbor.Actions.Tool do
 
       tool_names = Enum.map(tools, fn t -> get_in(t, ["function", "name"]) end)
 
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+      ActionObservations.emit_completed(__MODULE__, %{
         count: length(tools),
         tool_names: tool_names
       })
@@ -117,7 +120,7 @@ defmodule Arbor.Actions.Tool do
     defp obtainable_names(context) do
       case context[:agent_id] || context["agent_id"] do
         id when is_binary(id) and id != "" ->
-          case Arbor.Actions.Catalog.discoverable_tool_names(id) do
+          case ActionCatalog.discoverable_tool_names(id) do
             {:ok, names} -> MapSet.new(names)
             {:error, _} -> MapSet.new()
           end

@@ -52,6 +52,8 @@ defmodule Arbor.Actions.Code do
   """
 
   defmodule CompileAndTest do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Compile and run tests in the agent's worktree.
 
@@ -141,7 +143,7 @@ defmodule Arbor.Actions.Code do
         end
       end
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{file: file, worktree: worktree})
+      ActionObservations.emit_started(__MODULE__, %{file: file, worktree: worktree})
 
       # First, compile the project
       compile_result = run_compile(worktree, context)
@@ -157,7 +159,7 @@ defmodule Arbor.Actions.Code do
               errors: []
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{compiled: true})
+            ActionObservations.emit_completed(__MODULE__, %{compiled: true})
             {:ok, result}
           else
             # Run tests
@@ -173,11 +175,11 @@ defmodule Arbor.Actions.Code do
             errors: errors
           }
 
-          Arbor.Actions.Observations.emit_failed(__MODULE__, "Compilation failed")
+          ActionObservations.emit_failed(__MODULE__, "Compilation failed")
           {:ok, result}
 
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     catch
@@ -245,7 +247,7 @@ defmodule Arbor.Actions.Code do
               errors: []
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               compiled: true,
               tests_passed: true
             })
@@ -260,7 +262,7 @@ defmodule Arbor.Actions.Code do
               errors: []
             }
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               compiled: true,
               tests_passed: false
             })
@@ -278,7 +280,7 @@ defmodule Arbor.Actions.Code do
             execution_failed: true
           }
 
-          Arbor.Actions.Observations.emit_failed(
+          ActionObservations.emit_failed(
             __MODULE__,
             "Test execution failed: #{inspect(reason)}"
           )
@@ -351,6 +353,8 @@ defmodule Arbor.Actions.Code do
   end
 
   defmodule HotLoad do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Hot-load a module into the running VM with automatic rollback.
 
@@ -457,7 +461,7 @@ defmodule Arbor.Actions.Code do
       verify_fn = params[:verify_fn]
       timeout = params[:rollback_timeout_ms] || 30_000
 
-      Arbor.Actions.Observations.emit_started(__MODULE__, %{module: module_str})
+      ActionObservations.emit_started(__MODULE__, %{module: module_str})
 
       with {:ok, module} <- parse_module(module_str),
            :ok <- check_not_protected(module),
@@ -470,7 +474,7 @@ defmodule Arbor.Actions.Code do
         # Load the new module
         {:ok, result} = load_module(module, verify_fn, timeout, original_binary)
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+        ActionObservations.emit_completed(__MODULE__, %{
           module: module_str,
           loaded: result.loaded,
           verification_passed: result.verification_passed,
@@ -480,7 +484,7 @@ defmodule Arbor.Actions.Code do
         {:ok, result}
       else
         {:error, reason} ->
-          Arbor.Actions.Observations.emit_failed(__MODULE__, reason)
+          ActionObservations.emit_failed(__MODULE__, reason)
           {:error, format_error(reason)}
       end
     end

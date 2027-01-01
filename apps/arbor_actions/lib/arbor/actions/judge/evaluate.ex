@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Judge.Evaluate do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Full LLM-as-judge evaluation pipeline.
 
@@ -112,7 +114,7 @@ defmodule Arbor.Actions.Judge.Evaluate do
     mode = params[:mode] || :critique
     llm_fn = params[:llm_fn]
 
-    Arbor.Actions.Observations.emit_started(__MODULE__, %{domain: domain, mode: mode})
+    ActionObservations.emit_started(__MODULE__, %{domain: domain, mode: mode})
     start_time = System.monotonic_time(:millisecond)
 
     with {:ok, rubric} <- resolve_rubric(params[:rubric], domain),
@@ -142,7 +144,7 @@ defmodule Arbor.Actions.Judge.Evaluate do
         run_id: run_id
       }
 
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+      ActionObservations.emit_completed(__MODULE__, %{
         domain: domain,
         mode: mode,
         overall_score: verdict.overall_score,
@@ -153,7 +155,7 @@ defmodule Arbor.Actions.Judge.Evaluate do
       {:ok, result}
     else
       {:error, reason} = error ->
-        Arbor.Actions.Observations.emit_failed(__MODULE__, %{
+        ActionObservations.emit_failed(__MODULE__, %{
           domain: domain,
           mode: mode,
           reason: inspect(reason)

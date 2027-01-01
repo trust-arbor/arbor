@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Agent.SpawnWorker do
+  alias Arbor.Actions.Observations, as: ActionObservations
+
   @moduledoc """
   Spawn an ephemeral worker subagent with narrowly scoped capabilities.
 
@@ -102,7 +104,7 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
     timeout = params[:timeout] || 60_000
     _max_tokens = params[:max_tokens] || 8000
 
-    Arbor.Actions.Observations.emit_started(__MODULE__, %{task: String.slice(task, 0..100)})
+    ActionObservations.emit_started(__MODULE__, %{task: String.slice(task, 0..100)})
 
     with :ok <- check_depth(context),
          :ok <- check_resolver_available(),
@@ -115,7 +117,7 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
       # Async cleanup — don't block the parent on teardown
       cleanup_worker(worker_id, agent_id)
 
-      Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+      ActionObservations.emit_completed(__MODULE__, %{
         worker_id: worker_id,
         duration_ms: report.duration_ms,
         tool_calls: length(report.tool_calls)
@@ -125,7 +127,7 @@ defmodule Arbor.Actions.Agent.SpawnWorker do
     else
       {:error, reason} ->
         WorkerSignals.failed(agent_id, nil, reason)
-        Arbor.Actions.Observations.emit_failed(__MODULE__, %{reason: inspect(reason)})
+        ActionObservations.emit_failed(__MODULE__, %{reason: inspect(reason)})
         {:error, format_error(reason)}
     end
   end

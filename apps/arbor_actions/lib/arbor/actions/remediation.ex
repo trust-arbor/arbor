@@ -24,6 +24,8 @@ defmodule Arbor.Actions.Remediation do
   require Logger
 
   defmodule KillProcess do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Terminate a process by PID.
 
@@ -66,7 +68,7 @@ defmodule Arbor.Actions.Remediation do
 
     @impl true
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       case parse_pid(params.pid) do
         {:ok, pid} ->
@@ -78,7 +80,7 @@ defmodule Arbor.Actions.Remediation do
             emit_remediation_signal(:kill_process, pid, %{reason: reason})
           end
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             killed: was_alive,
             was_alive: was_alive
           })
@@ -117,6 +119,8 @@ defmodule Arbor.Actions.Remediation do
   end
 
   defmodule StopSupervisor do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Stop a supervisor and all its children.
 
@@ -152,7 +156,7 @@ defmodule Arbor.Actions.Remediation do
 
     @impl true
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       case parse_pid(params.pid) do
         {:ok, pid} ->
@@ -175,7 +179,7 @@ defmodule Arbor.Actions.Remediation do
               :not_alive
             end
 
-          Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+          ActionObservations.emit_completed(__MODULE__, %{
             stopped: result == :ok,
             result: result
           })
@@ -213,6 +217,8 @@ defmodule Arbor.Actions.Remediation do
   end
 
   defmodule RestartChild do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Restart a specific child of a supervisor.
 
@@ -243,14 +249,14 @@ defmodule Arbor.Actions.Remediation do
 
     @impl true
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       with {:ok, sup_pid} <- parse_pid(params.supervisor_pid),
            :ok <- Supervisor.terminate_child(sup_pid, params.child_id),
            {:ok, _} <- Supervisor.restart_child(sup_pid, params.child_id) do
         emit_remediation_signal(:restart_child, sup_pid, %{child_id: params.child_id})
 
-        Arbor.Actions.Observations.emit_completed(__MODULE__, %{restarted: true})
+        ActionObservations.emit_completed(__MODULE__, %{restarted: true})
         {:ok, %{restarted: true}}
       else
         {:error, :not_found} ->
@@ -287,6 +293,8 @@ defmodule Arbor.Actions.Remediation do
   end
 
   defmodule ForceGC do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Force garbage collection on a process.
 
@@ -313,7 +321,7 @@ defmodule Arbor.Actions.Remediation do
 
     @impl true
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       case parse_pid(params.pid) do
         {:ok, pid} ->
@@ -323,7 +331,7 @@ defmodule Arbor.Actions.Remediation do
 
             {:memory, memory_after} = Process.info(pid, :memory)
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               collected: true,
               memory_after: memory_after
             })
@@ -364,6 +372,8 @@ defmodule Arbor.Actions.Remediation do
   end
 
   defmodule DrainQueue do
+    alias Arbor.Actions.Observations, as: ActionObservations
+
     @moduledoc """
     Drain messages from a process's message queue.
 
@@ -405,7 +415,7 @@ defmodule Arbor.Actions.Remediation do
 
     @impl true
     def run(params, _context) do
-      Arbor.Actions.Observations.emit_started(__MODULE__, params)
+      ActionObservations.emit_started(__MODULE__, params)
 
       case parse_pid(params.pid) do
         {:ok, pid} ->
@@ -419,7 +429,7 @@ defmodule Arbor.Actions.Remediation do
               suggestion: :kill_process_if_unresponsive
             })
 
-            Arbor.Actions.Observations.emit_completed(__MODULE__, %{
+            ActionObservations.emit_completed(__MODULE__, %{
               inspected: true,
               queue_len: queue_len,
               suggestion:

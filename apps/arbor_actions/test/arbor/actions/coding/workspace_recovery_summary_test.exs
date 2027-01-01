@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.WorkspaceRecoverySummaryTest do
+  alias Arbor.Actions.Catalog, as: ActionCatalog
+
   use Arbor.Actions.ActionCase, async: true
 
   alias Arbor.Actions
@@ -26,13 +28,13 @@ defmodule Arbor.Actions.Coding.WorkspaceRecoverySummaryTest do
 
   describe "discovery and canonical URI" do
     test "registers under the existing coding workspace namespace" do
-      assert Workspace.RecoverySummary in Arbor.Actions.Catalog.list_actions().coding
+      assert Workspace.RecoverySummary in ActionCatalog.list_actions().coding
 
       assert {:ok, Workspace.RecoverySummary} =
-               Arbor.Actions.Catalog.name_to_module("coding.workspace.recovery_summary")
+               ActionCatalog.name_to_module("coding.workspace.recovery_summary")
 
       assert {:ok, Workspace.RecoverySummary} =
-               Arbor.Actions.Catalog.name_to_module("coding_workspace_recovery_summary")
+               ActionCatalog.name_to_module("coding_workspace_recovery_summary")
 
       assert Actions.canonical_uri_for(Workspace.RecoverySummary, %{}) ==
                "arbor://action/coding/workspace/recovery_summary"

@@ -1,4 +1,6 @@
 defmodule Arbor.Actions.Coding.ResourceInventoryTest do
+  alias Arbor.Actions.Host.Validation, as: HostValidation
+
   use Arbor.Actions.ActionCase, async: true
 
   alias Arbor.Actions.Coding.{CodingResourceInventory, WorkspaceLeaseRegistry}
@@ -147,7 +149,7 @@ defmodule Arbor.Actions.Coding.ResourceInventoryTest do
     server = start_registry("public-server-selection")
 
     assert {:error, :invalid_coding_resource_inventory_options} =
-             Arbor.Actions.Host.Validation.coding_resource_inventory(server: server)
+             HostValidation.coding_resource_inventory(server: server)
   end
 
   defp start_registry(label) do
