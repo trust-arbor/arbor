@@ -77,10 +77,10 @@ defmodule Arbor.Agent.Config do
   @doc "Fixed supervised owner for opt-in conversation delivery workers."
   def conversation_task_supervisor, do: Arbor.Agent.Orchestration.TaskSupervisor
 
-  @doc "Public Actions facade used to resolve executor action names."
+  @doc "Public Actions catalogue used to resolve executor action names."
   @spec actions_module() :: module()
   def actions_module do
-    Application.get_env(@app, :actions_module, Arbor.Actions)
+    Application.get_env(@app, :actions_module, Arbor.Actions.Catalog)
   end
 
   @doc """

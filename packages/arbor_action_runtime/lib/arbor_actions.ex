@@ -365,11 +365,14 @@ defmodule Arbor.Actions do
   @spec unauthorized_message(term()) :: String.t()
   def unauthorized_message(reason), do: "Unauthorized: #{inspect(reason)}"
 
-  defp validate_authorization_principal(agent_id) do
+  defp validate_authorization_principal(agent_id) when is_binary(agent_id) do
     if String.trim(agent_id) == "",
       do: {:error, :invalid_authorization_principal},
       else: :ok
   end
+
+  defp validate_authorization_principal(_agent_id),
+    do: {:error, :invalid_authorization_principal}
 
   defp require_authenticated_principal(action_module, agent_id, context) do
     if authenticated_principal_required?(action_module) do

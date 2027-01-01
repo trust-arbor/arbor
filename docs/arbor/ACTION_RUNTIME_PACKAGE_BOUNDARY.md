@@ -196,3 +196,24 @@ is suppressed. Scoped style cleanup removes all new alias/readability diagnostic
 The remaining new diagnostic is the isolated test's deliberate recompilation of
 its fixed repository Config source; its acceptance remains an explicit gate.
 [AL:separate-stateful-authorization-from-non-consuming-continuation-checks!]
+
+
+The next review reproduced unavailable catalogue values being collapsed into an
+empty exposure list or unknown-name result. Those paths now validate required
+bindings before their defensive per-action handling. Nonbinary approved
+principals return the existing invalid-principal refusal before any receipt.
+The special-admission probe also rejects an ordinary Trust authorization call.
+
+A valid host that supplies prefix data without loading Catalog exposed a cold
+URI inventory gap; its owner is now loaded before its export check. The product
+composition already warmed Catalog and served as a passing control. The real
+Agent and readiness defaults also retained the retired Root owner, hidden by
+injected fixture selectors; both now select their existing named host/catalogue
+owner. Existing configuration keys and explicit overrides remain supported.
+
+The guard-rebinding finding was checked against real compiled rebinding and
+nested-shadowing fixtures. Neither can credit the earlier role: Elixir's BEAM
+abstract variables retain their distinct SSA identities. The helper is unchanged;
+the negative controls remain. The URI-prefix substitution finding was rejected
+because Main's retained method directly delegates to the retired alias. No URI
+bytes or registration policy changed. All closures require a fresh Grok review.

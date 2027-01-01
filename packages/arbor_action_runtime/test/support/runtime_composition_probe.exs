@@ -211,270 +211,341 @@ refute Enum.any?(Application.started_applications(), fn {app, _, _} ->
          ]
        end)
 
-if mode == "unbound" do
-  RuntimeProbe.Composition.rebuild(config_source, nil, [])
-  assert :ok = Application.ensure_started(:arbor_action_runtime)
+if mode == "approved_principal" do
+  spec = %{"type" => "sample.read", "params" => %{}}
 
-  assert {:error, :runtime_unconfigured} =
-           Arbor.Actions.authorize_and_execute("principal", RuntimeProbe.Sample, %{})
+  for provider <- [nil, RuntimeProbe.ProviderA] do
+    RuntimeProbe.Composition.rebuild(config_source, provider, [])
 
-  assert %{result: {:error, :runtime_unconfigured}, invocation_id: nil} =
-           Arbor.Actions.authorize_and_execute_with_receipt("principal", RuntimeProbe.Sample, %{})
-
-  assert %{result: {:error, :runtime_unconfigured}, effect_admitted: false, outcome: :refused} =
-           Arbor.Actions.authorize_and_execute_with_outcome("principal", RuntimeProbe.Sample, %{})
-
-  assert {:error, :invalid_authorization_principal} =
-           Arbor.Actions.authorize_and_execute("", RuntimeProbe.Sample, %{})
-
-  assert {:error, :invalid_authorization_principal} =
-           Arbor.Actions.authorize_facade_op(%{}, "sample://read")
-
-  assert {:error, :runtime_unconfigured} =
-           Arbor.Actions.authorize_facade_op(%{agent_id: "principal"}, "sample://read")
-
-  assert {:ok, []} = Arbor.Actions.Catalog.discoverable_tool_names(nil)
-  assert [] = Arbor.Actions.Catalog.tool_modules_for_agent(nil)
-  assert {:error, :runtime_unconfigured} = Arbor.Actions.Catalog.name_to_module("sample.read")
-
-  assert {:error, :runtime_unconfigured} =
-           Arbor.Actions.asked_resource(RuntimeProbe.Sample, %{}, %{})
-
-  assert {:error, :runtime_unconfigured} = Arbor.Actions.runtime_descriptor(RuntimeProbe.Sample)
-  assert :side_effecting = Arbor.Actions.execution_idempotency("sample.read")
-  assert [task_id: "t"] = Arbor.Actions.auth_scope(%{task_id: "t"})
-  assert {:ok, _digest} = Arbor.Actions.execution_binding_digest(%{"a" => [1, true]})
-  assert :ok = Arbor.Actions.Observations.emit_started(RuntimeProbe.Sample, %{secret: "private"})
-  assert :ok = Arbor.Actions.Observations.emit_event(:event, %{})
-
-  for fun <- [
-        &Arbor.Actions.Catalog.list_actions/0,
-        &Arbor.Actions.execution_policy_snapshot/0,
-        fn -> Arbor.Actions.canonical_uri_for(RuntimeProbe.Sample, %{}) end
-      ] do
-    assert_raise ArgumentError, "action runtime is not configured", fun
-  end
-
-  refute Arbor.Actions.Taint.allowed?(:control, :trusted)
-else
-  assert :ok =
-           :application.load(
-             {:application, :runtime_probe_host,
-              [
-                description: ~c"Isolated runtime fixture",
-                vsn: ~c"0",
-                applications: [],
-                modules: [
-                  RuntimeProbe.Provider,
-                  RuntimeProbe.ProviderA,
-                  RuntimeProbe.ProviderB,
-                  RuntimeProbe.Sample,
-                  RuntimeProbe.Special,
-                  RuntimeProbe.Composition
-                ]
-              ]}
-           )
-
-  RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderA)
-
-  if mode == "approval_unconfigured" do
-    spec = %{"type" => "sample.read", "params" => %{}}
-
-    for role <- [:memory_write, :trust, :invocation_audit, :durable_signals] do
-      RuntimeProbe.Composition.rebuild(
-        config_source,
-        RuntimeProbe.ProviderA,
-        [:runtime_probe_host],
-        %{role => nil}
-      )
-
-      Process.delete(:probe_receipt_issued)
-
-      assert {:error, :runtime_unconfigured} =
-               Arbor.Actions.execute_approved(spec, "irq-probe", "principal", %{})
-
-      refute Process.get(:probe_receipt_issued), "receipt issued with missing #{role} binding"
-    end
-  else
-    if mode == "configured_precedence" do
-      Application.put_env(
-        :runtime_probe_host,
-        :memory_write_result,
-        {:error, :fixture_memory_denied}
-      )
-
-      assert %{result: {:error, :fixture_memory_denied}, invocation_id: "probe-invocation"} =
-               Arbor.Actions.authorize_and_execute_with_receipt(" ", RuntimeProbe.Sample, %{})
-
-      assert Process.get(:probe_memory_checked)
-      assert Process.get(:probe_audit_entered)
-      Application.delete_env(:runtime_probe_host, :memory_write_result)
-
-      assert {:error, {:unknown_action, "unknown"}} =
-               Arbor.Actions.execute_approved(%{"type" => "unknown"}, "irq-probe", " ", %{})
-
+    for principal <- [nil, 0, :principal, %{}, []] do
       Process.delete(:probe_receipt_issued)
 
       assert {:error, :invalid_authorization_principal} =
-               Arbor.Actions.execute_approved(%{"type" => "sample.read"}, "irq-probe", " ", %{})
+               Arbor.Actions.execute_approved(spec, "irq-probe", principal, %{})
 
       refute Process.get(:probe_receipt_issued)
+    end
+  end
+else
+  if mode == "catalogue_unavailable" do
+    for {role, calls} <- [
+          {:resources, [fn -> Arbor.Actions.Catalog.tool_modules_for_agent("principal") end]},
+          {:catalogue,
+           [fn -> Arbor.Actions.Catalog.tool_name_to_canonical_uri("sample.read") end]},
+          {:registry, [fn -> Arbor.Actions.Catalog.tool_name_to_canonical_uri("sample.read") end]}
+        ] do
+      RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderA, [], %{role => nil})
 
-      assert %{
-               result: {:error, :invalid_authorization_principal},
-               invocation_id: "probe-invocation"
-             } =
-               Arbor.Actions.authorize_and_execute_with_receipt(" ", RuntimeProbe.Sample, %{})
+      for call <- calls do
+        assert_raise ArgumentError, "action runtime is not configured", call
+      end
+    end
+
+    RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderA, [])
+    assert [] = Arbor.Actions.Catalog.tool_modules_for_agent(nil)
+    assert [] = Arbor.Actions.Catalog.tool_modules_for_agent("")
+    assert :error = Arbor.Actions.Catalog.tool_name_to_canonical_uri("unknown")
+
+    assert {:ok, "sample://read"} =
+             Arbor.Actions.Catalog.tool_name_to_canonical_uri("sample.read")
+  else
+    if mode == "unbound" do
+      RuntimeProbe.Composition.rebuild(config_source, nil, [])
+      assert :ok = Application.ensure_started(:arbor_action_runtime)
+
+      assert {:error, :runtime_unconfigured} =
+               Arbor.Actions.authorize_and_execute("principal", RuntimeProbe.Sample, %{})
+
+      assert %{result: {:error, :runtime_unconfigured}, invocation_id: nil} =
+               Arbor.Actions.authorize_and_execute_with_receipt(
+                 "principal",
+                 RuntimeProbe.Sample,
+                 %{}
+               )
+
+      assert %{result: {:error, :runtime_unconfigured}, effect_admitted: false, outcome: :refused} =
+               Arbor.Actions.authorize_and_execute_with_outcome(
+                 "principal",
+                 RuntimeProbe.Sample,
+                 %{}
+               )
+
+      assert {:error, :invalid_authorization_principal} =
+               Arbor.Actions.authorize_and_execute("", RuntimeProbe.Sample, %{})
+
+      assert {:error, :invalid_authorization_principal} =
+               Arbor.Actions.authorize_facade_op(%{}, "sample://read")
+
+      assert {:error, :runtime_unconfigured} =
+               Arbor.Actions.authorize_facade_op(%{agent_id: "principal"}, "sample://read")
+
+      assert {:ok, []} = Arbor.Actions.Catalog.discoverable_tool_names(nil)
+      assert [] = Arbor.Actions.Catalog.tool_modules_for_agent(nil)
+      assert {:error, :runtime_unconfigured} = Arbor.Actions.Catalog.name_to_module("sample.read")
+
+      assert {:error, :runtime_unconfigured} =
+               Arbor.Actions.asked_resource(RuntimeProbe.Sample, %{}, %{})
+
+      assert {:error, :runtime_unconfigured} =
+               Arbor.Actions.runtime_descriptor(RuntimeProbe.Sample)
+
+      assert :side_effecting = Arbor.Actions.execution_idempotency("sample.read")
+      assert [task_id: "t"] = Arbor.Actions.auth_scope(%{task_id: "t"})
+      assert {:ok, _digest} = Arbor.Actions.execution_binding_digest(%{"a" => [1, true]})
+
+      assert :ok =
+               Arbor.Actions.Observations.emit_started(RuntimeProbe.Sample, %{secret: "private"})
+
+      assert :ok = Arbor.Actions.Observations.emit_event(:event, %{})
+
+      for fun <- [
+            &Arbor.Actions.Catalog.list_actions/0,
+            &Arbor.Actions.execution_policy_snapshot/0,
+            fn -> Arbor.Actions.canonical_uri_for(RuntimeProbe.Sample, %{}) end
+          ] do
+        assert_raise ArgumentError, "action runtime is not configured", fun
+      end
+
+      refute Arbor.Actions.Taint.allowed?(:control, :trusted)
     else
-      if mode == "special" do
-        context = %{conversation_source: :probe_source, allow_pipeline_internal: true}
-        source_key = {Arbor.Actions, :conversation_source}
-        Process.put(source_key, {:present, :parent_source})
-        Process.put(:probe_receipt_scope, :parent_scope)
+      assert :ok =
+               :application.load(
+                 {:application, :runtime_probe_host,
+                  [
+                    description: ~c"Isolated runtime fixture",
+                    vsn: ~c"0",
+                    applications: [],
+                    modules: [
+                      RuntimeProbe.Provider,
+                      RuntimeProbe.ProviderA,
+                      RuntimeProbe.ProviderB,
+                      RuntimeProbe.Sample,
+                      RuntimeProbe.Special,
+                      RuntimeProbe.Composition
+                    ]
+                  ]}
+               )
 
-        assert {:ok, :special_result} =
-                 Arbor.Actions.authorize_and_execute(
-                   "principal",
-                   RuntimeProbe.Special,
-                   %{},
-                   context
-                 )
+      RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderA)
 
-        assert Process.get(:probe_special_classified) ==
-                 {true, true, {:present, :probe_source}, :unapproved}
+      if mode == "approval_unconfigured" do
+        spec = %{"type" => "sample.read", "params" => %{}}
 
-        assert Process.get(:probe_special_execution) ==
-                 {{:ok, "principal"}, false, {:present, :probe_source}, :unapproved, :prepared}
-
-        assert Process.get(:probe_custody) == :discarded
-        assert Process.get(source_key) == {:present, :parent_source}
-        assert Process.get(:probe_receipt_scope) == :parent_scope
-
-        assert_raise RuntimeError, "fixture failure", fn ->
-          Arbor.Actions.authorize_and_execute(
-            "principal",
-            RuntimeProbe.Special,
-            %{raise: true},
-            context
+        for role <- [:memory_write, :trust, :invocation_audit, :durable_signals] do
+          RuntimeProbe.Composition.rebuild(
+            config_source,
+            RuntimeProbe.ProviderA,
+            [:runtime_probe_host],
+            %{role => nil}
           )
-        end
 
-        assert Process.get(:probe_custody) == :discarded
-        assert Process.get(source_key) == {:present, :parent_source}
-        assert Process.get(:probe_receipt_scope) == :parent_scope
+          Process.delete(:probe_receipt_issued)
 
-        for {params, rejected_context} <- [
-              {%{}, Map.put(context, :agent_id, "other")},
-              {%{resource: "invalid-resource"}, context},
-              {%{}, Map.delete(context, :allow_pipeline_internal)},
-              {%{}, Map.put(context, :pinned_action_bindings, %{})}
-            ] do
-          Process.delete(:probe_special_classified)
+          assert {:error, :runtime_unconfigured} =
+                   Arbor.Actions.execute_approved(spec, "irq-probe", "principal", %{})
 
-          assert {:error, _} =
-                   Arbor.Actions.authorize_and_execute(
-                     "principal",
-                     RuntimeProbe.Special,
-                     params,
-                     rejected_context
-                   )
-
-          refute Process.get(:probe_special_classified)
+          refute Process.get(:probe_receipt_issued), "receipt issued with missing #{role} binding"
         end
       else
-        assert :ok = Arbor.Actions.Composition.validate()
+        if mode == "configured_precedence" do
+          Application.put_env(
+            :runtime_probe_host,
+            :memory_write_result,
+            {:error, :fixture_memory_denied}
+          )
 
-        assert {:ok, %{path: "value"}} =
-                 Arbor.Actions.authorize_and_execute("principal", RuntimeProbe.Sample, %{
-                   path: "value"
-                 })
+          assert %{result: {:error, :fixture_memory_denied}, invocation_id: "probe-invocation"} =
+                   Arbor.Actions.authorize_and_execute_with_receipt(" ", RuntimeProbe.Sample, %{})
 
-        assert %{result: {:ok, %{}}, invocation_id: "probe-invocation"} =
-                 Arbor.Actions.authorize_and_execute_with_receipt(
-                   "principal",
-                   RuntimeProbe.Sample,
-                   %{}
-                 )
+          assert Process.get(:probe_memory_checked)
+          assert Process.get(:probe_audit_entered)
+          Application.delete_env(:runtime_probe_host, :memory_write_result)
 
-        assert %{result: {:ok, %{}}, effect_admitted: true, outcome: nil} =
-                 Arbor.Actions.authorize_and_execute_with_outcome(
-                   "principal",
-                   RuntimeProbe.Sample,
-                   %{}
-                 )
+          assert {:error, {:unknown_action, "unknown"}} =
+                   Arbor.Actions.execute_approved(%{"type" => "unknown"}, "irq-probe", " ", %{})
 
-        # Security regression: a granting authority still cannot bypass availability.
-        for state <- [:unavailable, :raise, :exit] do
-          Application.put_env(:runtime_probe_host, :authority_state, state)
-          Process.delete(:runtime_probe_authorize_called)
+          Process.delete(:probe_receipt_issued)
 
-          assert {:error, :authorization_unavailable} =
-                   Arbor.Actions.authorize_facade_op(%{agent_id: "principal"}, "sample://read")
+          assert {:error, :invalid_authorization_principal} =
+                   Arbor.Actions.execute_approved(
+                     %{"type" => "sample.read"},
+                     "irq-probe",
+                     " ",
+                     %{}
+                   )
 
-          refute Process.get(:runtime_probe_authorize_called)
+          refute Process.get(:probe_receipt_issued)
+
+          assert %{
+                   result: {:error, :invalid_authorization_principal},
+                   invocation_id: "probe-invocation"
+                 } =
+                   Arbor.Actions.authorize_and_execute_with_receipt(" ", RuntimeProbe.Sample, %{})
+        else
+          if mode == "special" do
+            context = %{conversation_source: :probe_source, allow_pipeline_internal: true}
+            source_key = {Arbor.Actions, :conversation_source}
+            Process.put(source_key, {:present, :parent_source})
+            Process.put(:probe_receipt_scope, :parent_scope)
+
+            Process.delete(:runtime_probe_authorize_called)
+
+            assert {:ok, :special_result} =
+                     Arbor.Actions.authorize_and_execute(
+                       "principal",
+                       RuntimeProbe.Special,
+                       %{},
+                       context
+                     )
+
+            refute Process.get(:runtime_probe_authorize_called)
+
+            assert Process.get(:probe_special_classified) ==
+                     {true, true, {:present, :probe_source}, :unapproved}
+
+            assert Process.get(:probe_special_execution) ==
+                     {{:ok, "principal"}, false, {:present, :probe_source}, :unapproved,
+                      :prepared}
+
+            assert Process.get(:probe_custody) == :discarded
+            assert Process.get(source_key) == {:present, :parent_source}
+            assert Process.get(:probe_receipt_scope) == :parent_scope
+
+            assert_raise RuntimeError, "fixture failure", fn ->
+              Arbor.Actions.authorize_and_execute(
+                "principal",
+                RuntimeProbe.Special,
+                %{raise: true},
+                context
+              )
+            end
+
+            assert Process.get(:probe_custody) == :discarded
+            assert Process.get(source_key) == {:present, :parent_source}
+            assert Process.get(:probe_receipt_scope) == :parent_scope
+
+            for {params, rejected_context} <- [
+                  {%{}, Map.put(context, :agent_id, "other")},
+                  {%{resource: "invalid-resource"}, context},
+                  {%{}, Map.delete(context, :allow_pipeline_internal)},
+                  {%{}, Map.put(context, :pinned_action_bindings, %{})}
+                ] do
+              Process.delete(:probe_special_classified)
+              Process.delete(:runtime_probe_authorize_called)
+
+              assert {:error, _} =
+                       Arbor.Actions.authorize_and_execute(
+                         "principal",
+                         RuntimeProbe.Special,
+                         params,
+                         rejected_context
+                       )
+
+              refute Process.get(:probe_special_classified)
+              refute Process.get(:runtime_probe_authorize_called)
+            end
+          else
+            assert :ok = Arbor.Actions.Composition.validate()
+
+            assert {:ok, %{path: "value"}} =
+                     Arbor.Actions.authorize_and_execute("principal", RuntimeProbe.Sample, %{
+                       path: "value"
+                     })
+
+            assert %{result: {:ok, %{}}, invocation_id: "probe-invocation"} =
+                     Arbor.Actions.authorize_and_execute_with_receipt(
+                       "principal",
+                       RuntimeProbe.Sample,
+                       %{}
+                     )
+
+            assert %{result: {:ok, %{}}, effect_admitted: true, outcome: nil} =
+                     Arbor.Actions.authorize_and_execute_with_outcome(
+                       "principal",
+                       RuntimeProbe.Sample,
+                       %{}
+                     )
+
+            # Security regression: a granting authority still cannot bypass availability.
+            for state <- [:unavailable, :raise, :exit] do
+              Application.put_env(:runtime_probe_host, :authority_state, state)
+              Process.delete(:runtime_probe_authorize_called)
+
+              assert {:error, :authorization_unavailable} =
+                       Arbor.Actions.authorize_facade_op(
+                         %{agent_id: "principal"},
+                         "sample://read"
+                       )
+
+              refute Process.get(:runtime_probe_authorize_called)
+            end
+
+            Application.delete_env(:runtime_probe_host, :authority_state)
+
+            assert :ok =
+                     Arbor.Actions.authorize_facade_op(%{agent_id: "principal"}, "sample://read")
+
+            first = Arbor.Actions.execution_policy_snapshot()
+
+            expected =
+              [:arbor_action_runtime, :runtime_probe_host]
+              |> Enum.flat_map(&Application.spec(&1, :modules))
+              |> Enum.uniq()
+              |> Enum.sort()
+              |> Enum.map(&Atom.to_string/1)
+
+            assert Enum.map(first.implementations, &elem(&1, 0)) == expected
+            assert first.default_taint_policy == :permissive
+            # Late selection writes cannot redirect dispatch. Live policy data still does change.
+            Application.put_env(:arbor_action_runtime, :providers, %{})
+            assert :ok = Arbor.Actions.Composition.validate()
+
+            assert {:ok, %{}} =
+                     Arbor.Actions.authorize_and_execute("principal", RuntimeProbe.Sample, %{})
+
+            Application.put_env(:runtime_probe_host, :taint_policy, :strict)
+            assert Arbor.Actions.execution_policy_snapshot().default_taint_policy == :strict
+
+            assert {:error, {:taint_blocked, :path, :derived, :control}} =
+                     Arbor.Actions.authorize_and_execute(
+                       "principal",
+                       RuntimeProbe.Sample,
+                       %{path: "derived"},
+                       %{taint: :derived}
+                     )
+
+            Application.delete_env(:runtime_probe_host, :taint_policy)
+            RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderB)
+            second = Arbor.Actions.execution_policy_snapshot()
+            assert first != second
+
+            for module <- [RuntimeProbe.ProviderA, RuntimeProbe.ProviderB] do
+              name = Atom.to_string(module)
+
+              assert List.keyfind(first.implementations, name, 0) ==
+                       List.keyfind(second.implementations, name, 0)
+            end
+
+            config_name = Atom.to_string(Arbor.Actions.Runtime.Config)
+
+            refute List.keyfind(first.implementations, config_name, 0) ==
+                     List.keyfind(second.implementations, config_name, 0)
+
+            RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderA, [
+              :missing_probe_manifest
+            ])
+
+            assert_raise ArgumentError,
+                         "action runtime is not configured",
+                         &Arbor.Actions.execution_policy_snapshot/0
+
+            RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.Unowned)
+
+            assert_raise ArgumentError,
+                         "action runtime is not configured",
+                         &Arbor.Actions.execution_policy_snapshot/0
+          end
         end
-
-        Application.delete_env(:runtime_probe_host, :authority_state)
-        assert :ok = Arbor.Actions.authorize_facade_op(%{agent_id: "principal"}, "sample://read")
-        first = Arbor.Actions.execution_policy_snapshot()
-
-        expected =
-          [:arbor_action_runtime, :runtime_probe_host]
-          |> Enum.flat_map(&Application.spec(&1, :modules))
-          |> Enum.uniq()
-          |> Enum.sort()
-          |> Enum.map(&Atom.to_string/1)
-
-        assert Enum.map(first.implementations, &elem(&1, 0)) == expected
-        assert first.default_taint_policy == :permissive
-        # Late selection writes cannot redirect dispatch. Live policy data still does change.
-        Application.put_env(:arbor_action_runtime, :providers, %{})
-        assert :ok = Arbor.Actions.Composition.validate()
-
-        assert {:ok, %{}} =
-                 Arbor.Actions.authorize_and_execute("principal", RuntimeProbe.Sample, %{})
-
-        Application.put_env(:runtime_probe_host, :taint_policy, :strict)
-        assert Arbor.Actions.execution_policy_snapshot().default_taint_policy == :strict
-
-        assert {:error, {:taint_blocked, :path, :derived, :control}} =
-                 Arbor.Actions.authorize_and_execute(
-                   "principal",
-                   RuntimeProbe.Sample,
-                   %{path: "derived"},
-                   %{taint: :derived}
-                 )
-
-        Application.delete_env(:runtime_probe_host, :taint_policy)
-        RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderB)
-        second = Arbor.Actions.execution_policy_snapshot()
-        assert first != second
-
-        for module <- [RuntimeProbe.ProviderA, RuntimeProbe.ProviderB] do
-          name = Atom.to_string(module)
-
-          assert List.keyfind(first.implementations, name, 0) ==
-                   List.keyfind(second.implementations, name, 0)
-        end
-
-        config_name = Atom.to_string(Arbor.Actions.Runtime.Config)
-
-        refute List.keyfind(first.implementations, config_name, 0) ==
-                 List.keyfind(second.implementations, config_name, 0)
-
-        RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.ProviderA, [
-          :missing_probe_manifest
-        ])
-
-        assert_raise ArgumentError,
-                     "action runtime is not configured",
-                     &Arbor.Actions.execution_policy_snapshot/0
-
-        RuntimeProbe.Composition.rebuild(config_source, RuntimeProbe.Unowned)
-
-        assert_raise ArgumentError,
-                     "action runtime is not configured",
-                     &Arbor.Actions.execution_policy_snapshot/0
       end
     end
   end

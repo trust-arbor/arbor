@@ -340,7 +340,7 @@ defmodule Arbor.Orchestrator.Config do
   @default_coding_reconciliation_observer nil
   @default_coding_readiness_observer_module nil
   @default_coding_readiness_acp_module Arbor.AI
-  @default_coding_readiness_actions_module Arbor.Actions
+  @default_coding_readiness_actions_module Arbor.Actions.Host.Validation
   @default_coding_readiness_security_module Arbor.Security
   @default_pipeline_status_module Arbor.Orchestrator.PipelineStatus
   @default_coding_task_control_facade Arbor.AI

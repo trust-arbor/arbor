@@ -189,7 +189,7 @@ it in the test (found 2026-08-03 while isolating VP-04D2B Session startup).
 module (2026-10-05). In a fresh no-start compiler probe, condition purge/delete
 on `:code.is_loaded/1`, then explicitly load the emitted disk file. Verify its
 actual `:code.which/1` path, compile-source path and loaded/on-disk code MD5
-before accepting the artifact; a successful write does not prove loaded identity.
+before accepting the artifact; a successful write does not prove loaded identity. Check and load the same owning module after a facade move; an earlier prefix getter may incidentally warm the new catalogue, so also test a valid host whose prefix data does not load it.
 
 <!-- applied-learning: elixir-typespecs-cannot-express-singleton-binary-map-keys -->
 <a id="applied-learning-elixir-typespecs-cannot-express-singleton-binary-map-keys"></a>

@@ -14,6 +14,7 @@ defmodule Arbor.Orchestrator.CodingPlan.ReadinessTest do
   }
 
   alias Arbor.Orchestrator.CodingPlanTestActionCatalog
+  alias Arbor.Orchestrator.Config
 
   @moduletag :fast
 
@@ -98,6 +99,25 @@ defmodule Arbor.Orchestrator.CodingPlan.ReadinessTest do
     end)
 
     {:ok, repo: repo, worktrees: worktrees}
+  end
+
+  test "default readiness provider retains the live host toolchain operation" do
+    previous = Application.fetch_env(:arbor_orchestrator, :coding_readiness_actions_module)
+    Application.delete_env(:arbor_orchestrator, :coding_readiness_actions_module)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} ->
+          Application.put_env(:arbor_orchestrator, :coding_readiness_actions_module, value)
+
+        :error ->
+          Application.delete_env(:arbor_orchestrator, :coding_readiness_actions_module)
+      end
+    end)
+
+    provider = Config.coding_readiness_actions_module()
+    assert {:ok, identity} = provider.coding_toolchain_identity()
+    assert identity == elem(HostValidation.coding_toolchain_identity(), 1)
   end
 
   test "valid static prerequisites return degraded with explicit unavailable facts", ctx do

@@ -94,6 +94,8 @@ defmodule Arbor.RepoGuards.ActionRuntimeProductSurfaceTest do
   ]
 
   test "product operations have explicit host owners and no root forwarding aliases" do
+    assert Code.ensure_loaded?(Arbor.Actions)
+
     for {old_name, {target, name, arities}} <- @moves do
       assert Code.ensure_loaded?(target), inspect(target)
       assert Application.get_application(target) == :arbor_actions

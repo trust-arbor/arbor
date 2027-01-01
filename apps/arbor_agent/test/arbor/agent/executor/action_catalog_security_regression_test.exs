@@ -62,7 +62,7 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
 
   setup do
     settings = [
-      actions_module: Actions,
+      actions_module: ActionCatalog,
       executor_authorizer: ObservingAuthorizer,
       action_catalog_test_observer: self()
     ]
@@ -82,6 +82,16 @@ defmodule Arbor.Agent.Executor.ActionCatalogSecurityRegressionTest do
     end)
 
     :ok
+  end
+
+  test "security regression: default catalogue resolution reaches the public owner" do
+    Application.delete_env(:arbor_agent, :actions_module)
+
+    assert {:ok, ReviewSuggestions} =
+             ActionDispatch.resolve_action_module("memory_review_suggestions")
+
+    assert {:ok, ReviewSuggestions} =
+             ActionDispatch.resolve_action_module("memory_review.review_suggestions")
   end
 
   test "existing public Actions catalog owns MemoryReview aliases and capability resources" do

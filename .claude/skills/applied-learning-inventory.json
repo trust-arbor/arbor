@@ -12767,7 +12767,7 @@
       ],
       "last_confirmed": "2026-10-16",
       "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "c084c1f0e26f510fbc911f376f2b28049ea7f1f0e26e9dcd6a553f22546be30b",
+      "content_sha256": "7d56416e00d76851107b24f2143337adf6f3130234afd35d56499d7241b1e4ec",
       "always_loaded": false
     },
     {
@@ -13047,7 +13047,7 @@
       ],
       "last_confirmed": "2026-10-16",
       "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "34db003891e4ac470d19631eaaad36026662fec182f3d711e8194aaab752db93",
+      "content_sha256": "7f0076aebbe9e80121763484e6b5720b2c3e8724d540d6b4ef6289bd4f15b53c",
       "always_loaded": false,
       "revisit_when": null
     },

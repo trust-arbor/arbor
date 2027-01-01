@@ -172,7 +172,7 @@ defmodule Arbor.Actions.Security.UriInventory do
   end
 
   defp action_namespaces do
-    if Code.ensure_loaded?(Arbor.Actions) and
+    if Code.ensure_loaded?(ActionCatalog) and
          function_exported?(Arbor.Actions.Catalog, :all_actions, 0) do
       ActionCatalog.all_actions()
       |> Enum.map(fn m ->

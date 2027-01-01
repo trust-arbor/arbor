@@ -166,6 +166,7 @@ defmodule Arbor.Actions.Catalog do
   def tool_modules_for_agent(""), do: []
 
   def tool_modules_for_agent(agent_id) when is_binary(agent_id) do
+    Config.module!(:resources)
     uri_index = action_uri_index()
 
     case Config.module!(:trust).enumerate_authority(agent_id, Map.keys(uri_index)) do
@@ -310,6 +311,9 @@ defmodule Arbor.Actions.Catalog do
   """
   @spec tool_name_to_canonical_uri(String.t()) :: {:ok, String.t()} | :error
   def tool_name_to_canonical_uri(tool_name) when is_binary(tool_name) do
+    Config.module!(:catalogue)
+    Config.module!(:registry)
+
     case resolve_module_by_tool_name(tool_name) do
       {:ok, module} -> {:ok, Arbor.Actions.canonical_uri_for(module, %{})}
       {:error, _} -> :error

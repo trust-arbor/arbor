@@ -14,6 +14,34 @@ defmodule Arbor.Actions.Security.UriInventoryTest do
 
   defp row_for(rows, ns), do: Enum.find(rows, &(&1.namespace == ns))
 
+  test "security regression: a cold catalogue remains part of the public URI inventory", %{
+    dir: dir
+  } do
+    File.write!(
+      Path.join(dir, "cold.ex"),
+      "defmodule UriColdFixture do\n def resource, do: \"arbor://fs/cold/fixture\"\nend\n"
+    )
+
+    probe = Path.expand("../../../support/uri_inventory_cold_probe.exs", __DIR__)
+
+    config =
+      Path.expand(
+        "../../../../../../packages/arbor_action_runtime/lib/arbor/actions/runtime/config.ex",
+        __DIR__
+      )
+
+    args = Enum.flat_map(:code.get_path(), &["-pa", List.to_string(&1)])
+
+    {output, status} =
+      System.cmd("elixir", args ++ [probe, dir, config],
+        stderr_to_stdout: true,
+        env: [{"ERL_FLAGS", "+S 2:2"}]
+      )
+
+    assert status == 0, output
+    assert output =~ "URI_INVENTORY_COLD_PROBE_OK"
+  end
+
   test "reports an unregistered namespace as a triage gap", %{dir: dir} do
     File.write!(Path.join(dir, "a.ex"), """
     defmodule A do

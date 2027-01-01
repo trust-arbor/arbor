@@ -6,6 +6,9 @@ defmodule Arbor.Actions.RuntimeCompositionTest do
   @config Path.expand("../../../lib/arbor/actions/runtime/config.ex", __DIR__)
 
   for {mode, description} <- [
+        {"catalogue_unavailable",
+         "unconfigured catalogue values raise instead of hiding availability"},
+        {"approved_principal", "invalid approved principals refuse before receipt issuance"},
         {"unbound", "isolated unbound composition fails execution closed without starting hosts"},
         {"bound", "compiled selection and exact policy snapshots preserve the bound contract"},
         {"approval_unconfigured",
