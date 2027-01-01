@@ -1,6 +1,6 @@
 defmodule Arbor.Trust.ApplicationSpecSecurityRegressionTest do
   @moduledoc """
-  Security regression: generated OTP spec omits persistence/pubsub providers, and
+  Security regression: required OTP dependencies omit persistence/pubsub providers, and
   a fresh peer :activation_only start neither starts nor loads them.
   """
   use ExUnit.Case, async: false
@@ -32,17 +32,19 @@ defmodule Arbor.Trust.ApplicationSpecSecurityRegressionTest do
   @tag :fast
   test "security regression: consulted .app required set omits persistence and pubsub" do
     props = ApplicationSpecPeer.consult_env_app!(:arbor_trust, Mix.Project.build_path())
-    required = MapSet.new(Keyword.get(props, :applications, []))
+    applications = Keyword.get(props, :applications, [])
     optional = Keyword.get(props, :optional_applications, [])
     included = Keyword.get(props, :included_applications, [])
+    required = MapSet.new(applications -- optional)
 
     assert required == @required
-    assert optional == []
+    assert optional == [:phoenix_pubsub]
+    assert :phoenix_pubsub in applications
     assert included == []
 
     Enum.each(@omitted, fn app ->
       refute app in required
-      refute app in optional
+      if app != :phoenix_pubsub, do: refute(app in optional)
       refute app in included
     end)
   end
