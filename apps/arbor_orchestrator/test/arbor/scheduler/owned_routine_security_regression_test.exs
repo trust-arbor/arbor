@@ -7,7 +7,9 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
   alias Arbor.Scheduler.Test.OwnedRoutineFixture, as: F
   alias Arbor.Scheduler.Workers.OwnedRoutineRunner
   alias Arbor.Security
+  alias Arbor.Security.TestIdentityMutation
   alias Arbor.Trust
+  alias Ecto.Adapters.SQL
 
   @moduletag :integration
   @moduletag :isolated_repo
@@ -173,7 +175,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
     # Pin this DDL fault and repair to one connection: SQLite can otherwise
     # reject CREATE during prepare against another connection's stale schema.
     Repo.checkout(fn ->
-      Ecto.Adapters.SQL.query!(Repo, "DROP INDEX oban_owned_routine_request_key_unique", [])
+      SQL.query!(Repo, "DROP INDEX oban_owned_routine_request_key_unique", [])
 
       try do
         assert {:error, :routine_store_migration_required} =
@@ -181,7 +183,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
 
         assert Repo.aggregate(Oban.Job, :count) == 0
       after
-        Ecto.Adapters.SQL.query!(
+        SQL.query!(
           Repo,
           "CREATE UNIQUE INDEX oban_owned_routine_request_key_unique ON oban_jobs(json_extract(args, '$.request_key')) WHERE worker = 'Arbor.Scheduler.Workers.OwnedRoutineRunner'",
           []
@@ -190,7 +192,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
     end)
 
     assert %{rows: [[1]]} =
-             Ecto.Adapters.SQL.query!(
+             SQL.query!(
                Repo,
                "SELECT 1 FROM sqlite_master WHERE type = 'index' AND tbl_name = 'oban_jobs' AND name = ?",
                ["oban_owned_routine_request_key_unique"]
@@ -265,7 +267,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
 
       case unquote(mutation) do
         :suspend ->
-          assert :ok = Arbor.Security.TestIdentityMutation.suspend(f.owner.identity.agent_id)
+          assert :ok = TestIdentityMutation.suspend(f.owner.identity.agent_id)
 
         :trust_ask ->
           selected = List.last(f.owner.caps)
@@ -328,7 +330,7 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
                    )
 
         :suspend ->
-          assert :ok = Arbor.Security.TestIdentityMutation.suspend(f.owner.identity.agent_id)
+          assert :ok = TestIdentityMutation.suspend(f.owner.identity.agent_id)
       end
 
       send(actor, {:continue_routine, marker})

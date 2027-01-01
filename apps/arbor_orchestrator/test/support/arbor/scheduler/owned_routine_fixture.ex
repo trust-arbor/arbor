@@ -14,6 +14,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   alias Arbor.Persistence.Repo
   alias Arbor.Scheduler
   alias Arbor.Scheduler.Attestations
+  alias Arbor.Scheduler.RunLease
   alias Arbor.Scheduler.RunLeaseIdentityFixture
   alias Arbor.Security
   alias Arbor.Security.Crypto
@@ -36,6 +37,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   # Only the journal selection is private to the SQL owner. Credentials,
   # options and result classification still reach the real secure API.
   defmodule SQLJournalOrchestrator do
+    @moduledoc false
     @behaviour Arbor.Scheduler.Contracts.Execution
 
     @impl true
@@ -54,6 +56,8 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   # Intentionally incomplete: dispatch must recheck the classifier before
   # calling an execution provider whose runtime binding has changed.
   defmodule MissingClassifierOrchestrator do
+    @moduledoc false
+
     def run_file_as(_path, _principal, _credential, _opts) do
       observer = Application.fetch_env!(:arbor_scheduler, :_owned_routine_observer)
       send(observer, {:missing_classifier_provider_dispatched, self()})
@@ -64,6 +68,8 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   # Observation-only test boundary. Every invocation still reaches the actual
   # public Scheduler gate after the pause. It cannot authorize an effect itself.
   defmodule ObservedScheduler do
+    @moduledoc false
+
     def routine_effect_requirement(principal),
       do: apply(Arbor.Scheduler, :routine_effect_requirement, [principal])
 
@@ -99,13 +105,17 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
   # Existing Oban engine injection seam: reproduce pinned Basic.insert_unique
   # advisory-lock/DO NOTHING results without claiming a live Postgres test.
   defmodule InsertResultEngine do
+    @moduledoc false
     @behaviour Oban.Engine
-    for {name, arity} <- Oban.Engines.Lite.__info__(:functions),
+
+    alias Oban.Engines.Lite
+
+    for {name, arity} <- Lite.__info__(:functions),
         {name, arity} != {:insert_job, 3} do
       args = Macro.generate_arguments(arity, __MODULE__)
       @impl Oban.Engine
       def unquote(name)(unquote_splicing(args)) do
-        apply(Oban.Engines.Lite, unquote(name), [unquote_splicing(args)])
+        apply(Lite, unquote(name), [unquote_splicing(args)])
       end
     end
 
@@ -121,7 +131,7 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
           {:ok, %{job | id: 9_000_000, conflict?: true}}
 
         :persisted_without_result_id ->
-          with {:ok, job} <- Oban.Engines.Lite.insert_job(conf, changeset, opts),
+          with {:ok, job} <- Lite.insert_job(conf, changeset, opts),
                do: {:ok, %{job | id: nil, conflict?: true}}
       end
     end
@@ -499,8 +509,8 @@ defmodule Arbor.Scheduler.Test.OwnedRoutineFixture do
     job
   end
 
-  def lease_pid(reference), do: Arbor.Scheduler.RunLease.whereis(reference)
-  def revoke_lease(reference), do: Arbor.Scheduler.RunLease.revoke(reference)
+  def lease_pid(reference), do: RunLease.whereis(reference)
+  def revoke_lease(reference), do: RunLease.revoke(reference)
 
   def drain_async do
     observer = self()

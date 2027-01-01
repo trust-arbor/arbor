@@ -3,6 +3,8 @@ defmodule Arbor.Scheduler.Host.Application do
 
   use Application
 
+  alias Arbor.Scheduler.Host.StartPolicy
+
   @impl true
   def start(_start_type, _args) do
     with {:ok, restart_type} <- configured_restart_type(),
@@ -44,7 +46,7 @@ defmodule Arbor.Scheduler.Host.Application do
     # custody-owned Core child and its sampled code/data/profile descriptor.
     with {:ok, owner} <- Arbor.Scheduler.validate_running(),
          started when is_list(started) <- :application_controller.info()[:started],
-         true <- Arbor.Scheduler.Host.StartPolicy.compatible?(started, expected),
+         true <- StartPolicy.compatible?(started, expected),
          {:ok, ^owner} <- Arbor.Scheduler.validate_running() do
       :ok
     else

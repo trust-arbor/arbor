@@ -5,6 +5,11 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
   # product boundary or admitting this module into the actual application tree.
   use Boundary, top_level?: true, check: [in: false, out: false], exports: []
 
+  alias Arbor.Persistence.Repo
+  alias Arbor.Scheduler.{Identity, RunIdentityReaper, RunLease}
+  alias Arbor.Security.TestBootstrap, as: SecurityTestBootstrap
+  alias Arbor.Trust.TestSupport.Runtime, as: TrustTestRuntime
+
   @core_root :"Elixir.Arbor.Scheduler.ApplicationSupervisor"
   @runtime_root :"Elixir.Arbor.Scheduler.Supervisor"
   @host_root Arbor.Scheduler.Host.Supervisor
@@ -314,12 +319,12 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
 
   defp full_core_topology(root) do
     start_normal_host_dependencies()
-    :ok = Arbor.Security.TestBootstrap.start!()
-    :ok = Arbor.Trust.TestSupport.Runtime.restore_runtime_fixture()
+    :ok = SecurityTestBootstrap.start!()
+    :ok = TrustTestRuntime.restore_runtime_fixture()
     peers = peer_roots()
     nil = Process.whereis(@core_root)
-    nil = Process.whereis(Arbor.Persistence.Repo)
-    Ecto.Adapters.SQLite3 = Arbor.Persistence.Repo.__adapter__()
+    nil = Process.whereis(Repo)
+    Ecto.Adapters.SQLite3 = Repo.__adapter__()
     database = Path.join(root, "data/full-core.sqlite3")
     false = File.exists?(database)
 
@@ -331,23 +336,23 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
       journal_mode: :wal
     ]
 
-    Application.put_env(:arbor_persistence_host, Arbor.Persistence.Repo, repo_opts)
+    Application.put_env(:arbor_persistence_host, Repo, repo_opts)
 
     {:ok, repo_owner} =
-      Supervisor.start_link([{Arbor.Persistence.Repo, repo_opts}], strategy: :one_for_one)
+      Supervisor.start_link([{Repo, repo_opts}], strategy: :one_for_one)
 
-    [{Arbor.Persistence.Repo, repo, :supervisor, _modules}] =
+    [{Repo, repo, :supervisor, _modules}] =
       Supervisor.which_children(repo_owner)
 
-    ^repo = Process.whereis(Arbor.Persistence.Repo)
+    ^repo = Process.whereis(Repo)
     true = Process.alive?(repo_owner) and Process.alive?(repo)
-    DBConnection.ConnectionPool = Arbor.Persistence.Repo.config()[:pool]
-    ^database = Arbor.Persistence.Repo.config()[:database]
+    DBConnection.ConnectionPool = Repo.config()[:pool]
+    ^database = Repo.config()[:database]
     migrations = Application.app_dir(:arbor_persistence_host, "priv/repo/migrations")
-    [_ | _] = Ecto.Migrator.run(Arbor.Persistence.Repo, migrations, :up, all: true, log: false)
+    [_ | _] = Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
 
     Application.put_env(:arbor_scheduler, Oban,
-      repo: Arbor.Persistence.Repo,
+      repo: Repo,
       engine: Oban.Engines.Lite,
       notifier: Oban.Notifiers.PG,
       prefix: false,
@@ -369,37 +374,37 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
     # owning Security test bootstrap also checks. JournalOwner starts first.
     [
       {Arbor.Scheduler.RuntimeSupervisor, ^runtime, :supervisor, _runtime_modules},
-      {Arbor.Scheduler.RunLease.JournalOwner, ^journal, :worker, _journal_modules}
+      {RunLease.JournalOwner, ^journal, :worker, _journal_modules}
     ] = Supervisor.which_children(core)
 
     children = Supervisor.which_children(runtime)
 
     [
       Oban,
-      Arbor.Scheduler.RunIdentityReaper,
+      RunIdentityReaper,
       Arbor.Scheduler.RunLeaseSupervisor,
-      Arbor.Scheduler.Identity
+      Identity
     ] = Enum.map(children, &elem(&1, 0))
 
     for {_id, pid, _type, _modules} <- children do
       true = is_pid(pid) and Process.alive?(pid)
     end
 
-    {Arbor.Scheduler.Identity, identity, :worker, _identity_modules} =
-      List.keyfind(children, Arbor.Scheduler.Identity, 0)
+    {Identity, identity, :worker, _identity_modules} =
+      List.keyfind(children, Identity, 0)
 
     {:ok, ^identity} =
       Arbor.Custody.supervised_registered_child_pid(
         :arbor_scheduler,
-        [Arbor.Scheduler.RuntimeSupervisor, Arbor.Scheduler.Identity],
-        Arbor.Scheduler.Identity
+        [Arbor.Scheduler.RuntimeSupervisor, Identity],
+        Identity
       )
 
     # validate_running compares the retained descriptor with the currently
     # selected full profile; it does not expose the private descriptor itself.
     true = Application.fetch_env!(:arbor_scheduler, :start_children)
     {:ok, ^journal} = Arbor.Scheduler.validate_running()
-    :ok = Arbor.Scheduler.RunIdentityReaper.await_ready()
+    :ok = RunIdentityReaper.await_ready()
 
     required = [
       "arbor://orchestrator/execute/**",
@@ -414,12 +419,12 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
       principal_id: principal,
       missing_capabilities: ^required,
       reason: {:capability_provision_failed, {:scheduler_capability_not_provisioned, missing}}
-    } = Arbor.Scheduler.Identity.status()
+    } = Identity.status()
 
     true = is_binary(principal) and byte_size(principal) > 0
     true = missing == hd(required)
     {:ok, []} = Arbor.Security.list_capabilities(principal)
-    {:error, {:scheduler_identity_dormant, _reason}} = Arbor.Scheduler.Identity.await_ready()
+    {:error, {:scheduler_identity_dormant, _reason}} = Identity.await_ready()
 
     {Oban, oban, :supervisor, _oban_modules} = List.keyfind(children, Oban, 0)
     ^oban = Oban.whereis(Oban)
@@ -427,13 +432,13 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
     {:ok, %{start: {Oban, :start_link, [standby_opts]}}} =
       :supervisor.get_childspec(runtime, Oban)
 
-    Arbor.Persistence.Repo = Keyword.fetch!(standby_opts, :repo)
+    Repo = Keyword.fetch!(standby_opts, :repo)
     :manual = Keyword.fetch!(standby_opts, :testing)
     false = Keyword.fetch!(standby_opts, :queues)
     false = Keyword.fetch!(standby_opts, :plugins)
 
     %{
-      repo: Arbor.Persistence.Repo,
+      repo: Repo,
       testing: :manual,
       queues: [],
       plugins: []
@@ -442,9 +447,9 @@ defmodule Arbor.Scheduler.Host.Test.LifecyclePeer do
     # With queues/plugins configured false, Runtime.oban_mode calls this
     # equivalent inactive configuration :active. Observe the actual standby
     # options and absence of work instead of asserting that nominal mode tag.
-    0 = Arbor.Persistence.Repo.aggregate(Oban.Job, :count)
-    [] = DynamicSupervisor.which_children(Arbor.Scheduler.RunLease.DynamicSupervisor)
-    active_agents = Arbor.Scheduler.RunLease.active_agent_ids()
+    0 = Repo.aggregate(Oban.Job, :count)
+    [] = DynamicSupervisor.which_children(RunLease.DynamicSupervisor)
+    active_agents = RunLease.active_agent_ids()
     true = active_agents == MapSet.new()
     ^first = core_identity(:temporary)
     ^host = host_identity()

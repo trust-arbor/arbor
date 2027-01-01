@@ -19,7 +19,8 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
   alias Arbor.Security.Crypto
   alias Arbor.Security.IssuerRegistry
   alias Arbor.Security.Issuers
-  alias Mix.Tasks.Arbor.Scheduler.SignCaps
+  alias Arbor.Security.TestCapabilityMutation
+  alias Mix.Tasks.Arbor.Scheduler.{AuditCaps, EnrollIssuer, SignCaps, UpdateIssuerEnvelopes}
 
   @envelope_uri "arbor://fs/write/reports/**"
 
@@ -48,7 +49,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
 
     on_exit(fn ->
       IssuerRegistry.revoke_fixture(identity.agent_id, "test cleanup")
-      Arbor.Security.TestCapabilityMutation.revoke_all(identity.agent_id)
+      TestCapabilityMutation.revoke_all(identity.agent_id)
       Security.deregister_identity_fixture(identity.agent_id)
       File.rm_rf!(tmp)
     end)
@@ -61,7 +62,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       identity: identity,
       operator_key_path: operator_key_path
     } do
-      Mix.Tasks.Arbor.Scheduler.EnrollIssuer.run([
+      EnrollIssuer.run([
         "--issuer-id",
         identity.agent_id,
         "--key-file",
@@ -85,7 +86,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
 
     test "fails with missing required option", %{identity: identity} do
       assert catch_exit(
-               Mix.Tasks.Arbor.Scheduler.EnrollIssuer.run([
+               EnrollIssuer.run([
                  "--issuer-id",
                  identity.agent_id
                  # envelope-uri missing
@@ -101,7 +102,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       identity: identity,
       operator_key_path: operator_key_path
     } do
-      Mix.Tasks.Arbor.Scheduler.EnrollIssuer.run([
+      EnrollIssuer.run([
         "--issuer-id",
         identity.agent_id,
         "--key-file",
@@ -125,7 +126,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       identity: identity,
       operator_key_path: operator_key_path
     } do
-      Mix.Tasks.Arbor.Scheduler.EnrollIssuer.run([
+      EnrollIssuer.run([
         "--issuer-id",
         identity.agent_id,
         "--key-file",
@@ -134,7 +135,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
         "arbor://fs/write/reports/**"
       ])
 
-      Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes.run([
+      UpdateIssuerEnvelopes.run([
         "--issuer-id",
         identity.agent_id,
         "--key-file",
@@ -168,7 +169,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       write_key_file(attacker_key_path, attacker)
 
       assert catch_exit(
-               Mix.Tasks.Arbor.Scheduler.EnrollIssuer.run([
+               EnrollIssuer.run([
                  "--issuer-id",
                  target.agent_id,
                  "--key-file",
@@ -189,7 +190,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       bogus = "agent_8888888888888888888888888888888888888888888888888888888888888888"
 
       assert catch_exit(
-               Mix.Tasks.Arbor.Scheduler.UpdateIssuerEnvelopes.run([
+               UpdateIssuerEnvelopes.run([
                  "--issuer-id",
                  bogus,
                  "--key-file",
@@ -207,7 +208,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       bogus_id = "agent_9999999999999999999999999999999999999999999999999999999999999999"
 
       assert catch_exit(
-               Mix.Tasks.Arbor.Scheduler.EnrollIssuer.run([
+               EnrollIssuer.run([
                  "--issuer-id",
                  bogus_id,
                  "--key-file",
@@ -427,7 +428,7 @@ defmodule Mix.Tasks.Arbor.Scheduler.TasksTest do
       )
 
       assert catch_exit(
-               Mix.Tasks.Arbor.Scheduler.AuditCaps.run([
+               AuditCaps.run([
                  "--pipelines-dir",
                  pipelines_dir,
                  "--local"

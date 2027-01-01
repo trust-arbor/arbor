@@ -6,6 +6,8 @@ defmodule Arbor.Pipelines.MorningDigestTest do
   """
   use ExUnit.Case, async: true
 
+  alias Arbor.Scheduler.Attestations
+
   @moduletag :fast
   @pipeline Path.expand("../../../priv/pipelines/morning_digest.v2.dot", __DIR__)
   @migration Path.expand("../../../priv/migrations/morning_digest.v2.unsigned.json", __DIR__)
@@ -36,6 +38,6 @@ defmodule Arbor.Pipelines.MorningDigestTest do
            }
 
     assert {:error, {:legacy_version, 1}} =
-             Arbor.Scheduler.Attestations.load(@legacy_manifest)
+             Attestations.load(@legacy_manifest)
   end
 end
