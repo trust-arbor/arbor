@@ -62,6 +62,7 @@ defmodule Arbor.Pipelines.UpstreamDepsCheckTest do
       assert mode != 0, "Script should be executable (chmod +x)"
     end
 
+    @tag :upstream_fixture_target
     test "script produces a 'no config' report when no config file exists",
          %{script_abs: script_abs} do
       # Move any existing config aside so the test exercises the
@@ -105,5 +106,61 @@ defmodule Arbor.Pipelines.UpstreamDepsCheckTest do
       assert contents =~ "No config file"
       assert contents =~ "Comments and blank lines are ignored"
     end
+  end
+
+  describe "fixture isolation" do
+    @tag :upstream_fixture_regression
+    test "security regression: no-config fixture preserves operator files" do
+      root = private_root!()
+      operator_home = Path.join(root, "operator-home")
+      child_tmp = Path.join(root, "child-tmp")
+      config_dir = Path.join(operator_home, ".arbor")
+      report_dir = Path.join(config_dir, "reports/upstream-deps")
+      config_path = Path.join(config_dir, "upstream_deps.conf")
+      report_name = "#{Date.utc_today()}.md"
+      report_path = Path.join(report_dir, report_name)
+      File.mkdir_p!(report_dir)
+      File.mkdir!(child_tmp)
+      File.write!(config_path, "operator config sentinel\n")
+      File.write!(report_path, "operator report sentinel\n")
+
+      runner = ~S"""
+      ExUnit.start(autorun: false, exclude: [:test], include: [:upstream_fixture_target],
+        max_cases: 1, seed: 0)
+      Code.require_file(hd(System.argv()))
+      stats = ExUnit.run()
+      selected = stats.total - stats.excluded
+      IO.puts("UPSTREAM_FIXTURE_CASES=#{selected}")
+      System.halt(if selected == 1 and stats.skipped == 0 and stats.failures == 0, do: 0, else: 1)
+      """
+
+      elixir = System.find_executable("elixir")
+      assert is_binary(elixir), "the pinned Elixir executable must be available"
+
+      {output, exit_code} =
+        System.cmd(elixir, ["-e", runner, "--", __ENV__.file],
+          env: [{"HOME", operator_home}, {"TMPDIR", child_tmp}],
+          stderr_to_stdout: true
+        )
+
+      assert exit_code == 0, output
+      assert output =~ "UPSTREAM_FIXTURE_CASES=1"
+      assert File.read!(config_path) == "operator config sentinel\n"
+      assert File.read!(report_path) == "operator report sentinel\n"
+      assert Enum.sort(File.ls!(config_dir)) == ["reports", "upstream_deps.conf"]
+      assert File.ls!(report_dir) == [report_name]
+    end
+  end
+
+  defp private_root! do
+    root =
+      Path.join(
+        System.tmp_dir!(),
+        "arbor-upstream-fixture-#{System.pid()}-#{System.unique_integer([:positive, :monotonic])}"
+      )
+
+    File.mkdir!(root)
+    on_exit(fn -> File.rm_rf!(root) end)
+    root
   end
 end
