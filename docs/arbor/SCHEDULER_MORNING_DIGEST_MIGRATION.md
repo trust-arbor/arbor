@@ -6,12 +6,20 @@ digest for the UTC date at execution. It does not invoke a shell, provider or
 external service. The existing version 1 capability file remains unchanged and
 rejected. This source change does not activate the configured cron entry.
 
-The review artifact is
-`apps/arbor_scheduler/priv/migrations/morning_digest_v2_unsigned.json`. It is not
+The selected graph is
+`apps/arbor_scheduler_host/priv/pipelines/morning_digest.v2.dot`. The review artifact is
+`apps/arbor_scheduler_host/priv/migrations/morning_digest.v2.unsigned.json`. It is not
 a loadable capability manifest. It pins the exact new DOT SHA-256, logical root,
 relative path and initial arguments. `workdir` and `issuer_id` are deliberately
 unresolved. No signing, issuer enrollment, grant, key change or live run occurs
 in this packet.
+
+Scheduler Host owns the bundled pipeline and unsigned review artifacts. The
+unchanged legacy `morning_digest.caps.json` remains rejected; the versioned graph
+requires a freshly reviewed exact `morning_digest.v2.caps.json` for deployment.
+The runtime opt-in selects that existing deployment graph through
+`:arbor_scheduler, :routine_pipeline_paths` under the `"morning_digest"` key.
+Standalone Core installs no implicit product catalogue or deployment path.
 
 The deployment must select an existing canonical data directory containing
 `reports/upstream-deps`, `reports/upstream-deps-summary` and

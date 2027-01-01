@@ -61,6 +61,8 @@ defmodule Arbor.MixProject do
        path: "packages/arbor_llm", runtime: false, env: Mix.env(), override: true},
       {:arbor_action_runtime, "~> 0.1.0",
        path: "packages/arbor_action_runtime", runtime: false, env: Mix.env(), override: true},
+      {:arbor_scheduler, "~> 0.1.0",
+       path: "packages/arbor_scheduler", runtime: false, env: Mix.env(), override: true},
       {:arbor_memory, "~> 0.1.0",
        path: "packages/arbor_memory", runtime: false, env: Mix.env(), override: true},
       {:arbor_persistence, path: "packages/arbor_persistence", env: Mix.env(), override: true},

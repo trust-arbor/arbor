@@ -1255,8 +1255,8 @@ if config_env() != :test do
       end
 
       digest_pipeline_root = Path.join(digest_root, "pipelines")
-      digest_pipeline = Path.join(digest_pipeline_root, "morning_digest.dot")
-      digest_manifest = Path.join(digest_pipeline_root, "morning_digest.caps.json")
+      digest_pipeline = Path.join(digest_pipeline_root, "morning_digest.v2.dot")
+      digest_manifest = Path.join(digest_pipeline_root, "morning_digest.v2.caps.json")
 
       unless Enum.all?([digest_pipeline, digest_manifest], fn file ->
                match?({:ok, %{type: :regular}}, File.lstat(file))
@@ -1296,8 +1296,15 @@ if config_env() != :test do
           :allow
         )
 
+      digest_routine_paths =
+        case digest_current_config.(:arbor_scheduler, :routine_pipeline_paths) do
+          nil -> %{"morning_digest" => digest_pipeline}
+          paths when is_map(paths) -> Map.put(paths, "morning_digest", digest_pipeline)
+          _ -> raise "Scheduler routine_pipeline_paths must be a map"
+        end
+
       config :arbor_scheduler,
-        morning_digest_pipeline: digest_pipeline,
+        routine_pipeline_paths: digest_routine_paths,
         routine_logs_root: Path.join(digest_root, "logs"),
         pipeline_roots: digest_roots
 

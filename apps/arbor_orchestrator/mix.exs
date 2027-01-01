@@ -83,6 +83,9 @@ defmodule Arbor.Orchestrator.MixProject do
     [
       {:arbor_kernel, "~> 2.0.0-dev", path: "../../packages/arbor_kernel", env: Mix.env()},
       {:arbor_consensus, in_umbrella: true},
+      {:arbor_scheduler, "~> 0.1.0",
+       path: "../../packages/arbor_scheduler", runtime: false, env: Mix.env()},
+      {:arbor_scheduler_host, in_umbrella: true},
       {:arbor_capabilities, "~> 0.1.0-dev",
        path: "../../packages/arbor_capabilities", runtime: false, env: Mix.env()},
       {:arbor_support, "~> 0.1.0-dev", path: "../../packages/arbor_support", env: Mix.env()},
@@ -133,6 +136,7 @@ defmodule Arbor.Orchestrator.MixProject do
       # arbor_comms is L4 and does not depend on arbor_orchestrator, so this
       # remains a downward, acyclic facade dependency.
       {:arbor_comms, in_umbrella: true},
+      {:boundary, "~> 0.10", only: :test, runtime: false},
       {:benchee, "~> 1.3", only: :dev, runtime: false},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}

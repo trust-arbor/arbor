@@ -65,7 +65,9 @@ defmodule Arbor.Actions.MixProject do
        path: "../../packages/arbor_memory", runtime: false, env: Mix.env()},
       {:arbor_memory_host, in_umbrella: true},
       # Owner-bound routine scheduling and its private effect gate (L5).
-      {:arbor_scheduler, in_umbrella: true},
+      {:arbor_scheduler, "~> 0.1.0",
+       path: "../../packages/arbor_scheduler", runtime: false, env: Mix.env()},
+      {:arbor_scheduler_host, in_umbrella: true},
       # jido_action version pinned in root mix.exs
       {:jido_action, "~> 2.0", override: true},
       {:jido_browser, "~> 1.0"},

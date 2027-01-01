@@ -1,0 +1,15 @@
+{
+  "status": "unsigned_review_only",
+  "manifest_version_to_prepare": 2,
+  "pipeline_root": "scheduler_priv",
+  "pipeline_path": "upstream_deps_check.v2.dot",
+  "graph_hash": "4fc89c84b7df46f67ee0af9e775fbff1ee419b0d6a5d141f3ed9f6853891001c",
+  "workdir": null,
+  "issuer_id": null,
+  "initial_args": {},
+  "unresolved": [
+    "Select the deployment and canonical existing workdir",
+    "Review the unchanged shell operation and selected script/filesystem permissions against the real issuer envelope",
+    "Prepare and review a fresh exact version 2 attestation; no signing, grants, activation or execution performed"
+  ]
+}

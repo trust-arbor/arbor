@@ -952,13 +952,15 @@ config :arbor_dashboard,
 # Each LLM step is offset 15 minutes after its data source so slow
 # models / cold caches don't race the next stage. Operators add their
 # own jobs to the crontab below. Each pipeline is a DOT file under
-# `apps/arbor_scheduler/priv/pipelines/`, executed by
+# `apps/arbor_scheduler_host/priv/pipelines/`, executed by
 # `Arbor.Scheduler.Workers.PipelineRunner` via the orchestrator.
 # Legacy version 1 `.caps.json` files fail closed until an operator re-signs
 # them as exact version 2 execution attestations with the matching issuer key.
+import_config("scheduler_host.exs")
+
 config :arbor_scheduler,
   pipeline_roots: %{
-    "scheduler_priv" => Path.expand("../apps/arbor_scheduler/priv/pipelines", __DIR__)
+    "scheduler_priv" => Path.expand("../apps/arbor_scheduler_host/priv/pipelines", __DIR__)
   }
 
 # Follow ARBOR_DB so SQLite boot does not start Oban.Notifiers.Postgres.
@@ -979,19 +981,20 @@ config :arbor_scheduler, Oban,
      crontab: [
        {"0 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
         args: %{
-          "pipeline_path" => "apps/arbor_scheduler/priv/pipelines/upstream_deps_check.dot"
+          "pipeline_path" => "apps/arbor_scheduler_host/priv/pipelines/upstream_deps_check.v2.dot"
         }},
        {"15 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
         args: %{
-          "pipeline_path" => "apps/arbor_scheduler/priv/pipelines/upstream_deps_summary.dot"
+          "pipeline_path" => "apps/arbor_scheduler_host/priv/pipelines/upstream_deps_summary.dot"
         }},
        {"30 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
         args: %{
-          "pipeline_path" => "apps/arbor_scheduler/priv/pipelines/morning_digest.dot"
+          "pipeline_path" => "apps/arbor_scheduler_host/priv/pipelines/morning_digest.v2.dot"
         }},
        {"45 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
         args: %{
-          "pipeline_path" => "apps/arbor_scheduler/priv/pipelines/morning_digest_synthesis.dot"
+          "pipeline_path" =>
+            "apps/arbor_scheduler_host/priv/pipelines/morning_digest_synthesis.dot"
         }}
      ]}
   ]
