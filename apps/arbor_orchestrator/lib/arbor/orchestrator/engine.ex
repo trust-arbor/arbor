@@ -2177,16 +2177,13 @@ defmodule Arbor.Orchestrator.Engine do
   defp apply_taint_reductions(context, _node, _outcome), do: context
 
   defp emit_taint_reduced(from_level, to_level, reason, node, context) do
-    data = %{
-      from_level: from_level,
-      to_level: to_level,
-      reason: reason,
-      node_id: node.id,
-      agent_id: Context.get(context, "session.agent_id")
-    }
-
-    # arbor_signals is a hard dep — durable_emit is always available.
-    Arbor.Signals.durable_emit(:security, :taint_reduced, data)
+    Arbor.Orchestrator.Observation.emit_taint_reduced(
+      from_level,
+      to_level,
+      reason,
+      {:node, node.id},
+      context
+    )
   rescue
     _ -> :ok
   end

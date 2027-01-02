@@ -6,7 +6,13 @@ defmodule Arbor.Orchestrator.Application do
   alias Arbor.Orchestrator.Config
 
   @impl true
-  def start(_type, _args) do
+  def start(type, args) do
+    with :ok <- Arbor.Orchestrator.Observation.validate_configuration() do
+      start_with_observation(type, args)
+    end
+  end
+
+  defp start_with_observation(_type, _args) do
     # Hot lifecycle ETS is owned exclusively by RunJournal (created in its
     # init, private, dies with the journal process). Do not create
     # :arbor_pipeline_runs here — a table that outlives the journal would

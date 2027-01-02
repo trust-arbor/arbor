@@ -569,7 +569,8 @@ is embedded in package source, and no new public facade alias is added.
 - `stream_id(run_id) :: String.t()`;
 - `emit(event_type, json_safe_data, stream_id) :: term()`;
 - `read_events(stream_id, keyword_opts) :: {:ok, [Persistence.Event.t()]} | {:error, term()}`;
-- `emit_taint_reduced(from_level, to_level, reason, node_id, actor_id) :: term()`.
+- `emit_taint_reduced(from_level, to_level, reason, scope, actor_id) :: term()`,
+  where scope is `{:node, node_id}` or `:no_node`.
 
 Configured Events.dual_emit keeps this exact order: fetch run_id from opts,
 call stream_id, drop timestamp/coerce event through private JsonSafe, call emit,
@@ -591,6 +592,10 @@ captured Host data as well. It has no pipeline stream
 option or new coercion. The Engine helper preserves the current exception-only
 rescue to :ok; throws/exits propagate. Missing standalone observation returns
 :ok before actor lookup. No taint decision or provenance algorithm changes.
+ExtractHandler has a second existing taint emitter with no node_id field. It
+uses the same port with `:no_node`, preserving omission rather than adding a nil
+field; Engine uses `{:node, node.id}` and retains even an explicit nil value.
+Both caller rescues remain exception-only.
 
 **Placement and optional registry read (N4).** Distribution requires
 `select_node(keyword_opts) :: {:ok, node()} | {:error, term()}`,

@@ -173,15 +173,13 @@ defmodule Arbor.Orchestrator.Handlers.ExtractHandler do
   defp maybe_reduce(taint), do: {taint, false}
 
   defp emit_reduced(from_level, to_level, context) do
-    data = %{
-      from_level: from_level,
-      to_level: to_level,
-      reason: :verified_pipeline,
-      agent_id: Context.get(context, "session.agent_id")
-    }
-
-    # arbor_signals is a hard dep — durable_emit is always available.
-    Arbor.Signals.durable_emit(:security, :taint_reduced, data)
+    Arbor.Orchestrator.Observation.emit_taint_reduced(
+      from_level,
+      to_level,
+      :verified_pipeline,
+      :no_node,
+      context
+    )
   rescue
     _ -> :ok
   end

@@ -1,26 +1,15 @@
 defmodule Arbor.Orchestrator.Events do
   @moduledoc """
-  Durable event persistence for pipeline execution using the dual-emit pattern.
+  Pipeline observation through a host-owned stream and delivery provider.
 
-  Every engine event is:
-  1. Appended to the EventLog (durable, queryable via Historian)
-  2. Emitted as a signal (real-time, for dashboards and subscribers)
-
-  Follows the same pattern used by `Arbor.Security.Events`,
-  `Arbor.Memory.Events`, and `Arbor.Consensus.EventEmitter`.
-
-  ## Stream ID Convention
-
-      "orchestrator:pipeline:{run_id}"
-
-  Each pipeline run gets its own event stream, queryable by run_id.
-
-  ## Configuration
-
-  Historian's `:durable_event_log_target` owns the persistent event target.
+  Pipeline data is coerced to JSON-safe terms before delivery. A host without
+  observation may still execute workflows: emission is a no-op, reads return
+  `{:error, :observation_unavailable}`, and stream naming raises `ArgumentError`.
+  A configured provider retains its own errors, exceptions, throws and exits.
   """
 
   alias Arbor.Orchestrator.JsonSafe
+  alias Arbor.Orchestrator.Observation
   alias Arbor.Persistence.Event, as: PersistenceEvent
 
   # --- Public API ---
@@ -28,40 +17,44 @@ defmodule Arbor.Orchestrator.Events do
   @doc """
   Dual-emit a pipeline engine event.
 
-  Persists to EventLog and emits on the `:orchestrator` signal category.
-  Gracefully handles unavailability of either subsystem.
+  The host supplies the stream and sink. Unbound emission returns before stream
+  naming or coercion. A configured provider's return value is ignored, as before.
   """
   @spec dual_emit(map(), keyword()) :: :ok
   def dual_emit(%{type: event_type} = event, opts \\ []) do
-    run_id = Keyword.get(opts, :run_id)
-    stream_id = stream_id(run_id)
+    case Observation.provider() do
+      nil ->
+        :ok
 
-    # arbor_signals is a hard dep — durable_emit is always available. It handles
-    # signal bus + EventLog + Postgres centrally, so the legacy split
-    # persist+emit fallback (and the function_exported? guard around it) is gone.
-    Arbor.Signals.durable_emit(:orchestrator, event_type, sanitize_data(event),
-      stream_id: stream_id
-    )
-
-    :ok
+      provider ->
+        run_id = Keyword.get(opts, :run_id)
+        stream_id = provider.stream_id(run_id)
+        provider.emit(event_type, sanitize_data(event), stream_id)
+        :ok
+    end
   end
 
   @doc """
   Query pipeline events for a specific run.
 
-  Reads from Historian's configured durable target, the same target used by
-  `dual_emit` through the Signals durable sink.
+  Reads the host's authority for the same stream used by emission.
   """
   @spec read_run_events(String.t(), keyword()) :: {:ok, [PersistenceEvent.t()]} | {:error, term()}
   def read_run_events(run_id, opts \\ []) do
-    stream_id = stream_id(run_id)
-    Arbor.Historian.read_durable_event_stream(stream_id, opts)
+    case Observation.provider() do
+      nil -> {:error, :observation_unavailable}
+      provider -> provider.read_events(provider.stream_id(run_id), opts)
+    end
   end
 
   @doc "Returns the stream ID for a given pipeline run."
   @spec stream_id(String.t() | nil) :: String.t()
-  def stream_id(nil), do: "orchestrator:pipeline:unknown"
-  def stream_id(run_id), do: "orchestrator:pipeline:#{run_id}"
+  def stream_id(run_id) do
+    case Observation.provider() do
+      nil -> raise ArgumentError, "workflow observation is unavailable"
+      provider -> provider.stream_id(run_id)
+    end
+  end
 
   # --- Private ---
 

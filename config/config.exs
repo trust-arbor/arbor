@@ -3,6 +3,11 @@ import Config
 # Registry mechanisms receive the product policy reader through their validated port.
 config :arbor_registry, config_provider: Arbor.Common.Config
 
+# Workflow owns event coercion; the product owns stream identities and sinks.
+config :arbor_orchestrator,
+  observation_provider: Arbor.Orchestrator.Host.Observation,
+  observation_actor_key: "session.agent_id"
+
 # Only the host composition may register adapters with real effect admission.
 # A request or an adapter's own callbacks cannot confer destination authority.
 config :arbor_llm,
