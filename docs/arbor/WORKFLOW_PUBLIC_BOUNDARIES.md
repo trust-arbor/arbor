@@ -112,6 +112,10 @@ exports: [
   Runs,
   RunHistory,
   Runtime,
+  Events,
+  EventEmitter,
+  Middleware,
+  Middleware.Token,
   Engine.Context,
   Engine.Outcome,
   Graph,
@@ -144,7 +148,10 @@ legacy reads. The other 27 PipelineStatus names remain private. Core-internal
 resume/claim/finalization code remains with the engine.
 
 `Runtime` has the OTP start pair `child_spec/1`, `start_link/1`, the flat host
-assembly operation `child_specs/1`, and `validate_config/1` (four/four). No
+assembly operation `child_specs/1`, `validate_config/1`, the pure
+`normalize_checkpoint_config/1`, and protected core registration
+`register_core_handlers/0,1` (six names / seven arities). Registration retains
+the exact caller/custody checks; these entrypoints do not confer authority. No
 `exports: :all`, broad Engine export, Registry export or verbose facade aliases
 are added. Public data types and handler/interviewer contracts are intentional
 consumer interfaces; unused helpers are not exports.
@@ -207,8 +214,15 @@ compile-only dependency. Final dependency levels must be computed after the
 manifest change; this target introduces no new governance-band exception.
 
 Use small consumer-owned ports for product observation, distribution/trust-zone
-lookup, sanitization/secret scanning, policy admission, tool/shell execution and
-human interaction where existing generic modules currently call a host.
+lookup and action-source discovery. Product policy middleware and shell/tool
+effects can remain complete host implementations of the existing public
+Middleware/Handler behaviours; do not split their safety logic into no-op stubs.
+Their configured module catalogues are startup data. The package owns the chain
+mechanism and Token, and preserves mandatory-before-optional ordering and the
+rule that graph/node skip directives cannot remove mandatory middleware. The
+product supplies its exact existing six-member mandatory chain. An absent
+mandatory catalogue is a startup error; an intentionally empty explicit
+standalone catalogue is data, never inferred from missing configuration.
 Sanitizers are shared with Actions and Agent and must not be copied into Workflow.
 Product stream prefixes, signal categories, URI resources, aliases, roles, asset
 paths and cognitive/action catalogues are host data. A validated config-reader
@@ -242,6 +256,20 @@ This extends the existing RL-6 roadmap; it does not replace its acceptance gates
 | W12 | Independent standalone use | Cold non-agent artifact-processing consumer: bounded input/output, denial, interruption/resume, cancellation and cleanup |
 | W13 | Release and source provenance | Package archive/release installation, owning/dependent suites and per-profile M2 results with explicit known blockers |
 | W14 | Rollback and integration | Reversible rollback rehearsal, normal hooks, full validation, exact-head Grok before local merge |
+
+`Events` retains its existing public three names (`dual_emit/1,2`,
+`read_run_events/1,2`, `stream_id/1`) but dispatches through the observation port.
+The host adapter owns the exact current category/stream naming, durable sink and
+read semantics; `EventEmitter` remains generic local PubSub. Unbound optional
+emission is a no-op; unbound reads return `{:error, :observation_unavailable}`
+and the value-only stream-ID call raises `ArgumentError`. Config-reader absence
+uses only the package environment; an invalid configured reader refuses startup.
+Action-source absence returns the existing `:action_source_unavailable` error
+family. Configured distribution retains current peer checks; unbound requirement
+selection returns `{:error, :placement_unavailable}` instead of claiming a match,
+and absent zone metadata is nil. Product bindings preserve its current results.
+These new standalone choices are recommended reversible defaults, subject to
+independent design/source review and regression coverage before landing.
 
 The public runtime/port error details and complete current test dispositions must
 be frozen before the atomic candidate lands. No existing passing test, parser,
