@@ -32,6 +32,7 @@ defmodule Arbor.Orchestrator.Engine do
   alias Arbor.Orchestrator.Config
   alias Arbor.Orchestrator.Event
   alias Arbor.Orchestrator.EventEmitter
+  alias Arbor.Orchestrator.Observation
   alias Arbor.Orchestrator.Graph
   alias Arbor.Orchestrator.Graph.Node
   alias Arbor.Orchestrator.Handlers.{ComputeHandler, LlmHandler}
@@ -2177,7 +2178,7 @@ defmodule Arbor.Orchestrator.Engine do
   defp apply_taint_reductions(context, _node, _outcome), do: context
 
   defp emit_taint_reduced(from_level, to_level, reason, node, context) do
-    Arbor.Orchestrator.Observation.emit_taint_reduced(
+    Observation.emit_taint_reduced(
       from_level,
       to_level,
       reason,

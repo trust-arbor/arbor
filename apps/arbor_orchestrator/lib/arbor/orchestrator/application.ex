@@ -4,10 +4,11 @@ defmodule Arbor.Orchestrator.Application do
   use Application
 
   alias Arbor.Orchestrator.Config
+  alias Arbor.Orchestrator.Observation
 
   @impl true
   def start(type, args) do
-    with :ok <- Arbor.Orchestrator.Observation.validate_configuration() do
+    with :ok <- Observation.validate_configuration() do
       start_with_observation(type, args)
     end
   end

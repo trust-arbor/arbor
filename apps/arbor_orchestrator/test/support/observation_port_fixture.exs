@@ -51,15 +51,19 @@ end
 defmodule WorkflowObservationFixtureChecks do
   import ExUnit.Assertions
 
+  alias Arbor.Orchestrator.{Events, Observation}
+  alias Arbor.Orchestrator.Application, as: WorkflowApplication
+  alias Arbor.Orchestrator.Host.Observation, as: HostObservation
+
   def run("unbound") do
     # Neither a broken String.Chars run id nor invalid keyword data is touched.
-    assert :ok = Arbor.Orchestrator.Events.dual_emit(%{type: :event, pid: self()}, :invalid_opts)
-    assert :ok = Arbor.Orchestrator.Observation.validate_configuration()
-    assert {:error, :observation_unavailable} = Arbor.Orchestrator.Events.read_run_events(self())
-    assert_raise ArgumentError, fn -> Arbor.Orchestrator.Events.stream_id(self()) end
+    assert :ok = Events.dual_emit(%{type: :event, pid: self()}, :invalid_opts)
+    assert :ok = Observation.validate_configuration()
+    assert {:error, :observation_unavailable} = Events.read_run_events(self())
+    assert_raise ArgumentError, fn -> Events.stream_id(self()) end
     # Unbound observation must not inspect this deliberately invalid context.
     assert :ok =
-             Arbor.Orchestrator.Observation.emit_taint_reduced(
+             Observation.emit_taint_reduced(
                :untrusted,
                :derived,
                :test,
@@ -72,9 +76,9 @@ defmodule WorkflowObservationFixtureChecks do
   end
 
   def run("configured") do
-    assert :ok = Arbor.Orchestrator.Observation.validate_configuration()
+    assert :ok = Observation.validate_configuration()
     event = %{type: :event, timestamp: :removed, payload: {:value, self()}}
-    assert :ok = Arbor.Orchestrator.Events.dual_emit(event, run_id: "run")
+    assert :ok = Events.dual_emit(event, run_id: "run")
     assert_receive first
     assert first == {:stream_id, "run"}
     assert_receive second
@@ -84,7 +88,7 @@ defmodule WorkflowObservationFixtureChecks do
     assert is_list(data.payload)
 
     assert {:error, :fixture_read_failure} =
-             Arbor.Orchestrator.Events.read_run_events("run", limit: 2)
+             Events.read_run_events("run", limit: 2)
 
     assert_receive first_read
     assert first_read == {:stream_id, "run"}
@@ -92,21 +96,21 @@ defmodule WorkflowObservationFixtureChecks do
     assert second_read == {:read_events, "fixture:run", [limit: 2]}
 
     assert_raise ArgumentError, "bad stream", fn ->
-      Arbor.Orchestrator.Events.dual_emit(%{type: :event}, run_id: :bad_stream)
+      Events.dual_emit(%{type: :event}, run_id: :bad_stream)
     end
 
     assert_receive {:stream_id, :bad_stream}
     refute_receive {:emit, _, _, _}, 0
 
     assert_raise ArgumentError, "sink failure", fn ->
-      Arbor.Orchestrator.Events.dual_emit(%{type: :raise}, [])
+      Events.dual_emit(%{type: :raise}, [])
     end
 
-    assert catch_exit(Arbor.Orchestrator.Events.dual_emit(%{type: :exit})) == :sink_exit
-    assert catch_throw(Arbor.Orchestrator.Events.dual_emit(%{type: :throw})) == :sink_throw
+    assert catch_exit(Events.dual_emit(%{type: :exit})) == :sink_exit
+    assert catch_throw(Events.dual_emit(%{type: :throw})) == :sink_throw
 
     assert :ok =
-             Arbor.Orchestrator.Observation.emit_taint_reduced(
+             Observation.emit_taint_reduced(
                :untrusted,
                :derived,
                :test,
@@ -117,26 +121,26 @@ defmodule WorkflowObservationFixtureChecks do
     assert_receive {:taint, :untrusted, :derived, :test, {:node, "node"}, "actor"}
     # A runtime env edit cannot replace a compiled provider identity.
     Application.put_env(:arbor_orchestrator, :observation_provider, String)
-    assert :ok = Arbor.Orchestrator.Observation.validate_configuration()
+    assert :ok = Observation.validate_configuration()
     IO.puts("CONFIGURED_OK")
   end
 
   def run("invalid") do
     assert {:error, :invalid_workflow_observation} =
-             Arbor.Orchestrator.Observation.validate_configuration()
+             Observation.validate_configuration()
 
-    assert_raise ArgumentError, fn -> Arbor.Orchestrator.Events.dual_emit(%{type: :event}) end
+    assert_raise ArgumentError, fn -> Events.dual_emit(%{type: :event}) end
     Code.require_file(Path.expand("../../lib/arbor/orchestrator/application.ex", __DIR__))
 
     assert {:error, :invalid_workflow_observation} =
-             Arbor.Orchestrator.Application.start(:normal, [])
+             WorkflowApplication.start(:normal, [])
 
     assert Process.whereis(Arbor.Orchestrator.Supervisor) == nil
     IO.puts("INVALID_OK")
   end
 
   def run("host") do
-    host = Arbor.Orchestrator.Host.Observation
+    host = HostObservation
     assert host.stream_id(nil) == "orchestrator:pipeline:unknown"
     assert host.stream_id("run") == "orchestrator:pipeline:run"
     assert_raise Protocol.UndefinedError, fn -> host.stream_id(self()) end

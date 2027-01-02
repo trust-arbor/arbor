@@ -24,8 +24,8 @@ defmodule Arbor.Orchestrator.ObservationPortTest do
     assert output =~ "HOST_OK"
   end
 
-  defp run_fixture(scenario) do
-    System.cmd(System.find_executable("elixir"), [@fixture, scenario],
+  defp run_fixture(scenario) when scenario in ~w(unbound configured invalid host) do
+    System.cmd("elixir", [@fixture, scenario],
       stderr_to_stdout: true,
       env: [{"ERL_FLAGS", "+S 1:1"}]
     )
