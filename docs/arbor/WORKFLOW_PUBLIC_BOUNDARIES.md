@@ -286,8 +286,10 @@ remote writes remain outside this local adoption authority.
 
 These details resolve the pre-implementation review findings; they supersede
 ambiguous wording above. They remain Workflow implementation requirements, not
-green results. No Workflow source move or product startup has occurred yet.
-The separate Registry prerequisite is complete; it does not qualify Workflow.
+green results. The observation preparation now validates its configured provider
+before the existing product child startup. Workflow source has not moved, and
+the live Main runtime has not been restarted. The separate Registry prerequisite
+is complete; it does not qualify Workflow.
 
 ### OTP, config and host identities (F1, F9)
 
