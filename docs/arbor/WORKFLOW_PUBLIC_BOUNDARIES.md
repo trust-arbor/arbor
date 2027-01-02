@@ -111,6 +111,7 @@ The proposed root Boundary export list is explicit:
 exports: [
   ActionCatalog,
   Manifests,
+  Budgets,
   Runs,
   RunHistory,
   Runtime,
@@ -142,6 +143,8 @@ arities). `Manifests` exposes exactly `build/3`, `validate/3`, `verify/5`,
 implementations remain private and singly owned, including the complete nested
 closure, graph/code/action binding and validation algorithms. No copied snapshot
 or signing implementation is introduced.
+`Budgets` exposes only `binding_parameter/1` and `cap/4` (two/two), forwarding
+to the singly moved pure DeadlineBudget implementation described below.
 
 `Runs` exposes `list_active/0`, `list_recent/1`, `list_records/0`,
 `durability_status/0`, `touch_heartbeat/1` (five/five). The last two read/control
@@ -475,12 +478,12 @@ the original order, including local PubSub, durable emission and on_event.
 Core keeps normal Signals only for its remaining pure taint calls; the adapter
 owns live Signals/Historian delivery. No Historian call remains in package code.
 
-### Remaining port and catalogue contracts (N1–N5)
+### Remaining port and catalogue contracts (N1–N7)
 
 New consumer-owned port behaviours live under `Arbor.Contracts.Workflow` in
 `packages/arbor_workflow/lib/arbor/contracts/workflow/`, with an explicit
 top-level contract Boundary exporting ConfigReader, ActionExecutor, Observation,
-Distribution, RegistrySnapshot and Sanitizer. They do not go into Kernel.
+Distribution, RegistrySnapshot, ReviewedGraphs and Sanitizer. They do not go into Kernel.
 ConfigReader is the already selected `fetch/1` contract; Sanitizer is the
 already selected `types/0`, `sanitize_all/4` aggregate contract, with the current
 `[atom()]`, value, Taint and keyword arguments and current result. It is not a
@@ -543,7 +546,8 @@ results and exception behavior are those of the existing methods. The product
 binds its complete `Arbor.Orchestrator.ActionsExecutor`; it is neither moved
 nor stubbed. Generic `execute_action/3,4` calls that provider's execute/4.
 Standalone unbound execution returns `{:error, :runtime_unconfigured}` before
-effects; malformed configured default providers refuse startup.
+effects; ExecHandler projects that refusal into its existing failed Outcome
+shape. Malformed configured default providers refuse startup.
 
 The configured default module replaces only hardcoded default-executor data.
 Native pinning still refuses a different opts executor, keeps binding-key
@@ -641,6 +645,69 @@ The product's old private authority_config helper is replaced by Host identity
 data and all private callers migrate; no second implementation or delegating
 public alias is retained. Standalone hosts own/start any lower backend registries
 their selected handlers need; Runtime never starts Kernel Runtime to obtain them.
+
+**Trusted compute identity and budgets (N6, N7).** The full LlmHandler remains
+Host-owned. A captured `trusted_compute_delegate` is either nil or an exact
+`{slot_string, module}` tuple. Arbor supplies `{"compute:llm", LlmHandler}`.
+The Engine keeps its current resolved-ComputeHandler and exact
+execution_delegates equality checks using that tuple, including the current
+exception/throw/exit refusal to false. Absent standalone identity is always
+false, never a nil-equality match. Existing probe-control classification,
+context marker projection and auto_status refusal stay unchanged for Arbor.
+
+ComputeHandler's default purpose and legacy fallback map are captured Host
+data as well: Arbor supplies default `llm` and the existing llm/routing module
+map. Registry lookup still precedes that fallback, and each selected module
+still passes the existing run-authorization delegate check before execution.
+Standalone hosts may supply their own values. With no default purpose and no
+explicit purpose attribute, execution_delegates returns
+`{:error, :compute_unconfigured}`; execution becomes the existing binding-failure
+Outcome before effects. An explicit malformed attribute keeps its current input
+failure; do not silently normalize it. Unknown named purposes keep their error.
+
+`Arbor.Orchestrator.CodingPlan.DeadlineBudget` is a pure generic helper despite
+its legacy namespace. Move it once into the package with its owning tests,
+preserving its name, attributes and implementation. Its public Budgets facet
+has the two exact operations above; the Host compiler migrates its one measured
+binding_parameter call to that facet. No broad CodingPlan export is introduced.
+The all-or-none timeout binding, default timeout parameter, parameter-name
+validation, reserve subtraction, positive-input checks and error atoms remain.
+No acquisition limit, retry, timer, cancellation check or benchmark changes.
+
+**Additional host seams from the complete import census.** WaitHumanHandler
+keeps its generic question/choice construction, configured interviewer support,
+answer normalization, refusal conditions, timeouts, routing and event order in
+the package. Its conversation branch calls a captured `conversation_interviewer`
+implementing the already public `Human.Interviewer.ask/2`; no new behaviour or
+callback signature is invented. Arbor binds a complete Host conversation
+interviewer containing the existing GenServer interaction and durable Comms
+wait. It receives the Question and current opts (including the opaque source),
+builds the same choice spec, uses the same receipt fields and returns the same
+Answer. There is no new default selection or automatic consent. The old source
+shape checks remain in the generic handler. Its outer rescue/catch and skipped
+answer handling remain; unbound standalone conversation asks skip before I/O.
+Ordinary standalone interviewer/human_answers paths remain available without
+that provider. No Session or Comms module name stays in generic code.
+
+ReviewedGraphs has one callback:
+`reviewed_pipeline(id) :: {:ok, %{id: String.t(), source_id: String.t(), path: String.t(), source: binary()}} | {:error, term()}`.
+Arbor binds the existing `Arbor.Actions.Host.Review` owner directly, preserving
+its exact allowlist, package-local lookup, source_id and source bytes. The Host
+composition pins that exact owner; no graph, manifest, catalogue entry, context
+or runtime opts may supply a producer/path/source override. The generic builder
+uses the same captured provider on build and validation, and retains re-read,
+parse/compile/hash, source-id/hash comparisons, recursive authoritative closure,
+cycle detection and action/handler/node merging. Never replace authoritative
+reconstruction with caller-supplied nested graph bytes or a digest assertion.
+Its current unknown-reviewed-pipeline error still maps to unknown_nested_graph;
+other source errors retain nested_graph_source_unavailable. With no standalone
+provider, a requested nested graph fails as
+`{:nested_graph_source_unavailable, id, :reviewed_graph_source_unavailable}`.
+Graphs declaring no nested graph do not call it. A standalone host may designate
+its own fixed reviewed catalogue owner at compile time; that owner defines its
+trusted source, and the same generic validation still applies. The product
+allowlist and its existing owner guard remain equally strict. Only lookup is a
+port: the manifest and closure algorithms stay singly owned by Workflow.
 
 ### Exact external API contracts (F8)
 
