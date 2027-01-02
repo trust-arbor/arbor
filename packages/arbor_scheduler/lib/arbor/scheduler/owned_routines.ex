@@ -168,11 +168,7 @@ defmodule Arbor.Scheduler.OwnedRoutines do
       logs_root: Config.routine_logs_root()
     ]
 
-    with true <-
-           is_atom(orchestrator) and not is_nil(orchestrator) and
-             Code.ensure_loaded?(orchestrator) and
-             function_exported?(orchestrator, :run_file_as, 4) and
-             function_exported?(orchestrator, :classify_run_result, 1),
+    with :ok <- execution_ready(orchestrator),
          result =
            apply(orchestrator, :run_file_as, [
              catalog.paths.path,
@@ -187,6 +183,25 @@ defmodule Arbor.Scheduler.OwnedRoutines do
       false -> {:error, :orchestrator_unavailable}
       {:error, _} = error -> error
       _ -> {:error, :routine_execution_failed}
+    end
+  end
+
+  # Preserve the worker's existing retry categories without calling an
+  # incomplete provider: classifier/type errors previously reached safely/1.
+  defp execution_ready(provider) when not is_atom(provider),
+    do: {:error, :routine_unavailable}
+
+  defp execution_ready(provider) do
+    cond do
+      is_nil(provider) or not Code.ensure_loaded?(provider) or
+          not function_exported?(provider, :run_file_as, 4) ->
+        {:error, :orchestrator_unavailable}
+
+      not function_exported?(provider, :classify_run_result, 1) ->
+        {:error, :routine_unavailable}
+
+      true ->
+        :ok
     end
   end
 

@@ -69,9 +69,32 @@ defmodule Arbor.Scheduler.OwnedRoutineSecurityRegressionTest do
 
     result = OwnedRoutineRunner.perform(row)
     refute_received {:missing_classifier_provider_dispatched, _provider}
-    assert {:discard, :orchestrator_unavailable} = result
+    assert {:error, :routine_unavailable} = result
     refute_received {:routine_effect, _, _, _}
     assert File.read!(F.report(f, "morning-digest")) == "previous digest"
+  end
+
+  for {label, provider, expected} <- [
+        {:non_atom, "not-a-module", {:error, :routine_unavailable}},
+        {:missing_binding, nil, {:discard, :orchestrator_unavailable}},
+        {:missing_module, Arbor.Scheduler.Test.UnavailableExecutionProvider,
+         {:discard, :orchestrator_unavailable}},
+        {:missing_dispatch, F, {:discard, :orchestrator_unavailable}}
+      ] do
+    test "security regression: #{label} provider preserves its worker disposition without effects",
+         f do
+      job = F.enqueue!(f)
+      F.env(:arbor_scheduler, :orchestrator_module, unquote(provider))
+      row = F.fetch_next_job!()
+      assert row.id == job.id
+      assert row.state == "executing"
+      assert row.attempt == 1
+
+      assert unquote(Macro.escape(expected)) == OwnedRoutineRunner.perform(row)
+      refute_received {:missing_classifier_provider_dispatched, _provider}
+      refute_received {:routine_effect, _, _, _}
+      assert File.read!(F.report(f, "morning-digest")) == "previous digest"
+    end
   end
 
   for variant <- [:lock_loser, :positive_ghost] do
