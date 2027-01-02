@@ -4,6 +4,7 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
 
   alias Arbor.Orchestrator.JobRegistry
   alias Arbor.Orchestrator.JobRegistry.Entry
+  alias Arbor.Orchestrator.RunHistory
 
   @store_name :arbor_orchestrator_jobs
 
@@ -118,6 +119,55 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
       interrupted = JobRegistry.list_interrupted()
       assert length(interrupted) == 1
       assert hd(interrupted).run_id == "run_int_1"
+    end
+  end
+
+  describe "public historical reads" do
+    test "active preserves legacy entries and excludes other statuses" do
+      running = insert_entry("history_running", %{status: :running, current_node: "work"})
+      insert_entry("history_interrupted", %{status: :interrupted})
+      insert_entry("history_completed", %{status: :completed})
+
+      assert RunHistory.list_active() == [running]
+    end
+
+    test "recent retains completed and failed entries, newest first, with the existing limit" do
+      entries =
+        for index <- 1..25 do
+          insert_entry("history_#{index}", %{
+            status: if(rem(index, 2) == 0, do: :failed, else: :completed),
+            finished_at: DateTime.add(~U[2026-01-01 00:00:00Z], index, :second)
+          })
+        end
+
+      insert_entry("history_abandoned", %{
+        status: :abandoned,
+        finished_at: ~U[2026-01-02 00:00:00Z]
+      })
+
+      insert_entry("history_running", %{status: :running})
+
+      assert RunHistory.list_recent() == entries |> Enum.reverse() |> Enum.take(20)
+    end
+
+    test "reads preserve the existing reconstruction of stored map values" do
+      data = %{
+        "run_id" => "history_map",
+        "pipeline_id" => "history_map",
+        "graph_id" => "stored_graph",
+        "status" => "completed",
+        "finished_at" => "2026-01-01T00:00:00Z",
+        "duration_ms" => 1250
+      }
+
+      :ok = Arbor.Persistence.BufferedStore.put("history_map", data, name: @store_name)
+
+      assert [entry] = RunHistory.list_recent()
+      assert entry == JobRegistry.get("history_map")
+      assert entry.run_id == "history_map"
+      assert entry.status == :completed
+      assert entry.finished_at == ~U[2026-01-01 00:00:00Z]
+      assert entry.duration_ms == 1250
     end
   end
 

@@ -1886,16 +1886,15 @@ defmodule Arbor.Gateway.MCP.Handler do
   defp format_goal(goal), do: "- #{inspect(goal)}"
 
   defp get_pipeline_status do
-    # Primary: read from the ETS-backed PipelineStatus Facade (Engine-owned tracking).
-    # Fallback: read from the legacy JobRegistry (event-based tracking) if the
-    # Facade module isn't available or returns empty results. This supports the
-    # dual-write migration period where both paths coexist.
+    # Current lifecycle is authoritative. The historical read facade is a
+    # fallback when that feed is unavailable or empty; Engine does not
+    # dual-write new runs into the legacy store.
     if Code.ensure_loaded?(Arbor.Orchestrator.PipelineStatus) do
       active = apply(Arbor.Orchestrator.PipelineStatus, :list_active, [])
       recent = apply(Arbor.Orchestrator.PipelineStatus, :list_recent, [[limit: 10]])
 
       if active == [] and recent == [] do
-        # ETS table may not exist yet (pre-restart). Fall back to JobRegistry.
+        # No current records are visible. Try the historical feed.
         get_pipeline_status_legacy()
       else
         format_pipeline_status(active, recent)
@@ -1914,9 +1913,9 @@ defmodule Arbor.Gateway.MCP.Handler do
   end
 
   defp get_pipeline_status_legacy do
-    if Code.ensure_loaded?(Arbor.Orchestrator.JobRegistry) do
-      active = apply(Arbor.Orchestrator.JobRegistry, :list_active, [])
-      recent = apply(Arbor.Orchestrator.JobRegistry, :list_recent, [])
+    if Code.ensure_loaded?(Arbor.Orchestrator.RunHistory) do
+      active = apply(Arbor.Orchestrator.RunHistory, :list_active, [])
+      recent = apply(Arbor.Orchestrator.RunHistory, :list_recent, [])
       format_pipeline_status(active, recent)
     else
       "Pipeline status not available (orchestrator not started)"

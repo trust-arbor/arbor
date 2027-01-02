@@ -36,9 +36,10 @@ Arbor.Orchestrator.conformance_matrix()
 
 ## Architecture
 
-Zero in-umbrella dependencies. External deps: `jason`, `ex_doc`, `dialyxir`.
-
-The app is intentionally standalone — it can be used independently or integrated into the Arbor umbrella without introducing dependency cycles.
+This is the L10 Arbor application, with product hosts and libraries declared
+in `mix.exs`. It has not yet been adopted as a standalone Workflow package.
+The [public-boundary design](../../docs/arbor/WORKFLOW_PUBLIC_BOUNDARIES.md)
+records selected read surfaces and the remaining ownership work.
 
 ## Specs
 

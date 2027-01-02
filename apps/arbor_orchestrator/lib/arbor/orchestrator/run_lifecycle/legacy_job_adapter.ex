@@ -12,6 +12,14 @@ defmodule Arbor.Orchestrator.RunLifecycle.LegacyJobAdapter do
   alias Arbor.Orchestrator.RunLifecycle.Adapter
   alias Arbor.Orchestrator.RunLifecycle.Record
 
+  @doc "Historical display entries, preserving the legacy shape and failure behavior."
+  @spec list_active() :: [map()]
+  defdelegate list_active(), to: JobRegistry
+
+  @doc "Up to 20 completed/failed display entries, without lifecycle conversion."
+  @spec list_recent() :: [map()]
+  defdelegate list_recent(), to: JobRegistry
+
   @doc "List interrupted historical jobs as typed lifecycle records."
   @spec list_interrupted() :: [Record.t()]
   def list_interrupted do
