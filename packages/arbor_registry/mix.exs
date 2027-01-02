@@ -8,6 +8,10 @@ defmodule Arbor.Registry.MixProject do
       elixir: "~> 1.18",
       compilers: [:boundary] ++ Mix.compilers(),
       boundary: [default: [type: :strict, check: [aliases: true]]],
+      package: [
+        licenses: ["MIT"],
+        files: ~w(lib mix.exs README.md usage-rules.md LICENSE)
+      ],
       deps: [
         {:arbor_custody, "~> 0.1.0-dev", path: "../arbor_custody"},
         {:boundary, "~> 0.10", runtime: false}

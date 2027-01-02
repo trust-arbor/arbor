@@ -83,6 +83,7 @@ defmodule Arbor.Orchestrator.MixProject do
     [
       {:arbor_kernel, "~> 2.0.0-dev", path: "../../packages/arbor_kernel", env: Mix.env()},
       {:arbor_custody, "~> 0.1.0-dev", path: "../../packages/arbor_custody", env: Mix.env()},
+      {:arbor_registry, "~> 0.1.0-dev", path: "../../packages/arbor_registry", env: Mix.env()},
       {:arbor_consensus, in_umbrella: true},
       {:arbor_scheduler, "~> 0.1.0",
        path: "../../packages/arbor_scheduler", runtime: false, env: Mix.env()},
