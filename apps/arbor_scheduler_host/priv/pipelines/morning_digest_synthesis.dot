@@ -19,14 +19,14 @@
 // Scheduling (in :arbor_scheduler, Oban crontab):
 //   {"45 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
 //     args: %{"pipeline_path" =>
-//       "apps/arbor_scheduler/priv/pipelines/morning_digest_synthesis.dot"}}
+//       "apps/arbor_scheduler_host/priv/pipelines/morning_digest_synthesis.dot"}}
 //
 // The :45 offset sits after morning-digest at 06:30 so the digest is
 // fully assembled before synthesis reads it.
 //
 // Manual invocation:
 //   Arbor.Scheduler.enqueue_pipeline(
-//     "apps/arbor_scheduler/priv/pipelines/morning_digest_synthesis.dot"
+//     "apps/arbor_scheduler_host/priv/pipelines/morning_digest_synthesis.dot"
 //   )
 
 digraph MorningDigestSynthesis {

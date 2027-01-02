@@ -16,7 +16,7 @@
 // Scheduling (in :arbor_scheduler, Oban crontab):
 //   {"15 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
 //     args: %{"pipeline_path" =>
-//       "apps/arbor_scheduler/priv/pipelines/upstream_deps_summary.dot"}}
+//       "apps/arbor_scheduler_host/priv/pipelines/upstream_deps_summary.dot"}}
 //
 // The :15 minute offset sits between upstream-deps at 06:00 and the
 // morning digest at 06:30 so the summary is in place before the
@@ -24,7 +24,7 @@
 //
 // Manual invocation:
 //   Arbor.Scheduler.enqueue_pipeline(
-//     "apps/arbor_scheduler/priv/pipelines/upstream_deps_summary.dot"
+//     "apps/arbor_scheduler_host/priv/pipelines/upstream_deps_summary.dot"
 //   )
 //
 // Model choice:

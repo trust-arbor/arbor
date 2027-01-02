@@ -13,7 +13,7 @@
 //
 // Manual run:
 //   Arbor.Scheduler.enqueue_pipeline(
-//     "apps/arbor_scheduler/priv/pipelines/hitl_smoke_test.dot"
+//     "apps/arbor_scheduler_host/priv/pipelines/hitl_smoke_test.dot"
 //   )
 //
 // Expected flow on dev:

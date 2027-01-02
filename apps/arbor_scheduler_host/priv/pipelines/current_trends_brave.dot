@@ -23,11 +23,11 @@
 // Scheduling (planned):
 //   {"30 6 * * *", Arbor.Scheduler.Workers.PipelineRunner,
 //     args: %{"pipeline_path" =>
-//       "apps/arbor_scheduler/priv/pipelines/current_trends_brave.dot"}}
+//       "apps/arbor_scheduler_host/priv/pipelines/current_trends_brave.dot"}}
 //
 // Manual:
 //   Arbor.Scheduler.enqueue_pipeline(
-//     "apps/arbor_scheduler/priv/pipelines/current_trends_brave.dot"
+//     "apps/arbor_scheduler_host/priv/pipelines/current_trends_brave.dot"
 //   )
 
 digraph CurrentTrendsBrave {

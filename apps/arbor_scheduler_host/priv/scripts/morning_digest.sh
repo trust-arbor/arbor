@@ -15,7 +15,7 @@
 # Until then the operator gets a single file to skim instead of N tabs.
 #
 # Self-test:
-#     bash apps/arbor_scheduler/priv/scripts/morning_digest.sh
+#     bash apps/arbor_scheduler_host/priv/scripts/morning_digest.sh
 
 set -uo pipefail
 
@@ -95,7 +95,7 @@ else
     done
 fi
 
-append "_Digest generated at $(date -u +%Y-%m-%dT%H:%M:%SZ) by \`apps/arbor_scheduler/priv/scripts/morning_digest.sh\`._"
+append "_Digest generated at $(date -u +%Y-%m-%dT%H:%M:%SZ) by \`apps/arbor_scheduler_host/priv/scripts/morning_digest.sh\`._"
 
 printf '%s' "${buf}" > "${DIGEST_PATH}"
 echo "${DIGEST_PATH}"
