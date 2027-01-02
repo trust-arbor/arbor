@@ -7,7 +7,7 @@ defmodule Arbor.Orchestrator.FeatureTest do
 
   @feature Arbor.Orchestrator.Feature
   @invalid "invalid or incomplete orchestrator feature snapshot"
-  @application_sha256 "9adb27d80c0a506ac2086d4c36dff81df7d1a4ac5f23174bd36559942c608a7f"
+  @application_sha256 "263123644754e33ed2e288cc21321a14ccbc322fd3d14939920fd8d7e302f231"
 
   # Finite callback-attempt audit. Setup and real comparison producers remain
   # outside the trace window; only MFA/arity is retained, never argument values.
