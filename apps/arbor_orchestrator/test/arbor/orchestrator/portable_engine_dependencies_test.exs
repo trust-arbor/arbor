@@ -5,6 +5,7 @@ defmodule Arbor.Orchestrator.PortableEngineDependenciesTest do
 
   alias Arbor.Orchestrator.Engine
   alias Arbor.Orchestrator.Engine.Checkpoint
+  alias Arbor.Orchestrator.RecoveryCoordinator
   alias Arbor.Orchestrator.RunJournal
 
   test "checkpoint store operations use the Persistence library boundary" do
@@ -40,6 +41,20 @@ defmodule Arbor.Orchestrator.PortableEngineDependenciesTest do
 
     assert {Arbor.Common.LoadedModuleIdentity, :sha256, 1} in calls
     refute {Arbor.Common, :loaded_module_sha256, 1} in calls
+  end
+
+  test "recovery private state uses its Custody owner without the Runtime facade" do
+    calls = imports(RecoveryCoordinator)
+
+    for {name, arity} <- [
+          close_process_private_state: 1,
+          fetch_process_private_state: 3,
+          open_process_private_state: 4,
+          replace_process_private_state: 4
+        ] do
+      assert {Arbor.Custody, name, arity} in calls
+      refute {Arbor.Common, name, arity} in calls
+    end
   end
 
   defp imports(module) do

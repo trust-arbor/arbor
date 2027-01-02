@@ -59,6 +59,7 @@ defmodule Arbor.Orchestrator.RecoveryCoordinator do
 
   alias Arbor.Common.SafePath
   alias Arbor.Contracts.Security.SigningAuthority
+  alias Arbor.Custody
   alias Arbor.Orchestrator.Config
   alias Arbor.Orchestrator.Engine
   alias Arbor.Orchestrator.Engine.Checkpoint
@@ -206,7 +207,7 @@ defmodule Arbor.Orchestrator.RecoveryCoordinator do
     checkpoint_store_opts = capture_checkpoint_store_opts()
 
     with :ok <-
-           Arbor.Common.open_process_private_state(
+           Custody.open_process_private_state(
              @credential_anchor,
              @credential_schema,
              %{},
@@ -598,7 +599,7 @@ defmodule Arbor.Orchestrator.RecoveryCoordinator do
         :ok
     end
 
-    Arbor.Common.close_process_private_state(@credential_anchor)
+    Custody.close_process_private_state(@credential_anchor)
     :ok
   rescue
     _ -> :ok
@@ -1970,7 +1971,7 @@ defmodule Arbor.Orchestrator.RecoveryCoordinator do
   end
 
   defp recovery_custody do
-    Arbor.Common.fetch_process_private_state(
+    Custody.fetch_process_private_state(
       @credential_anchor,
       @credential_schema,
       &valid_recovery_custody?/1
@@ -1978,7 +1979,7 @@ defmodule Arbor.Orchestrator.RecoveryCoordinator do
   end
 
   defp replace_recovery_custody(custody) do
-    Arbor.Common.replace_process_private_state(
+    Custody.replace_process_private_state(
       @credential_anchor,
       @credential_schema,
       custody,

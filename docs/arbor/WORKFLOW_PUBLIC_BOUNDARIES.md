@@ -2,8 +2,9 @@
 
 This records the public routes selected before the Workflow move. The code
 still belongs to `apps/arbor_orchestrator` (L10); this is not a standalone
-package or a completed extraction. No dependency, startup, checkpoint,
-manifest, stored module identity, authorization or default changes here.
+package or a completed extraction. The sections below state the library
+dependencies explicitly. Pipeline behavior, stored module identities and
+security policy stay the same.
 
 ## Historical job reads
 
@@ -54,6 +55,17 @@ not change the app's dependencies, level, public exports, store configuration,
 durability classes, serialized terms or security policy. Other host calls
 still need ports or assigned host ownership before the package move; this
 does not establish standalone Workflow or a final dependency list.
+
+## Recovery custody
+
+RecoveryCoordinator calls the public `Arbor.Custody` operations for opening,
+fetching, replacing and closing its process-owned private state. These are the
+same operations Common's compatibility chain previously forwarded. The
+credential anchor, schema, validator, private-table ownership, errors and
+cleanup order are unchanged. This route does not move resume credentials
+into the GenServer state or durable records. Orchestrator declares a normal
+Custody dependency directly.
+Custody is L0 and starts no custody resources; Orchestrator remains L10.
 
 ## Still required before the move
 
