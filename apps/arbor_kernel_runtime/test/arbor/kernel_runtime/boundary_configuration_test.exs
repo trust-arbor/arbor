@@ -28,6 +28,11 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
         Arbor.Contracts.CapabilityProvider,
         Arbor.Contracts.Commands,
         Arbor.Common.RegistryBase,
+        Arbor.Common.HandlerRegistry,
+        Arbor.Common.ComputeRegistry,
+        Arbor.Common.ReadableRegistry,
+        Arbor.Common.WriteableRegistry,
+        Arbor.Common.PipelineResolver,
         Arbor.Contracts.Handler.Registry,
         Arbor.Contracts.Handler,
         Arbor.Contracts.LLM.ModelEntry,
@@ -60,6 +65,41 @@ defmodule Arbor.KernelRuntime.BoundaryConfigurationTest do
       exports: [ConfigProvider]
     },
     Arbor.Contracts.Handler.Registry => %{app: :arbor_registry, deps: [], exports: []},
+    Arbor.Contracts.Handler => %{
+      app: :arbor_registry,
+      deps: [],
+      exports: [Composable, Computable, ComputePolicy, Readable, ScopedContext, Writeable]
+    },
+    Arbor.Common.HandlerRegistry => %{
+      app: :arbor_registry,
+      deps: [Arbor.Common.RegistryBase, Arbor.Contracts.Handler.Registry, Arbor.Custody],
+      exports: []
+    },
+    Arbor.Common.ComputeRegistry => %{
+      app: :arbor_registry,
+      deps: [Arbor.Common.RegistryBase, Arbor.Contracts.Handler.Registry, Arbor.Custody],
+      exports: []
+    },
+    Arbor.Common.ReadableRegistry => %{
+      app: :arbor_registry,
+      deps: [
+        Arbor.Common.RegistryBase,
+        Arbor.Contracts.Handler.Registry,
+        Arbor.Contracts.Handler,
+        Arbor.Custody
+      ],
+      exports: []
+    },
+    Arbor.Common.WriteableRegistry => %{
+      app: :arbor_registry,
+      deps: [Arbor.Common.RegistryBase, Arbor.Contracts.Handler.Registry, Arbor.Custody],
+      exports: []
+    },
+    Arbor.Common.PipelineResolver => %{
+      app: :arbor_registry,
+      deps: [Arbor.Common.RegistryBase, Arbor.Contracts.Handler.Registry, Arbor.Custody],
+      exports: []
+    },
     Arbor.Common.CapabilityProviders.ActionCapabilityURI => %{
       app: :arbor_kernel,
       deps: [],
