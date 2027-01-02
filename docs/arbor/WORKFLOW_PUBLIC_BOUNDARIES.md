@@ -593,16 +593,23 @@ rescue to :ok; throws/exits propagate. Missing standalone observation returns
 :ok before actor lookup. No taint decision or provenance algorithm changes.
 
 **Placement and optional registry read (N4).** Distribution requires
-`select_node(keyword_opts) :: {:ok, node()} | {:error, term()}` and
-`trust_zone(node()) :: term()`. The first receives exactly requirements and
+`select_node(keyword_opts) :: {:ok, node()} | {:error, term()}`,
+`trust_zone_available?() :: boolean()`, and `trust_zone(node()) :: term()`.
+The first receives exactly requirements and
 strategy as currently passed to Cartographer.Scheduler.select_node/1. The Host
 adapter preserves its missing-scheduler local result; generic unbound requirement
 selection returns `{:error, :placement_unavailable}`. Core retains explicit-node
 reachability and both existing peer checks, before remote execution as well as
 after selection. Provider metadata does not authorize a peer.
-Host trust_zone preserves current ClusterKeeper availability/export checks and
-exception-only rescue to 0. Generic unbound zone is nil. No new timeout, retry,
-catch-all or local execution fallback is introduced.
+Host trust_zone_available? preserves the current ClusterKeeper module/export
+check. Host trust_zone performs the existing call without normalizing its
+result or rescuing it. RecoveryCoordinator keeps its own unavailable and
+exception-only rescue to 0. Checkpoint separately keeps its availability gate,
+own-zone lookup, per-peer exception-to-false comparison, and outer exception
+fallback to the first peer. These two caller fallbacks must not be collapsed
+into an adapter-wide rescue to 0, which would change replication selection.
+An unbound standalone provider reports availability false; direct zone lookup
+is nil. No new timeout, retry, catch-all or local execution fallback is introduced.
 
 RegistrySnapshot has `entries/0 :: {:ok, [tuple()]} | :unavailable` only. Arbor
 binds an adapter containing the current optional-running ActionRegistry read,
