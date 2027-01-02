@@ -51,9 +51,10 @@ end
 defmodule WorkflowObservationFixtureChecks do
   import ExUnit.Assertions
 
-  alias Arbor.Orchestrator.{Events, Observation}
   alias Arbor.Orchestrator.Application, as: WorkflowApplication
+  alias Arbor.Orchestrator.Events
   alias Arbor.Orchestrator.Host.Observation, as: HostObservation
+  alias Arbor.Orchestrator.Observation
 
   def run("unbound") do
     # Neither a broken String.Chars run id nor invalid keyword data is touched.

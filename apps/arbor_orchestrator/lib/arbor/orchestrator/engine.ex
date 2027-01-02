@@ -32,12 +32,12 @@ defmodule Arbor.Orchestrator.Engine do
   alias Arbor.Orchestrator.Config
   alias Arbor.Orchestrator.Event
   alias Arbor.Orchestrator.EventEmitter
-  alias Arbor.Orchestrator.Observation
   alias Arbor.Orchestrator.Graph
   alias Arbor.Orchestrator.Graph.Node
   alias Arbor.Orchestrator.Handlers.{ComputeHandler, LlmHandler}
   alias Arbor.Orchestrator.Handlers.Handler
   alias Arbor.Orchestrator.JsonSafe
+  alias Arbor.Orchestrator.Observation
   alias Arbor.Orchestrator.PipelineStatus
   alias Arbor.Orchestrator.RunLifecycle.Adapter, as: RunLifecycleAdapter
   alias Arbor.Orchestrator.RunLifecycle.EffectRecoveryCore
