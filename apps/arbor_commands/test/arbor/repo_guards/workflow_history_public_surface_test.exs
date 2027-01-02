@@ -3,10 +3,12 @@ defmodule Arbor.RepoGuards.WorkflowHistoryPublicSurfaceTest do
 
   @moduletag :fast
 
-  test "historical reads expose only the two named operations" do
-    assert Code.ensure_loaded?(Arbor.Orchestrator.RunHistory)
+  alias Arbor.Orchestrator.RunHistory
 
-    assert Arbor.Orchestrator.RunHistory.__info__(:functions) == [
+  test "historical reads expose only the two named operations" do
+    assert Code.ensure_loaded?(RunHistory)
+
+    assert RunHistory.__info__(:functions) == [
              list_active: 0,
              list_recent: 0
            ]
@@ -18,8 +20,8 @@ defmodule Arbor.RepoGuards.WorkflowHistoryPublicSurfaceTest do
       |> :code.which()
       |> :beam_lib.chunks([:imports])
 
-    assert {Arbor.Orchestrator.RunHistory, :list_active, 0} in imports
-    assert {Arbor.Orchestrator.RunHistory, :list_recent, 0} in imports
+    assert {RunHistory, :list_active, 0} in imports
+    assert {RunHistory, :list_recent, 0} in imports
 
     refute Enum.any?(imports, fn {module, _function, _arity} ->
              module == Arbor.Orchestrator.JobRegistry
@@ -31,10 +33,10 @@ defmodule Arbor.RepoGuards.WorkflowHistoryPublicSurfaceTest do
   end
 
   test "the history facade keeps legacy store access behind its existing adapter" do
-    assert Code.ensure_loaded?(Arbor.Orchestrator.RunHistory)
+    assert Code.ensure_loaded?(RunHistory)
 
-    {:ok, {Arbor.Orchestrator.RunHistory, [imports: imports]}} =
-      Arbor.Orchestrator.RunHistory
+    {:ok, {RunHistory, [imports: imports]}} =
+      RunHistory
       |> :code.which()
       |> :beam_lib.chunks([:imports])
 

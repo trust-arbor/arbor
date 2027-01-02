@@ -5,6 +5,7 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
   alias Arbor.Orchestrator.JobRegistry
   alias Arbor.Orchestrator.JobRegistry.Entry
   alias Arbor.Orchestrator.RunHistory
+  alias Arbor.Persistence.BufferedStore
 
   @store_name :arbor_orchestrator_jobs
 
@@ -21,7 +22,7 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
     assert {Arbor.Persistence.Core, :put, 4} in imports
 
     refute Enum.any?(imports, fn {module, function, _arity} ->
-             module == Arbor.Persistence.BufferedStore and function in [:get, :list, :put]
+             module == BufferedStore and function in [:get, :list, :put]
            end)
   end
 
@@ -33,10 +34,10 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
   end
 
   defp clear_store do
-    case Arbor.Persistence.BufferedStore.list(name: @store_name) do
+    case BufferedStore.list(name: @store_name) do
       {:ok, keys} ->
         Enum.each(keys, fn key ->
-          Arbor.Persistence.BufferedStore.delete(key, name: @store_name)
+          BufferedStore.delete(key, name: @store_name)
         end)
 
       _ ->
@@ -69,7 +70,7 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
       spawning_pid: Map.get(attrs, :spawning_pid)
     }
 
-    Arbor.Persistence.BufferedStore.put(run_id, entry, name: @store_name)
+    BufferedStore.put(run_id, entry, name: @store_name)
     entry
   end
 
@@ -160,7 +161,7 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
         "duration_ms" => 1250
       }
 
-      :ok = Arbor.Persistence.BufferedStore.put("history_map", data, name: @store_name)
+      :ok = BufferedStore.put("history_map", data, name: @store_name)
 
       assert [entry] = RunHistory.list_recent()
       assert entry == JobRegistry.get("history_map")
@@ -321,7 +322,7 @@ defmodule Arbor.Orchestrator.JobRegistryTest do
         "origin_trust_zone" => 0
       }
 
-      Arbor.Persistence.BufferedStore.put("h9_run_1", raw_map, name: @store_name)
+      BufferedStore.put("h9_run_1", raw_map, name: @store_name)
       entry = JobRegistry.get("h9_run_1")
 
       assert %Entry{} = entry
