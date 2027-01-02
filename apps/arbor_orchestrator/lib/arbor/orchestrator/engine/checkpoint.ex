@@ -9,7 +9,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   - **Injected store** (default: `Arbor.Persistence.BufferedStore` named
     `:arbor_orchestrator_checkpoints`) — optional process-lifetime cache for
     resume convenience. Not crash-durable by default. Use only the public
-    `Arbor.Persistence` facade for put/get/delete/list/durability_class.
+    `Arbor.Persistence.Core` facade for put/get/delete/list/durability_class.
   - **Local `checkpoint.json`** — compatibility/debug artifact written with
     atomic same-directory temp-file replacement. Never counted as the durable
     effect journal.
@@ -83,6 +83,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   alias Arbor.Contracts.Security.{Taint, TaintEnvelope}
   alias Arbor.Orchestrator.DurableJson
   alias Arbor.Orchestrator.Engine.{Context, Outcome}
+  alias Arbor.Persistence.Core, as: Persistence
 
   @default_store_name :arbor_orchestrator_checkpoints
   @default_store Arbor.Persistence.BufferedStore
@@ -235,7 +236,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
 
   - `:store` — backend module (default `BufferedStore`), or `nil` for file-only
   - `:store_name` — store name atom (default `:arbor_orchestrator_checkpoints`)
-  - `:store_opts` — extra opts forwarded to `Arbor.Persistence.*`
+  - `:store_opts` — extra opts forwarded to `Arbor.Persistence.Core`
   - `:durability_class` — ceiling/intersection only (never elevates backend)
   - `:hmac_secret` — optional HMAC secret
   - `:replicate` — best-effort peer copy; never counted as durable
@@ -398,7 +399,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   Report honest durability for the configured checkpoint store.
 
   - `durable` is true only for healthy `:application_restart` / `:node_restart`
-    backends (code-owned via `Arbor.Persistence.durability_class/3`).
+    backends (code-owned via `Arbor.Persistence.Core.durability_class/3`).
   - Default `BufferedStore` / process-lifetime and file-only modes are non-durable.
   - A caller-supplied `:durability_class` is a ceiling/intersection only and
     never elevates backend capability.
@@ -952,7 +953,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   end
 
   defp backend_durability_capability(%{backend: backend, name: name, opts: store_opts}) do
-    case Arbor.Persistence.durability_class(name, backend, store_opts) do
+    case Persistence.durability_class(name, backend, store_opts) do
       {:ok, class} when is_map_key(@durability_rank, class) ->
         class
 
@@ -1021,7 +1022,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
     do: {:error, {:invalid_option, :run_id_not_binary}}
 
   defp store_put(%{backend: backend, name: name, opts: store_opts}, key, value) do
-    case Arbor.Persistence.put(name, backend, key, value, store_opts) do
+    case Persistence.put(name, backend, key, value, store_opts) do
       :ok -> :ok
       {:error, reason} -> {:error, bound_reason(reason)}
       other -> {:error, bound_reason({:unexpected_put_result, other})}
@@ -1035,7 +1036,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   end
 
   defp store_get(%{backend: backend, name: name, opts: store_opts}, key) do
-    case Arbor.Persistence.get(name, backend, key, store_opts) do
+    case Persistence.get(name, backend, key, store_opts) do
       {:ok, value} ->
         {:ok, value}
 
@@ -1057,7 +1058,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   end
 
   defp store_delete(%{backend: backend, name: name, opts: store_opts}, key) do
-    case Arbor.Persistence.delete(name, backend, key, store_opts) do
+    case Persistence.delete(name, backend, key, store_opts) do
       :ok -> :ok
       {:error, :not_found} -> {:error, :not_found}
       {:error, reason} -> {:error, {:store_delete_failed, bound_reason(reason)}}
@@ -1072,7 +1073,7 @@ defmodule Arbor.Orchestrator.Engine.Checkpoint do
   end
 
   defp store_list(%{backend: backend, name: name, opts: store_opts}) do
-    case Arbor.Persistence.list(name, backend, store_opts) do
+    case Persistence.list(name, backend, store_opts) do
       {:ok, keys} when is_list(keys) ->
         {:ok, keys}
 

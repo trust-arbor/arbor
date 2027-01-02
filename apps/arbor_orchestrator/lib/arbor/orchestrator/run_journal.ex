@@ -67,6 +67,7 @@ defmodule Arbor.Orchestrator.RunJournal do
   alias Arbor.Orchestrator.RunLifecycle.EffectEnvelope
   alias Arbor.Orchestrator.RunLifecycle.Record
   alias Arbor.Orchestrator.RunState.Core, as: RunState
+  alias Arbor.Persistence.Core, as: Persistence
 
   @default_ets_table :arbor_pipeline_runs
   @default_store_name :arbor_pipeline_run_lifecycle
@@ -833,7 +834,7 @@ defmodule Arbor.Orchestrator.RunJournal do
 
   # Observe the separately supervised backend through the Persistence facade only.
   defp probe_backend(backend, store_name, backend_opts) do
-    case Arbor.Persistence.list(store_name, backend, backend_opts) do
+    case Persistence.list(store_name, backend, backend_opts) do
       {:ok, keys} when is_list(keys) ->
         :ok
 
@@ -1310,7 +1311,7 @@ defmodule Arbor.Orchestrator.RunJournal do
               env_key == key do
     backend = state.backend
 
-    if not is_nil(backend) and Arbor.Persistence.supports_compare_and_swap?(backend) do
+    if not is_nil(backend) and Persistence.supports_compare_and_swap?(backend) do
       {:ok, record}
     else
       :not_structured
@@ -1614,7 +1615,7 @@ defmodule Arbor.Orchestrator.RunJournal do
 
         backend_opts = Map.get(state, :backend_opts, [])
 
-        case Arbor.Persistence.compare_and_swap(
+        case Persistence.compare_and_swap(
                state.store_name,
                state.backend,
                expected.key,
@@ -1704,7 +1705,7 @@ defmodule Arbor.Orchestrator.RunJournal do
        when not is_nil(backend) do
     backend_opts = Map.get(state, :backend_opts, [])
 
-    case Arbor.Persistence.get(store_name, backend, key, backend_opts) do
+    case Persistence.get(store_name, backend, key, backend_opts) do
       {:ok, %PersistenceRecord{generation: gen, revision: rev} = record}
       when is_integer(gen) and gen >= 1 and is_integer(rev) and rev >= 1 ->
         if is_binary(record.key) and record.key == key do
@@ -1758,7 +1759,7 @@ defmodule Arbor.Orchestrator.RunJournal do
     backend = state.backend
 
     durable_class?(class) and healthy_backend?(state) and not is_nil(backend) and
-      Arbor.Persistence.supports_compare_and_swap?(backend)
+      Persistence.supports_compare_and_swap?(backend)
   end
 
   defp cross_node_atomic_recovery_enabled?(state) do
@@ -2422,7 +2423,7 @@ defmodule Arbor.Orchestrator.RunJournal do
             metadata: %{"collection" => state.collection}
           )
 
-        case Arbor.Persistence.put(
+        case Persistence.put(
                state.store_name,
                state.backend,
                record.run_id,
@@ -2480,7 +2481,7 @@ defmodule Arbor.Orchestrator.RunJournal do
        when not is_nil(backend) and mode in [:backed, :degraded] do
     backend_opts = Map.get(state, :backend_opts, [])
 
-    case Arbor.Persistence.delete(store_name, backend, run_id, backend_opts) do
+    case Persistence.delete(store_name, backend, run_id, backend_opts) do
       :ok ->
         {:ok, %{state | last_write_error: nil, durable_error: nil, durable_mode: :backed}}
 
@@ -2523,7 +2524,7 @@ defmodule Arbor.Orchestrator.RunJournal do
        when not is_nil(backend) do
     backend_opts = Map.get(state, :backend_opts, [])
 
-    case Arbor.Persistence.list(store_name, backend, backend_opts) do
+    case Persistence.list(store_name, backend, backend_opts) do
       {:ok, keys} when is_list(keys) ->
         {:ok, keys}
 
@@ -2551,7 +2552,7 @@ defmodule Arbor.Orchestrator.RunJournal do
        when not is_nil(backend) do
     backend_opts = Map.get(state, :backend_opts, [])
 
-    case Arbor.Persistence.get(store_name, backend, key, backend_opts) do
+    case Persistence.get(store_name, backend, key, backend_opts) do
       {:ok, value} ->
         {:ok, value}
 
@@ -2660,7 +2661,7 @@ defmodule Arbor.Orchestrator.RunJournal do
 
   defp backend_durability_capability(store_name, backend, backend_opts)
        when is_atom(backend) do
-    case Arbor.Persistence.durability_class(store_name, backend, backend_opts) do
+    case Persistence.durability_class(store_name, backend, backend_opts) do
       {:ok, class} when is_map_key(@durability_rank, class) ->
         # Preserve code-owned capability exactly (including :volatile).
         class

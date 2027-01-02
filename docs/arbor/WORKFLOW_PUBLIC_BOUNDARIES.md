@@ -38,6 +38,23 @@ read limit remains 20 and Gateway still renders at most 10 recent rows.
 The feeds are not merged or deduplicated. The root Orchestrator facade
 stays at 32 function names / 42 name-arity pairs.
 
+## Portable Engine dependencies
+
+Checkpoint and RunJournal call the public `Arbor.Persistence.Core` library
+surface for their existing store operations and CAS/durability checks. These
+are the exact operations the product Persistence facade previously forwarded;
+backend arguments, options, record/key shapes and error handling stay the
+same. They no longer call the Persistence host facade. Engine's handler-code
+observation calls Support's `Arbor.Common.LoadedModuleIdentity.sha256/1`
+directly, preserving the loaded/object-code agreement check previously
+forwarded by Kernel Runtime's Common facade.
+
+Both libraries are already normal dependencies of Orchestrator. This does
+not change the app's dependencies, level, public exports, store configuration,
+durability classes, serialized terms or security policy. Other host calls
+still need ports or assigned host ownership before the package move; this
+does not establish standalone Workflow or a final dependency list.
+
 ## Still required before the move
 
 The measured starting modules were Root, Engine, JobRegistry,

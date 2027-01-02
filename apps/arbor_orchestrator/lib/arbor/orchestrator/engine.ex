@@ -12,6 +12,7 @@ defmodule Arbor.Orchestrator.Engine do
 
   require Logger
 
+  alias Arbor.Common.LoadedModuleIdentity
   alias Arbor.Contracts.Security.SigningAuthority
 
   alias Arbor.Orchestrator.Engine.{
@@ -1140,7 +1141,7 @@ defmodule Arbor.Orchestrator.Engine do
   defp handler_dispatch_evidence(handler) when is_atom(handler) do
     evidence = %{handler_module: inspect(handler)}
 
-    case Arbor.Common.loaded_module_sha256(handler) do
+    case LoadedModuleIdentity.sha256(handler) do
       {:ok, sha256} -> Map.put(evidence, :handler_sha256, sha256)
       {:error, reason} -> Map.put(evidence, :handler_identity_error, Atom.to_string(reason))
     end
