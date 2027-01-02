@@ -11057,9 +11057,9 @@
         "Arbor.Actions.Coding.SecurityRegression.Formatter",
         "mix.exs"
       ],
-      "last_confirmed": "2026-10-16",
-      "confirmed_by": "audit-2026-10-16",
-      "content_sha256": "5e1b65d91fba1ea8eca8b1a55f3c5b63e688dad61cf2b76ad3acd8de943645e9",
+      "last_confirmed": "2027-01-01",
+      "confirmed_by": "pinned-ExUnit-1.19-CLI-and-run-statistics-controls",
+      "content_sha256": "4db2c945a98865592426dea7762ba7e442bdd49c25a1d4162f9416f323a4494f",
       "always_loaded": false,
       "revisit_when": null
     },
