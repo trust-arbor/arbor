@@ -1,5 +1,8 @@
 import Config
 
+# Registry mechanisms receive the product policy reader through their validated port.
+config :arbor_registry, config_provider: Arbor.Common.Config
+
 # Only the host composition may register adapters with real effect admission.
 # A request or an adapter's own callbacks cannot confer destination authority.
 config :arbor_llm,

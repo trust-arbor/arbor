@@ -395,10 +395,13 @@ LlmHandler behavior. No host module name is embedded in package source.
 - `Arbor.Contracts.Handler.Registry` (already there), `Readable`, `Writeable`,
   `Computable`, `Composable`, `ComputePolicy`, `ScopedContext`.
 
-Each existing public registry/contract root receives an explicit top-level
-Boundary with `exports: []`, keeping generated/internal descendants private.
-Registry roots declare RegistryBase, Registry contract and Custody dependencies
-needed by generated code; each callback behaviour declares ScopedContext.
+Each existing public registry root receives an explicit top-level Boundary
+with `exports: []`, keeping generated/internal descendants private. The existing
+Handler contract root also moves and exports exactly Composable, Computable,
+ComputePolicy, Readable, ScopedContext and Writeable, with outgoing checks on.
+Registry remains its existing separate public contract boundary. Registry roots
+declare RegistryBase, Registry contract and Custody dependencies needed by
+generated code; ReadableRegistry also declares the Handler port root.
 RegistryBase retains its existing ConfigProvider export. No new Kernel domain
 contract or dependency is required by these map-based ports. ComputePolicy
 remains a contract; this move does not invent a selection implementation.

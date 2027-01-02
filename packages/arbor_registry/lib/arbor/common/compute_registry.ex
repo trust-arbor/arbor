@@ -1,4 +1,9 @@
 defmodule Arbor.Common.ComputeRegistry do
+  use Boundary,
+    top_level?: true,
+    deps: [Arbor.Common.RegistryBase, Arbor.Contracts.Handler.Registry, Arbor.Custody],
+    exports: []
+
   @moduledoc """
   Registry for computation backends.
 
@@ -15,9 +20,8 @@ defmodule Arbor.Common.ComputeRegistry do
   """
 
   use Arbor.Common.RegistryBase,
-    config_provider: Arbor.Common.Config,
+    config_provider: Application.compile_env(:arbor_registry, :config_provider, nil),
     pg_scope: :arbor_registry,
-    allow_test_mutations:
-      Application.compile_env(:arbor_kernel_runtime, :expose_test_fixtures, false),
+    allow_test_mutations: Application.compile_env(:arbor_registry, :expose_test_fixtures, false),
     table_name: :compute_registry
 end
