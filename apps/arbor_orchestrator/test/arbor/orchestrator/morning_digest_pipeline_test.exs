@@ -6,7 +6,10 @@ defmodule Arbor.Orchestrator.MorningDigestPipelineTest do
   alias Arbor.Security
 
   @moduletag :fast
-  @pipeline Path.expand("../../../../arbor_scheduler/priv/pipelines/morning_digest.dot", __DIR__)
+  @pipeline Path.expand(
+              "../../../../arbor_scheduler_host/priv/pipelines/morning_digest.v2.dot",
+              __DIR__
+            )
   @args %{
     "reports_directory" => "reports",
     "topics" => ["upstream-deps", "upstream-deps-summary"]
