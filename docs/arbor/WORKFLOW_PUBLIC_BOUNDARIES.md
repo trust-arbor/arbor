@@ -263,8 +263,9 @@ This extends the existing RL-6 roadmap; it does not replace its acceptance gates
 | W13 | Release and source provenance | Package archive/release installation, owning/dependent suites and per-profile M2 results with explicit known blockers |
 | W14 | Rollback and integration | Reversible rollback rehearsal, normal hooks, full validation, exact-head Grok before local merge |
 
-`Events` retains its existing public three names (`dual_emit/1,2`,
-`read_run_events/1,2`, `stream_id/1`) but dispatches through the observation port.
+`Events` exposes four names / six arities: `dual_emit/1,2`,
+`read_run_events/1,2`, `stream_id/1` and `emit_taint_reduced/5`. All dispatch
+through the observation port.
 The host adapter owns the exact current category/stream naming, durable sink and
 read semantics; `EventEmitter` remains generic local PubSub. Unbound optional
 emission is a no-op; unbound reads return `{:error, :observation_unavailable}`
@@ -440,9 +441,9 @@ The six split-source assignments are:
   Session settings in Host.Config; the reader preserves legacy lookup behavior;
 - Registrar: entire current product implementation stays host; standalone gets
   only generic backend registration and the protected internal authority;
-- Events: generic three-operation facade, orchestration and JSON coercion in
-  package; Host.Events owns exact stream/category/sink/read operations through
-  the four observation callbacks below. JsonSafe is not copied or exported;
+- Events: generic four-operation facade, orchestration and JSON coercion in
+  package; Host.Observation owns exact stream/category/sink/read/taint delivery
+  through the four observation callbacks below. JsonSafe is not copied or exported;
 - Stdlib.Aliases: resolution algorithm in package, product alias table host data;
 - CodingRunRecoveryCore: Factory core stays host; its two bounded-close helpers
   move once to a public generic Recovery facet used by both owners. No duplicate
@@ -586,7 +587,7 @@ Unbound standalone emit/read/stream_id retain their frozen no-op/error/raise
 contracts, with emission returning before stream naming or coercion.
 
 The observation spec additionally has explicit `taint_actor_key`, a string or
-nil. Arbor supplies `session.agent_id`; generic Engine extracts that value
+nil. Arbor supplies `session.agent_id`; generic Events extracts that value
 (or nil) without a product key literal. Host taint emission calls
 Signals.durable_emit with category :security, event :taint_reduced and exactly
 from_level, to_level, reason, node_id, agent_id fields. The actor selector is
@@ -597,8 +598,9 @@ rescue to :ok; throws/exits propagate. Missing standalone observation returns
 ExtractHandler has a second existing taint emitter with no node_id field. It
 uses the same port with `:no_node`, preserving omission rather than adding a nil
 field; Engine uses `{:node, node.id}` and retains even an explicit nil value.
-Both caller rescues remain exception-only. Generic Events owns dispatch, while the separate internal
-Observation module captures and validates provider/actor data. This separation
+Both caller rescues remain exception-only. Generic Events owns dispatch, while
+the separate internal Observation module captures and validates provider/actor
+data. This separation
 keeps compiler constant propagation from introducing a direct Host import.
 Events exposes dual_emit/1,2, read_run_events/1,2, stream_id/1 and
 emit_taint_reduced/5 (four names / six arities); the binding helper is private
