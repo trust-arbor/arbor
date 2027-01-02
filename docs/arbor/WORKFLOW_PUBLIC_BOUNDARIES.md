@@ -1,8 +1,10 @@
 # Workflow public-boundary preparation
 
-This records the public routes selected before the Workflow move. The code
+This records the public routes selected before the Workflow move. Workflow code
 still belongs to `apps/arbor_orchestrator` (L10); this is not a standalone
-package or a completed extraction. The sections below state the library
+package or a completed extraction. The Registry prerequisite is merged at
+`6ff106f21`: five typed registries and their handler contracts now have one
+owner in `packages/arbor_registry`. The sections below state the library
 dependencies explicitly. Pipeline behavior, stored module identities and
 security policy stay the same.
 
@@ -186,7 +188,7 @@ No process, registry, broker, store or grant is created by a pure API call.
 
 ### Typed registry ownership
 
-Move the existing Handler, Compute, Readable, Writeable and Pipeline registries
+The existing Handler, Compute, Readable, Writeable and Pipeline registries moved
 from Kernel Runtime to the existing `arbor_registry` library, with their exact
 module, process, table and heir identities and current validation. They are
 registry mechanisms, not cognitive orchestration. Move their handler-port
@@ -280,8 +282,9 @@ remote writes remain outside this local adoption authority.
 ## Frozen implementation details after design review
 
 These details resolve the pre-implementation review findings; they supersede
-ambiguous wording above. They remain implementation requirements, not green
-results. No source move or product startup has occurred yet.
+ambiguous wording above. They remain Workflow implementation requirements, not
+green results. No Workflow source move or product startup has occurred yet.
+The separate Registry prerequisite is complete; it does not qualify Workflow.
 
 ### OTP, config and host identities (F1, F9)
 
@@ -343,7 +346,7 @@ The resulting ordered plan is exactly:
 1. requested/admitted journal store;
 2. requested/admitted checkpoint store;
 3. HandlerRegistry;
-4. external host RegistryAuthority (or standalone internal authority);
+4. the library-owned RegistryAuthority, using explicit host or standalone identity data;
 5. configured EventLog backend and name;
 6. EventRegistry;
 7. host SignalsBridge;
@@ -358,8 +361,9 @@ The resulting ordered plan is exactly:
 
 The configured EventLog child remains a generic caller-owned resource between
 RegistryAuthority and EventRegistry, even though durable observation routes
-through the host adapter. Product insertion data supplies only items 4, 7 and
-12–14. The standalone plan uses an internal authority at 4 and no host inserts.
+through the host adapter. Product insertion data supplies only items 7 and
+12–14; authority scope is data for the library-owned item 4. The standalone
+plan uses its distinct authority identity at 4 and no host inserts.
 The standalone Runtime supervisor uses the same fixed global
 `Arbor.Orchestrator.Supervisor` name. OTP named start must reject a second
 runtime before child init; no failed start stops a PID belonging to the first.
@@ -367,8 +371,10 @@ Flat product starts retain that same named-start refusal. All rollback is
 limited to children newly owned by the failed start attempt.
 
 Standalone `Runtime.child_spec/1` receives an explicit `owner_application` and
-the caller-owned supervisor path to that Runtime. The library appends its own
-internal authority child ID. Product authority admission remains application
+nonempty `owner_path`, the full child-ID path from that application's root
+supervisor to this Runtime child. Its default child ID is
+`Arbor.Orchestrator.Runtime`. The library appends its authority child ID.
+Product authority admission remains application
 `:arbor_orchestrator`, name `Arbor.Orchestrator.Handlers.RegistryAuthority`,
 directory `:arbor_orchestrator_handler_registry_authority`, child path containing
 that same authority ID directly under the application supervisor. Standalone
@@ -376,10 +382,12 @@ uses its own protected directory/path; it never impersonates the product owner.
 
 ### Registration, Registry owner and binding (F3–F5)
 
-`Arbor.Orchestrator.Handlers.RegistryAuthority` stays in the product host.
-Standalone has a separate package-private authority using the same existing
-custody and supervised-owner admission. The 100 ms reconcile mechanism and
-caller PID remain. Core registration keeps the exact 17 generic opcodes and
+`Arbor.Orchestrator.Handlers.RegistryAuthority` moves once into Workflow as a
+package-private implementation with explicit identity options. It is not copied
+into a second standalone implementation. The host supplies its existing name,
+directory, application and child path unchanged. Standalone uses the distinct
+identity frozen below. The 100 ms reconcile mechanism and caller PID remain.
+Core registration keeps the exact 17 generic opcodes and
 locks that HandlerRegistry only after its registration. The host registers
 `llm` and other concrete backends in the separate Compute/Readable/Writeable/
 Pipeline registries, in Main's post-tree Registrar order, then locks each.
@@ -427,8 +435,9 @@ The six split-source assignments are:
   Session settings in Host.Config; the reader preserves legacy lookup behavior;
 - Registrar: entire current product implementation stays host; standalone gets
   only generic backend registration and the protected internal authority;
-- Events: generic three-operation facade in package; current production body in
-  Host.Events adapter, owning exact stream/category/sink/read logic;
+- Events: generic three-operation facade, orchestration and JSON coercion in
+  package; Host.Events owns exact stream/category/sink/read operations through
+  the four observation callbacks below. JsonSafe is not copied or exported;
 - Stdlib.Aliases: resolution algorithm in package, product alias table host data;
 - CodingRunRecoveryCore: Factory core stays host; its two bounded-close helpers
   move once to a public generic Recovery facet used by both owners. No duplicate
@@ -465,6 +474,173 @@ ArgumentError. Configured product dispatch performs the original operations in
 the original order, including local PubSub, durable emission and on_event.
 Core keeps normal Signals only for its remaining pure taint calls; the adapter
 owns live Signals/Historian delivery. No Historian call remains in package code.
+
+### Remaining port and catalogue contracts (N1–N5)
+
+New consumer-owned port behaviours live under `Arbor.Contracts.Workflow` in
+`packages/arbor_workflow/lib/arbor/contracts/workflow/`, with an explicit
+top-level contract Boundary exporting ConfigReader, ActionExecutor, Observation,
+Distribution, RegistrySnapshot and Sanitizer. They do not go into Kernel.
+ConfigReader is the already selected `fetch/1` contract; Sanitizer is the
+already selected `types/0`, `sanitize_all/4` aggregate contract, with the current
+`[atom()]`, value, Taint and keyword arguments and current result. It is not a
+replacement for the existing per-sanitizer behaviour shared by other libraries.
+
+Provider identities and initial catalogue data are captured with compile_env
+under `:arbor_workflow`; the host supplies them in compile configuration. Rebuild
+to change them, including test provider identities. This preserves the current
+literal module/table lifetimes and native snapshot format. Captured module
+atoms are data dispatched through the declared ports, not live Host imports.
+The ConfigReader identity is captured too, but its legacy scalar/configuration
+values are still fetched late on each call. Standalone without a reader uses
+only its own application env for those values. Startup validates configured
+module/callback shapes before creating resources. Dispatch also refuses a
+missing/invalid required provider; it never substitutes an Arbor host module.
+Nil optional providers retain the standalone contracts below. These values are
+never taken from graph/node/context attributes.
+Pure `child_specs/1` receives already resolved data and calls no provider.
+
+**Middleware names (N1).** The initial optional catalogue is an explicit map.
+Arbor supplies exactly these current entries under its Host configuration:
+
+| Name | Existing Host middleware |
+| --- | --- |
+| `secret_scan` | SecretScan |
+| `capability_check` | CapabilityCheck |
+| `taint_check` | TaintCheck |
+| `sanitization` | Sanitization |
+| `safe_input` | SafeInput |
+| `checkpoint` | CheckpointMiddleware |
+| `signal_emit` | SignalEmit |
+
+The package owns the generic mutable lookup mechanism, preserving the existing
+`{Arbor.Orchestrator.Middleware.Chain, :registry}` persistent-term key.
+`Chain.register(name, module)` is **arity two**, and keeps Map.put over the
+current map with the supplied initial catalogue as fallback. `registry/0`
+returns that map; graph/node strings resolve through it with the current split,
+trim, empty/unknown-name omission and deduplication rules. No module is inferred
+from a string. This remains an internal trusted-code registration API, not a
+new external caller-authentication policy. A standalone host supplies an
+explicit map, which may be empty. Absent catalogue is a startup error.
+The separate mandatory ordered list, default-on flag, emergency override and
+skip immunity remain as frozen above; mutating the optional map cannot replace
+its six modules. The product map and mandatory list share their Host-owned
+module data, not a copied list inside generic Chain.
+
+**Action execution (N2).** Both `Arbor.Actions` and `Arbor.Actions.Catalog` are
+public modules of the already adopted `arbor_action_runtime` package. Current
+compiled ownership and source agree. Workflow calls their existing public
+admission-owner, name lookup, descriptor, dependency and idempotency operations
+through its normal ActionRuntime dependency. No new action-admission or
+catalogue bridge duplicates those APIs.
+
+The configured `action_executor` is the remaining Host effect provider. The
+ActionExecutor contract requires `execute/4`, `resolve_execution_binding/2`,
+`execute_bound/5`, `authorization_resource/4`; output_taint_bound/2 and
+output_taint/1,2 are optional traits, preserving ExecHandler's current lookup
+order and hostile fallback. Arguments, binding maps, text success/failure
+results and exception behavior are those of the existing methods. The product
+binds its complete `Arbor.Orchestrator.ActionsExecutor`; it is neither moved
+nor stubbed. Generic `execute_action/3,4` calls that provider's execute/4.
+Standalone unbound execution returns `{:error, :runtime_unconfigured}` before
+effects; malformed configured default providers refuse startup.
+
+The configured default module replaces only hardcoded default-executor data.
+Native pinning still refuses a different opts executor, keeps binding-key
+handling, uses the same generic manifest/hash algorithms, and returns
+`:native_execution_binding_refused` on required unavailable admission/binding.
+For a graph with no action-execution node, the existing pure no-pin result
+remains. ExecHandler's default-versus-injected classification and its
+authorization_resource path use the configured **default** identity, not an
+injected executor's claim. Custom opts executors retain the existing optional
+bound-executor protocol; do not impose the default provider's required set on
+them or change replay, signing, capability, approval or output-taint checks.
+Its tool/shell delegate modules also become explicit catalogue data implementing
+the existing Handler contract. Unknown-target fallback stays the current tool
+delegate, and function target stays nil. No Host ToolHandler/ShellHandler alias
+is embedded in package source, and no new public facade alias is added.
+
+**Observation (N3, N4).** Observation has four callbacks:
+
+- `stream_id(run_id) :: String.t()`;
+- `emit(event_type, json_safe_data, stream_id) :: term()`;
+- `read_events(stream_id, keyword_opts) :: {:ok, [Persistence.Event.t()]} | {:error, term()}`;
+- `emit_taint_reduced(from_level, to_level, reason, node_id, actor_id) :: term()`.
+
+Configured Events.dual_emit keeps this exact order: fetch run_id from opts,
+call stream_id, drop timestamp/coerce event through private JsonSafe, call emit,
+return :ok. Host emit calls Signals.durable_emit with category :orchestrator,
+the supplied event type/data and stream_id option. Read computes stream_id
+then calls read_events; Host read calls Historian.read_durable_event_stream.
+Host stream_id retains nil -> `orchestrator:pipeline:unknown` and the existing
+interpolation/error behavior otherwise. No new input validation changes those
+orders. EventEmitter's local specific/all PubSub and on_event sequence remains.
+Unbound standalone emit/read/stream_id retain their frozen no-op/error/raise
+contracts, with emission returning before stream naming or coercion.
+
+The observation spec additionally has explicit `taint_actor_key`, a string or
+nil. Arbor supplies `session.agent_id`; generic Engine extracts that value
+(or nil) without a product key literal. Host taint emission calls
+Signals.durable_emit with category :security, event :taint_reduced and exactly
+from_level, to_level, reason, node_id, agent_id fields. The actor selector is
+captured Host data as well. It has no pipeline stream
+option or new coercion. The Engine helper preserves the current exception-only
+rescue to :ok; throws/exits propagate. Missing standalone observation returns
+:ok before actor lookup. No taint decision or provenance algorithm changes.
+
+**Placement and optional registry read (N4).** Distribution requires
+`select_node(keyword_opts) :: {:ok, node()} | {:error, term()}` and
+`trust_zone(node()) :: term()`. The first receives exactly requirements and
+strategy as currently passed to Cartographer.Scheduler.select_node/1. The Host
+adapter preserves its missing-scheduler local result; generic unbound requirement
+selection returns `{:error, :placement_unavailable}`. Core retains explicit-node
+reachability and both existing peer checks, before remote execution as well as
+after selection. Provider metadata does not authorize a peer.
+Host trust_zone preserves current ClusterKeeper availability/export checks and
+exception-only rescue to 0. Generic unbound zone is nil. No new timeout, retry,
+catch-all or local execution fallback is introduced.
+
+RegistrySnapshot has `entries/0 :: {:ok, [tuple()]} | :unavailable` only. Arbor
+binds an adapter containing the current optional-running ActionRegistry read,
+including its exception/exit handling. Unbound standalone registry snapshot is
+:unavailable, allowing the existing ActionRuntime catalogue fallback. Configured
+malformed results fail the snapshot closed in the action_source_unavailable
+error family. An unavailable registry still unions/falls back exactly as Main
+does; it never hides a bad inspectable entry. ActionRuntime's catalogue, runtime
+descriptor and execution_dependencies remain their existing public sources.
+Missing ActionRuntime catalogue composition retains the existing bounded
+action_source_unavailable handling. Explicit snapshot :entries/:modules opts
+keep their current validation and bypass discovery. Registrar's register/lock
+operations on ActionRegistry stay entirely Host-owned.
+
+**One authority implementation (N5).** The existing implementation module
+`Arbor.Orchestrator.Handlers.RegistryAuthority` moves into the package once.
+Its start options carry exactly name, directory, application and child_path;
+its child ID equals name. These are identity data, never a custody value.
+Product values remain the old four values specified above. Standalone uses
+name/child ID `Arbor.Orchestrator.Runtime.RegistryAuthority`, protected directory
+`:arbor_workflow_handler_registry_authority`, the explicit owner_application,
+and `owner_path ++ [Arbor.Orchestrator.Runtime.RegistryAuthority]`.
+The directory is a fixed distinct atom because only one default runtime exists;
+no atom or directory is created from arbitrary caller strings. Owner application
+and full child path remain part of the existing admission tuple. Type admission
+is before resources; the supervision proof remains at privileged registration,
+not prematurely before the caller's Application start can finish.
+
+The same implementation keeps sensitive process marking, private custody ETS,
+protected digest directory, registry monitor, immediate first reconcile and
+100 ms retries. GenServer state and durable records never hold the custody value.
+Only process/name/directory addresses become parameters. Its code owning OTP app
+does not replace the supplied actual runtime owner's application/path.
+`Runtime.register_core_handlers/0` uses the configured/default standalone
+authority name; `/1` takes an explicit registered atom name. Both retain the
+existing whereis refusal and 60,000 ms ensure_registered call, without accepting
+a new catalogue or custody from the caller. Registration itself runs inside the
+supervised authority with its private value and the same Registry checks.
+The product's old private authority_config helper is replaced by Host identity
+data and all private callers migrate; no second implementation or delegating
+public alias is retained. Standalone hosts own/start any lower backend registries
+their selected handlers need; Runtime never starts Kernel Runtime to obtain them.
 
 ### Exact external API contracts (F8)
 
