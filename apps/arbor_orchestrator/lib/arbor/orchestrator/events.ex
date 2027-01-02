@@ -8,6 +8,7 @@ defmodule Arbor.Orchestrator.Events do
   A configured provider retains its own errors, exceptions, throws and exits.
   """
 
+  alias Arbor.Orchestrator.Engine.Context
   alias Arbor.Orchestrator.JsonSafe
   alias Arbor.Orchestrator.Observation
   alias Arbor.Persistence.Event, as: PersistenceEvent
@@ -53,6 +54,29 @@ defmodule Arbor.Orchestrator.Events do
     case Observation.provider() do
       nil -> raise ArgumentError, "workflow observation is unavailable"
       provider -> provider.stream_id(run_id)
+    end
+  end
+
+  @doc """
+  Deliver a taint-reduction observation through the configured provider.
+
+  `{:node, id}` includes the node field; `:no_node` omits it. An absent provider
+  returns before reading the context. Exceptions, throws and exits stay with
+  the caller's existing handling.
+  """
+  @spec emit_taint_reduced(term(), term(), term(), {:node, term()} | :no_node, term()) ::
+          term()
+  def emit_taint_reduced(from, to, reason, scope, context) do
+    # Keep dispatch across the configuration module boundary: local constant
+    # propagation would otherwise turn a captured provider into a Host import.
+    case Observation.provider() do
+      nil ->
+        :ok
+
+      provider ->
+        key = Observation.actor_key()
+        actor = if is_nil(key), do: nil, else: Context.get(context, key)
+        apply(provider, :emit_taint_reduced, [from, to, reason, scope, actor])
     end
   end
 

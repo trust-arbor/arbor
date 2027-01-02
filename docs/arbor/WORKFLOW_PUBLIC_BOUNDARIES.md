@@ -597,7 +597,13 @@ rescue to :ok; throws/exits propagate. Missing standalone observation returns
 ExtractHandler has a second existing taint emitter with no node_id field. It
 uses the same port with `:no_node`, preserving omission rather than adding a nil
 field; Engine uses `{:node, node.id}` and retains even an explicit nil value.
-Both caller rescues remain exception-only.
+Both caller rescues remain exception-only. Generic Events owns dispatch, while the separate internal
+Observation module captures and validates provider/actor data. This separation
+keeps compiler constant propagation from introducing a direct Host import.
+Events exposes dual_emit/1,2, read_run_events/1,2, stream_id/1 and
+emit_taint_reduced/5 (four names / six arities); the binding helper is private
+to the future package boundary. A committed BEAM-import regression enforces
+that neither generic module imports the Host or concrete sinks.
 
 **Placement and optional registry read (N4).** Distribution requires
 `select_node(keyword_opts) :: {:ok, node()} | {:error, term()}`,

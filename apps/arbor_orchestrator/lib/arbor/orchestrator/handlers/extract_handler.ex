@@ -36,7 +36,7 @@ defmodule Arbor.Orchestrator.Handlers.ExtractHandler do
 
   alias Arbor.Contracts.Security.Taint
   alias Arbor.Orchestrator.Engine.{Context, Outcome}
-  alias Arbor.Orchestrator.Observation
+  alias Arbor.Orchestrator.Events
   alias Arbor.Signals.Taint, as: TaintOps
 
   @impl true
@@ -174,7 +174,7 @@ defmodule Arbor.Orchestrator.Handlers.ExtractHandler do
   defp maybe_reduce(taint), do: {taint, false}
 
   defp emit_reduced(from_level, to_level, context) do
-    Observation.emit_taint_reduced(
+    Events.emit_taint_reduced(
       from_level,
       to_level,
       :verified_pipeline,

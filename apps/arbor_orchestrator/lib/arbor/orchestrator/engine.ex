@@ -32,12 +32,12 @@ defmodule Arbor.Orchestrator.Engine do
   alias Arbor.Orchestrator.Config
   alias Arbor.Orchestrator.Event
   alias Arbor.Orchestrator.EventEmitter
+  alias Arbor.Orchestrator.Events
   alias Arbor.Orchestrator.Graph
   alias Arbor.Orchestrator.Graph.Node
   alias Arbor.Orchestrator.Handlers.{ComputeHandler, LlmHandler}
   alias Arbor.Orchestrator.Handlers.Handler
   alias Arbor.Orchestrator.JsonSafe
-  alias Arbor.Orchestrator.Observation
   alias Arbor.Orchestrator.PipelineStatus
   alias Arbor.Orchestrator.RunLifecycle.Adapter, as: RunLifecycleAdapter
   alias Arbor.Orchestrator.RunLifecycle.EffectRecoveryCore
@@ -2178,7 +2178,7 @@ defmodule Arbor.Orchestrator.Engine do
   defp apply_taint_reductions(context, _node, _outcome), do: context
 
   defp emit_taint_reduced(from_level, to_level, reason, node, context) do
-    Observation.emit_taint_reduced(
+    Events.emit_taint_reduced(
       from_level,
       to_level,
       reason,

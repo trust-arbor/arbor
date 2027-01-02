@@ -64,7 +64,7 @@ defmodule WorkflowObservationFixtureChecks do
     assert_raise ArgumentError, fn -> Events.stream_id(self()) end
     # Unbound observation must not inspect this deliberately invalid context.
     assert :ok =
-             Observation.emit_taint_reduced(
+             Events.emit_taint_reduced(
                :untrusted,
                :derived,
                :test,
@@ -111,7 +111,7 @@ defmodule WorkflowObservationFixtureChecks do
     assert catch_throw(Events.dual_emit(%{type: :throw})) == :sink_throw
 
     assert :ok =
-             Observation.emit_taint_reduced(
+             Events.emit_taint_reduced(
                :untrusted,
                :derived,
                :test,

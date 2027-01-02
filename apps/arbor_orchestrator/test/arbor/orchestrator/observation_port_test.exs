@@ -1,6 +1,8 @@
 defmodule Arbor.Orchestrator.ObservationPortTest do
   use ExUnit.Case, async: true
 
+  alias Arbor.Orchestrator.{Events, Observation}
+
   @moduletag :fast
   @fixture Path.expand("../../support/observation_port_fixture.exs", __DIR__)
 
@@ -22,6 +24,17 @@ defmodule Arbor.Orchestrator.ObservationPortTest do
   test "Arbor preserves pipeline names, sink arguments and both taint payload shapes" do
     assert {output, 0} = run_fixture("host")
     assert output =~ "HOST_OK"
+  end
+
+  test "compiled Core observation imports its port rather than concrete host sinks" do
+    forbidden = [Arbor.Orchestrator.Host.Observation, Arbor.Signals, Arbor.Historian]
+
+    for module <- [Events, Observation] do
+      assert {:ok, {^module, [imports: imports]}} =
+               :beam_lib.chunks(:code.which(module), [:imports])
+
+      assert Enum.filter(imports, fn {target, _, _} -> target in forbidden end) == []
+    end
   end
 
   defp run_fixture(scenario) when scenario in ~w(unbound configured invalid host) do

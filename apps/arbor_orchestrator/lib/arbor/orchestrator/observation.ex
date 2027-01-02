@@ -2,7 +2,6 @@ defmodule Arbor.Orchestrator.Observation do
   @moduledoc false
 
   alias Arbor.Contracts.Workflow.Observation, as: Contract
-  alias Arbor.Orchestrator.Engine.Context
 
   # These bindings travel to :arbor_workflow in the atomic package move.
   @provider Application.compile_env(:arbor_orchestrator, :observation_provider, nil)
@@ -24,16 +23,7 @@ defmodule Arbor.Orchestrator.Observation do
     end
   end
 
-  def emit_taint_reduced(from, to, reason, scope, context) do
-    case provider() do
-      nil ->
-        :ok
-
-      provider ->
-        actor = if is_nil(@actor_key), do: nil, else: Context.get(context, @actor_key)
-        apply(provider, :emit_taint_reduced, [from, to, reason, scope, actor])
-    end
-  end
+  def actor_key, do: Map.fetch!(%{actor_key: @actor_key}, :actor_key)
 
   defp valid_provider? do
     is_nil(@provider) or
