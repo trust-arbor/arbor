@@ -112,6 +112,7 @@ exports: [
   Runs,
   RunHistory,
   Runtime,
+  Recovery,
   Events,
   EventEmitter,
   Middleware,
@@ -275,3 +276,228 @@ The public runtime/port error details and complete current test dispositions mus
 be frozen before the atomic candidate lands. No existing passing test, parser,
 Boundary or inventory is weakened to accommodate the move. Publication and
 remote writes remain outside this local adoption authority.
+
+## Frozen implementation details after design review
+
+These details resolve the pre-implementation review findings; they supersede
+ambiguous wording above. They remain implementation requirements, not green
+results. No source move or product startup has occurred yet.
+
+### OTP, config and host identities (F1, F9)
+
+The new OTP application is **`:arbor_workflow`**, with no application callback.
+Its env namespace is `:arbor_workflow`. The product remains the existing
+**`:arbor_orchestrator`** application and `Arbor.Orchestrator.Application` starter,
+with `Arbor.Orchestrator.Supervisor` as the exact named flat supervisor. Existing
+operator keys stay under `:arbor_orchestrator`; the host config-reader implements
+`fetch(key) :: {:ok, term()} | :error` and reads that namespace on every lookup.
+An absent reader is allowed only in explicit standalone mode; product startup
+refuses it before creating resources. Invalid configured readers always refuse.
+
+The product starter retains the original sequence: capture journal and raw
+checkpoint inputs; refuse malformed/unstartable checkpoints; omit a requested
+journal store without exported start_link; start the named flat supervisor;
+call Registrar and ignore its returned registration error as Main does; run
+warn-only asynchronous host preflight; return the supervisor start result.
+Do not silently change any of those failure or ordering rules.
+
+All current product process/table/directory/collection/store names and config
+keys remain. In particular, keep `:orchestrator_events`,
+`:arbor_pipeline_run_lifecycle`, `:arbor_orchestrator_checkpoints`,
+`Arbor.Orchestrator.EventRegistry`, PipelineSupervisor, RunJournal, JobRegistry,
+DotCache, SessionRegistry and both Session supervisors. Journal hot state stays
+private to the journal; recovery credentials remain in existing Custody seals.
+Keep the five Common registry module/process names, their existing table names,
+and each generated `Module.concat(registry, Heir)` identity. No serialized
+struct module is renamed. Keep checkpoint/manifest versions and authentication;
+never accept an old code digest merely because a file move seems equivalent.
+
+Drained cutover means no active Factory task, running pipeline, live resume
+claim or recovery custody, and no remaining nonterminal/resumable checkpoint or
+journal entry that the new runtime cannot admit. Historical completed records
+may remain only with proven unchanged readers. A stopped server alone does not
+prove drain. Before landing the atomic move, obtain that state confirmation or
+qualify an authenticated old-envelope reader; do not rewrite operator records.
+
+### Pure plan and startup admission (F2)
+
+`Runtime.validate_config/1` performs the existing startup admission, including
+module availability checks, before resources. It returns `{:ok, resolved}` or
+the existing typed checkpoint error; reader/provider/owner errors are explicit
+`{:error, {:invalid_workflow_config, reason}}`. It does not start or stop children.
+`Runtime.normalize_checkpoint_config/1` is the exact pure old
+`Config.fetch_engine_checkpoints(raw)` normalizer, including nil/empty and name
+pinning distinctions. No startup load/check is added to this pure function.
+
+`Runtime.child_specs/1` is pure over a resolved map containing `:inputs` (the
+same six keys currently accepted by Feature.children), `:authority`,
+`:insertions` and `:render`. `:render` is `:startup` or `:feature`. Inputs contain
+raw checkpoint data and already resolved journal/checkpoint admission facts.
+The startup plan retains tuples/custom producers admitted by the old starter;
+the Feature rendering retains only its two audited store producers and refuses
+unsupported previews. A renderer limitation never becomes a startup admission
+restriction. Feature preview calls no loader, process observation or provider.
+
+The resulting ordered plan is exactly:
+
+1. requested/admitted journal store;
+2. requested/admitted checkpoint store;
+3. HandlerRegistry;
+4. external host RegistryAuthority (or standalone internal authority);
+5. configured EventLog backend and name;
+6. EventRegistry;
+7. host SignalsBridge;
+8. RunJournal;
+9. historical JobRegistry;
+10. DotCache;
+11. PipelineSupervisor;
+12. host SessionRegistry;
+13. host Session.Supervisor;
+14. host Session.TaskSupervisor;
+15. RecoveryCoordinator.
+
+The configured EventLog child remains a generic caller-owned resource between
+RegistryAuthority and EventRegistry, even though durable observation routes
+through the host adapter. Product insertion data supplies only items 4, 7 and
+12–14. The standalone plan uses an internal authority at 4 and no host inserts.
+The standalone Runtime supervisor uses the same fixed global
+`Arbor.Orchestrator.Supervisor` name. OTP named start must reject a second
+runtime before child init; no failed start stops a PID belonging to the first.
+Flat product starts retain that same named-start refusal. All rollback is
+limited to children newly owned by the failed start attempt.
+
+Standalone `Runtime.child_spec/1` receives an explicit `owner_application` and
+the caller-owned supervisor path to that Runtime. The library appends its own
+internal authority child ID. Product authority admission remains application
+`:arbor_orchestrator`, name `Arbor.Orchestrator.Handlers.RegistryAuthority`,
+directory `:arbor_orchestrator_handler_registry_authority`, child path containing
+that same authority ID directly under the application supervisor. Standalone
+uses its own protected directory/path; it never impersonates the product owner.
+
+### Registration, Registry owner and binding (F3–F5)
+
+`Arbor.Orchestrator.Handlers.RegistryAuthority` stays in the product host.
+Standalone has a separate package-private authority using the same existing
+custody and supervised-owner admission. The 100 ms reconcile mechanism and
+caller PID remain. Core registration keeps the exact 17 generic opcodes and
+locks that HandlerRegistry only after its registration. The host registers
+`llm` and other concrete backends in the separate Compute/Readable/Writeable/
+Pipeline registries, in Main's post-tree Registrar order, then locks each.
+Do not conflate these independent locks. LlmHandler is not one of the current
+17 core opcode entries. Unknown-handler fallback is explicit host catalogue
+data and remains default strict; explicit product opt-out retains its current
+LlmHandler behavior. No host module name is embedded in package source.
+
+`arbor_registry` owns these exact modules, moved once with their tests:
+
+- `Arbor.Common.HandlerRegistry`, `ComputeRegistry`, `ReadableRegistry`,
+  `WriteableRegistry`, `PipelineResolver`;
+- `Arbor.Contracts.Handler.Registry` (already there), `Readable`, `Writeable`,
+  `Computable`, `Composable`, `ComputePolicy`, `ScopedContext`.
+
+Each existing public registry/contract root receives an explicit top-level
+Boundary with `exports: []`, keeping generated/internal descendants private.
+Registry roots declare RegistryBase, Registry contract and Custody dependencies
+needed by generated code; each callback behaviour declares ScopedContext.
+RegistryBase retains its existing ConfigProvider export. No new Kernel domain
+contract or dependency is required by these map-based ports. ComputePolicy
+remains a contract; this move does not invent a selection implementation.
+
+Preserve the existing macro's captured provider identity and late callback
+lookups. In moved source, the capture is
+`Application.compile_env(:arbor_registry, :config_provider, nil)`, supplied only
+by product config as `Arbor.Common.Config`. The module is data passed to the
+existing validated ConfigProvider port; package source has no Host reference or
+live Host import. All five existing compiled registries already have zero live
+Common.Config imports despite the old literal macro argument. The moved build
+must prove that again. A new runtime override is unnecessary and would change
+the existing binding lifetime. Product test admission moves to literal
+`config :arbor_registry, expose_test_fixtures: true` in test config only; production
+and standalone default false. Registry distribution policy/late deadlines stay
+on this port, separate from Workflow placement policy. Validate before resources.
+
+The six split-source assignments are:
+
+- root facade: generic functions in package; coding functions/private closure in
+  host Coding facade, with no duplicate implementation;
+- Config: generic normalizers/getters in package; product defaults and coding/
+  Session settings in Host.Config; the reader preserves legacy lookup behavior;
+- Registrar: entire current product implementation stays host; standalone gets
+  only generic backend registration and the protected internal authority;
+- Events: generic three-operation facade in package; current production body in
+  Host.Events adapter, owning exact stream/category/sink/read logic;
+- Stdlib.Aliases: resolution algorithm in package, product alias table host data;
+- CodingRunRecoveryCore: Factory core stays host; its two bounded-close helpers
+  move once to a public generic Recovery facet used by both owners. No duplicate
+  helpers or delegating aliases remain in the Factory core.
+
+The Recovery facet adds exactly `combine_close_result/2` and
+`bounded_close_cause/1` to the explicit Boundary exports. Common handler-registry
+forwarders retire only with complete caller migration in this same atomic cut.
+
+### Middleware, sanitizers and observation (F6, F7)
+
+Product startup validates this exact ordered mandatory catalogue before resources:
+CapabilityCheck, TaintCheck, Sanitization, SafeInput, CheckpointMiddleware,
+SignalEmit. Missing, substituted or reordered data is refused by the host.
+The default enabled flag stays true; the existing explicit operator emergency
+`mandatory_middleware: false` remains a product config-reader value. Graph or
+node skip directives still cannot remove mandatory stages. Only explicit
+standalone mode may supply an intentional empty catalogue.
+
+SanitizeHandler retains its mechanism but calls a consumer-owned sanitizer port
+with `types/0` and `sanitize_all/4`. Host policy/secret-scan middleware may remain
+complete host implementations of the public Middleware contract. The product
+binds existing Common.Sanitizers and scan behavior through an adapter. No sanitizer
+is copied and Workflow never depends on the Kernel Runtime host. An invalid
+configured provider refuses startup; an absent required sanitizer fails that
+operation closed. Declaring the host normally would violate the package rule.
+
+Product observation binding is mandatory before startup. The host adapter keeps
+exact current `orchestrator:pipeline:unknown` and `orchestrator:pipeline:<id>`
+strings, Signals durable emit and Historian read results. Unbound standalone
+`dual_emit` checks absence and returns :ok *before* calling stream_id. Unbound
+read returns `{:error, :observation_unavailable}`; direct stream_id raises
+ArgumentError. Configured product dispatch performs the original operations in
+the original order, including local PubSub, durable emission and on_event.
+Core keeps normal Signals only for its remaining pure taint calls; the adapter
+owns live Signals/Historian delivery. No Historian call remains in package code.
+
+### Exact external API contracts (F8)
+
+Root generic name/arities are: abandon/1, classify_run_result/1, compile/1,2,
+conformance_matrix/0, execute_action/3,4, list_cluster_resumable/0,
+list_resumable/0, parse/1, pin_native_execution/2, resume/1,2, run/1,2,
+run_as/3,4, run_file/1,2, run_file_as/3,4, validate/1,2, validate_typed/2,
+and new run_graph/2. Host.Coding owns cancel_coding_task/2,
+capability_uri_prefixes/0, check_coding_readiness/1,2, coding_pipeline_logs_root/0,
+coding_repo_roots/0, coding_worktree_roots/0, compile_coding_plan/1,
+expected_coding_worktree_path/2, operator_candidate_cancellation_grace_ms/0,
+reconcile_coding_resources/0,1, register_coding_uri_prefixes/0, run_coding_task/3,
+verify_coding_candidate/2, verify_coding_candidate_for_operator/2,
+verify_coding_candidate_for_operator_rpc/5, verify_coding_provenance/3:
+16 names / 18 arities, absent from the package.
+
+Runs.list_active/0 preserves statuses running/suspended/degraded, liveness
+correction, started_at descending and [] on journal-list error.
+Runs.list_recent/1 accepts keyword options (including limit, default 50), retains
+completed/failed/abandoned, finished_at descending and the original filtering/
+error behavior. Runs.list_records/0 returns `{:ok, records}` or the original
+journal error, never an invented empty list. durability_status/0 returns the
+original diagnostics map; touch_heartbeat/1 preserves the journal operation,
+:ok/error and exit behavior. No extra normalization or recovery mutation.
+
+EventEmitter exports subscribe/0,1, unsubscribe/0,1, emit/1,2,3, exactly its
+current defaults, Registry return values and message shapes. Emit dispatches to
+the specific pipeline (unless :all), then :all, then synchronous observation,
+then on_event, returning :ok. It starts no registry on demand and preserves
+failure behavior. Subscriptions belong to the subscribing process.
+
+run_graph/2 is exactly `Engine.run(%Graph{}, keyword_opts)` with no source parse,
+transforms or IR compile. A negative integer max_depth returns
+`{:error, :max_depth_exceeded}` before optional validation. Validation defaults
+false. Otherwise it returns the original `{:ok, run_result}` or error; exceptions
+and malformed-input failures retain Engine behavior. Root run/2 keeps its
+compile/transform/structural-validation path. Consensus migrates only its raw
+Engine route to run_graph/2; its separate run_as route and all credential,
+principal, deadline and graph-binding checks remain unchanged.
